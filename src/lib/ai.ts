@@ -48,14 +48,14 @@ export async function assistantReply(issue: AssistantIssue, turns: Turn[]): Prom
     `Category: ${issue.category}`,
     `Problem: ${issue.title}`,
     `Guest's description: ${issue.description}`,
-    `Photos attached: ${issue.photos.length}`,
+    `Photos attached: ${issue.photos.length} (any video the guest sent is included as a still frame)`,
     "",
     "Start helping the guest now.",
   ].join("\n");
 
   const images: Anthropic.Beta.BetaImageBlockParam[] = issue.photos
     .filter((p) => (CLAUDE_IMAGE_TYPES as readonly string[]).includes(p.mime))
-    .slice(0, 4)
+    .slice(0, 6)
     .map((p) => ({ type: "image", source: { type: "base64", media_type: p.mime as ImageType, data: p.data.toString("base64") } }));
 
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: [...images, { type: "text", text: intro }] }];

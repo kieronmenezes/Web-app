@@ -1,7 +1,8 @@
 "use client";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
-import { api, ago, poll, savedReports, saveReport, ticket, STATUS_LABEL } from "@/components/client";
+import { api, ago, poll, savedReports, saveReport, ticket, STATUS_LABEL, type VideoItem } from "@/components/client";
+import Videos from "@/components/Videos";
 import { RTL } from "@/lib/languages";
 
 type Msg = { id: string; role: string; at: string; who: string | null; text: string };
@@ -9,7 +10,7 @@ type Issue = {
   id: string; ref: number; property: string; category: string; title: string; description: string; status: string; severity: string;
   aiPending: boolean; lang: string; guestName: string; entryPermission: string | null; availability: string | null; technician: string | null;
   fixNote: string | null; rating: number | null; ratingComment: string | null; aiSuggestsEscalation: boolean; createdAt: string;
-  photos: { id: string; kind: string; url: string }[]; messages: Msg[];
+  photos: { id: string; kind: string; url: string }[]; videos: VideoItem[]; messages: Msg[];
 };
 
 const TRACK: [string, string][] = [["troubleshooting", "AI help"], ["escalated", "In queue"], ["assigned", "Assigned"], ["on_the_way", "On the way"], ["fixed", "Fixed"]];
@@ -110,6 +111,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
             )}
             {issue.technician && !closed && <p><b>{issue.technician}</b> from the maintenance team is handling this.</p>}
             {reportPhotos.length > 0 && <div className="photos">{reportPhotos.map((p, i) => <a key={p.id} className="ph" href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`Your photo ${i + 1}`} /></a>)}</div>}
+            <Videos videos={issue.videos ?? []} label="Your video" />
             <div className="row small muted">
               <span>Keep this link to check progress later:</span>
               <button className="btn small" onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>

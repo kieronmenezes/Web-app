@@ -4,7 +4,7 @@ import Header from "./Header";
 import { api } from "./client";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean };
-export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
+export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
 type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
@@ -67,6 +67,7 @@ export function ServiceWarnings({ services }: { services: Services }) {
   const missing = [
     !services.ai && "AI troubleshooting and translation are off (add ANTHROPIC_API_KEY).",
     !services.alerts && "Text and call alerts are off (add the TWILIO_ settings).",
+    services.videos === false && "Guests can only send photos, not videos (connect a Vercel Blob store).",
   ].filter(Boolean) as string[];
   if (!missing.length) return null;
   return <div className="banner">{missing.join(" ")}</div>;

@@ -6,7 +6,7 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 
 **Guests** (no account or app needed)
 - Scan the QR code in the property, or pick the property from a list.
-- Report the issue in 4 short steps: name and language, type of issue, photos, description.
+- Report the issue in 4 short steps: name and language, type of issue, photos and videos (up to 4 photos and 2 videos of up to 3 minutes each), description.
 - Chat with the AI assistant, which uses the photos and your notes about the property to suggest safe fixes.
 - If it's still broken, say whether a technician can come in while they're out and when suits them, then send it to the team.
 - Follow progress (In queue → Assigned → On the way → Fixed), chat with the technician, see the "after" photos, rate the fix, or reopen it.
@@ -25,18 +25,19 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 You need accounts with: **GitHub** (this code), **Vercel** (hosting, free tier is fine), **Anthropic** (the AI), and **Twilio** (texts and calls). Neon (the database) is created from inside Vercel.
 
 1. **Deploy to Vercel.** Sign in to vercel.com with GitHub → *Add New → Project* → import this repository → *Deploy*. The first deploy will show errors until step 3 is done. That's expected.
-2. **Add a database.** In the Vercel project: *Storage → Create Database → Neon (Postgres)* → connect it to the project. This sets `DATABASE_URL` for you. Tables are created automatically on first use.
-3. **Add settings.** Vercel project → *Settings → Environment Variables*. Add the values listed in `.env.example`:
+2. **Add video storage.** In the Vercel project: *Storage → Create Database → Blob*, choose **Private**, and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN` for you. Without it, guests can still send photos but not videos.
+3. **Add a database.** In the Vercel project: *Storage → Create Database → Neon (Postgres)* → connect it to the project. This sets `DATABASE_URL` for you. Tables are created automatically on first use.
+4. **Add settings.** Vercel project → *Settings → Environment Variables*. Add the values listed in `.env.example`:
    - `SESSION_SECRET`: any long random string (40+ characters).
    - `APP_URL`: your site address, e.g. `https://trustihost-portal.vercel.app`.
    - `SETUP_CODE`: a code you'll type once to create the first admin.
    - `ANTHROPIC_API_KEY`: from console.anthropic.com → API Keys.
    - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`: from your Twilio console. Buy a number that supports SMS and voice in your country.
    - `HOSTAWAY_ACCOUNT_ID`, `HOSTAWAY_API_KEY`: from Hostaway → Settings → Hostaway API → Create.
-4. **Redeploy** (Deployments → ⋯ → Redeploy) so the settings take effect.
-5. Open `https://your-site/staff`, enter the setup code and create your admin account.
-6. Go to **Properties → Sync from Hostaway** (or add properties by hand), add notes for each property, and print the QR signs.
-7. Go to **Team** and add your technicians with their mobile numbers in international format (`+447700900123`).
+5. **Redeploy** (Deployments → ⋯ → Redeploy) so the settings take effect.
+6. Open `https://your-site/staff`, enter the setup code and create your admin account.
+7. Go to **Properties → Sync from Hostaway** (or add properties by hand), add notes for each property, and print the QR signs.
+8. Go to **Team** and add your technicians with their mobile numbers in international format (`+447700900123`).
 
 ## Costs to expect
 
@@ -46,7 +47,7 @@ You need accounts with: **GitHub** (this code), **Vercel** (hosting, free tier i
 
 ## For developers
 
-- Next.js 15 (App Router) with TypeScript, using `postgres` for the database. Photos are stored in Postgres (resized to about 1400 px before upload).
+- Next.js 15 (App Router) with TypeScript, using `postgres` for the database. Photos are stored in Postgres (resized to about 1400 px before upload). Videos upload straight from the guest's phone to Vercel Blob (`@vercel/blob` client uploads); a still frame from each goes to the AI, and private videos are streamed through a signed link.
 - AI calls use the Anthropic TypeScript SDK (`src/lib/ai.ts`).
 - Guests get a random access token per report, which is stored only as a hash. Staff sign in with email and password (bcrypt) and get a signed session cookie. Photo links are HMAC-signed.
 - `npm install`, then put your settings in `.env.local` and run `npm run dev`. `npm run build` and `npm run typecheck` must pass before you deploy.

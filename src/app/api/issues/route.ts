@@ -24,6 +24,7 @@ export const POST = handle(async (req: Request) => {
   const langRaw = form.get("lang");
   const lang = isLang(langRaw) ? langRaw : "en";
   const photos = await readPhotos(form, "photos", 4);
+  const frames = await readPhotos(form, "frames", 2); // still frames from the guest's videos, so the assistant can see them
 
   const s = await db();
   const [property] = await s<{ id: string; name: string }[]>`select id, name from properties where slug = ${slug} and active`;
@@ -35,6 +36,11 @@ export const POST = handle(async (req: Request) => {
     values (${property.id}, ${guestName}, ${guestPhone}, ${lang}, ${hash}, ${category}, ${title}, ${description}, true)
     returning id, ref`;
   for (const p of photos) await s`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'report', ${p.mime}, ${p.data})`;
+  const frameIds: string[] = [];
+  for (const p of frames) {
+    const [r] = await s<{ id: string }[]>`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'frame', ${p.mime}, ${p.data}) returning id`;
+    frameIds.push(r.id);
+  }
 
   after(async () => {
     // Urgency + English copy for the team, then alert everyone, then the assistant's first reply.
@@ -50,5 +56,5 @@ export const POST = handle(async (req: Request) => {
     ]);
   });
 
-  return json({ id: issue.id, ref: issue.ref, token }, 201);
+  return json({ id: issue.id, ref: issue.ref, token, frameIds }, 201);
 });

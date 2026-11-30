@@ -129,6 +129,20 @@ create table if not exists photos (
 );
 create index if not exists photos_issue_idx on photos(issue_id);
 
+create table if not exists videos (
+  id uuid primary key default gen_random_uuid(),
+  issue_id uuid not null references issues(id) on delete cascade,
+  kind text not null default 'report',
+  pathname text not null unique,
+  url text not null,
+  access text not null,
+  content_type text not null,
+  size bigint not null default 0,
+  poster_photo_id uuid references photos(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists videos_issue_idx on videos(issue_id);
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

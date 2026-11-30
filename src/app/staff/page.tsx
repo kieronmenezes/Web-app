@@ -2,7 +2,8 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { ServiceWarnings, type Me } from "@/components/StaffGate";
-import { api, ago, poll, shrinkPhoto, ticket, waited, STATUS_LABEL } from "@/components/client";
+import { api, ago, poll, shrinkPhoto, ticket, waited, STATUS_LABEL, type VideoItem } from "@/components/client";
+import Videos from "@/components/Videos";
 import { langName } from "@/lib/languages";
 
 type Row = {
@@ -18,6 +19,7 @@ type Detail = {
   fixNote: string | null; fixParts: string | null; fixCost: string | null; rating: number | null; ratingComment: string | null;
   createdAt: string; escalatedAt: string | null; closedAt: string | null;
   photos: { id: string; kind: string; url: string }[];
+  videos: VideoItem[];
   alerts: { channel: string; status: string; tech_name: string | null; created_at: string }[];
   messages: { id: string; role: string; at: string; who: string | null; techId: string | null; text: string; original: string | null }[];
 };
@@ -160,6 +162,7 @@ function JobDetail({ id, me, onChange }: { id: string; me: Me; onChange: () => v
           <dt>Alerts</dt><dd>{d.alerts.length ? `${alertsSent} sent${alertsFailed ? `, ${alertsFailed} failed` : ""}${d.alerts.every((a) => a.status === "skipped") ? " (Twilio not set up)" : ""}` : "None yet"}</dd>
         </dl>
         {report.length > 0 && <div className="photos">{report.map((p, i) => <a key={p.id} className="ph" href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`Guest photo ${i + 1}`} /></a>)}</div>}
+        <Videos videos={d.videos ?? []} label="Guest video" />
 
         {!closed && (
           <div className="field" style={{ gap: 10 }}>

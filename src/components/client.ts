@@ -31,6 +31,8 @@ export function shrinkPhoto(file: File, max = 1400, quality = 0.82): Promise<Blo
   });
 }
 
+export type VideoItem = { id: string; kind: string; url: string; poster: string | null; type: string };
+
 export function ago(t: string | Date | null | undefined) {
   if (!t) return "";
   const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
@@ -71,4 +73,34 @@ export function poll(fn: () => void, ms: number) {
   const vis = () => { if (document.visibilityState === "visible") fn(); };
   document.addEventListener("visibilitychange", vis);
   return () => { clearInterval(id); document.removeEventListener("visibilitychange", vis); };
+}
+
+/** Reads a video's length and grabs a still frame (JPEG) to preview it and to show the assistant. */
+export function videoInfo(file: File): Promise<{ seconds: number; poster: Blob | null }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    let seconds = 0, done = false;
+    const finish = (poster: Blob | null) => { if (done) return; done = true; clearTimeout(timer); URL.revokeObjectURL(url); resolve({ seconds, poster }); };
+    const timer = setTimeout(() => finish(null), 8000); // some formats can't be previewed in this browser; still allow the upload
+    v.onloadedmetadata = () => {
+      seconds = Number.isFinite(v.duration) ? v.duration : 0;
+      v.currentTime = Math.min(1, seconds / 2 || 0);
+    };
+    v.onseeked = () => {
+      try {
+        const scale = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(v.videoWidth * scale)); c.height = Math.max(1, Math.round(v.videoHeight * scale));
+        c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob((b) => finish(b), "image/jpeg", 0.8);
+      } catch { finish(null); }
+    };
+    v.onerror = () => {
+      if (done) return;
+      done = true; clearTimeout(timer); URL.revokeObjectURL(url);
+      if (file.type.startsWith("video/")) resolve({ seconds: 0, poster: null }); else reject(new Error("That file isn't a video we can read."));
+    };
+  });
 }

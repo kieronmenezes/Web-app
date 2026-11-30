@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
+import { deleteVideoFiles } from "@/lib/videos";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +28,13 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That property doesn't exist.", 404);
   const s = await db();
+  const videoUrls = (await s<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
   const deleted = await s.begin(async (tx) => {
     const reports = await tx`delete from issues where property_id = ${id} returning id`;
     const [p] = await tx`delete from properties where id = ${id} returning name`;
     return p ? { name: p.name as string, reports: reports.length } : null;
   });
   if (!deleted) bad("That property doesn't exist.", 404);
+  await deleteVideoFiles(videoUrls);
   return json(deleted);
 });

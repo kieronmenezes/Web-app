@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { photoUrl, sameHash, sha256, HttpError } from "./auth";
 import { assistantReply, aiConfigured, translate, ESCALATE_MARK } from "./ai";
+import { videosOf, videoUrl } from "./videos";
 
 export const STATUSES = ["troubleshooting", "escalated", "assigned", "on_the_way", "fixed", "resolved"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -52,8 +53,15 @@ const firstName = (n: string | null) => (n || "").split(/\s+/)[0] || "Technician
 const stripMark = (t: string) => t.replace(new RegExp("\\s*" + ESCALATE_MARK.replace(/[[\]]/g, "\\$&") + "\\s*$"), "").trim();
 
 /** What a guest sees. Messages are shown in the guest's language. */
+function mediaOf(photos: PhotoRow[], videos: Awaited<ReturnType<typeof videosOf>>) {
+  return {
+    photos: photos.filter((p) => p.kind !== "frame").map((p) => ({ id: p.id, kind: p.kind, url: photoUrl(p.id) })),
+    videos: videos.map((v) => ({ id: v.id, kind: v.kind, url: videoUrl(v.id), poster: v.poster_photo_id ? photoUrl(v.poster_photo_id) : null, type: v.content_type })),
+  };
+}
+
 export async function guestView(issue: IssueRow) {
-  const [msgs, photos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id)]);
+  const [msgs, photos, videos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id), videosOf(issue.id)]);
   const lastAi = [...msgs].reverse().find((m) => m.role === "ai");
   return {
     id: issue.id, ref: issue.ref, property: issue.property_name, category: issue.category, title: issue.title,
@@ -64,7 +72,7 @@ export async function guestView(issue: IssueRow) {
     fixNote: issue.fix_note, rating: issue.rating, ratingComment: issue.rating_comment,
     aiSuggestsEscalation: !!lastAi && lastAi.body.trimEnd().endsWith(ESCALATE_MARK),
     createdAt: issue.created_at,
-    photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: photoUrl(p.id) })),
+    ...mediaOf(photos, videos),
     messages: msgs.map((m) => ({
       id: m.id, role: m.role, at: m.created_at,
       who: m.role === "staff" ? firstName(m.tech_name) : null,
@@ -75,7 +83,7 @@ export async function guestView(issue: IssueRow) {
 
 /** What the maintenance team sees. Messages are shown in English with the original kept. */
 export async function staffView(issue: IssueRow) {
-  const [msgs, photos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id)]);
+  const [msgs, photos, videos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id), videosOf(issue.id)]);
   const s = await db();
   const alerts = await s<{ channel: string; status: string; tech_name: string | null; created_at: Date }[]>`
     select a.channel, a.status, t.name as tech_name, a.created_at from alerts a left join technicians t on t.id = a.tech_id
@@ -89,7 +97,7 @@ export async function staffView(issue: IssueRow) {
     assignedTechId: issue.assigned_tech_id, assignedName: issue.assigned_name,
     fixNote: issue.fix_note, fixParts: issue.fix_parts, fixCost: issue.fix_cost, rating: issue.rating, ratingComment: issue.rating_comment,
     createdAt: issue.created_at, escalatedAt: issue.escalated_at, closedAt: issue.closed_at,
-    photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: photoUrl(p.id) })),
+    ...mediaOf(photos, videos),
     alerts,
     messages: msgs.map((m) => ({
       id: m.id, role: m.role, at: m.created_at, who: m.tech_name, techId: m.tech_id,
@@ -120,7 +128,7 @@ export async function runAssistant(issueId: string) {
       await addMessage(issue, "ai", `Automatic troubleshooting isn't switched on yet, so I've passed this to the maintenance team.\n${ESCALATE_MARK}`);
       return;
     }
-    const photos = await s<{ mime: string; data: Buffer }[]>`select mime, data from photos where issue_id = ${issueId} and kind = 'report' order by created_at limit 4`;
+    const photos = await s<{ mime: string; data: Buffer }[]>`select mime, data from photos where issue_id = ${issueId} and kind in ('report', 'frame') order by created_at limit 6`;
     const msgs = await messagesOf(issueId);
     const turns = msgs.filter((m) => m.role === "guest" || m.role === "ai").map((m) => ({ role: m.role as "guest" | "ai", text: m.body }));
     let reply: string;
