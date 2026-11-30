@@ -3,12 +3,14 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { db } from "./db";
+import { HttpError, ConfigError } from "./errors";
+export { HttpError, ConfigError };
 
 const COOKIE = "th_staff";
 
 function secret() {
   const s = process.env.SESSION_SECRET;
-  if (!s || s.length < 32) throw new Error("SESSION_SECRET must be set to a random string of at least 32 characters.");
+  if (!s || s.length < 32) throw new ConfigError("Setup isn't finished: SESSION_SECRET is missing or shorter than 32 characters. Add it in Vercel → Settings → Environment Variables, then redeploy.");
   return s;
 }
 const key = () => new TextEncoder().encode(secret());
@@ -54,12 +56,6 @@ export async function currentStaff(): Promise<Staff | null> {
     return rows[0] ?? null;
   } catch {
     return null;
-  }
-}
-
-export class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
   }
 }
 

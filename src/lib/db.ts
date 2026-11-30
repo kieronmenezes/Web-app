@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { ConfigError } from "./errors";
 
 /**
  * Database access. Uses DATABASE_URL (Neon, Supabase or any Postgres).
@@ -14,7 +15,7 @@ declare global {
 
 function connect() {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set. Add your Postgres connection string to the environment.");
+  if (!url) throw new ConfigError("Setup isn't finished: the database isn't connected (DATABASE_URL is missing). In Vercel, open Storage, connect the Neon database to this project, then redeploy.");
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url) || url.includes("host=/");
   return postgres(url, {
     max: 5,
@@ -128,7 +129,8 @@ export async function db() {
       await s.unsafe(SCHEMA);
     })().catch((e) => {
       globalThis.__thMigrated = undefined;
-      throw e;
+      console.error("database setup failed", e);
+      throw new ConfigError("The app can't reach its database. Check that DATABASE_URL in Vercel is the Neon connection string, then redeploy.");
     });
   }
   await globalThis.__thMigrated;
