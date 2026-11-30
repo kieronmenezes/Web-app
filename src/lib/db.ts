@@ -13,9 +13,28 @@ declare global {
   var __thMigrated: Promise<void> | undefined;
 }
 
+/**
+ * Finds the database address. Vercel's Neon integration may name it DATABASE_URL, POSTGRES_URL,
+ * or "<PREFIX>_DATABASE_URL" / "<PREFIX>_POSTGRES_URL" when a custom prefix was chosen; it also sets PG* parts.
+ */
+export function databaseUrl(): string | undefined {
+  const env = process.env;
+  const direct = env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_PRISMA_URL || env.NEON_DATABASE_URL;
+  if (direct) return direct;
+  const keys = Object.keys(env).sort();
+  const pick = (re: RegExp) => keys.find((k) => re.test(k) && /^postgres(ql)?:\/\//.test(env[k] || ""));
+  const named = pick(/_DATABASE_URL$/) || pick(/_POSTGRES_URL$/) || pick(/(^|_)(DATABASE|POSTGRES)_URL_UNPOOLED$/);
+  if (named) return env[named];
+  if (env.PGHOST && env.PGUSER && env.PGPASSWORD) {
+    const db = env.PGDATABASE || "neondb";
+    return `postgresql://${encodeURIComponent(env.PGUSER)}:${encodeURIComponent(env.PGPASSWORD)}@${env.PGHOST}/${encodeURIComponent(db)}?sslmode=require`;
+  }
+  return undefined;
+}
+
 function connect() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new ConfigError("Setup isn't finished: the database isn't connected (DATABASE_URL is missing). In Vercel, open Storage, connect the Neon database to this project, then redeploy.");
+  const url = databaseUrl();
+  if (!url) throw new ConfigError("Setup isn't finished: the database isn't connected to this deployment. In Vercel, open Storage, connect the Neon database to this project for Production and Preview, then redeploy.");
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url) || url.includes("host=/");
   return postgres(url, {
     max: 5,
