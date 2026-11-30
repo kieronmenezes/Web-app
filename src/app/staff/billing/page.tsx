@@ -3,6 +3,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
+import PaymentForm, { PayBadges } from "@/components/PaymentForm";
 
 export default function BillingPage() {
   return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col"><Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
@@ -22,6 +23,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const done = useRef(false);
+  const [pay, setPay] = useState<{ clientSecret: string; publishableKey: string } | null>(null);
 
   useEffect(() => {
     const sessionId = params.get("session_id");
@@ -33,6 +35,16 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     }
     if (params.get("cancelled")) setMsg("Checkout was cancelled. Nothing was charged.");
   }, [params, refresh, router]);
+
+  /** Shows Stripe's payment form on this page (Apple Pay, Google Pay or card), or goes to Stripe's page if that isn't available. */
+  async function startTrial() {
+    setBusy(true); setErr("");
+    try {
+      const r = await api<{ clientSecret?: string; publishableKey?: string; url?: string }>("/api/staff/billing/checkout", { body: { embedded: true } });
+      if (r.clientSecret && r.publishableKey) { setPay({ clientSecret: r.clientSecret, publishableKey: r.publishableKey }); setBusy(false); }
+      else if (r.url) window.location.href = r.url;
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
 
   async function go(path: string) {
     setBusy(true); setErr("");
@@ -64,11 +76,12 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>
-        : <button className="btn primary big" disabled={busy} onClick={() => go("/api/staff/billing/checkout")}>
-            {busy ? "Opening secure checkout…" : account.status === "incomplete" || !account.hasSubscription ? "Add card and start 30-day free trial" : "Restart subscription"}
+        : pay ? <><div className="row" style={{ justifyContent: "space-between" }}><b>Pay with</b><PayBadges /></div><PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} /></>
+        : <button className="btn primary big" disabled={busy} onClick={startTrial}>
+            {busy ? "Loading secure payment…" : account.status === "incomplete" || !account.hasSubscription ? "Add payment method and start 30-day free trial" : "Restart subscription"}
           </button>}
       {!running && account.hasSubscription && me.is_admin && <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => go("/api/staff/billing/portal")}>View past invoices</button>}
-      <p className="muted small">Payments are handled securely by Stripe. TrustiHost never sees your card details.</p>
+      <p className="muted small">Pay with Apple Pay, Google Pay or a debit or credit card. Payments are handled securely by Stripe; TrustiHost never sees your card details.</p>
     </section>
     {account.textAlertsOnly && <p className="muted small">Your plan includes text-message alerts to your team for every new report.</p>}
   </>);

@@ -176,3 +176,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .hero-band p { color: var(--brand-deep); font-weight: 600 }
 .hero-band .label { color: var(--brand-deep); opacity: .8 }
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
+.pay-badges { display: flex; flex-wrap: wrap; gap: 6px }
+.pay-badge { display: inline-flex; align-items: center; gap: 3px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 800; font-size: .78rem; letter-spacing: .02em; color: var(--ink) }
+.pay-apple { background: #000; color: #fff; border-color: #000 }
+.pay-frame { background: #fff; border-radius: 14px; padding: 8px 0; min-height: 420px; border: 1px solid var(--line) }

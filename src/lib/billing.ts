@@ -84,8 +84,15 @@ export async function syncAccount(a: Account, force = false): Promise<Account> {
   }
 }
 
-/** Starts the subscription: Stripe Checkout takes the card and begins the free trial. */
-export async function startCheckout(a: Account, email: string, origin: string) {
+/** Stripe's publishable key, needed to show the payment form on our own pages. Without it, hosts go to Stripe's page instead. */
+export const publishableKey = () => process.env.STRIPE_PUBLISHABLE_KEY?.trim() || null;
+
+/**
+ * Starts the subscription: Stripe Checkout takes a card, Apple Pay or Google Pay and begins the free trial.
+ * "embedded" shows the payment form inside our sign-up/billing page; otherwise the host is sent to Stripe's page.
+ * Which wallets appear follows Stripe Dashboard → Settings → Payment methods.
+ */
+export async function startCheckout(a: Account, email: string, origin: string, embedded = false): Promise<{ url?: string; clientSecret?: string }> {
   if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
   if (a.stripe_subscription_id && USABLE.includes(a.plan_status)) throw new HttpError(409, "You already have a subscription. Use Manage billing to change it.");
   const st = stripe();
@@ -112,11 +119,16 @@ export async function startCheckout(a: Account, email: string, origin: string) {
     subscription_data: { metadata: { account_id: a.id }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
     payment_method_collection: "always",
     allow_promotion_codes: true,
-    success_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/staff/billing?cancelled=1`,
+    ...(embedded
+      ? { ui_mode: "embedded_page" as const, return_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}` }
+      : { success_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/staff/billing?cancelled=1` }),
   });
+  if (embedded) {
+    if (!session.client_secret) throw new HttpError(502, "Stripe didn't return a payment form. Try again.");
+    return { clientSecret: session.client_secret };
+  }
   if (!session.url) throw new HttpError(502, "Stripe didn't return a checkout page. Try again.");
-  return session.url;
+  return { url: session.url };
 }
 
 /** Called when the host comes back from Stripe Checkout. */

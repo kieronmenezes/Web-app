@@ -35,7 +35,9 @@ Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout p
 - **Own web address.** Each host gets `<name>.<ROOT_DOMAIN>` (suggested from their business name, changeable on **Settings**). Their team signs in there, their QR codes open it, and alert links point to it. Other accounts can't sign in on it, and it only shows that host's properties. Switch it on by setting `ROOT_DOMAIN` and adding both `yourdomain` and `*.yourdomain` in Vercel → Settings → Domains (wildcards need Vercel's nameservers).
 - **Settings page.** Business name, web address, a contact number and an urgent-maintenance number shown to guests (the AI gives the urgent number when something can't wait), and whether the team is texted for every report or only when the assistant can't fix it.
 
-Stripe setup: add `STRIPE_SECRET_KEY`, then in Stripe go to **Settings → Billing → Customer portal** and click **Save** once, so the "Manage billing" page works. No webhook or product setup is needed.
+Hosts pay with **Apple Pay, Google Pay or a debit/credit card**, in Stripe's secure payment form shown right on the sign-up page (step 2) and the Billing page. Card details go straight to Stripe. If a browser blocks Stripe's form, a button opens Stripe's own payment page instead.
+
+Stripe setup: add `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`; in Stripe go to **Settings → Payment methods** and make sure Apple Pay and Google Pay are on, and under **Payment method domains** add your site address (and your own domain later) so Apple Pay can appear; then in Stripe go to **Settings → Billing → Customer portal** and click **Save** once, so the "Manage billing" page works. No webhook or product setup is needed.
 
 ## Setting it up (about 30 minutes)
 
