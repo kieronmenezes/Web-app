@@ -115,11 +115,34 @@ function PropForm({ p, onDone, onCancel }: { p?: Prop; onDone: () => void; onCan
           placeholder={"Fuse box: hallway cupboard, left of the front door.\nStopcock: under the kitchen sink.\nWi-Fi router: living room TV unit. Network TrustiHost-12, password on the router.\nBoiler: Worcester Greenstar 30i in the utility room. Hot water takes 60 seconds to come through.\nTV: Samsung, use the Source button to switch to HDMI 1 for Netflix."} />
         <span className="muted small">The assistant reads these to guide guests. It won&apos;t reveal door, lockbox or alarm codes, but it&apos;s safest not to put them here.</span></div>
       {p && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Show this property to guests</label>}
+      {p && <DeleteProperty p={p} onDone={onDone} />}
       {msg && <p className="small muted">{msg}</p>}
       <div className="row">
         <button className="btn primary" disabled={busy || !f.name.trim()}>{p ? "Save changes" : "Add property"}</button>
         {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
       </div>
     </form>
+  );
+}
+
+function DeleteProperty({ p, onDone }: { p: Prop; onDone: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!confirm) return <button type="button" className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={() => setConfirm(true)}>Delete property…</button>;
+  return (
+    <div className="callout bad field" style={{ gap: 10 }}>
+      <p><b>Delete {p.name}?</b> This permanently removes the property{p.recent_issues || p.open_issues ? " and all its reports, chats and photos" : ""}, and its QR code will stop working. This can&apos;t be undone.</p>
+      {p.hostaway_id && <p className="small">It came from Hostaway, so it will come back the next time you sync. To keep it away, hide it from guests instead (untick the box above and save).</p>}
+      {err && <p className="small">{err}</p>}
+      <div className="row">
+        <button type="button" className="btn small" style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }} disabled={busy} onClick={async () => {
+          setBusy(true); setErr("");
+          try { await api(`/api/staff/properties/${p.id}`, { method: "DELETE" }); onDone(); }
+          catch (e) { setErr((e as Error).message); setBusy(false); }
+        }}>{busy ? "Deleting…" : "Yes, delete it"}</button>
+        <button type="button" className="btn small" onClick={() => setConfirm(false)}>Cancel</button>
+      </div>
+    </div>
   );
 }

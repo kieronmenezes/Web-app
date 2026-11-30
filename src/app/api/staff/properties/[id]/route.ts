@@ -20,3 +20,18 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active} where id = ${id} returning *`;
   return json({ property: p });
 });
+
+/** Permanently remove a property and all of its reports, chats and photos. */
+export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  await requireStaff(true);
+  const { id } = await ctx.params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That property doesn't exist.", 404);
+  const s = await db();
+  const deleted = await s.begin(async (tx) => {
+    const reports = await tx`delete from issues where property_id = ${id} returning id`;
+    const [p] = await tx`delete from properties where id = ${id} returning name`;
+    return p ? { name: p.name as string, reports: reports.length } : null;
+  });
+  if (!deleted) bad("That property doesn't exist.", 404);
+  return json(deleted);
+});
