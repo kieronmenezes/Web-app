@@ -38,7 +38,14 @@ function Properties({ me, services }: { me: Me; services: Services }) {
         <button className="btn primary" onClick={() => setAdding(true)}>Add property</button>
       </>}
     </div>
-    {!services.hostaway && me.is_admin && <p className="banner">Hostaway isn&apos;t connected. Add HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY to the app&apos;s settings to import your listings, or add properties by hand.</p>}
+    {!services.hostaway && me.is_admin && (
+      <div className="banner">
+        <p><b>Hostaway isn&apos;t connected yet.</b> This version of the site is missing: {services.hostawayCheck?.missing.join(" and ") || "HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY"}.</p>
+        <p style={{ marginTop: 6 }}>{services.hostawayCheck?.found.length
+          ? <>Hostaway settings it can see: {services.hostawayCheck.found.join(", ")}. Rename the one that&apos;s wrong in Vercel so the names match exactly, then redeploy.</>
+          : <>It can&apos;t see any Hostaway settings. In Vercel, check they&apos;re saved for <b>Production</b>, then go to Deployments → ⋯ → Redeploy.</>}</p>
+      </div>
+    )}
     {syncMsg && <p className="callout">{syncMsg}</p>}
     {err && <p className="callout">{err}</p>}
     {repeats.length > 0 && (

@@ -10,7 +10,24 @@ import { HttpError } from "./auth";
 
 const API = "https://api.hostaway.com/v1";
 
-export const hostawayConfigured = () => !!(process.env.HOSTAWAY_ACCOUNT_ID && process.env.HOSTAWAY_API_KEY);
+const ID_NAMES = ["HOSTAWAY_ACCOUNT_ID", "HOSTAWAY_ACCOUNTID", "HOSTAWAY_ACCOUNT", "HOSTAWAY_CLIENT_ID", "HOSTAWAY_ID"];
+const KEY_NAMES = ["HOSTAWAY_API_KEY", "HOSTAWAY_APIKEY", "HOSTAWAY_API", "HOSTAWAY_KEY", "HOSTAWAY_API_SECRET", "HOSTAWAY_CLIENT_SECRET", "HOSTAWAY_SECRET"];
+const first = (names: string[]) => names.map((n) => process.env[n]?.trim()).find((v) => !!v);
+
+/** Hostaway credentials, accepting a few common spellings of the setting names. */
+export function hostawayCreds() {
+  return { accountId: first(ID_NAMES), apiKey: first(KEY_NAMES) };
+}
+export const hostawayConfigured = () => { const c = hostawayCreds(); return !!(c.accountId && c.apiKey); };
+
+/** For admins: which Hostaway setting NAMES this deployment can see (never values), and what's missing. */
+export function hostawayDiagnosis() {
+  const c = hostawayCreds();
+  return {
+    found: Object.keys(process.env).filter((k) => /HOSTAWAY/i.test(k) && process.env[k]?.trim()).sort(),
+    missing: [!c.accountId && "HOSTAWAY_ACCOUNT_ID", !c.apiKey && "HOSTAWAY_API_KEY"].filter(Boolean) as string[],
+  };
+}
 
 async function accessToken(): Promise<string> {
   const res = await fetch(`${API}/accessTokens`, {
@@ -18,8 +35,8 @@ async function accessToken(): Promise<string> {
     headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-control": "no-cache" },
     body: new URLSearchParams({
       grant_type: "client_credentials",
-      client_id: process.env.HOSTAWAY_ACCOUNT_ID!,
-      client_secret: process.env.HOSTAWAY_API_KEY!,
+      client_id: hostawayCreds().accountId!,
+      client_secret: hostawayCreds().apiKey!,
       scope: "general",
     }),
   });

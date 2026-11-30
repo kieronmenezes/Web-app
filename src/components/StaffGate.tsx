@@ -4,8 +4,8 @@ import Header from "./Header";
 import { api } from "./client";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean };
-export type Services = { ai: boolean; alerts: boolean; hostaway: boolean };
-type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; services?: Services };
+export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
+type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
 export default function StaffGate({ children }: { children: (me: Me, services: Services) => React.ReactNode }) {
@@ -18,7 +18,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
 
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
-  if (state.me && state.services) return <><Header staff={state.me} onSignOut={signOut} />{children(state.me, state.services)}</>;
+  if (state.me && state.services) return <><Header staff={state.me} onSignOut={signOut} />{children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck })}</>;
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={refresh} />}</div></main></>;
 }
 

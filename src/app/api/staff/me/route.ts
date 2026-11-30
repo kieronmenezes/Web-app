@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { currentStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
-import { hostawayConfigured } from "@/lib/hostaway";
+import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
 
 export const dynamic = "force-dynamic";
 
@@ -20,5 +20,6 @@ export const GET = handle(async () => {
       alerts: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
       hostaway: hostawayConfigured(),
     } : undefined,
+    hostawayCheck: me?.is_admin && !hostawayConfigured() ? hostawayDiagnosis() : undefined,
   });
 });
