@@ -2,16 +2,17 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { deleteVideoFiles } from "@/lib/videos";
+import { syncQuantity } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
 /** Update a property's details, its assistant notes, or hide it from guests. */
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  await requireStaff(true);
+  const me = await requireStaff(true);
   const { id } = await ctx.params;
   const body = await req.json().catch(() => ({}));
   const s = await db();
-  const [cur] = await s`select * from properties where id = ${id}`;
+  const [cur] = await s`select * from properties where id = ${id} and account_id = ${me.account_id}`;
   if (!cur) bad("That property doesn't exist.", 404);
   const name = body.name !== undefined ? str(body.name, 120, "Property name") : cur.name;
   const city = body.city !== undefined ? str(body.city, 80, "City", false) : cur.city;
@@ -19,15 +20,18 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const notes = body.notes !== undefined ? str(body.notes, 8000, "Notes", false) : cur.notes;
   const active = typeof body.active === "boolean" ? body.active : cur.active;
   const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active} where id = ${id} returning *`;
+  if (active !== cur.active) await syncQuantity(me.account_id);
   return json({ property: p });
 });
 
 /** Permanently remove a property and all of its reports, chats and photos. */
 export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  await requireStaff(true);
+  const me = await requireStaff(true);
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That property doesn't exist.", 404);
   const s = await db();
+  const [own] = await s`select 1 from properties where id = ${id} and account_id = ${me.account_id}`;
+  if (!own) bad("That property doesn't exist.", 404);
   const videoUrls = (await s<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
   const deleted = await s.begin(async (tx) => {
     const reports = await tx`delete from issues where property_id = ${id} returning id`;
@@ -36,5 +40,6 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   });
   if (!deleted) bad("That property doesn't exist.", 404);
   await deleteVideoFiles(videoUrls);
+  await syncQuantity(me.account_id);
   return json(deleted);
 });

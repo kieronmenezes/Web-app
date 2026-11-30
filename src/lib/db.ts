@@ -143,6 +143,46 @@ create table if not exists videos (
 );
 create index if not exists videos_issue_idx on videos(issue_id);
 
+create table if not exists accounts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  is_owner boolean not null default false,       -- the TrustiHost account itself: never billed
+  plan_status text not null default 'incomplete', -- incomplete | trialing | active | past_due | canceled | unpaid
+  trial_ends_at timestamptz,
+  period_ends_at timestamptz,
+  cancel_at timestamptz,
+  stripe_customer_id text,
+  stripe_subscription_id text,
+  stripe_item_id text,
+  billed_quantity int,
+  had_trial boolean not null default false,
+  synced_at timestamptz,
+  alert_calls boolean not null default false,     -- phone-call alerts (owner account only by default)
+  hostaway_account_id text,
+  hostaway_api_key_enc text,
+  created_at timestamptz not null default now()
+);
+alter table properties add column if not exists account_id uuid references accounts(id);
+alter table technicians add column if not exists account_id uuid references accounts(id);
+create index if not exists properties_account_idx on properties(account_id);
+create index if not exists technicians_account_idx on technicians(account_id);
+alter table properties drop constraint if exists properties_hostaway_id_key;
+create unique index if not exists properties_account_hostaway_idx on properties(account_id, hostaway_id);
+
+-- Everything created before accounts existed belongs to the TrustiHost owner account.
+do $$
+declare a uuid;
+begin
+  if exists (select 1 from technicians where account_id is null) or exists (select 1 from properties where account_id is null) then
+    select id into a from accounts where is_owner limit 1;
+    if a is null then
+      insert into accounts (name, is_owner, plan_status, alert_calls) values ('TrustiHost', true, 'active', true) returning id into a;
+    end if;
+    update technicians set account_id = a where account_id is null;
+    update properties set account_id = a where account_id is null;
+  end if;
+end $$;
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

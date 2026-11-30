@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str, readPhotos } from "@/lib/http";
-import { addMessage, loadIssue } from "@/lib/issues";
+import { addMessage, staffIssue } from "@/lib/issues";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -10,8 +10,7 @@ export const maxDuration = 30;
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireStaff();
   const { id } = await ctx.params;
-  const issue = await loadIssue(id);
-  if (!issue) bad("That job doesn't exist.", 404);
+  const issue = await staffIssue(id, me);
   if (issue.status === "fixed" || issue.status === "resolved") bad("This job is already closed.", 409);
   const form = await req.formData().catch(() => bad("Send the fix details as a form."));
   const note = str(form.get("note"), 2000, "What you did");

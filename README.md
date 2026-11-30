@@ -20,6 +20,18 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 - **Team** page: add technicians, set who gets alerts, reset passwords.
 - Light, dark or automatic colour mode on every page.
 
+## Selling it to other hosts
+
+Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout page, and get a 30-day free trial. After that Stripe charges **£2.50 per listing per month**, where listings means properties shown to guests (minimum 1).
+
+- Each host has a separate account: their own properties, team, jobs and Hostaway connection. They never see each other's data.
+- Other hosts' teams get **text alerts only**. Phone calls stay on for the TrustiHost account.
+- If a host's trial ends without payment, or they cancel, their QR codes pause ("Reporting is paused for this property") and their portal shows only the Billing page. Nothing is deleted, and restarting switches everything back on.
+- Hosts manage their card, invoices and cancellation through Stripe's billing page (the **Billing** tab).
+- The TrustiHost account (the first one created) is never billed and has a **Hosts** tab listing every host, their plan, listings and estimated monthly revenue.
+
+Stripe setup: add `STRIPE_SECRET_KEY`, then in Stripe go to **Settings → Billing → Customer portal** and click **Save** once, so the "Manage billing" page works. No webhook or product setup is needed.
+
 ## Setting it up (about 30 minutes)
 
 You need accounts with: **GitHub** (this code), **Vercel** (hosting, free tier is fine), **Anthropic** (the AI), and **Twilio** (texts and calls). Neon (the database) is created from inside Vercel.

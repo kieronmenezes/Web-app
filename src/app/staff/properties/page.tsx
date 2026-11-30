@@ -1,16 +1,16 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import StaffGate, { type Me, type Services } from "@/components/StaffGate";
+import StaffGate, { type Account, type Me, type Services } from "@/components/StaffGate";
 import { api } from "@/components/client";
 
 type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number };
 type Repeat = { property: string; category: string; n: number };
 
 export default function PropertiesPage() {
-  return <StaffGate>{(me, services) => <main className="wrap"><div className="wide"><Properties me={me} services={services} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, services, account, refresh) => <main className="wrap"><div className="wide"><Properties me={me} services={services} account={account} refresh={refresh} /></div></main>}</StaffGate>;
 }
 
-function Properties({ me, services }: { me: Me; services: Services }) {
+function Properties({ me, services, account, refresh }: { me: Me; services: Services; account: Account; refresh: () => void }) {
   const [list, setList] = useState<Prop[] | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [err, setErr] = useState("");
@@ -38,7 +38,9 @@ function Properties({ me, services }: { me: Me; services: Services }) {
         <button className="btn primary" onClick={() => setAdding(true)}>Add property</button>
       </>}
     </div>
-    {!services.hostaway && me.is_admin && (
+    {me.is_admin && !account.isOwner && <HostawayConnect account={account} onChange={refresh} />}
+    {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a month for each listing shown to guests. Untick &quot;Show this property to guests&quot; on any you don&apos;t want to pay for.</p>}
+    {!services.hostaway && me.is_admin && account.isOwner && (
       <div className="banner">
         <p><b>Hostaway isn&apos;t connected yet.</b> This version of the site is missing: {services.hostawayCheck?.missing.join(" and ") || "HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY"}.</p>
         <p style={{ marginTop: 6 }}>{services.hostawayCheck?.found.length
@@ -144,5 +146,40 @@ function DeleteProperty({ p, onDone }: { p: Prop; onDone: () => void }) {
         <button type="button" className="btn small" onClick={() => setConfirm(false)}>Cancel</button>
       </div>
     </div>
+  );
+}
+
+function HostawayConnect({ account, onChange }: { account: Account; onChange: () => void }) {
+  const [open, setOpen] = useState(!account.hostawayConnected);
+  const [id, setId] = useState(account.hostawayAccountId ?? "");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async (body: Record<string, unknown>) => {
+    setBusy(true); setErr("");
+    try { await api("/api/staff/hostaway", { body }); setKey(""); setOpen(false); onChange(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  if (account.hostawayConnected && !open) return (
+    <div className="row small muted">
+      <span>Hostaway connected (Account ID {account.hostawayAccountId}).</span>
+      <button className="btn small" onClick={() => setOpen(true)}>Change</button>
+      <button className="btn small" disabled={busy} onClick={() => save({ disconnect: true })}>Disconnect</button>
+    </div>
+  );
+  return (
+    <form className="panel" onSubmit={(e) => { e.preventDefault(); save({ accountId: id, apiKey: key }); }}>
+      <h3>Connect Hostaway</h3>
+      <p className="muted small">Import your listings automatically. In Hostaway, go to Settings → Hostaway API → Create, then copy the Account ID and API key here. Your key is stored encrypted and is never shown again.</p>
+      <div className="row">
+        <div className="field" style={{ flex: "0 1 200px" }}><label htmlFor="ha-id">Account ID</label><input id="ha-id" type="text" inputMode="numeric" value={id} onChange={(e) => setId(e.target.value)} /></div>
+        <div className="field grow"><label htmlFor="ha-key">API key</label><input id="ha-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></div>
+      </div>
+      {err && <p className="callout">{err}</p>}
+      <div className="row">
+        <button className="btn primary" disabled={busy || !id.trim() || !key.trim()}>{busy ? "Saving…" : "Save and connect"}</button>
+        {account.hostawayConnected && <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>}
+      </div>
+    </form>
   );
 }

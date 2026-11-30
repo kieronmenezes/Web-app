@@ -1,0 +1,164 @@
+import Stripe from "stripe";
+import { db } from "./db";
+import { HttpError } from "./errors";
+
+/**
+ * Host subscriptions through Stripe: £2.50 per listing per month, 30-day free trial, card taken at sign-up.
+ * Needs STRIPE_SECRET_KEY. Status is refreshed from Stripe when a host's pages or guests use the account
+ * (at most every 15 minutes), so no webhook setup is needed.
+ */
+
+export const PRICE_PENCE = 250;
+export const TRIAL_DAYS = 30;
+export const USABLE = ["trialing", "active", "past_due"];
+const SYNC_EVERY_MS = 15 * 60 * 1000;
+
+export type Account = {
+  id: string; name: string; is_owner: boolean; plan_status: string;
+  trial_ends_at: Date | null; period_ends_at: Date | null; cancel_at: Date | null;
+  stripe_customer_id: string | null; stripe_subscription_id: string | null; stripe_item_id: string | null;
+  billed_quantity: number | null; had_trial: boolean; synced_at: Date | null; alert_calls: boolean;
+  hostaway_account_id: string | null; hostaway_api_key_enc: string | null; created_at: Date;
+};
+
+let client: Stripe | null = null;
+export const billingConfigured = () => !!process.env.STRIPE_SECRET_KEY;
+function stripe() {
+  if (!process.env.STRIPE_SECRET_KEY) throw new HttpError(503, "Payments aren't set up yet (STRIPE_SECRET_KEY is missing).");
+  if (!client) {
+    const host = process.env.STRIPE_API_HOST; // only for local testing against a mock
+    client = new Stripe(process.env.STRIPE_SECRET_KEY, host ? { host, protocol: "http", port: Number(process.env.STRIPE_API_PORT || 80) } : {});
+  }
+  return client;
+}
+
+export async function getAccount(id: string): Promise<Account | null> {
+  const s = await db();
+  const [a] = await s<Account[]>`select * from accounts where id = ${id}`;
+  return a ?? null;
+}
+
+export const isUsable = (a: Account) => a.is_owner || USABLE.includes(a.plan_status);
+
+export async function activeListings(accountId: string) {
+  const s = await db();
+  const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from properties where account_id = ${accountId} and active`;
+  return n;
+}
+
+function fromSub(sub: Stripe.Subscription) {
+  const item = sub.items.data[0];
+  const periodEnd = (item as unknown as { current_period_end?: number })?.current_period_end
+    ?? (sub as unknown as { current_period_end?: number }).current_period_end;
+  return {
+    status: sub.status,
+    trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null,
+    periodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
+    cancelAt: sub.cancel_at ? new Date(sub.cancel_at * 1000) : null,
+    itemId: item?.id ?? null,
+    quantity: item?.quantity ?? null,
+  };
+}
+
+async function saveSub(accountId: string, sub: Stripe.Subscription, customerId?: string) {
+  const f = fromSub(sub);
+  const s = await db();
+  await s`update accounts set plan_status = ${f.status}, trial_ends_at = ${f.trialEnd}, period_ends_at = ${f.periodEnd},
+    cancel_at = ${f.cancelAt}, stripe_subscription_id = ${sub.id}, stripe_item_id = ${f.itemId}, billed_quantity = ${f.quantity},
+    stripe_customer_id = coalesce(${customerId ?? null}, stripe_customer_id),
+    had_trial = had_trial or ${!!f.trialEnd}, synced_at = now() where id = ${accountId}`;
+}
+
+/** Refreshes an account's plan from Stripe if it's been a while. Returns the latest account. */
+export async function syncAccount(a: Account, force = false): Promise<Account> {
+  if (a.is_owner || !a.stripe_subscription_id || !billingConfigured()) return a;
+  if (!force && a.synced_at && Date.now() - new Date(a.synced_at).getTime() < SYNC_EVERY_MS) return a;
+  try {
+    const sub = await stripe().subscriptions.retrieve(a.stripe_subscription_id);
+    await saveSub(a.id, sub);
+    return (await getAccount(a.id)) ?? a;
+  } catch (e) {
+    console.error("stripe sync failed", e);
+    return a; // keep the last known status if Stripe is unreachable
+  }
+}
+
+/** Starts the subscription: Stripe Checkout takes the card and begins the free trial. */
+export async function startCheckout(a: Account, email: string, origin: string) {
+  if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
+  if (a.stripe_subscription_id && USABLE.includes(a.plan_status)) throw new HttpError(409, "You already have a subscription. Use Manage billing to change it.");
+  const st = stripe();
+  let customer = a.stripe_customer_id;
+  if (!customer) {
+    customer = (await st.customers.create({ email, name: a.name, metadata: { account_id: a.id } })).id;
+    const s = await db();
+    await s`update accounts set stripe_customer_id = ${customer} where id = ${a.id}`;
+  }
+  const quantity = Math.max(1, await activeListings(a.id));
+  const session = await st.checkout.sessions.create({
+    mode: "subscription",
+    customer,
+    client_reference_id: a.id,
+    line_items: [{
+      quantity,
+      price_data: {
+        currency: "gbp",
+        unit_amount: PRICE_PENCE,
+        recurring: { interval: "month" },
+        product_data: { name: "TrustiHost Maintenance Portal (per listing)" },
+      },
+    }],
+    subscription_data: { metadata: { account_id: a.id }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
+    payment_method_collection: "always",
+    allow_promotion_codes: true,
+    success_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${origin}/staff/billing?cancelled=1`,
+  });
+  if (!session.url) throw new HttpError(502, "Stripe didn't return a checkout page. Try again.");
+  return session.url;
+}
+
+/** Called when the host comes back from Stripe Checkout. */
+export async function completeCheckout(a: Account, sessionId: string) {
+  const st = stripe();
+  const session = await st.checkout.sessions.retrieve(sessionId, { expand: ["subscription"] });
+  if (session.client_reference_id !== a.id) throw new HttpError(403, "That payment session belongs to a different account.");
+  const sub = session.subscription;
+  if (!sub || typeof sub === "string") throw new HttpError(409, "Stripe hasn't finished setting up the subscription. Refresh in a moment.");
+  await saveSub(a.id, sub, typeof session.customer === "string" ? session.customer : session.customer?.id);
+}
+
+/** Opens Stripe's billing page where hosts update their card, see invoices or cancel. */
+export async function portalUrl(a: Account, origin: string) {
+  if (!a.stripe_customer_id) throw new HttpError(409, "Start your subscription first.");
+  const s = await stripe().billingPortal.sessions.create({ customer: a.stripe_customer_id, return_url: `${origin}/staff/billing` });
+  return s.url;
+}
+
+/** Keeps the Stripe quantity equal to the number of listings shown to guests (minimum 1). */
+export async function syncQuantity(accountId: string) {
+  try {
+    const a = await getAccount(accountId);
+    if (!a || a.is_owner || !a.stripe_item_id || !billingConfigured() || !USABLE.includes(a.plan_status)) return;
+    const quantity = Math.max(1, await activeListings(accountId));
+    if (quantity === a.billed_quantity) return;
+    await stripe().subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: "create_prorations" });
+    const s = await db();
+    await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
+  } catch (e) {
+    console.error("couldn't update listing count in Stripe", e);
+  }
+}
+
+/** Guests can only start new reports while the host's subscription or trial is running. */
+export async function reportingOpen(accountId: string) {
+  const a = await getAccount(accountId);
+  return !!a && isUsable(await syncAccount(a));
+}
+export async function requireReportingOpen(accountId: string) {
+  if (!(await reportingOpen(accountId))) throw new HttpError(403, "Reporting is paused for this property. Please contact your host directly.");
+}
+
+export function originOf(req: Request) {
+  return (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
+}

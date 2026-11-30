@@ -55,31 +55,36 @@ async function send(issueId: string, people: Recipient[], sms: string | null, sp
   }
 }
 
-async function alertTeam() {
+/** The host's team members who get alerts, and whether that host gets phone calls (TrustiHost's own account) or texts only. */
+async function alertTeam(accountId: string) {
   const s = await db();
-  return s<Recipient[]>`select id, name, phone from technicians where active and receive_alerts and phone <> ''`;
+  const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and phone <> ''`;
+  const [a] = await s<{ alert_calls: boolean }[]>`select alert_calls from accounts where id = ${accountId}`;
+  return { people, calls: !!a?.alert_calls };
 }
 
 const severityWord = (sev: string) => (sev === "emergency" ? "EMERGENCY" : sev === "urgent" ? "Urgent" : "New");
 
 /** Every new guest report: text and call the whole team. */
-export async function alertNewReport(i: { id: string; ref: number; property: string; title: string; severity: string; category: string }) {
+export async function alertNewReport(i: { id: string; ref: number; property: string; title: string; severity: string; category: string; accountId: string }) {
   const url = portalUrl(`/staff?issue=${i.id}`);
   const sms = `TrustiHost ${severityWord(i.severity)} report MX-${i.ref} at ${i.property}: ${i.title}. Check the TrustiHost Maintenance Portal: ${url}`;
   const speech = `Hello, this is the TrustiHost maintenance bot. ${i.severity === "emergency" ? "This is an emergency. " : ""}A guest at ${i.property} has reported a ${i.category} issue: ${i.title}. You need to check the TrustiHost Maintenance Portal.`;
-  await send(i.id, await alertTeam(), sms, speech);
+  const team = await alertTeam(i.accountId);
+  await send(i.id, team.people, sms, team.calls ? speech : null);
 }
 
 /** The assistant could not fix it: text the whole team. */
-export async function alertEscalated(i: { id: string; ref: number; property: string; title: string; entry: string | null; availability: string | null }) {
+export async function alertEscalated(i: { id: string; ref: number; property: string; title: string; entry: string | null; availability: string | null; accountId: string }) {
   const sms = `TrustiHost: MX-${i.ref} at ${i.property} needs a technician (the assistant couldn't fix it). ${i.title}.${i.entry ? " Entry: " + i.entry + "." : ""}${i.availability ? " Guest availability: " + i.availability + "." : ""} ${portalUrl(`/staff?issue=${i.id}`)}`;
-  await send(i.id, await alertTeam(), sms, null);
+  await send(i.id, (await alertTeam(i.accountId)).people, sms, null);
 }
 
 /** A job was assigned to someone: text and call that person. */
-export async function alertAssigned(i: { id: string; ref: number; property: string; title: string }, tech: Recipient) {
+export async function alertAssigned(i: { id: string; ref: number; property: string; title: string; accountId: string }, tech: Recipient) {
   if (!tech.phone) return;
   const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(`/staff?issue=${i.id}`)}`;
   const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check the TrustiHost Maintenance Portal.`;
-  await send(i.id, [tech], sms, speech);
+  const { calls } = await alertTeam(i.accountId);
+  await send(i.id, [tech], sms, calls ? speech : null);
 }

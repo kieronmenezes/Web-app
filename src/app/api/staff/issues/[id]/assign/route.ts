@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addMessage, loadIssue } from "@/lib/issues";
+import { addMessage, staffIssue } from "@/lib/issues";
 import { alertAssigned } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
@@ -12,19 +12,18 @@ export const maxDuration = 30;
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireStaff();
   const { id } = await ctx.params;
-  const issue = await loadIssue(id);
-  if (!issue) bad("That job doesn't exist.", 404);
+  const issue = await staffIssue(id, me);
   if (issue.status === "fixed" || issue.status === "resolved") bad("This job is closed. Reopen it first.", 409);
   const body = await req.json().catch(() => ({}));
   const techId = typeof body.techId === "string" ? body.techId : me.id;
   const s = await db();
-  const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and active`;
+  const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and account_id = ${me.account_id} and active`;
   if (!tech) bad("Choose an active team member.");
   await s`update issues set assigned_tech_id = ${tech.id}, assigned_at = now(),
     status = case when status in ('troubleshooting', 'escalated') then 'assigned' else status end,
     escalated_at = coalesce(escalated_at, now()), updated_at = now() where id = ${id}`;
   const first = tech.name.split(/\s+/)[0];
   await addMessage(issue, "system", `${first} from the maintenance team is handling this.`);
-  if (tech.id !== me.id) after(() => alertAssigned({ id, ref: issue.ref, property: issue.property_name, title: issue.title }, tech));
+  if (tech.id !== me.id) after(() => alertAssigned({ id, ref: issue.ref, property: issue.property_name, title: issue.title, accountId: issue.account_id }, tech));
   return json({ ok: true });
 });

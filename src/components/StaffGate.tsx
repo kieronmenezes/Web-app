@@ -1,14 +1,21 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import Header from "./Header";
 import { api } from "./client";
 
-export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean };
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Account = {
+  id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
+  cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingReady: boolean;
+  hostawayConnected: boolean; hostawayAccountId: string | null; textAlertsOnly: boolean;
+};
 export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
-type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
+type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; account?: Account; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
-export default function StaffGate({ children }: { children: (me: Me, services: Services) => React.ReactNode }) {
+export default function StaffGate({ children }: { children: (me: Me, services: Services, account: Account, refresh: () => void) => React.ReactNode }) {
+  const path = usePathname();
   const [state, setState] = useState<MeResp | null>(null);
   const [err, setErr] = useState("");
   const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
@@ -18,8 +25,28 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
 
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
-  if (state.me && state.services) return <><Header staff={state.me} onSignOut={signOut} />{children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck })}</>;
+  if (state.me && state.services && state.account) {
+    const blocked = !state.account.usable && path !== "/staff/billing";
+    return <><Header staff={state.me} onSignOut={signOut} />{blocked
+      ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</>;
+  }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={refresh} />}</div></main></>;
+}
+
+function Paused({ me, account }: { me: Me; account: Account }) {
+  const neverStarted = !account.hasSubscription;
+  return (
+    <section className="panel">
+      <span className="label">{account.name}</span>
+      <h1>{neverStarted ? "Start your free trial" : "Your subscription has ended"}</h1>
+      <p className="muted">{neverStarted
+        ? "Add a card to start your 30-day free trial. You won't be charged until the trial ends, and you can cancel any time before then."
+        : "Your properties' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
+      {me.is_admin ? <a className="btn primary big" href="/staff/billing">{neverStarted ? "Start free trial" : "Go to billing"}</a>
+        : <p className="callout">Ask an admin on your team to sort out billing.</p>}
+    </section>
+  );
 }
 
 function Login({ done }: { done: () => void }) {
@@ -36,6 +63,7 @@ function Login({ done }: { done: () => void }) {
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="muted small">Forgotten your password? Ask an admin to set a new one on the Team page.</p>
+      <p className="muted small">New to TrustiHost? <a href="/hosts">Start a 30-day free trial</a></p>
     </form>
   );
 }

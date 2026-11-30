@@ -6,10 +6,10 @@ import { api } from "@/components/client";
 type Tech = { id: string; name: string; email: string; phone: string; is_admin: boolean; receive_alerts: boolean; active: boolean; open_jobs: number };
 
 export default function TeamPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="wide"><Team me={me} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, _s, account) => <main className="wrap"><div className="wide"><Team me={me} calls={!account.textAlertsOnly} /></div></main>}</StaffGate>;
 }
 
-function Team({ me }: { me: Me }) {
+function Team({ me, calls }: { me: Me; calls: boolean }) {
   const [team, setTeam] = useState<Tech[] | null>(null);
   const [err, setErr] = useState("");
   const [adding, setAdding] = useState(false);
@@ -27,7 +27,9 @@ function Team({ me }: { me: Me }) {
       <div className="field grow" style={{ gap: 4 }}><span className="label">Team</span><h1>Maintenance team</h1></div>
       {me.is_admin && <button className="btn primary" onClick={() => setAdding(true)}>Add team member</button>}
     </div>
-    <p className="muted">Everyone with &quot;Alerts&quot; on gets a text message and a phone call for every new guest report, and a text when the assistant hands a job over. People also get a text and call when a job is assigned to them.</p>
+    <p className="muted">{calls
+      ? <>Everyone with &quot;Alerts&quot; on gets a text message and a phone call for every new guest report, and a text when the assistant hands a job over. People also get a text and call when a job is assigned to them.</>
+      : <>Everyone with &quot;Alerts&quot; on gets a text message for every new guest report and when the assistant hands a job over. People also get a text when a job is assigned to them.</>}</p>
     {err && <p className="callout">{err}</p>}
     {adding && <AddForm onDone={() => { setAdding(false); load(); }} onCancel={() => setAdding(false)} />}
     {team === null ? <p className="muted">Loading…</p> : (

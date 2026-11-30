@@ -175,3 +175,4 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .hero-band h1 { color: #fff }
 .hero-band p { color: var(--brand-deep); font-weight: 600 }
 .hero-band .label { color: var(--brand-deep); opacity: .8 }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }

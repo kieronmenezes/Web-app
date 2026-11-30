@@ -5,18 +5,18 @@ import { handle, json, bad, str } from "@/lib/http";
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
-  await requireStaff();
+  const me = await requireStaff();
   const s = await db();
   const team = await s`
     select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active,
       (select count(*)::int from issues i where i.assigned_tech_id = t.id and i.status in ('assigned','on_the_way')) as open_jobs
-    from technicians t order by t.active desc, t.name`;
+    from technicians t where t.account_id = ${me.account_id} order by t.active desc, t.name`;
   return json({ team });
 });
 
 /** Admin adds a team member with a starting password to pass on to them. */
 export const POST = handle(async (req: Request) => {
-  await requireStaff(true);
+  const me = await requireStaff(true);
   const body = await req.json().catch(() => ({}));
   const name = str(body.name, 80, "Name");
   const email = str(body.email, 200, "Email").toLowerCase();
@@ -26,8 +26,8 @@ export const POST = handle(async (req: Request) => {
   if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
   if (phone && !/^\+[1-9]\d{6,14}$/.test(phone.replace(/[\s-]/g, ""))) bad("Enter the mobile number in international format, like +447700900123.");
   const s = await db();
-  if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("Someone on the team already uses that email.", 409);
-  const [t] = await s`insert into technicians (name, email, phone, password_hash, is_admin)
-    values (${name}, ${email}, ${phone.replace(/[\s-]/g, "")}, ${await hashPassword(password)}, ${body.isAdmin === true}) returning id`;
+  if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
+  const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin)
+    values (${me.account_id}, ${name}, ${email}, ${phone.replace(/[\s-]/g, "")}, ${await hashPassword(password)}, ${body.isAdmin === true}) returning id`;
   return json({ id: t.id }, 201);
 });

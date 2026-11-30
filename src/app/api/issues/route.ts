@@ -7,6 +7,7 @@ import { triage, translate } from "@/lib/ai";
 import { runAssistant } from "@/lib/issues";
 import { alertNewReport } from "@/lib/alerts";
 import { CATEGORIES } from "@/lib/categories";
+import { requireReportingOpen } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,8 +28,9 @@ export const POST = handle(async (req: Request) => {
   const frames = await readPhotos(form, "frames", 2); // still frames from the guest's videos, so the assistant can see them
 
   const s = await db();
-  const [property] = await s<{ id: string; name: string }[]>`select id, name from properties where slug = ${slug} and active`;
+  const [property] = await s<{ id: string; name: string; account_id: string }[]>`select id, name, account_id from properties where slug = ${slug} and active`;
   if (!property) bad("That property isn't available. Choose your property again.", 404);
+  await requireReportingOpen(property.account_id);
 
   const { token, hash } = newGuestToken();
   const [issue] = await s<{ id: string; ref: number }[]>`
@@ -51,7 +53,7 @@ export const POST = handle(async (req: Request) => {
     ]);
     await s`update issues set severity = ${t.severity}, description_en = ${descEn ? `${titleEn ? titleEn + "\n\n" : ""}${descEn}` : null} where id = ${issue.id}`;
     await Promise.allSettled([
-      alertNewReport({ id: issue.id, ref: issue.ref, property: property.name, title: titleEn ?? title, severity: t.severity, category }),
+      alertNewReport({ id: issue.id, ref: issue.ref, property: property.name, title: titleEn ?? title, severity: t.severity, category, accountId: property.account_id }),
       runAssistant(issue.id),
     ]);
   });

@@ -11,7 +11,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (!me.is_admin && me.id !== id) bad("Only an admin can change other team members.", 403);
   const body = await req.json().catch(() => ({}));
   const s = await db();
-  const [cur] = await s`select * from technicians where id = ${id}`;
+  const [cur] = await s`select * from technicians where id = ${id} and account_id = ${me.account_id}`;
   if (!cur) bad("That team member doesn't exist.", 404);
   const name = body.name !== undefined ? str(body.name, 80, "Name") : cur.name;
   let phone = body.phone !== undefined ? str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "") : cur.phone;

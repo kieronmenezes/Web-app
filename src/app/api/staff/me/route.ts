@@ -4,24 +4,34 @@ import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
 import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
 import { videosConfigured } from "@/lib/videos";
+import { activeListings, billingConfigured, getAccount, isUsable, syncAccount, PRICE_PENCE } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
-/** Who is signed in, and whether first-run setup is still needed. */
+/** Who is signed in, their host account and plan, and whether first-run setup is still needed. */
 export const GET = handle(async () => {
   const s = await db();
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from technicians`;
   const me = await currentStaff();
+  const raw = me ? await getAccount(me.account_id) : null;
+  const a = raw ? await syncAccount(raw) : null;
   return json({
     me,
     needsSetup: n === 0,
     setupNeedsCode: !!process.env.SETUP_CODE,
+    account: a ? {
+      id: a.id, name: a.name, isOwner: a.is_owner, status: a.plan_status, usable: isUsable(a),
+      trialEndsAt: a.trial_ends_at, periodEndsAt: a.period_ends_at, cancelAt: a.cancel_at, hasSubscription: !!a.stripe_subscription_id,
+      listings: await activeListings(a.id), pricePence: PRICE_PENCE, billingReady: billingConfigured(),
+      hostawayConnected: hostawayConfigured(a), hostawayAccountId: a.is_owner ? null : a.hostaway_account_id,
+      textAlertsOnly: !a.alert_calls,
+    } : undefined,
     services: me ? {
       ai: aiConfigured(),
       alerts: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
-      hostaway: hostawayConfigured(),
+      hostaway: hostawayConfigured(a),
       videos: videosConfigured(),
     } : undefined,
-    hostawayCheck: me?.is_admin && !hostawayConfigured() ? hostawayDiagnosis() : undefined,
+    hostawayCheck: me?.is_admin && a?.is_owner && !hostawayConfigured(a) ? hostawayDiagnosis() : undefined,
   });
 });

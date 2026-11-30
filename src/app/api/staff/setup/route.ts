@@ -24,7 +24,10 @@ export const POST = handle(async (req: Request) => {
     await tx`lock table technicians in exclusive mode`;
     const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from technicians`;
     if (n > 0) return null;
-    const [t] = await tx<{ id: string }[]>`insert into technicians (name, email, phone, password_hash, is_admin) values (${name}, ${email}, ${phone}, ${await hashPassword(password)}, true) returning id`;
+    // The very first account is TrustiHost itself: never billed, gets phone-call alerts, sees the owner dashboard.
+    const [owner] = await tx<{ id: string }[]>`select id from accounts where is_owner limit 1`;
+    const accountId = owner?.id ?? (await tx<{ id: string }[]>`insert into accounts (name, is_owner, plan_status, alert_calls) values ('TrustiHost', true, 'active', true) returning id`)[0].id;
+    const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${accountId}, ${name}, ${email}, ${phone}, ${await hashPassword(password)}, true) returning id`;
     return t;
   });
   if (!created) bad("Setup is already done. Sign in instead.", 409);

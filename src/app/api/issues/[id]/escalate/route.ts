@@ -26,6 +26,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   await s`update issues set status = 'escalated', escalated_at = now(), entry_permission = ${entry}, availability = ${availability},
     guest_phone = case when ${phone} <> '' then ${phone} else guest_phone end, updated_at = now() where id = ${id}`;
   await addMessage(issue, "system", "Sent to the maintenance team. A technician will reply here.");
-  after(() => alertEscalated({ id, ref: issue.ref, property: issue.property_name, title: issue.title, entry, availability }));
+  after(() => alertEscalated({ id, ref: issue.ref, property: issue.property_name, title: issue.title, entry, availability, accountId: issue.account_id }));
   return json({ ok: true });
 });

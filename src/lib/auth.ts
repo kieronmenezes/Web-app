@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { db } from "./db";
 import { HttpError, ConfigError } from "./errors";
+import { getAccount, isUsable, syncAccount } from "./billing";
 export { HttpError, ConfigError };
 
 const COOKIE = "th_staff";
@@ -15,7 +16,7 @@ function secret() {
 }
 const key = () => new TextEncoder().encode(secret());
 
-export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean };
+export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; account_id: string; account_name: string; is_owner: boolean };
 
 export async function hashPassword(pw: string) {
   return bcrypt.hash(pw, 11);
@@ -52,17 +53,33 @@ export async function currentStaff(): Promise<Staff | null> {
     if (typeof payload.sub !== "string") return null;
     const s = await db();
     const rows = await s<Staff[]>`
-      select id, name, email, phone, is_admin from technicians where id = ${payload.sub} and active`;
+      select t.id, t.name, t.email, t.phone, t.is_admin, t.account_id, a.name as account_name, a.is_owner
+      from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
     return rows[0] ?? null;
   } catch {
     return null;
   }
 }
 
-export async function requireStaff(admin = false): Promise<Staff> {
+/**
+ * The signed-in team member. Unless `allowInactive`, also requires the host's subscription (or free trial)
+ * to be running, so an expired account can only reach its billing page.
+ */
+export async function requireStaff(admin = false, opts: { allowInactive?: boolean } = {}): Promise<Staff> {
   const me = await currentStaff();
   if (!me) throw new HttpError(401, "Sign in to the maintenance portal first.");
   if (admin && !me.is_admin) throw new HttpError(403, "Only an admin can do this.");
+  if (!opts.allowInactive && !me.is_owner) {
+    const a = await getAccount(me.account_id);
+    if (!a || !isUsable(await syncAccount(a))) throw new HttpError(402, "Your TrustiHost subscription isn't active. An admin can restart it on the Billing page.");
+  }
+  return me;
+}
+
+/** Only the TrustiHost owner's admins (for the owner dashboard). */
+export async function requireOwner(): Promise<Staff> {
+  const me = await requireStaff(true);
+  if (!me.is_owner) throw new HttpError(404, "Not found.");
   return me;
 }
 

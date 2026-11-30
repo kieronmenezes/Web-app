@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Header from "@/components/Header";
 import { api, savedReports, ago, type SavedReport } from "@/components/client";
@@ -8,16 +7,19 @@ import { api, savedReports, ago, type SavedReport } from "@/components/client";
 type Prop = { name: string; slug: string; city: string };
 
 export default function Home() {
-  const router = useRouter();
+  const [q, setQ] = useState("");
   const [props, setProps] = useState<Prop[] | null>(null);
   const [err, setErr] = useState("");
-  const [pick, setPick] = useState("");
   const [mine, setMine] = useState<SavedReport[]>([]);
 
+  useEffect(() => { setMine(savedReports()); }, []);
   useEffect(() => {
-    setMine(savedReports());
-    api<{ properties: Prop[] }>("/api/properties").then((d) => setProps(d.properties)).catch((e) => setErr(e.message));
-  }, []);
+    if (q.trim().length < 2) { setProps(null); return; }
+    const t = setTimeout(() => {
+      api<{ properties: Prop[] }>(`/api/properties?q=${encodeURIComponent(q.trim())}`).then((d) => { setProps(d.properties); setErr(""); }).catch((e) => setErr(e.message));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
 
   return (
     <>
@@ -32,20 +34,14 @@ export default function Home() {
 
           <section className="panel">
             <h3>Where are you staying?</h3>
+            <p className="muted small">The quickest way is to scan the QR code in your property. Or search for it here:</p>
+            <div className="field"><label htmlFor="find">Property name or street</label>
+              <input id="find" type="text" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Camden or Rotherhithe" /></div>
             {err && <p className="callout">{err}</p>}
-            {props === null && !err && <p className="muted">Loading properties…</p>}
-            {props && props.length === 0 && <p className="muted">No properties are set up yet. If you&apos;re a guest, scan the QR code in your property instead.</p>}
-            {props && props.length > 0 && (
-              <form className="field" onSubmit={(e) => { e.preventDefault(); if (pick) router.push(`/p/${pick}`); }}>
-                <label htmlFor="prop">Your property</label>
-                <select id="prop" value={pick} onChange={(e) => setPick(e.target.value)}>
-                  <option value="" disabled>Choose your property</option>
-                  {props.map((p) => <option key={p.slug} value={p.slug}>{p.city ? `${p.name} · ${p.city}` : p.name}</option>)}
-                </select>
-                <button className="btn primary big" disabled={!pick}>Report an issue</button>
-              </form>
-            )}
-            <p className="muted small">Tip: there&apos;s a QR code in your property that opens this page with your property already chosen.</p>
+            {props && props.length === 0 && <p className="muted small">No matching properties. Check the spelling, or scan the QR code in your property.</p>}
+            {props && props.length > 0 && <div className="list">{props.map((p) => (
+              <Link key={p.slug} className="item" href={`/p/${p.slug}`}><span className="t">{p.name}</span><span className="pill s-troubleshooting">Report</span>{p.city && <span className="m">{p.city}</span>}</Link>
+            ))}</div>}
           </section>
 
           <section className="panel">
@@ -63,7 +59,7 @@ export default function Home() {
               </div>
             )}
           </section>
-          <p className="muted small" style={{ textAlign: "center" }}>Maintenance team? <Link href="/staff">Sign in to the portal</Link></p>
+          <p className="muted small" style={{ textAlign: "center" }}>Maintenance team? <Link href="/staff">Sign in to the portal</Link> · Run holiday lets? <Link href="/hosts">Try TrustiHost free</Link></p>
         </div>
       </main>
     </>

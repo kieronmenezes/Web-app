@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export const POST = handle(async () => {
-  await requireStaff(true);
-  return json(await syncHostaway());
+  const me = await requireStaff(true);
+  return json(await syncHostaway(me.account_id));
 });

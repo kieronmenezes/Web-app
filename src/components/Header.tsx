@@ -27,9 +27,13 @@ function ThemeSwitch() {
   );
 }
 
-export default function Header({ staff, onSignOut }: { staff?: { name: string; is_admin: boolean } | null; onSignOut?: () => void }) {
+export default function Header({ staff, onSignOut }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void }) {
   const path = usePathname();
-  const nav = staff ? [["/staff", "Queue"], ["/staff/properties", "Properties"], ["/staff/team", "Team"]] : [];
+  const nav = staff ? [
+    ["/staff", "Queue"], ["/staff/properties", "Properties"], ["/staff/team", "Team"],
+    ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
+    ...(staff.is_admin && staff.is_owner ? [["/owner", "Hosts"]] : []),
+  ] : [];
   return (
     <header className="top">
       <div className="top-in">

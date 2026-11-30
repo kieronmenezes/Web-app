@@ -1,0 +1,62 @@
+"use client";
+import { useEffect, useState } from "react";
+import StaffGate from "@/components/StaffGate";
+import { api } from "@/components/client";
+
+type Row = {
+  id: string; name: string; is_owner: boolean; plan_status: string; trial_ends_at: string | null; period_ends_at: string | null; cancel_at: string | null;
+  created_at: string; listings: number; all_properties: number; team: number; reports_30d: number; admin_email: string | null; admin_name: string | null;
+};
+const STATUS: Record<string, [string, string]> = {
+  trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
+  canceled: ["Cancelled", "sev-routine"], unpaid: ["Unpaid", "s-escalated"], incomplete: ["No card added", "sev-routine"], incomplete_expired: ["No card added", "sev-routine"],
+};
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
+
+export default function OwnerPage() {
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide">{me.is_owner && me.is_admin ? <Owner /> : <p className="callout">This page is only for TrustiHost.</p>}</div></main>}</StaffGate>;
+}
+
+function Owner() {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [price, setPrice] = useState(250);
+  const [err, setErr] = useState("");
+  useEffect(() => { api<{ accounts: Row[]; pricePence: number }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setPrice(d.pricePence); }).catch((e) => setErr(e.message)); }, []);
+  if (err) return <p className="callout">{err}</p>;
+  if (!rows) return <p className="muted">Loading…</p>;
+  const hosts = rows.filter((r) => !r.is_owner);
+  const paying = hosts.filter((r) => r.plan_status === "active" || r.plan_status === "past_due");
+  const trials = hosts.filter((r) => r.plan_status === "trialing");
+  const mrr = paying.reduce((t, r) => t + Math.max(1, r.listings) * price, 0) / 100;
+  const pipeline = trials.reduce((t, r) => t + Math.max(1, r.listings) * price, 0) / 100;
+  return (<>
+    <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Hosts</h1></div>
+    <div className="kpis">
+      <div className="kpi"><b>{hosts.length}</b><span>Host accounts</span></div>
+      <div className="kpi"><b>{paying.length}</b><span>Paying</span></div>
+      <div className="kpi"><b>{trials.length}</b><span>On free trial</span></div>
+      <div className="kpi"><b>£{mrr.toFixed(2)}</b><span>Monthly revenue</span></div>
+      <div className="kpi"><b>£{pipeline.toFixed(2)}</b><span>Monthly, if trials convert</span></div>
+    </div>
+    <p className="muted small">Revenue is estimated from listings shown to guests (minimum 1 each). Stripe has the exact figures, refunds and VAT.</p>
+    {hosts.length === 0 ? <div className="empty">No hosts have signed up yet. Share <b>/hosts</b> on your website to get the first ones.</div> : (
+      <div className="panel scroll-x" style={{ padding: 0 }}>
+        <table className="table">
+          <thead><tr><th>Host</th><th>Plan</th><th>Listings</th><th>Team</th><th>Reports (30 days)</th><th>Signed up</th></tr></thead>
+          <tbody>{hosts.map((r) => {
+            const [label, cls] = STATUS[r.plan_status] ?? [r.plan_status, "sev-routine"];
+            return (
+              <tr key={r.id}>
+                <td><b>{r.name}</b><div className="muted small">{r.admin_name}{r.admin_email ? ` · ${r.admin_email}` : ""}</div></td>
+                <td><span className={`pill ${cls}`}>{label}</span>
+                  <div className="muted small">{r.plan_status === "trialing" ? `Trial ends ${day(r.trial_ends_at)}` : r.cancel_at ? `Ends ${day(r.cancel_at)}` : (r.plan_status === "active" || r.plan_status === "past_due") && r.period_ends_at ? `Renews ${day(r.period_ends_at)}` : ""}</div></td>
+                <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">£{(Math.max(1, r.listings) * price / 100).toFixed(2)}/mo</div></td>
+                <td>{r.team}</td><td>{r.reports_30d}</td><td>{day(r.created_at)}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+    )}
+  </>);
+}

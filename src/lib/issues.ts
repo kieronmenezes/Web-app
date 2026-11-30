@@ -8,7 +8,7 @@ export type Status = (typeof STATUSES)[number];
 export const OPEN: Status[] = ["troubleshooting", "escalated", "assigned", "on_the_way"];
 
 export type IssueRow = {
-  id: string; ref: number; property_id: string; property_name: string; property_city: string; property_notes: string;
+  id: string; ref: number; property_id: string; account_id: string; property_name: string; property_city: string; property_notes: string;
   guest_name: string; guest_phone: string; guest_lang: string; guest_token_hash: string;
   category: string; title: string; description: string; description_en: string | null;
   severity: string; status: Status; ai_pending: boolean; entry_permission: string | null; availability: string | null;
@@ -21,10 +21,17 @@ export async function loadIssue(id: string): Promise<IssueRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const s = await db();
   const rows = await s<IssueRow[]>`
-    select i.*, p.name as property_name, p.city as property_city, p.notes as property_notes, t.name as assigned_name
+    select i.*, p.account_id, p.name as property_name, p.city as property_city, p.notes as property_notes, t.name as assigned_name
     from issues i join properties p on p.id = i.property_id left join technicians t on t.id = i.assigned_tech_id
     where i.id = ${id}`;
   return rows[0] ?? null;
+}
+
+/** Loads a job for a team member of the same host account, or throws 404. */
+export async function staffIssue(id: string, me: { account_id: string }): Promise<IssueRow> {
+  const issue = await loadIssue(id);
+  if (!issue || issue.account_id !== me.account_id) throw new HttpError(404, "That job doesn't exist.");
+  return issue;
 }
 
 /** Loads an issue for a guest holding its access token, or throws 404. */

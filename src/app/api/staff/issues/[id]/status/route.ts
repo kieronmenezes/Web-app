@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addMessage, loadIssue } from "@/lib/issues";
+import { addMessage, staffIssue } from "@/lib/issues";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -13,10 +13,9 @@ const NOTE: Record<string, string> = {
 
 /** Move a job to "on the way", or back to the queue. Fixing goes through /fix. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  await requireStaff();
+  const me = await requireStaff();
   const { id } = await ctx.params;
-  const issue = await loadIssue(id);
-  if (!issue) bad("That job doesn't exist.", 404);
+  const issue = await staffIssue(id, me);
   const body = await req.json().catch(() => ({}));
   const status = String(body.status);
   if (!(status in NOTE)) bad("Unknown status.");

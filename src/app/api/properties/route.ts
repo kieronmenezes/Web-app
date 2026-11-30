@@ -1,11 +1,18 @@
 import { db } from "@/lib/db";
 import { handle, json } from "@/lib/http";
+import { USABLE } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
-/** Public list of active properties for the "where are you staying?" picker. */
-export const GET = handle(async () => {
+/** Guests search for the property they're staying at (2+ letters). Only properties of running accounts are listed. */
+export const GET = handle(async (req: Request) => {
+  const q = (new URL(req.url).searchParams.get("q") || "").trim();
+  if (q.length < 2) return json({ properties: [] });
   const s = await db();
-  const rows = await s`select name, slug, city from properties where active order by name`;
+  const like = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const rows = await s`
+    select p.name, p.slug, p.city from properties p join accounts a on a.id = p.account_id
+    where p.active and (a.is_owner or a.plan_status = any(${USABLE})) and (p.name ilike ${like} or p.city ilike ${like} or p.address ilike ${like})
+    order by p.name limit 10`;
   return json({ properties: rows });
 });
