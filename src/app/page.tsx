@@ -24,10 +24,10 @@ export default function Home() {
       <Header />
       <main className="wrap">
         <div className="col">
-          <div className="field" style={{ gap: 8 }}>
+          <div className="hero-band">
             <span className="label">Guest maintenance</span>
             <h1>Something not working at your stay?</h1>
-            <p className="muted">Report it here with a photo. Our assistant will try to help you fix it straight away, and if it can&apos;t, the maintenance team takes over in the same chat.</p>
+            <p>Report it here with a photo. Our assistant will try to help you fix it straight away, and if it can&apos;t, the maintenance team takes over in the same chat.</p>
           </div>
 
           <section className="panel">

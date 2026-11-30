@@ -27,12 +27,6 @@ function ThemeSwitch() {
   );
 }
 
-const Wrench = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-    <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-  </svg>
-);
-
 export default function Header({ staff, onSignOut }: { staff?: { name: string; is_admin: boolean } | null; onSignOut?: () => void }) {
   const path = usePathname();
   const nav = staff ? [["/staff", "Queue"], ["/staff/properties", "Properties"], ["/staff/team", "Team"]] : [];
@@ -40,8 +34,9 @@ export default function Header({ staff, onSignOut }: { staff?: { name: string; i
     <header className="top">
       <div className="top-in">
         <Link className="brand" href={staff ? "/staff" : "/"}>
-          <span className="mark"><Wrench /></span>
-          <span className="brand-t"><b>TrustiHost</b><small>Maintenance Portal</small></span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="TrustiHost" width={166} height={30} />
+          <small>Maintenance Portal</small>
         </Link>
         {nav.length > 0 && (
           <nav className="nav" aria-label="Portal">

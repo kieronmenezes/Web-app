@@ -11,7 +11,11 @@ export default async function Sign({ params }: { params: Promise<{ slug: string 
   if (!p) notFound();
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", gap: 18, alignItems: "center" }}>
-      <p className="label">TrustiHost · {p.name}</p>
+      <div style={{ background: "var(--brand)", borderRadius: 20, padding: "22px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="TrustiHost" style={{ width: "min(420px, 90%)", height: "auto" }} />
+        <p style={{ color: "var(--brand-deep)", fontWeight: 800, letterSpacing: ".04em" }}>{p.name}</p>
+      </div>
       <h1 style={{ fontSize: "2.4rem" }}>Something not working?</h1>
       <p style={{ fontSize: "1.15rem", maxWidth: 460 }}>Scan this code with your phone camera to report it. Our assistant can often help straight away, and our maintenance team is on hand if not.</p>
       <img src={`/api/qr/${slug}`} alt="QR code to report a maintenance issue" width={340} height={340} style={{ background: "#fff", padding: 8, borderRadius: 12 }} />
