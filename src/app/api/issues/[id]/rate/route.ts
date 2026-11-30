@@ -1,6 +1,5 @@
-import { db } from "@/lib/db";
 import { handle, json, bad, str } from "@/lib/http";
-import { guestIssue, guestToken } from "@/lib/issues";
+import { guestIssue, guestToken, issueDb } from "@/lib/issues";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +12,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const rating = Number(body.rating);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) bad("Choose a rating from 1 to 5 stars.");
   const comment = str(body.comment, 1000, "Comment", false);
-  const s = await db();
+  const s = await issueDb(issue);
   await s`update issues set rating = ${rating}, rating_comment = ${comment || null}, updated_at = now() where id = ${id}`;
   return json({ ok: true });
 });

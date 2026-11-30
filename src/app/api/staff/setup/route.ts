@@ -31,6 +31,6 @@ export const POST = handle(async (req: Request) => {
     return t;
   });
   if (!created) bad("Setup is already done. Sign in instead.", 409);
-  await startSession(created.id);
+  await startSession(created.id, req);
   return json({ ok: true });
 });

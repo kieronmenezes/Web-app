@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { hashPassword, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { billingConfigured } from "@/lib/billing";
+import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
+import { provisionTenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +23,16 @@ export const POST = handle(async (req: Request) => {
   if (body.terms !== true) bad("Please accept the terms to continue.");
   const s = await db();
   if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("There's already an account with that email. Sign in instead.", 409);
+  const wanted = str(body.subdomain, 30, "Web address", false).toLowerCase();
+  if (wanted) { const problem = await subdomainProblem(wanted); if (problem) bad(problem, 409); }
+  const subdomain = wanted || (await suggestSubdomain(company));
   const hash = await hashPassword(password);
   const techId = await s.begin(async (tx) => {
-    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status) values (${company}, 'incomplete') returning id`;
+    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone) values (${company}, 'incomplete', ${subdomain}, ${phone || null}) returning id`;
     const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${a.id}, ${name}, ${email}, ${phone}, ${hash}, true) returning id`;
-    return t.id;
+    return { techId: t.id, accountId: a.id };
   });
-  await startSession(techId);
+  await provisionTenantDb(techId.accountId); // the host's own database; falls back to the shared one if the server won't allow it
+  await startSession(techId.techId, req);
   return json({ ok: true }, 201);
 });

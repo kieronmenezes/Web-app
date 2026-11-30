@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { PRICE_PENCE } from "@/lib/billing";
+import { tenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -10,14 +11,25 @@ export const GET = handle(async () => {
   await requireOwner();
   const s = await db();
   const accounts = await s`
-    select a.id, a.name, a.is_owner, a.plan_status, a.trial_ends_at, a.period_ends_at, a.cancel_at, a.created_at, a.billed_quantity,
+    select a.id, a.name, a.is_owner, a.db_name, a.subdomain, a.plan_status, a.trial_ends_at, a.period_ends_at, a.cancel_at, a.created_at, a.billed_quantity,
       a.stripe_customer_id,
       (select count(*)::int from properties p where p.account_id = a.id and p.active) as listings,
       (select count(*)::int from properties p where p.account_id = a.id) as all_properties,
       (select count(*)::int from technicians t where t.account_id = a.id and t.active) as team,
-      (select count(*)::int from issues i join properties p on p.id = i.property_id where p.account_id = a.id and i.created_at > now() - interval '30 days') as reports_30d,
       (select t.email from technicians t where t.account_id = a.id and t.is_admin order by t.created_at limit 1) as admin_email,
       (select t.name from technicians t where t.account_id = a.id and t.is_admin order by t.created_at limit 1) as admin_name
     from accounts a order by a.is_owner desc, a.created_at desc`;
-  return json({ accounts, pricePence: PRICE_PENCE });
+  // Reports live in each host's own database, so count them there.
+  const withReports = await Promise.all(accounts.map(async (a) => {
+    let reports = 0;
+    try {
+      const props = await s<{ id: string }[]>`select id from properties where account_id = ${a.id}`;
+      if (props.length) {
+        const t = await tenantDb(a.id as string);
+        [{ n: reports }] = await t<{ n: number }[]>`select count(*)::int as n from issues where property_id = any(${props.map((p) => p.id)}) and created_at > now() - interval '30 days'`;
+      }
+    } catch (e) { console.error("couldn't count reports for", a.id, e); }
+    return { ...a, reports_30d: reports, own_database: !!a.db_name };
+  }));
+  return json({ accounts: withReports, pricePence: PRICE_PENCE });
 });

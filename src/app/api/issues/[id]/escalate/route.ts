@@ -1,7 +1,6 @@
 import { after } from "next/server";
-import { db } from "@/lib/db";
 import { handle, json, bad, str } from "@/lib/http";
-import { addMessage, guestIssue, guestToken } from "@/lib/issues";
+import { addMessage, guestIssue, guestToken, issueDb } from "@/lib/issues";
 import { alertEscalated } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +21,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const entry = ENTRY[String(body.entry)] ?? bad("Choose whether a technician can come in.");
   const availability = str(body.availability, 300, "When suits you");
   const phone = str(body.phone, 30, "Phone number", false);
-  const s = await db();
+  const s = await issueDb(issue);
   await s`update issues set status = 'escalated', escalated_at = now(), entry_permission = ${entry}, availability = ${availability},
     guest_phone = case when ${phone} <> '' then ${phone} else guest_phone end, updated_at = now() where id = ${id}`;
   await addMessage(issue, "system", "Sent to the maintenance team. A technician will reply here.");

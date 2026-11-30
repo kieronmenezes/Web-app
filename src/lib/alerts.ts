@@ -1,4 +1,6 @@
 import { db } from "./db";
+import { tenantDb } from "./tenant";
+import { siteOrigin } from "./domains";
 
 /**
  * Text messages and automated phone calls through Twilio.
@@ -26,30 +28,29 @@ async function twilio(path: "Messages" | "Calls", params: Record<string, string>
 
 const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 
-export function portalUrl(path = "/staff") {
-  const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/$/, "");
-  return base + path;
+export function portalUrl(path = "/staff", subdomain: string | null = null) {
+  return siteOrigin(subdomain) + path;
 }
 
 type Recipient = { id: string; name: string; phone: string };
 
-async function record(issueId: string, techId: string | null, channel: "sms" | "call", status: string, detail?: string) {
-  const s = await db();
+async function record(accountId: string, issueId: string, techId: string | null, channel: "sms" | "call", status: string, detail?: string) {
+  const s = await tenantDb(accountId);
   await s`insert into alerts (issue_id, tech_id, channel, status, detail) values (${issueId}, ${techId}, ${channel}, ${status}, ${detail ?? null})`;
 }
 
-async function send(issueId: string, people: Recipient[], sms: string | null, speech: string | null) {
+async function send(accountId: string, issueId: string, people: Recipient[], sms: string | null, speech: string | null) {
   for (const p of people) {
     for (const [channel, content] of [["sms", sms], ["call", speech]] as const) {
       if (!content) continue;
-      if (!twilioReady()) { await record(issueId, p.id, channel, "skipped", "Twilio is not set up"); continue; }
+      if (!twilioReady()) { await record(accountId, issueId, p.id, channel, "skipped", "Twilio is not set up"); continue; }
       try {
         if (channel === "sms") await twilio("Messages", { To: p.phone, Body: content });
         else await twilio("Calls", { To: p.phone, Twiml: `<Response><Say voice="Polly.Amy">${xml(content)}</Say><Pause length="1"/><Say voice="Polly.Amy">${xml(content)}</Say></Response>` });
-        await record(issueId, p.id, channel, "sent");
+        await record(accountId, issueId, p.id, channel, "sent");
       } catch (e) {
         console.error("alert failed", e);
-        await record(issueId, p.id, channel, "failed", String((e as Error).message).slice(0, 500));
+        await record(accountId, issueId, p.id, channel, "failed", String((e as Error).message).slice(0, 500));
       }
     }
   }
@@ -59,32 +60,34 @@ async function send(issueId: string, people: Recipient[], sms: string | null, sp
 async function alertTeam(accountId: string) {
   const s = await db();
   const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and phone <> ''`;
-  const [a] = await s<{ alert_calls: boolean }[]>`select alert_calls from accounts where id = ${accountId}`;
-  return { people, calls: !!a?.alert_calls };
+  const [a] = await s<{ alert_calls: boolean; alert_mode: string; subdomain: string | null }[]>`select alert_calls, alert_mode, subdomain from accounts where id = ${accountId}`;
+  return { people, calls: !!a?.alert_calls, newReports: a?.alert_mode !== "escalated", subdomain: a?.subdomain ?? null };
 }
 
 const severityWord = (sev: string) => (sev === "emergency" ? "EMERGENCY" : sev === "urgent" ? "Urgent" : "New");
 
 /** Every new guest report: text and call the whole team. */
 export async function alertNewReport(i: { id: string; ref: number; property: string; title: string; severity: string; category: string; accountId: string }) {
-  const url = portalUrl(`/staff?issue=${i.id}`);
+  const team = await alertTeam(i.accountId);
+  if (!team.newReports && i.severity !== "emergency") return; // this host only wants alerts when the assistant hands over (emergencies always alert)
+  const url = portalUrl(`/staff?issue=${i.id}`, team.subdomain);
   const sms = `TrustiHost ${severityWord(i.severity)} report MX-${i.ref} at ${i.property}: ${i.title}. Check the TrustiHost Maintenance Portal: ${url}`;
   const speech = `Hello, this is the TrustiHost maintenance bot. ${i.severity === "emergency" ? "This is an emergency. " : ""}A guest at ${i.property} has reported a ${i.category} issue: ${i.title}. You need to check the TrustiHost Maintenance Portal.`;
-  const team = await alertTeam(i.accountId);
-  await send(i.id, team.people, sms, team.calls ? speech : null);
+  await send(i.accountId, i.id, team.people, sms, team.calls ? speech : null);
 }
 
 /** The assistant could not fix it: text the whole team. */
 export async function alertEscalated(i: { id: string; ref: number; property: string; title: string; entry: string | null; availability: string | null; accountId: string }) {
-  const sms = `TrustiHost: MX-${i.ref} at ${i.property} needs a technician (the assistant couldn't fix it). ${i.title}.${i.entry ? " Entry: " + i.entry + "." : ""}${i.availability ? " Guest availability: " + i.availability + "." : ""} ${portalUrl(`/staff?issue=${i.id}`)}`;
-  await send(i.id, (await alertTeam(i.accountId)).people, sms, null);
+  const team = await alertTeam(i.accountId);
+  const sms = `TrustiHost: MX-${i.ref} at ${i.property} needs a technician (the assistant couldn't fix it). ${i.title}.${i.entry ? " Entry: " + i.entry + "." : ""}${i.availability ? " Guest availability: " + i.availability + "." : ""} ${portalUrl(`/staff?issue=${i.id}`, team.subdomain)}`;
+  await send(i.accountId, i.id, team.people, sms, null);
 }
 
 /** A job was assigned to someone: text and call that person. */
 export async function alertAssigned(i: { id: string; ref: number; property: string; title: string; accountId: string }, tech: Recipient) {
   if (!tech.phone) return;
-  const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(`/staff?issue=${i.id}`)}`;
+  const team = await alertTeam(i.accountId);
+  const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(`/staff?issue=${i.id}`, team.subdomain)}`;
   const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check the TrustiHost Maintenance Portal.`;
-  const { calls } = await alertTeam(i.accountId);
-  await send(i.id, [tech], sms, calls ? speech : null);
+  await send(i.accountId, i.id, [tech], sms, team.calls ? speech : null);
 }

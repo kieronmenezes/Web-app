@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { requireStaff, hashPassword } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
+import { tenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +9,14 @@ export const GET = handle(async () => {
   const me = await requireStaff();
   const s = await db();
   const team = await s`
-    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active,
-      (select count(*)::int from issues i where i.assigned_tech_id = t.id and i.status in ('assigned','on_the_way')) as open_jobs
+    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active
     from technicians t where t.account_id = ${me.account_id} order by t.active desc, t.name`;
-  return json({ team });
+  const td = await tenantDb(me.account_id);
+  const ids = team.map((t) => t.id as string);
+  const counts = ids.length ? await td<{ tech: string; n: number }[]>`
+    select assigned_tech_id as tech, count(*)::int as n from issues where assigned_tech_id = any(${ids}) and status in ('assigned','on_the_way') group by 1` : [];
+  const open = new Map(counts.map((c) => [c.tech, c.n]));
+  return json({ team: team.map((t) => ({ ...t, open_jobs: open.get(t.id as string) ?? 0 })) });
 });
 
 /** Admin adds a team member with a starting password to pass on to them. */

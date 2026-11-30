@@ -10,6 +10,7 @@ type Issue = {
   id: string; ref: number; property: string; category: string; title: string; description: string; status: string; severity: string;
   aiPending: boolean; lang: string; guestName: string; entryPermission: string | null; availability: string | null; technician: string | null;
   fixNote: string | null; rating: number | null; ratingComment: string | null; aiSuggestsEscalation: boolean; createdAt: string;
+  contactPhone: string | null; emergencyPhone: string | null;
   photos: { id: string; kind: string; url: string }[]; videos: VideoItem[]; messages: Msg[];
 };
 
@@ -182,6 +183,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
           )}
 
           {actionErr && <p className="callout">{actionErr}</p>}
+          {!closed && issue.emergencyPhone && <p className="small muted">Urgent and can&apos;t wait? Call <a href={`tel:${issue.emergencyPhone.replace(/[^+0-9]/g, "")}`}>{issue.emergencyPhone}</a>. For gas, smoke or fire, leave the property and call 999.</p>}
 
           <section className="panel">
             <h3>{issue.status === "troubleshooting" ? "Troubleshooting" : "Chat with maintenance"}</h3>

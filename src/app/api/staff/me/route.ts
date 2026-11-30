@@ -4,12 +4,13 @@ import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
 import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
 import { videosConfigured } from "@/lib/videos";
+import { accountForRequest, rootDomain, siteOrigin } from "@/lib/domains";
 import { activeListings, billingConfigured, getAccount, isUsable, syncAccount, PRICE_PENCE } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
 /** Who is signed in, their host account and plan, and whether first-run setup is still needed. */
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
   const s = await db();
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from technicians`;
   const me = await currentStaff();
@@ -25,6 +26,7 @@ export const GET = handle(async () => {
       listings: await activeListings(a.id), pricePence: PRICE_PENCE, billingReady: billingConfigured(),
       hostawayConnected: hostawayConfigured(a), hostawayAccountId: a.is_owner ? null : a.hostaway_account_id,
       textAlertsOnly: !a.alert_calls,
+      address: !a.is_owner && a.subdomain && rootDomain() ? siteOrigin(a.subdomain) : null,
     } : undefined,
     services: me ? {
       ai: aiConfigured(),
@@ -32,6 +34,7 @@ export const GET = handle(async () => {
       hostaway: hostawayConfigured(a),
       videos: videosConfigured(),
     } : undefined,
+    wrongAddress: me && raw ? await (async () => { const here = await accountForRequest(req); return here && here.id !== raw.id ? here.name : null; })() : null,
     hostawayCheck: me?.is_admin && a?.is_owner && !hostawayConfigured(a) ? hostawayDiagnosis() : undefined,
   });
 });

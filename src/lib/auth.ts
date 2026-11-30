@@ -5,6 +5,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { db } from "./db";
 import { HttpError, ConfigError } from "./errors";
 import { getAccount, isUsable, syncAccount } from "./billing";
+import { cookieDomain } from "./domains";
 export { HttpError, ConfigError };
 
 const COOKIE = "th_staff";
@@ -25,7 +26,7 @@ export async function checkPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function startSession(techId: string) {
+export async function startSession(techId: string, req?: Request) {
   const token = await new SignJWT({ sub: techId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -37,10 +38,12 @@ export async function startSession(techId: string) {
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
+    domain: cookieDomain(req),
   });
 }
 
-export async function endSession() {
+export async function endSession(req?: Request) {
+  (await cookies()).set(COOKIE, "", { path: "/", maxAge: 0, domain: cookieDomain(req) });
   (await cookies()).delete(COOKIE);
 }
 
@@ -99,9 +102,10 @@ export function sameHash(a: string, b: string) {
 
 /* ---------- signed photo links ---------- */
 
-export function photoSig(photoId: string) {
-  return createHmac("sha256", secret()).update("photo:" + photoId).digest("base64url").slice(0, 32);
+/** Photo links name the account (whose database holds the photo) and are signed so they can't be guessed or altered. */
+export function photoSig(photoId: string, accountId: string) {
+  return createHmac("sha256", secret()).update(`photo:${accountId}:${photoId}`).digest("base64url").slice(0, 32);
 }
-export function photoUrl(photoId: string) {
-  return `/api/photos/${photoId}?sig=${photoSig(photoId)}`;
+export function photoUrl(photoId: string, accountId: string) {
+  return `/api/photos/${photoId}?a=${accountId}&sig=${photoSig(photoId, accountId)}`;
 }

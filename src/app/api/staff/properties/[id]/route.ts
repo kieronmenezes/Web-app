@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { deleteVideoFiles } from "@/lib/videos";
 import { syncQuantity } from "@/lib/billing";
+import { tenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,12 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const s = await db();
   const [own] = await s`select 1 from properties where id = ${id} and account_id = ${me.account_id}`;
   if (!own) bad("That property doesn't exist.", 404);
-  const videoUrls = (await s<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
+  const t = await tenantDb(me.account_id);
+  const videoUrls = (await t<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
+  const reports = await t<{ id: string }[]>`delete from issues where property_id = ${id} returning id`; // messages, photos, videos, alerts cascade
   const deleted = await s.begin(async (tx) => {
-    const reports = await tx`delete from issues where property_id = ${id} returning id`;
-    const [p] = await tx`delete from properties where id = ${id} returning name`;
+    if (reports.length) await tx`delete from issue_index where issue_id = any(${reports.map((r) => r.id)})`;
+    const [p] = await tx`delete from properties where id = ${id} and account_id = ${me.account_id} returning name`;
     return p ? { name: p.name as string, reports: reports.length } : null;
   });
   if (!deleted) bad("That property doesn't exist.", 404);

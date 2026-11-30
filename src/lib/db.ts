@@ -183,6 +183,22 @@ begin
   end if;
 end $$;
 
+alter table accounts add column if not exists db_name text;
+alter table accounts add column if not exists subdomain text;
+alter table accounts add column if not exists contact_phone text;
+alter table accounts add column if not exists emergency_phone text;
+alter table accounts add column if not exists alert_mode text not null default 'all';
+create unique index if not exists accounts_subdomain_idx on accounts(subdomain);
+
+-- Directory of reports so a guest's link finds the right account's database.
+create table if not exists issue_index (
+  issue_id uuid primary key,
+  account_id uuid not null references accounts(id) on delete cascade
+);
+insert into issue_index (issue_id, account_id)
+  select i.id, p.account_id from issues i join properties p on p.id = i.property_id
+  where p.account_id is not null and not exists (select 1 from issue_index x where x.issue_id = i.id);
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

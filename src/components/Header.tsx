@@ -31,6 +31,7 @@ export default function Header({ staff, onSignOut }: { staff?: { name: string; i
   const path = usePathname();
   const nav = staff ? [
     ["/staff", "Queue"], ["/staff/properties", "Properties"], ["/staff/team", "Team"],
+    ["/staff/settings", "Settings"],
     ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
     ...(staff.is_admin && staff.is_owner ? [["/owner", "Hosts"]] : []),
   ] : [];

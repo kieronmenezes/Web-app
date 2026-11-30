@@ -6,6 +6,7 @@ import { api } from "@/components/client";
 type Row = {
   id: string; name: string; is_owner: boolean; plan_status: string; trial_ends_at: string | null; period_ends_at: string | null; cancel_at: string | null;
   created_at: string; listings: number; all_properties: number; team: number; reports_30d: number; admin_email: string | null; admin_name: string | null;
+  subdomain: string | null; own_database: boolean;
 };
 const STATUS: Record<string, [string, string]> = {
   trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
@@ -47,7 +48,7 @@ function Owner() {
             const [label, cls] = STATUS[r.plan_status] ?? [r.plan_status, "sev-routine"];
             return (
               <tr key={r.id}>
-                <td><b>{r.name}</b><div className="muted small">{r.admin_name}{r.admin_email ? ` · ${r.admin_email}` : ""}</div></td>
+                <td><b>{r.name}</b><div className="muted small">{r.admin_name}{r.admin_email ? ` · ${r.admin_email}` : ""}</div><div className="muted small mono">{r.subdomain ?? "no address"} · {r.own_database ? "own database" : "shared database"}</div></td>
                 <td><span className={`pill ${cls}`}>{label}</span>
                   <div className="muted small">{r.plan_status === "trialing" ? `Trial ends ${day(r.trial_ends_at)}` : r.cancel_at ? `Ends ${day(r.cancel_at)}` : (r.plan_status === "active" || r.plan_status === "past_due") && r.period_ends_at ? `Renews ${day(r.period_ends_at)}` : ""}</div></td>
                 <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">£{(Math.max(1, r.listings) * price / 100).toFixed(2)}/mo</div></td>

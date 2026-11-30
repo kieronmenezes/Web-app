@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addMessage, staffIssue } from "@/lib/issues";
+import { addMessage, staffIssue, issueDb } from "@/lib/issues";
 import { alertAssigned } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const s = await db();
   const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and account_id = ${me.account_id} and active`;
   if (!tech) bad("Choose an active team member.");
-  await s`update issues set assigned_tech_id = ${tech.id}, assigned_at = now(),
+  const t = await issueDb(issue);
+  await t`update issues set assigned_tech_id = ${tech.id}, assigned_at = now(),
     status = case when status in ('troubleshooting', 'escalated') then 'assigned' else status end,
     escalated_at = coalesce(escalated_at, now()), updated_at = now() where id = ${id}`;
   const first = tech.name.split(/\s+/)[0];

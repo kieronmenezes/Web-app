@@ -26,6 +26,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
   const router = useRouter();
   const [prop, setProp] = useState<Prop | null>(null);
   const [videos, setVideos] = useState<{ access: "public" | "private" } | null>(null);
+  const [contact, setContact] = useState<{ phone: string | null; emergency: string | null }>({ phone: null, emergency: null });
   const [loadErr, setLoadErr] = useState("");
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
@@ -43,8 +44,8 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
   useEffect(() => {
     try { setName(localStorage.getItem("th_name") || ""); setPhone(localStorage.getItem("th_phone") || ""); } catch {}
     setLang((() => { try { return localStorage.getItem("th_lang") || guessLang(); } catch { return guessLang(); } })());
-    api<{ property: Prop; videos: { access: "public" | "private" } | null }>(`/api/properties/${encodeURIComponent(slug)}`)
-      .then((d) => { setProp(d.property); setVideos(d.videos); }).catch((e) => setLoadErr(e.message));
+    api<{ property: Prop; videos: { access: "public" | "private" } | null; contact: { phone: string | null; emergency: string | null } }>(`/api/properties/${encodeURIComponent(slug)}`)
+      .then((d) => { setProp(d.property); setVideos(d.videos); if (d.contact) setContact(d.contact); }).catch((e) => setLoadErr(e.message));
   }, [slug]);
 
   const photoCount = media.filter((m) => m.kind === "photo").length;
@@ -183,7 +184,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
               <h2>Describe what&apos;s happening</h2>
               <div className="field"><label htmlFor="desc">Details</label>
                 <textarea id="desc" maxLength={2000} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="When did it start? What have you tried? Any noises, smells or leaks?" /></div>
-              <p className="callout bad">Smell gas, see smoke or sparks? Leave the property and call emergency services first, then report it here.</p>
+              <p className="callout bad">Smell gas, see smoke or sparks? Leave the property and call 999 first, then report it here.{contact.emergency && <> For anything urgent that can&apos;t wait, call <a href={`tel:${contact.emergency.replace(/[^+0-9]/g, "")}`}>{contact.emergency}</a>.</>}</p>
             </>)}
             {err && <p className="callout">{err}</p>}
             {err && created && <button className="btn" onClick={() => router.push(`/i/${created.id}#t=${created.token}`)}>Continue without the video</button>}
@@ -195,6 +196,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
               {step === 4 && <button className="btn primary" disabled={!okStep4 || !!sending} onClick={submit}>{sending ? <><span className="spin" /> {sending}</> : created ? "Try the video again" : "Get help now"}</button>}
             </div>
           </section>
+          {contact.phone && <p className="muted small" style={{ textAlign: "center" }}>Questions about your stay? Call your host on <a href={`tel:${contact.phone.replace(/[^+0-9]/g, "")}`}>{contact.phone}</a>.</p>}
         </div>
       </main>
     </>

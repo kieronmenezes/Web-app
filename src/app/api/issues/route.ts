@@ -5,6 +5,8 @@ import { newGuestToken } from "@/lib/auth";
 import { isLang } from "@/lib/languages";
 import { triage, translate } from "@/lib/ai";
 import { runAssistant } from "@/lib/issues";
+import { tenantDb } from "@/lib/tenant";
+import { accountForRequest } from "@/lib/domains";
 import { alertNewReport } from "@/lib/alerts";
 import { CATEGORIES } from "@/lib/categories";
 import { requireReportingOpen } from "@/lib/billing";
@@ -30,31 +32,35 @@ export const POST = handle(async (req: Request) => {
   const s = await db();
   const [property] = await s<{ id: string; name: string; account_id: string }[]>`select id, name, account_id from properties where slug = ${slug} and active`;
   if (!property) bad("That property isn't available. Choose your property again.", 404);
+  const here = await accountForRequest(req);
+  if (here && here.id !== property.account_id) bad("That property isn't available. Choose your property again.", 404);
   await requireReportingOpen(property.account_id);
 
   const { token, hash } = newGuestToken();
-  const [issue] = await s<{ id: string; ref: number }[]>`
+  const t = await tenantDb(property.account_id); // the host's own database
+  const [issue] = await t<{ id: string; ref: number }[]>`
     insert into issues (property_id, guest_name, guest_phone, guest_lang, guest_token_hash, category, title, description, ai_pending)
     values (${property.id}, ${guestName}, ${guestPhone}, ${lang}, ${hash}, ${category}, ${title}, ${description}, true)
     returning id, ref`;
-  for (const p of photos) await s`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'report', ${p.mime}, ${p.data})`;
+  await s`insert into issue_index (issue_id, account_id) values (${issue.id}, ${property.account_id})`;
+  for (const p of photos) await t`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'report', ${p.mime}, ${p.data})`;
   const frameIds: string[] = [];
   for (const p of frames) {
-    const [r] = await s<{ id: string }[]>`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'frame', ${p.mime}, ${p.data}) returning id`;
+    const [r] = await t<{ id: string }[]>`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'frame', ${p.mime}, ${p.data}) returning id`;
     frameIds.push(r.id);
   }
 
   after(async () => {
     // Urgency + English copy for the team, then alert everyone, then the assistant's first reply.
-    const [t, titleEn, descEn] = await Promise.all([
+    const [tri, titleEn, descEn] = await Promise.all([
       triage({ category, title, description }),
       lang === "en" ? null : translate(title, "en"),
       lang === "en" ? null : translate(description, "en"),
     ]);
-    await s`update issues set severity = ${t.severity}, description_en = ${descEn ? `${titleEn ? titleEn + "\n\n" : ""}${descEn}` : null} where id = ${issue.id}`;
+    await t`update issues set severity = ${tri.severity}, description_en = ${descEn ? `${titleEn ? titleEn + "\n\n" : ""}${descEn}` : null} where id = ${issue.id}`;
     await Promise.allSettled([
-      alertNewReport({ id: issue.id, ref: issue.ref, property: property.name, title: titleEn ?? title, severity: t.severity, category, accountId: property.account_id }),
-      runAssistant(issue.id),
+      alertNewReport({ id: issue.id, ref: issue.ref, property: property.name, title: titleEn ?? title, severity: tri.severity, category, accountId: property.account_id }),
+      runAssistant(issue.id, property.account_id),
     ]);
   });
 

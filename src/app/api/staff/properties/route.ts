@@ -2,19 +2,27 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str, slugify } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
+import { tenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
   const me = await requireStaff();
   const s = await db();
-  const rows = await s`
-    select p.*, (select count(*)::int from issues i where i.property_id = p.id and i.created_at > now() - interval '90 days') as recent_issues,
-      (select count(*)::int from issues i where i.property_id = p.id and i.status not in ('fixed','resolved')) as open_issues
-    from properties p where p.account_id = ${me.account_id} order by p.active desc, p.name`;
-  const repeats = await s`
-    select p.name as property, i.category, count(*)::int as n from issues i join properties p on p.id = i.property_id
-    where p.account_id = ${me.account_id} and i.created_at > now() - interval '30 days' group by p.name, i.category having count(*) >= 3 order by n desc limit 10`;
+  const props = await s`select p.* from properties p where p.account_id = ${me.account_id} order by p.active desc, p.name`;
+  const ids = props.map((p) => p.id as string);
+  const t = await tenantDb(me.account_id);
+  const counts = ids.length ? await t<{ property_id: string; recent: number; open: number }[]>`
+    select property_id, count(*) filter (where created_at > now() - interval '90 days')::int as recent,
+      count(*) filter (where status not in ('fixed','resolved'))::int as open
+    from issues where property_id = any(${ids}) group by property_id` : [];
+  const byProp = new Map(counts.map((c) => [c.property_id, c]));
+  const rows = props.map((p) => ({ ...p, recent_issues: byProp.get(p.id as string)?.recent ?? 0, open_issues: byProp.get(p.id as string)?.open ?? 0 }));
+  const names = new Map(props.map((p) => [p.id as string, p.name as string]));
+  const rep = ids.length ? await t<{ property_id: string; category: string; n: number }[]>`
+    select property_id, category, count(*)::int as n from issues
+    where property_id = any(${ids}) and created_at > now() - interval '30 days' group by property_id, category having count(*) >= 3 order by n desc limit 10` : [];
+  const repeats = rep.map((r) => ({ property: names.get(r.property_id) ?? "", category: r.category, n: r.n }));
   return json({ properties: rows, repeats });
 });
 

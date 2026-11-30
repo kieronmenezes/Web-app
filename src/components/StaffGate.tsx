@@ -8,10 +8,10 @@ export type Me = { id: string; name: string; email: string; phone: string; is_ad
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingReady: boolean;
-  hostawayConnected: boolean; hostawayAccountId: string | null; textAlertsOnly: boolean;
+  hostawayConnected: boolean; hostawayAccountId: string | null; textAlertsOnly: boolean; address: string | null;
 };
 export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
-type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; account?: Account; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
+type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; account?: Account; wrongAddress?: string | null; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
 export default function StaffGate({ children }: { children: (me: Me, services: Services, account: Account, refresh: () => void) => React.ReactNode }) {
@@ -26,7 +26,12 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
   if (state.me && state.services && state.account) {
-    const blocked = !state.account.usable && path !== "/staff/billing";
+    if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">
+      <h1>This is {state.wrongAddress}&apos;s portal</h1>
+      <p className="muted">You&apos;re signed in to {state.me.account_name}. Go to your own address to see your properties and jobs.</p>
+      {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
+      <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
+    const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
     return <><Header staff={state.me} onSignOut={signOut} />{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
       : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</>;

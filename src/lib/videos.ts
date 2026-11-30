@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import { db } from "./db";
+import { tenantDb } from "./tenant";
 
 /**
  * Guest videos live in Vercel Blob (connect a Blob store to the project; it sets BLOB_READ_WRITE_TOKEN).
@@ -18,17 +18,17 @@ function secret() {
   if (!s) throw new Error("SESSION_SECRET is not set");
   return s;
 }
-export function videoSig(id: string) {
-  return createHmac("sha256", secret()).update("video:" + id).digest("base64url").slice(0, 32);
+export function videoSig(id: string, accountId: string) {
+  return createHmac("sha256", secret()).update(`video:${accountId}:${id}`).digest("base64url").slice(0, 32);
 }
-export function videoSigOk(id: string, sig: string) {
-  const want = videoSig(id);
+export function videoSigOk(id: string, accountId: string, sig: string) {
+  const want = videoSig(id, accountId);
   return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
 }
-export const videoUrl = (id: string) => `/api/videos/${id}?sig=${videoSig(id)}`;
+export const videoUrl = (id: string, accountId: string) => `/api/videos/${id}?a=${accountId}&sig=${videoSig(id, accountId)}`;
 
-export async function videosOf(issueId: string) {
-  const s = await db();
+export async function videosOf(issueId: string, accountId: string) {
+  const s = await tenantDb(accountId);
   return s<{ id: string; kind: string; content_type: string; size: string; poster_photo_id: string | null }[]>`
     select id, kind, content_type, size, poster_photo_id from videos where issue_id = ${issueId} order by created_at, id`;
 }

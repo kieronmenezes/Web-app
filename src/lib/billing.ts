@@ -19,6 +19,7 @@ export type Account = {
   stripe_customer_id: string | null; stripe_subscription_id: string | null; stripe_item_id: string | null;
   billed_quantity: number | null; had_trial: boolean; synced_at: Date | null; alert_calls: boolean;
   hostaway_account_id: string | null; hostaway_api_key_enc: string | null; created_at: Date;
+  subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
 };
 
 let client: Stripe | null = null;

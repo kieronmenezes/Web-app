@@ -33,6 +33,7 @@ export type AssistantIssue = {
   description: string;
   guestLang: string;
   photos: { mime: string; data: Buffer }[];
+  hostEmergencyPhone?: string | null;
 };
 export type Turn = { role: "guest" | "ai"; text: string };
 
@@ -45,6 +46,7 @@ export async function assistantReply(issue: AssistantIssue, turns: Turn[]): Prom
     `Property: ${issue.propertyName}`,
     `Property notes for the assistant:\n${issue.propertyNotes.trim() || "(none provided)"}`,
     `Guest's language: ${langName(issue.guestLang)}`,
+    issue.hostEmergencyPhone ? `Host's urgent contact number (give this for anything urgent or unsafe, after emergency services where relevant): ${issue.hostEmergencyPhone}` : "",
     `Category: ${issue.category}`,
     `Problem: ${issue.title}`,
     `Guest's description: ${issue.description}`,

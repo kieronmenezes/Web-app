@@ -1,7 +1,6 @@
 import { head } from "@vercel/blob";
-import { db } from "@/lib/db";
 import { handle, json, bad, str } from "@/lib/http";
-import { guestIssue, guestToken } from "@/lib/issues";
+import { guestIssue, guestToken, issueDb } from "@/lib/issues";
 import { MAX_VIDEOS, VIDEO_TYPES, blobAccess, videosConfigured } from "@/lib/videos";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +20,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const meta = await head(url).catch(() => null);
   if (!meta || meta.pathname !== pathname) bad("We couldn't find that uploaded video. Try again.", 404);
   if (!VIDEO_TYPES.includes(meta.contentType)) bad("That file isn't a supported video.");
-  const s = await db();
+  const s = await issueDb(issue);
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from videos where issue_id = ${issue.id}`;
   if (n >= MAX_VIDEOS) bad(`You can add up to ${MAX_VIDEOS} videos.`, 409);
   let poster: string | null = typeof body.posterPhotoId === "string" ? body.posterPhotoId : null;
