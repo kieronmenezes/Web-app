@@ -1,0 +1,140 @@
+import { db } from "./db";
+import { photoUrl, sameHash, sha256, HttpError } from "./auth";
+import { assistantReply, aiConfigured, translate, ESCALATE_MARK } from "./ai";
+
+export const STATUSES = ["troubleshooting", "escalated", "assigned", "on_the_way", "fixed", "resolved"] as const;
+export type Status = (typeof STATUSES)[number];
+export const OPEN: Status[] = ["troubleshooting", "escalated", "assigned", "on_the_way"];
+
+export type IssueRow = {
+  id: string; ref: number; property_id: string; property_name: string; property_city: string; property_notes: string;
+  guest_name: string; guest_phone: string; guest_lang: string; guest_token_hash: string;
+  category: string; title: string; description: string; description_en: string | null;
+  severity: string; status: Status; ai_pending: boolean; entry_permission: string | null; availability: string | null;
+  assigned_tech_id: string | null; assigned_name: string | null;
+  fix_note: string | null; fix_parts: string | null; fix_cost: string | null; rating: number | null; rating_comment: string | null;
+  created_at: Date; updated_at: Date; escalated_at: Date | null; assigned_at: Date | null; closed_at: Date | null;
+};
+
+export async function loadIssue(id: string): Promise<IssueRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const s = await db();
+  const rows = await s<IssueRow[]>`
+    select i.*, p.name as property_name, p.city as property_city, p.notes as property_notes, t.name as assigned_name
+    from issues i join properties p on p.id = i.property_id left join technicians t on t.id = i.assigned_tech_id
+    where i.id = ${id}`;
+  return rows[0] ?? null;
+}
+
+/** Loads an issue for a guest holding its access token, or throws 404. */
+export async function guestIssue(id: string, token: string | null): Promise<IssueRow> {
+  const issue = await loadIssue(id);
+  if (!issue || !token || !sameHash(sha256(token), issue.guest_token_hash)) throw new HttpError(404, "We couldn't find that report. Use the link you were given when you reported it.");
+  return issue;
+}
+
+export const guestToken = (req: Request) => req.headers.get("x-guest-token");
+
+type MsgRow = { id: string; role: string; tech_id: string | null; tech_name: string | null; body: string; body_en: string | null; body_guest: string | null; created_at: Date };
+type PhotoRow = { id: string; kind: string; created_at: Date };
+
+async function messagesOf(issueId: string) {
+  const s = await db();
+  return s<MsgRow[]>`
+    select m.id, m.role, m.tech_id, t.name as tech_name, m.body, m.body_en, m.body_guest, m.created_at
+    from messages m left join technicians t on t.id = m.tech_id where m.issue_id = ${issueId} order by m.created_at, m.id`;
+}
+async function photosOf(issueId: string) {
+  const s = await db();
+  return s<PhotoRow[]>`select id, kind, created_at from photos where issue_id = ${issueId} order by created_at, id`;
+}
+const firstName = (n: string | null) => (n || "").split(/\s+/)[0] || "Technician";
+const stripMark = (t: string) => t.replace(new RegExp("\\s*" + ESCALATE_MARK.replace(/[[\]]/g, "\\$&") + "\\s*$"), "").trim();
+
+/** What a guest sees. Messages are shown in the guest's language. */
+export async function guestView(issue: IssueRow) {
+  const [msgs, photos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id)]);
+  const lastAi = [...msgs].reverse().find((m) => m.role === "ai");
+  return {
+    id: issue.id, ref: issue.ref, property: issue.property_name, category: issue.category, title: issue.title,
+    description: issue.description, status: issue.status, severity: issue.severity, aiPending: issue.ai_pending,
+    lang: issue.guest_lang, guestName: issue.guest_name,
+    entryPermission: issue.entry_permission, availability: issue.availability,
+    technician: issue.assigned_name ? firstName(issue.assigned_name) : null,
+    fixNote: issue.fix_note, rating: issue.rating, ratingComment: issue.rating_comment,
+    aiSuggestsEscalation: !!lastAi && lastAi.body.trimEnd().endsWith(ESCALATE_MARK),
+    createdAt: issue.created_at,
+    photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: photoUrl(p.id) })),
+    messages: msgs.map((m) => ({
+      id: m.id, role: m.role, at: m.created_at,
+      who: m.role === "staff" ? firstName(m.tech_name) : null,
+      text: stripMark(m.body_guest ?? m.body),
+    })),
+  };
+}
+
+/** What the maintenance team sees. Messages are shown in English with the original kept. */
+export async function staffView(issue: IssueRow) {
+  const [msgs, photos] = await Promise.all([messagesOf(issue.id), photosOf(issue.id)]);
+  const s = await db();
+  const alerts = await s<{ channel: string; status: string; tech_name: string | null; created_at: Date }[]>`
+    select a.channel, a.status, t.name as tech_name, a.created_at from alerts a left join technicians t on t.id = a.tech_id
+    where a.issue_id = ${issue.id} order by a.created_at`;
+  return {
+    id: issue.id, ref: issue.ref, propertyId: issue.property_id, property: issue.property_name, city: issue.property_city,
+    guestName: issue.guest_name, guestPhone: issue.guest_phone, lang: issue.guest_lang,
+    category: issue.category, title: issue.title, description: issue.description, descriptionEn: issue.description_en,
+    severity: issue.severity, status: issue.status, aiPending: issue.ai_pending,
+    entryPermission: issue.entry_permission, availability: issue.availability,
+    assignedTechId: issue.assigned_tech_id, assignedName: issue.assigned_name,
+    fixNote: issue.fix_note, fixParts: issue.fix_parts, fixCost: issue.fix_cost, rating: issue.rating, ratingComment: issue.rating_comment,
+    createdAt: issue.created_at, escalatedAt: issue.escalated_at, closedAt: issue.closed_at,
+    photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: photoUrl(p.id) })),
+    alerts,
+    messages: msgs.map((m) => ({
+      id: m.id, role: m.role, at: m.created_at, who: m.tech_name, techId: m.tech_id,
+      text: stripMark(m.body_en ?? m.body),
+      original: m.body_en ? stripMark(m.body) : null,
+    })),
+  };
+}
+
+/** Adds a chat message, translating it for the other side when languages differ. */
+export async function addMessage(issue: Pick<IssueRow, "id" | "guest_lang">, role: "guest" | "ai" | "staff" | "system", body: string, techId: string | null = null) {
+  const foreign = issue.guest_lang !== "en";
+  let bodyEn: string | null = null, bodyGuest: string | null = null;
+  if (foreign && (role === "guest" || role === "ai")) bodyEn = await translate(stripMark(body), "en");
+  if (foreign && (role === "staff" || role === "system")) bodyGuest = await translate(body, issue.guest_lang, "en");
+  const s = await db();
+  await s`insert into messages (issue_id, role, tech_id, body, body_en, body_guest) values (${issue.id}, ${role}, ${techId}, ${body}, ${bodyEn}, ${bodyGuest})`;
+  await s`update issues set updated_at = now() where id = ${issue.id}`;
+}
+
+/** Runs one troubleshooting turn of the assistant. Safe to call in the background. */
+export async function runAssistant(issueId: string) {
+  const s = await db();
+  try {
+    const issue = await loadIssue(issueId);
+    if (!issue || issue.status !== "troubleshooting") return;
+    if (!aiConfigured()) {
+      await addMessage(issue, "ai", `Automatic troubleshooting isn't switched on yet, so I've passed this to the maintenance team.\n${ESCALATE_MARK}`);
+      return;
+    }
+    const photos = await s<{ mime: string; data: Buffer }[]>`select mime, data from photos where issue_id = ${issueId} and kind = 'report' order by created_at limit 4`;
+    const msgs = await messagesOf(issueId);
+    const turns = msgs.filter((m) => m.role === "guest" || m.role === "ai").map((m) => ({ role: m.role as "guest" | "ai", text: m.body }));
+    let reply: string;
+    try {
+      reply = await assistantReply({
+        propertyName: issue.property_name, propertyNotes: issue.property_notes, category: issue.category,
+        title: issue.title, description: issue.description, guestLang: issue.guest_lang, photos,
+      }, turns);
+    } catch (e) {
+      console.error("assistant failed", e);
+      reply = `Sorry, I couldn't think of the next step just now. You can send your message again, or escalate to the maintenance team.`;
+    }
+    await addMessage(issue, "ai", reply);
+  } finally {
+    await s`update issues set ai_pending = false where id = ${issueId}`;
+  }
+}

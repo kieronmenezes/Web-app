@@ -1,0 +1,54 @@
+import { after } from "next/server";
+import { db } from "@/lib/db";
+import { handle, json, bad, str, readPhotos } from "@/lib/http";
+import { newGuestToken } from "@/lib/auth";
+import { isLang } from "@/lib/languages";
+import { triage, translate } from "@/lib/ai";
+import { runAssistant } from "@/lib/issues";
+import { alertNewReport } from "@/lib/alerts";
+import { CATEGORIES } from "@/lib/categories";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** A guest submits a new report (multipart form with up to 4 photos). */
+export const POST = handle(async (req: Request) => {
+  const form = await req.formData().catch(() => bad("Send the report as a form."));
+  const slug = str(form.get("property"), 80, "Property");
+  const guestName = str(form.get("guestName"), 80, "Your name");
+  const guestPhone = str(form.get("guestPhone"), 30, "Phone number", false);
+  const category = str(form.get("category"), 40, "Type of issue");
+  if (!CATEGORIES.includes(category)) bad("Choose a type of issue from the list.");
+  const title = str(form.get("title"), 100, "Short title");
+  const description = str(form.get("description"), 2000, "Description");
+  const langRaw = form.get("lang");
+  const lang = isLang(langRaw) ? langRaw : "en";
+  const photos = await readPhotos(form, "photos", 4);
+
+  const s = await db();
+  const [property] = await s<{ id: string; name: string }[]>`select id, name from properties where slug = ${slug} and active`;
+  if (!property) bad("That property isn't available. Choose your property again.", 404);
+
+  const { token, hash } = newGuestToken();
+  const [issue] = await s<{ id: string; ref: number }[]>`
+    insert into issues (property_id, guest_name, guest_phone, guest_lang, guest_token_hash, category, title, description, ai_pending)
+    values (${property.id}, ${guestName}, ${guestPhone}, ${lang}, ${hash}, ${category}, ${title}, ${description}, true)
+    returning id, ref`;
+  for (const p of photos) await s`insert into photos (issue_id, kind, mime, data) values (${issue.id}, 'report', ${p.mime}, ${p.data})`;
+
+  after(async () => {
+    // Urgency + English copy for the team, then alert everyone, then the assistant's first reply.
+    const [t, titleEn, descEn] = await Promise.all([
+      triage({ category, title, description }),
+      lang === "en" ? null : translate(title, "en"),
+      lang === "en" ? null : translate(description, "en"),
+    ]);
+    await s`update issues set severity = ${t.severity}, description_en = ${descEn ? `${titleEn ? titleEn + "\n\n" : ""}${descEn}` : null} where id = ${issue.id}`;
+    await Promise.allSettled([
+      alertNewReport({ id: issue.id, ref: issue.ref, property: property.name, title: titleEn ?? title, severity: t.severity, category }),
+      runAssistant(issue.id),
+    ]);
+  });
+
+  return json({ id: issue.id, ref: issue.ref, token }, 201);
+});

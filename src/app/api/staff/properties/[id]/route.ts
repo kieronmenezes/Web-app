@@ -1,0 +1,22 @@
+import { db } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
+import { handle, json, bad, str } from "@/lib/http";
+
+export const dynamic = "force-dynamic";
+
+/** Update a property's details, its assistant notes, or hide it from guests. */
+export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  await requireStaff(true);
+  const { id } = await ctx.params;
+  const body = await req.json().catch(() => ({}));
+  const s = await db();
+  const [cur] = await s`select * from properties where id = ${id}`;
+  if (!cur) bad("That property doesn't exist.", 404);
+  const name = body.name !== undefined ? str(body.name, 120, "Property name") : cur.name;
+  const city = body.city !== undefined ? str(body.city, 80, "City", false) : cur.city;
+  const address = body.address !== undefined ? str(body.address, 200, "Address", false) : cur.address;
+  const notes = body.notes !== undefined ? str(body.notes, 8000, "Notes", false) : cur.notes;
+  const active = typeof body.active === "boolean" ? body.active : cur.active;
+  const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active} where id = ${id} returning *`;
+  return json({ property: p });
+});

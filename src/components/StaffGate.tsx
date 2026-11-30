@@ -1,0 +1,73 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import Header from "./Header";
+import { api } from "./client";
+
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean };
+export type Services = { ai: boolean; alerts: boolean; hostaway: boolean };
+type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; services?: Services };
+
+/** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
+export default function StaffGate({ children }: { children: (me: Me, services: Services) => React.ReactNode }) {
+  const [state, setState] = useState<MeResp | null>(null);
+  const [err, setErr] = useState("");
+  const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const signOut = async () => { await api("/api/staff/logout", { method: "POST" }).catch(() => {}); refresh(); };
+
+  if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
+  if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
+  if (state.me && state.services) return <><Header staff={state.me} onSignOut={signOut} />{children(state.me, state.services)}</>;
+  return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={refresh} />}</div></main></>;
+}
+
+function Login({ done }: { done: () => void }) {
+  const [email, setEmail] = useState(""); const [pw, setPw] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  return (
+    <form className="panel" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr("");
+      try { await api("/api/staff/login", { body: { email, password: pw } }); done(); } catch (x) { setErr((x as Error).message); setBusy(false); }
+    }}>
+      <span className="label">Maintenance team</span>
+      <h1>Sign in</h1>
+      <div className="field"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+      <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+      {err && <p className="callout">{err}</p>}
+      <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
+      <p className="muted small">Forgotten your password? Ask an admin to set a new one on the Team page.</p>
+    </form>
+  );
+}
+
+function Setup({ needsCode, done }: { needsCode: boolean; done: () => void }) {
+  const [f, setF] = useState({ name: "", email: "", phone: "", password: "", setupCode: "" });
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="panel" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr("");
+      try { await api("/api/staff/setup", { body: f }); done(); } catch (x) { setErr((x as Error).message); setBusy(false); }
+    }}>
+      <span className="label">First-time setup</span>
+      <h1>Create the admin account</h1>
+      <p className="muted">This is the first sign-in for your portal. The account you create here can add properties and team members.</p>
+      {needsCode && <div className="field"><label htmlFor="sc">Setup code</label><input id="sc" type="password" value={f.setupCode} onChange={set("setupCode")} /><span className="muted small">The SETUP_CODE value from the app&apos;s settings.</span></div>}
+      <div className="field"><label htmlFor="nm">Your name</label><input id="nm" type="text" autoComplete="name" value={f.name} onChange={set("name")} /></div>
+      <div className="field"><label htmlFor="em2">Email</label><input id="em2" type="email" autoComplete="username" value={f.email} onChange={set("email")} /></div>
+      <div className="field"><label htmlFor="mob">Mobile number for alerts</label><input id="mob" type="tel" placeholder="+447700900123" value={f.phone} onChange={set("phone")} /></div>
+      <div className="field"><label htmlFor="pw2">Password (10+ characters)</label><input id="pw2" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} /></div>
+      {err && <p className="callout">{err}</p>}
+      <button className="btn primary big" disabled={busy}>{busy ? "Creating…" : "Create admin account"}</button>
+    </form>
+  );
+}
+
+export function ServiceWarnings({ services }: { services: Services }) {
+  const missing = [
+    !services.ai && "AI troubleshooting and translation are off (add ANTHROPIC_API_KEY).",
+    !services.alerts && "Text and call alerts are off (add the TWILIO_ settings).",
+  ].filter(Boolean) as string[];
+  if (!missing.length) return null;
+  return <div className="banner">{missing.join(" ")}</div>;
+}

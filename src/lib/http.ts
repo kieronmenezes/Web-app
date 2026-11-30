@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { HttpError } from "./auth";
+
+/** Wraps a route handler so thrown HttpErrors become JSON error responses. */
+export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+      console.error(e);
+      return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
+    }
+  };
+}
+
+export function bad(message: string, status = 400): never {
+  throw new HttpError(status, message);
+}
+
+export function str(v: unknown, max: number, field: string, required = true): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (required && !s) bad(`${field} is required.`);
+  if (s.length > max) bad(`${field} must be ${max} characters or fewer.`);
+  return s;
+}
+
+export const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
+
+export function slugify(s: string) {
+  return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "property";
+}
+
+const MAX_PHOTO = 3 * 1024 * 1024;
+const OK_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export async function readPhotos(form: FormData, field: string, max: number) {
+  const files = form.getAll(field).filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f);
+  if (files.length > max) bad(`You can add up to ${max} photos.`);
+  const out: { mime: string; data: Buffer }[] = [];
+  for (const f of files) {
+    if (!OK_TYPES.includes(f.type)) bad("Photos must be JPEG, PNG or WebP images.");
+    if (f.size > MAX_PHOTO) bad("Each photo must be under 3 MB.");
+    out.push({ mime: f.type, data: Buffer.from(await f.arrayBuffer()) });
+  }
+  return out;
+}

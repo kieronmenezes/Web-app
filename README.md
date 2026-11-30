@@ -1,0 +1,52 @@
+# TrustiHost Maintenance Portal
+
+A web app where guests staying at TrustiHost properties report maintenance problems, get help from an AI assistant, and reach the maintenance team if the assistant can't fix it.
+
+## What it does
+
+**Guests** (no account or app needed)
+- Scan the QR code in the property, or pick the property from a list.
+- Report the issue in 4 short steps: name and language, type of issue, photos, description.
+- Chat with the AI assistant, which uses the photos and your notes about the property to suggest safe fixes.
+- If it's still broken, say whether a technician can come in while they're out and when suits them, then send it to the team.
+- Follow progress (In queue → Assigned → On the way → Fixed), chat with the technician, see the "after" photos, rate the fix, or reopen it.
+- Write in any of 27 languages. The assistant replies in that language, and messages between guest and team are translated both ways.
+
+**Maintenance team** (signs in at `/staff`)
+- Queue with emergencies and urgent jobs first. The AI rates each report as Emergency, Urgent or Routine.
+- Every new report sends each team member with alerts switched on a **text message and an automated phone call** telling them to check the portal. Escalations send a text, and assigning a job texts and calls that person.
+- Assign jobs to a specific technician, or take one yourself. Mark "On the way", chat with the guest, then close the job with proof of fix: what was done, parts, cost and "after" photos.
+- **Properties** page: import listings from Hostaway, write notes for the assistant (where the fuse box, stopcock and router are), download each property's QR code or print a ready-made sign. Recurring problems are flagged.
+- **Team** page: add technicians, set who gets alerts, reset passwords.
+- Light, dark or automatic colour mode on every page.
+
+## Setting it up (about 30 minutes)
+
+You need accounts with: **GitHub** (this code), **Vercel** (hosting, free tier is fine), **Anthropic** (the AI), and **Twilio** (texts and calls). Neon (the database) is created from inside Vercel.
+
+1. **Deploy to Vercel.** Sign in to vercel.com with GitHub → *Add New → Project* → import this repository → *Deploy*. The first deploy will show errors until step 3 is done. That's expected.
+2. **Add a database.** In the Vercel project: *Storage → Create Database → Neon (Postgres)* → connect it to the project. This sets `DATABASE_URL` for you. Tables are created automatically on first use.
+3. **Add settings.** Vercel project → *Settings → Environment Variables*. Add the values listed in `.env.example`:
+   - `SESSION_SECRET`: any long random string (40+ characters).
+   - `APP_URL`: your site address, e.g. `https://trustihost-portal.vercel.app`.
+   - `SETUP_CODE`: a code you'll type once to create the first admin.
+   - `ANTHROPIC_API_KEY`: from console.anthropic.com → API Keys.
+   - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`: from your Twilio console. Buy a number that supports SMS and voice in your country.
+   - `HOSTAWAY_ACCOUNT_ID`, `HOSTAWAY_API_KEY`: from Hostaway → Settings → Hostaway API → Create.
+4. **Redeploy** (Deployments → ⋯ → Redeploy) so the settings take effect.
+5. Open `https://your-site/staff`, enter the setup code and create your admin account.
+6. Go to **Properties → Sync from Hostaway** (or add properties by hand), add notes for each property, and print the QR signs.
+7. Go to **Team** and add your technicians with their mobile numbers in international format (`+447700900123`).
+
+## Costs to expect
+
+- Vercel and Neon: free tiers cover a small portfolio.
+- Anthropic: you pay per use. Each report uses a few AI calls (rating, troubleshooting replies, and translations for non-English guests).
+- Twilio: you pay per text and per call minute, for every team member with alerts on. Trial accounts can only send to verified numbers.
+
+## For developers
+
+- Next.js 15 (App Router) with TypeScript, using `postgres` for the database. Photos are stored in Postgres (resized to about 1400 px before upload).
+- AI calls use the Anthropic TypeScript SDK (`src/lib/ai.ts`).
+- Guests get a random access token per report, which is stored only as a hash. Staff sign in with email and password (bcrypt) and get a signed session cookie. Photo links are HMAC-signed.
+- `npm install`, then put your settings in `.env.local` and run `npm run dev`. `npm run build` and `npm run typecheck` must pass before you deploy.
