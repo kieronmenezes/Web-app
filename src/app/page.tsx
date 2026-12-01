@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Header from "@/components/Header";
+import PortalRail from "@/components/PortalRail";
+import { PORTALS } from "@/lib/portals";
 import { api, savedReports, ago, type SavedReport } from "@/components/client";
 
 type Prop = { name: string; slug: string; city: string };
@@ -24,6 +26,7 @@ export default function Home() {
   return (
     <>
       <Header />
+      <div className="with-rail">
       <main className="wrap">
         <div className="col">
           <div className="hero-band">
@@ -59,9 +62,23 @@ export default function Home() {
               </div>
             )}
           </section>
-          <p className="muted small" style={{ textAlign: "center" }}>Maintenance team? <Link href="/staff">Sign in to the portal</Link> · Run holiday lets? <Link href="/hosts">Try TrustiHost free</Link></p>
+          <section className="field" style={{ gap: 12 }} aria-labelledby="portals-h">
+            <div className="field" style={{ gap: 2 }}><span className="label">For hosts and their teams</span><h2 id="portals-h">TrustiHost portals</h2></div>
+            <div className="portal-cards">
+              {PORTALS.map((p) => (
+                <Link key={p.key} href={p.href} className="portal-card">
+                  <span className="row" style={{ justifyContent: "space-between" }}><b>{p.name}</b><span className={`pill ${p.live ? "s-fixed" : "s-escalated"}`}>{p.live ? "Live" : "Coming soon"}</span></span>
+                  <span className="muted small">{p.blurb}</span>
+                  <span className="small" style={{ color: "var(--accent)", fontWeight: 700 }}>{p.live ? "Sign in →" : "See what's coming →"}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+          <p className="muted small" style={{ textAlign: "center" }}>Run holiday lets? <Link href="/hosts">Try TrustiHost free for 30 days</Link></p>
         </div>
       </main>
+      </div>
+      <PortalRail />
     </>
   );
 }
