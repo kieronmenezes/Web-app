@@ -19,6 +19,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const receiveAlerts = typeof body.receiveAlerts === "boolean" ? body.receiveAlerts : cur.receive_alerts;
   const isAdmin = me.is_admin && typeof body.isAdmin === "boolean" ? body.isAdmin : cur.is_admin;
   const active = me.is_admin && typeof body.active === "boolean" ? body.active : cur.active;
+  const isCleaner = me.is_admin && typeof body.isCleaner === "boolean" ? body.isCleaner : cur.is_cleaner;
   if (me.id === id && (!isAdmin && cur.is_admin || !active)) bad("You can't remove your own admin rights or deactivate yourself.");
   let hash = cur.password_hash;
   if (body.password) {
@@ -27,6 +28,6 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     hash = await hashPassword(pw);
   }
   phone = phone || "";
-  await s`update technicians set name = ${name}, phone = ${phone}, receive_alerts = ${receiveAlerts}, is_admin = ${isAdmin}, active = ${active}, password_hash = ${hash} where id = ${id}`;
+  await s`update technicians set name = ${name}, phone = ${phone}, receive_alerts = ${receiveAlerts}, is_admin = ${isAdmin}, active = ${active}, is_cleaner = ${isCleaner}, password_hash = ${hash} where id = ${id}`;
   return json({ ok: true });
 });

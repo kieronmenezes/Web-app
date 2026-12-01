@@ -229,6 +229,9 @@ create table if not exists waitlist (
 alter table properties add column if not exists feed_token text;
 create unique index if not exists properties_feed_token_idx on properties(feed_token);
 
+-- Team members who do turnover cleans (they see the Cleaning Portal first).
+alter table technicians add column if not exists is_cleaner boolean not null default false;
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

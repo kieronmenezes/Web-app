@@ -8,7 +8,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     features: [],
   },
   {
-    key: "cleaning", name: "Cleaning Portal", short: "Cleaning", href: "/cleaning", live: false,
+    key: "cleaning", name: "Cleaning Portal", short: "Cleaning", href: "/cleaning", live: true,
     blurb: "Turnover cleans scheduled automatically from your bookings, with checklists and photo proof.",
     features: [
       "A clean booked automatically for every check-out, timed before the next check-in",

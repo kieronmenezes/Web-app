@@ -43,6 +43,18 @@ The **Channels** portal keeps each listing's calendar in sync across booking pla
 - **Echo protection:** TrustiHost remembers which dates it sent to each platform, so when a platform sends those dates back they're recognised and not re-shared. This prevents loops that would keep dates closed after a cancellation.
 - **Limits of calendar links:** they carry dates only (no prices, and usually no guest names), and platforms re-read them on their own schedule (often every 1 to 3 hours). Full two-way connections (prices, availability rules, messages) need each platform's partner programme: Airbnb Software Partner, Booking.com Connectivity Partner and Expedia Group / Vrbo connectivity.
 
+## Cleaning Portal
+
+Included in Pro and Complete.
+
+- **Cleans from bookings:** every check-out in the Channel Manager creates a clean, due before the next guests arrive. Same-day turnovers are highlighted, and cancelled bookings cancel their clean. Admins can also add cleans, assign a cleaner and leave notes.
+- **Cleaners:** team members ticked as "Cleaner" on the Team page. They land in the Cleaning Portal and see their own cleans.
+- **Checklist:** set per property under **Checklists & supplies** (with a ready-made starting list, and an option to apply one list to every property). Tasks are grouped by room and can be a tick, a photo or a **video**. "Required" tasks, including the before and after video walkthroughs, must be done before the clean can be finished. Each clean keeps the checklist it was done with.
+- **Focus on:** each clean shows the host's notes, the stay (last guest, guests and nights), anything reported in the Maintenance queue during the stay, and what ran low last time.
+- **Inventory check:** each property has supplies with a level to keep. The cleaner counts them, and anything below that level goes on the host's restock list.
+- **Damage:** a button sends damage, with photos, straight into the Maintenance queue and alerts the team.
+- Videos upload from the phone to Vercel Blob (as for guest videos). If Blob isn't connected, video steps take photos instead.
+
 ## Selling it to other hosts
 
 Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout page, and get a 30-day free trial. After that Stripe charges **£2.50 per listing per month**, where listings means properties shown to guests (minimum 1).

@@ -1,0 +1,230 @@
+import { createHmac, timingSafeEqual } from "crypto";
+import { db } from "./db";
+import { HttpError } from "./errors";
+import { channelDb, accountProperties, dedupe } from "./channels";
+import { getAccount } from "./billing";
+import { planIncludes } from "./plans";
+
+/**
+ * Cleaning Portal: turnover cleans created from bookings, per-property checklists (with before/after videos),
+ * an inventory count against target levels, and damage reports into the Maintenance queue.
+ * Everything is stored in the host's own database.
+ */
+
+const CLEANING_SCHEMA = `
+create table if not exists checklist_items (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null,
+  section text not null,
+  label text not null,
+  kind text not null default 'check',   -- check | photo | video
+  required boolean not null default false,
+  position int not null default 0
+);
+create index if not exists checklist_items_property_idx on checklist_items(property_id, position);
+create table if not exists inventory_items (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null,
+  name text not null,
+  par int not null default 1,           -- the level to keep in stock
+  unit text not null default '',
+  position int not null default 0
+);
+create index if not exists inventory_items_property_idx on inventory_items(property_id, position);
+create table if not exists cleans (
+  id uuid primary key default gen_random_uuid(),
+  property_id uuid not null,
+  auto_key text,                         -- 'auto:<date>' for cleans made from bookings
+  scheduled_date date not null,
+  due_date date,                         -- next guests' check-in
+  status text not null default 'scheduled', -- scheduled | in_progress | done | cancelled
+  cleaner_id uuid,
+  host_notes text,
+  guests int,
+  nights int,
+  guest_name text,
+  started_at timestamptz,
+  finished_at timestamptz,
+  finish_note text,
+  created_at timestamptz not null default now(),
+  unique (property_id, auto_key)
+);
+create index if not exists cleans_date_idx on cleans(scheduled_date);
+create table if not exists clean_tasks (
+  id uuid primary key default gen_random_uuid(),
+  clean_id uuid not null references cleans(id) on delete cascade,
+  section text not null,
+  label text not null,
+  kind text not null default 'check',
+  required boolean not null default false,
+  position int not null default 0,
+  done boolean not null default false,
+  done_at timestamptz,
+  done_by uuid,
+  note text
+);
+create index if not exists clean_tasks_clean_idx on clean_tasks(clean_id, position);
+create table if not exists clean_media (
+  id uuid primary key default gen_random_uuid(),
+  clean_id uuid not null references cleans(id) on delete cascade,
+  task_id uuid references clean_tasks(id) on delete set null,
+  stage text not null default 'other',   -- before | after | damage | other
+  kind text not null,                    -- photo | video
+  mime text not null,
+  data bytea,                            -- photos
+  blob_url text,                         -- videos (Vercel Blob)
+  blob_access text,
+  size bigint not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists clean_media_clean_idx on clean_media(clean_id);
+create table if not exists inventory_counts (
+  clean_id uuid not null references cleans(id) on delete cascade,
+  item_id uuid not null,
+  name text not null,
+  par int not null,
+  unit text not null default '',
+  count int not null,
+  counted_at timestamptz not null default now(),
+  primary key (clean_id, item_id)
+);
+`;
+
+/** Starting checklist for a property that hasn't set its own. */
+export const DEFAULT_CHECKLIST: { section: string; label: string; kind?: "check" | "photo" | "video"; required?: boolean }[] = [
+  { section: "On arrival", label: "Video walkthrough of every room before you start", kind: "video", required: true },
+  { section: "On arrival", label: "Check for damage, breakages or missing items (report any below)" },
+  { section: "Kitchen", label: "Dishes washed, dried and put away" },
+  { section: "Kitchen", label: "Fridge and freezer emptied of guest food, wiped" },
+  { section: "Kitchen", label: "Hob, oven, microwave and kettle cleaned" },
+  { section: "Kitchen", label: "Bins emptied with new liners" },
+  { section: "Bathrooms", label: "Toilet, shower, bath and sink cleaned and disinfected" },
+  { section: "Bathrooms", label: "Mirrors and glass streak-free" },
+  { section: "Bathrooms", label: "Fresh towels laid out (2 per guest)" },
+  { section: "Bedrooms", label: "Fresh linen on every bed" },
+  { section: "Bedrooms", label: "Under beds and in drawers checked for left items" },
+  { section: "Living areas", label: "Floors vacuumed and mopped" },
+  { section: "Living areas", label: "Surfaces, switches and remote controls wiped" },
+  { section: "Finish", label: "Heating or air conditioning set back to standard" },
+  { section: "Finish", label: "Windows closed and locked, lights off" },
+  { section: "Finish", label: "Keys returned / lockbox code reset" },
+  { section: "Finish", label: "Video walkthrough of every room when finished", kind: "video", required: true },
+];
+
+/** Starting supplies list (target level to keep in the property). */
+export const DEFAULT_INVENTORY: { name: string; par: number; unit?: string }[] = [
+  { name: "Toilet rolls", par: 6 }, { name: "Hand soap", par: 2, unit: "bottles" }, { name: "Shower gel", par: 2, unit: "bottles" },
+  { name: "Shampoo", par: 2, unit: "bottles" }, { name: "Dishwasher tablets", par: 10 }, { name: "Washing-up liquid", par: 1, unit: "bottles" },
+  { name: "Coffee pods", par: 10 }, { name: "Tea bags", par: 10 }, { name: "Bin bags", par: 10 },
+  { name: "Bath towels", par: 4 }, { name: "Hand towels", par: 4 }, { name: "Bed linen sets", par: 2 },
+];
+
+type Sql = Awaited<ReturnType<typeof channelDb>>;
+const ready = new WeakMap<object, Promise<void>>();
+/** The host's database with cleaning (and booking) tables ready. */
+export async function cleaningDb(accountId: string): Promise<Sql> {
+  const t = await channelDb(accountId);
+  if (!ready.has(t)) ready.set(t, t.unsafe(CLEANING_SCHEMA).then(() => undefined).catch((e) => { ready.delete(t); throw e; }));
+  await ready.get(t);
+  return t;
+}
+
+/** Cleaning is in Pro and Complete (and older accounts that signed up before packages); always on for TrustiHost. */
+export async function requireCleaningPlan(accountId: string) {
+  const a = await getAccount(accountId);
+  if (!a) throw new HttpError(404, "Account not found.");
+  if (!a.is_owner && !planIncludes(a.plan_tier ?? "pro", "cleaning")) throw new HttpError(403, "The Cleaning Portal is included in the Pro and Complete packages. Switch package on the Billing page.");
+}
+
+export async function propertyIdsOf(accountId: string) {
+  return (await accountProperties(accountId)).map((p) => p.id);
+}
+
+/** Gives a property the starting checklist and supplies list if it has none yet. */
+export async function ensureTemplates(t: Sql, propertyId: string) {
+  const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from checklist_items where property_id = ${propertyId}`;
+  if (!n) for (const [i, c] of DEFAULT_CHECKLIST.entries())
+    await t`insert into checklist_items (property_id, section, label, kind, required, position) values (${propertyId}, ${c.section}, ${c.label}, ${c.kind ?? "check"}, ${!!c.required}, ${i})`;
+  const [{ m }] = await t<{ m: number }[]>`select count(*)::int as m from inventory_items where property_id = ${propertyId}`;
+  if (!m) for (const [i, it] of DEFAULT_INVENTORY.entries())
+    await t`insert into inventory_items (property_id, name, par, unit, position) values (${propertyId}, ${it.name}, ${it.par}, ${it.unit ?? ""}, ${i})`;
+}
+
+/** Copies the property's current checklist onto a clean (so later template edits don't change past cleans). */
+export async function snapshotTasks(t: Sql, cleanId: string, propertyId: string) {
+  const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from clean_tasks where clean_id = ${cleanId}`;
+  if (n) return;
+  await ensureTemplates(t, propertyId);
+  await t`insert into clean_tasks (clean_id, section, label, kind, required, position)
+    select ${cleanId}, section, label, kind, required, position from checklist_items where property_id = ${propertyId} order by position`;
+}
+
+/**
+ * Creates a clean for every check-out (from the Channel Manager's bookings) in the next 60 days, due before the next
+ * check-in, and cancels scheduled cleans whose check-out disappeared (cancelled booking).
+ */
+export async function generateCleans(accountId: string) {
+  const t = await cleaningDb(accountId);
+  const ids = await propertyIdsOf(accountId);
+  if (!ids.length) return;
+  const rows = dedupe(await t<{ id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; guests: number | null; guest_name: string | null; kind: string }[]>`
+    select id, property_id, channel, source, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, guest_name, kind
+    from bookings where property_id = any(${ids}) and kind = 'booking' and check_out >= current_date - 1 and check_out <= current_date + 60 order by check_in`);
+  const byProp = new Map<string, typeof rows>();
+  for (const r of rows) byProp.set(r.property_id, [...(byProp.get(r.property_id) ?? []), r]);
+  const wanted = new Set<string>();
+  for (const [pid, list] of byProp) {
+    list.sort((a, b) => a.check_in.localeCompare(b.check_in));
+    const outs = new Map<string, (typeof list)[number]>();
+    for (const b of list) outs.set(b.check_out, b);
+    for (const [date, b] of outs) {
+      const next = list.find((x) => x.check_in >= date);
+      const nights = Math.round((Date.parse(b.check_out) - Date.parse(b.check_in)) / 86400000);
+      wanted.add(`${pid}|auto:${date}`);
+      await t`insert into cleans (property_id, auto_key, scheduled_date, due_date, guests, nights, guest_name)
+        values (${pid}, ${"auto:" + date}, ${date}, ${next?.check_in ?? null}, ${b.guests}, ${nights}, ${b.guest_name})
+        on conflict (property_id, auto_key) do update set due_date = excluded.due_date, guests = coalesce(excluded.guests, cleans.guests),
+          nights = excluded.nights, guest_name = coalesce(excluded.guest_name, cleans.guest_name),
+          status = case when cleans.status = 'cancelled' then 'scheduled' else cleans.status end`;
+    }
+  }
+  // a booking that was cancelled no longer needs its clean (unless the cleaner already started)
+  const autos = await t<{ id: string; property_id: string; auto_key: string }[]>`
+    select id, property_id, auto_key from cleans where property_id = any(${ids}) and auto_key is not null and status = 'scheduled' and scheduled_date >= current_date`;
+  for (const c of autos) if (!wanted.has(`${c.property_id}|${c.auto_key}`)) await t`update cleans set status = 'cancelled' where id = ${c.id}`;
+}
+
+/* ---------- signed links for clean photos and videos ---------- */
+function secret() { const s = process.env.SESSION_SECRET; if (!s) throw new Error("SESSION_SECRET is not set"); return s; }
+export const mediaSig = (id: string, accountId: string) => createHmac("sha256", secret()).update(`clean-media:${accountId}:${id}`).digest("base64url").slice(0, 32);
+export const mediaUrl = (id: string, accountId: string) => `/api/clean-media/${id}?a=${accountId}&sig=${mediaSig(id, accountId)}`;
+export function mediaSigOk(id: string, accountId: string, sig: string) {
+  const want = mediaSig(id, accountId);
+  return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+}
+
+/** Loads a clean that belongs to this account, or throws 404. */
+export async function loadClean(accountId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Clean not found.");
+  const t = await cleaningDb(accountId);
+  const ids = await propertyIdsOf(accountId);
+  const [c] = await t<{ id: string; property_id: string; status: string; cleaner_id: string | null }[]>`select * from cleans where id = ${id} and property_id = any(${ids})`;
+  if (!c) throw new HttpError(404, "Clean not found.");
+  return { t, clean: c };
+}
+
+/** What still blocks finishing a clean. */
+export async function finishProblems(t: Sql, cleanId: string, propertyId: string) {
+  const problems: string[] = [];
+  const open = await t<{ label: string; kind: string; id: string }[]>`select id, label, kind from clean_tasks where clean_id = ${cleanId} and required and not done`;
+  for (const o of open) problems.push(`Required: ${o.label}`);
+  const [{ items }] = await t<{ items: number }[]>`select count(*)::int as items from inventory_items where property_id = ${propertyId}`;
+  const [{ counted }] = await t<{ counted: number }[]>`select count(*)::int as counted from inventory_counts where clean_id = ${cleanId}`;
+  if (items && counted < items) problems.push(`Inventory: ${items - counted} item${items - counted === 1 ? "" : "s"} not counted yet`);
+  return problems;
+}
+
+export async function cleanerIds(accountId: string) {
+  const s = await db();
+  return s<{ id: string; name: string; phone: string; is_cleaner: boolean }[]>`select id, name, phone, is_cleaner from technicians where account_id = ${accountId} and active order by is_cleaner desc, name`;
+}

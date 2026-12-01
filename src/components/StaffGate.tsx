@@ -5,7 +5,7 @@ import Header from "./Header";
 import PortalRail from "./PortalRail";
 import { api } from "./client";
 
-export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; account_id: string; account_name: string; is_owner: boolean };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; plan: string | null; billingReady: boolean;
@@ -21,6 +21,8 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const [err, setErr] = useState("");
   const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
   useEffect(() => { refresh(); }, [refresh]);
+  // Cleaners (who aren't admins) start in the Cleaning Portal.
+  useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
 
   const signOut = async () => { await api("/api/staff/logout", { method: "POST" }).catch(() => {}); refresh(); };
 

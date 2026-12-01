@@ -242,3 +242,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; flex: none }
 .legend-dot.blocked { background: repeating-linear-gradient(135deg, var(--sunk) 0 3px, var(--line) 3px 6px) }
 .conn { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap }
+
+/* Cleaning Portal */
+.task { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); flex-wrap: wrap }
+.task.done { background: var(--green-soft); border-color: transparent }
+.task.done > label > span, .task.done > .field > span:first-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent) }
+.progress { height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden }
+.progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s }
+.inv { display: flex; flex-direction: column; gap: 6px }
+.inv-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); flex-wrap: wrap }
+.inv-row.low { border-color: var(--amber); background: var(--amber-soft) }

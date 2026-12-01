@@ -4,6 +4,7 @@ import { handle, json, bad, str } from "@/lib/http";
 import { deleteVideoFiles } from "@/lib/videos";
 import { syncQuantity } from "@/lib/billing";
 import { tenantDb } from "@/lib/tenant";
+import { cleaningDb } from "@/lib/cleaning";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,14 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const t = await tenantDb(me.account_id);
   const videoUrls = (await t<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
   const reports = await t<{ id: string }[]>`delete from issues where property_id = ${id} returning id`; // messages, photos, videos, alerts cascade
+  const ct = await cleaningDb(me.account_id); // cleans, checklists, supplies, bookings and calendar links for this property
+  const cleanVideos = (await ct<{ blob_url: string }[]>`select m.blob_url from clean_media m join cleans c on c.id = m.clean_id where c.property_id = ${id} and m.blob_url is not null`).map((v) => v.blob_url);
+  videoUrls.push(...cleanVideos);
+  await ct`delete from cleans where property_id = ${id}`;
+  await ct`delete from checklist_items where property_id = ${id}`;
+  await ct`delete from inventory_items where property_id = ${id}`;
+  await ct`delete from bookings where property_id = ${id}`;
+  await ct`delete from calendar_feeds where property_id = ${id}`;
   const deleted = await s.begin(async (tx) => {
     if (reports.length) await tx`delete from issue_index where issue_id = any(${reports.map((r) => r.id)})`;
     const [p] = await tx`delete from properties where id = ${id} and account_id = ${me.account_id} returning name`;

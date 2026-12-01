@@ -17,7 +17,7 @@ function secret() {
 }
 const key = () => new TextEncoder().encode(secret());
 
-export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner: boolean; account_id: string; account_name: string; is_owner: boolean };
 
 export async function hashPassword(pw: string) {
   return bcrypt.hash(pw, 11);
@@ -56,7 +56,7 @@ export async function currentStaff(): Promise<Staff | null> {
     if (typeof payload.sub !== "string") return null;
     const s = await db();
     const rows = await s<Staff[]>`
-      select t.id, t.name, t.email, t.phone, t.is_admin, t.account_id, a.name as account_name, a.is_owner
+      select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.account_id, a.name as account_name, a.is_owner
       from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
     return rows[0] ?? null;
   } catch {
