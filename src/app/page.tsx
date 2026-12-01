@@ -6,6 +6,7 @@ import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { PLANS, TRIAL_DAYS, gbp, type PlanKey } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
+import { CountUp, HeroPreview, Marquee, useReveal, useTween } from "@/components/Motion";
 
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 
@@ -15,6 +16,7 @@ export default function Home() {
   const [pick, setPick] = useState<PlanKey>("pro");
   const [waitlist, setWaitlist] = useState(false);
   const n = Math.max(1, listings || 1);
+  useReveal();
 
   return (
     <div className="site">
@@ -22,6 +24,8 @@ export default function Home() {
       <main className="wrap">
         <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
           <section className="lux-hero">
+            <div className="hero-grid">
+            <div className="hero-copy">
             <span className="lux-eyebrow">The channel manager for short-let hosts</span>
             <h1>All your listings, every booking site, one place.</h1>
             <p>
@@ -31,14 +35,24 @@ export default function Home() {
               <a className="btn lux-cta" href="#pricing">See packages and prices</a>
               <Link className="btn lux-ghost" href="/staff">Sign in</Link>
             </div>
+            </div>
+            <HeroPreview />
+            </div>
             <div className="lux-works">
               <span>Works with</span>
-              {["Airbnb", "Booking.com", "Vrbo", "Expedia", "Google Calendar", "Hostaway"].map((x) => <b key={x}>{x}</b>)}
+              <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Google Calendar", "Hostaway", "iCal"]} />
             </div>
           </section>
 
+          <section className="stats" aria-label="TrustiHost in numbers">
+            <div data-reveal="0"><b><CountUp to={15} /></b><span>tools in one platform</span></div>
+            <div data-reveal="1"><b><CountUp to={27} /></b><span>guest languages</span></div>
+            <div data-reveal="2"><b><CountUp to={30} suffix="-day" /></b><span>free trial</span></div>
+            <div data-reveal="3"><b>24/7</b><span>AI help for guests</span></div>
+          </section>
+
           <section id="pricing" className="lux-section" style={{ scrollMarginTop: 80 }}>
-            <div className="lux-head">
+            <div className="lux-head" data-reveal="0">
               <span className="lux-kicker">Packages</span>
               <h2>Simple pricing, per listing</h2>
               <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay by card or Apple Pay, cancel any time.</p>
@@ -53,17 +67,16 @@ export default function Home() {
             </div>
 
             <div className="plans" role="radiogroup" aria-label="Choose a package">
-              {PLANS.map((p) => {
-                const total = p.pence * n;
+              {PLANS.map((p, pi) => {
                 const chosen = pick === p.key;
                 return (
-                  <div key={p.key} className={`plan${chosen ? " chosen" : ""}${p.key === "pro" ? " featured" : ""}`} role="radio" aria-checked={chosen} tabIndex={0}
+                  <div key={p.key} data-reveal={pi} className={`plan${chosen ? " chosen" : ""}${p.key === "pro" ? " featured" : ""}`} role="radio" aria-checked={chosen} tabIndex={0}
                     onClick={() => setPick(p.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPick(p.key); } }}>
                     {p.key === "pro" && <span className="plan-flag">Most popular</span>}
                     <h3>{p.name}</h3>
                     <p className="plan-tag">{p.tagline}</p>
                     <p className="plan-price"><b>{gbp(p.pence)}</b><span> per listing / month</span></p>
-                    <p className="plan-total">{n} listing{n === 1 ? "" : "s"} · <b>{gbp(total)}</b> a month</p>
+                    <p className="plan-total">{n} listing{n === 1 ? "" : "s"} · <b><Money pence={p.pence * n} /></b> a month</p>
                     <ul className="plan-list">
                       {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
                       {p.extras.map((e) => <li key={e}>{e}</li>)}
@@ -81,18 +94,18 @@ export default function Home() {
           </section>
 
           <section id="solutions" className="lux-section" style={{ scrollMarginTop: 80 }}>
-            <div className="sol-title">
+            <div className="sol-title" data-reveal="0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo-dark.png" alt="TrustiHost" width={300} height={54} />
               <p>Connect. Manage. Automate. Grow.</p>
             </div>
-            <div className="lux-head">
+            <div className="lux-head" data-reveal="0">
               <span className="lux-kicker">Our solutions</span>
               <h2>Everything you need to run short lets</h2>
               <p>One platform for your bookings, guests, team and money. Tools marked &quot;Soon&quot; are included in your package when they&apos;re released.</p>
             </div>
             <div className="sol-grid">
-              {SOLUTIONS.map((x) => {
+              {SOLUTIONS.map((x, xi) => {
                 const inner = (<>
                   <span className={`sol-badge${x.live ? " live" : ""}`}>{x.live ? "Live" : "Soon"}</span>
                   <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{x.icon}</svg>
@@ -100,13 +113,13 @@ export default function Home() {
                   <span className="sol-text">{x.text}</span>
                 </>);
                 return x.href
-                  ? <Link key={x.key} href={x.href} className="sol" title={x.text}>{inner}</Link>
-                  : <div key={x.key} className="sol" title={x.text}>{inner}</div>;
+                  ? <Link key={x.key} href={x.href} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</Link>
+                  : <div key={x.key} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</div>;
               })}
             </div>
           </section>
 
-          <section className="lux-band">
+          <section className="lux-band" data-reveal="0">
             <div className="grow" style={{ minWidth: 0 }}>
               <h3>Ready to take the busywork out of hosting?</h3>
               <p>Start your {TRIAL_DAYS}-day free trial today. No charge until it ends.</p>
@@ -123,6 +136,11 @@ export default function Home() {
       </main>
     </div>
   );
+}
+
+/** A price that rolls to its new value when the listing count changes. */
+function Money({ pence }: { pence: number }) {
+  return <>{gbp(Math.round(useTween(pence)))}</>;
 }
 
 function Waitlist({ listings, onClose }: { listings: number; onClose: () => void }) {
