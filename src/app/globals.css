@@ -471,3 +471,56 @@ a.sol:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow
 .site .plan.featured .plan-was { color: rgb(255 255 255 / .55) }
 .plan-billed { color: var(--site-muted); font-size: .82rem; margin-top: -6px }
 .site .plan.featured .plan-billed { color: rgb(255 255 255 / .65) }
+
+/* ---------- Website mega menus (Platform, Solutions) ---------- */
+.top .nav .nav-drop { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; cursor: pointer; padding: 6px 14px; border-radius: 999px;
+  font-weight: 700; font-size: .92rem; letter-spacing: .01em; color: rgb(255 255 255 / .78); transition: color .15s, background .15s; white-space: nowrap }
+.top .nav .nav-drop:hover, .top .nav .nav-drop[aria-expanded="true"] { color: #fff; background: rgb(255 255 255 / .08) }
+.top .nav .nav-drop svg { transition: transform .2s }
+.top .nav .nav-drop[aria-expanded="true"] svg { transform: rotate(180deg); color: #c9a85c }
+.top-in { position: relative; z-index: 2 }
+.mega-scrim { position: fixed; inset: 0; z-index: 1; background: rgb(6 20 12 / .35); animation: mega-fade .2s ease-out }
+.mega { position: absolute; z-index: 3; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); width: min(1180px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px); overflow: auto; overscroll-behavior: contain; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-top: 2px solid #c9a85c; border-radius: 0 0 22px 22px; box-shadow: 0 30px 60px -30px rgb(0 0 0 / .55); animation: mega-in .22s cubic-bezier(.2,.7,.2,1) }
+.mega-in { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 28px; padding: 26px 30px 12px }
+.mega-col { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.mega-head { font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #8a6d2c; padding: 0 10px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line) }
+.mega-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border-radius: 14px; text-decoration: none; color: inherit; transition: background .15s }
+.mega-item:hover, .mega-item:focus-visible { background: var(--sunk) }
+.mega-item b { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .96rem; line-height: 1.25 }
+.mega-item small { display: block; color: var(--muted); font-size: .84rem; line-height: 1.45; margin-top: 2px }
+.mega-ico { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(160deg, #123c22, #0b2a17); color: #e6cf98 }
+.mega-item:hover .mega-ico { box-shadow: 0 0 0 2px rgb(201 168 92 / .5) }
+.mega-soon { font-style: normal; font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, #c9a85c 20%, transparent); color: #8a6d2c }
+.mega-promo { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 18px; border-radius: 18px; background: linear-gradient(150deg, #123c22, #0b2a17); color: #fff }
+.mega-promo small { color: rgb(255 255 255 / .72); font-size: .86rem; line-height: 1.45 }
+.mega-promo .btn { margin-top: 6px; --gold: #c9a85c; --gold-ink: #2b2208 }
+.mega-foot { display: flex; justify-content: flex-end; padding: 10px 30px 20px }
+.mega-foot a { font-weight: 800; color: var(--ink); text-decoration: none }
+.mega-foot a:hover span { margin-left: 4px }
+.mega-foot span { transition: margin .15s; color: #c9a85c }
+:root[data-theme="dark"] .mega-head, :root[data-theme="dark"] .mega-soon { color: #c9a85c }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mega-head, :root:not([data-theme="light"]) .mega-soon { color: #c9a85c } }
+@keyframes mega-in { from { opacity: 0; transform: translate(-50%, -8px) } }
+@keyframes mega-fade { from { opacity: 0 } }
+@media (max-width: 980px) { .mega-in { grid-template-columns: 1fr 1fr } }
+@media (max-width: 760px) {
+  .top .nav .nav-drop { padding: 6px 12px; font-size: .88rem }
+  .mega { width: 100vw; border-radius: 0 0 20px 20px; border-inline: 0; max-height: calc(100dvh - 100px) }
+  .mega-in { grid-template-columns: 1fr; padding: 16px 12px 6px; gap: 14px }
+  .mega-item small { font-size: .8rem }
+}
+@media (prefers-reduced-motion: reduce) { .mega, .mega-scrim { animation: none } }
+.top .mega-promo .btn.lux-cta { background: #c9a85c; border-color: #c9a85c; color: #2b2208; padding: 9px 16px }
+
+/* ---------- Platform and Solutions pages ---------- */
+.feat-hero h1 { max-width: 20ch }
+.feat-ico { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: rgb(201 168 92 / .14); color: #e6cf98; box-shadow: inset 0 0 0 1px rgb(201 168 92 / .4) }
+.feat-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px }
+.feat-point { display: flex; gap: 12px; align-items: flex-start; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 18px; padding: 18px; color: var(--site-ink); line-height: 1.5 }
+.feat-point svg { flex: none; color: var(--gold); margin-top: 2px }
+a.lux-tool { text-decoration: none; color: inherit; transition: transform .2s, box-shadow .2s }
+a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rgb(11 42 23 / .5) }
+.feat-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 22px; padding: 24px }
+.feat-plan .price { font-size: 2rem; font-weight: 900; color: var(--site-ink) }

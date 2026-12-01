@@ -32,6 +32,8 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 
 Hosts can pay monthly with no commitment, or yearly for the price of 10 months (save 17%). Change `ANNUAL_MONTHS_PAID` in `src/lib/plans.ts` to adjust the annual discount. The home page has a listings slider and a Monthly/Annually switch.
 
+The header has **Platform** and **Solutions** menus. Platform lists every tool by group, and each has a page at `/platform/<tool>`. Solutions lists who TrustiHost is for (by business size, need and property type), each with a page at `/solutions/<name>`. Edit the menu wording in `src/lib/site-menu.tsx`.
+
 Tools not built yet are marked "Coming soon" and are included when released. Each host keeps the price they signed up at; admins can switch between Pro and Complete on the Billing page. Guests who want to report a problem use their property's QR code or `/report`.
 
 ## Channel Manager
