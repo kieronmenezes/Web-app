@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
+import PortalRail from "./PortalRail";
 import { api } from "./client";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; account_id: string; account_name: string; is_owner: boolean };
@@ -32,9 +33,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
       {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
-    return <><Header staff={state.me} onSignOut={signOut} />{blocked
+    return <><Header staff={state.me} onSignOut={signOut} /><div className="with-rail">{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</>;
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail /></>;
   }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={refresh} />}</div></main></>;
 }

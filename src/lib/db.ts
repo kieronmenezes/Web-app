@@ -199,6 +199,15 @@ insert into issue_index (issue_id, account_id)
   select i.id, p.account_id from issues i join properties p on p.id = i.property_id
   where p.account_id is not null and not exists (select 1 from issue_index x where x.issue_id = i.id);
 
+-- Hosts who asked to hear when a portal that isn't built yet is ready.
+create table if not exists portal_interest (
+  account_id uuid not null references accounts(id) on delete cascade,
+  portal text not null,
+  tech_id uuid,
+  created_at timestamptz not null default now(),
+  primary key (account_id, portal)
+);
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

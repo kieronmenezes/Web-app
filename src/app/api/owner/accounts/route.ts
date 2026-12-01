@@ -17,7 +17,8 @@ export const GET = handle(async () => {
       (select count(*)::int from properties p where p.account_id = a.id) as all_properties,
       (select count(*)::int from technicians t where t.account_id = a.id and t.active) as team,
       (select t.email from technicians t where t.account_id = a.id and t.is_admin order by t.created_at limit 1) as admin_email,
-      (select t.name from technicians t where t.account_id = a.id and t.is_admin order by t.created_at limit 1) as admin_name
+      (select t.name from technicians t where t.account_id = a.id and t.is_admin order by t.created_at limit 1) as admin_name,
+      (select coalesce(array_agg(pi.portal order by pi.portal), '{}') from portal_interest pi where pi.account_id = a.id) as interest
     from accounts a order by a.is_owner desc, a.created_at desc`;
   // Reports live in each host's own database, so count them there.
   const withReports = await Promise.all(accounts.map(async (a) => {

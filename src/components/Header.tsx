@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { portalForPath } from "@/lib/portals";
 
 type Theme = "auto" | "light" | "dark";
 
@@ -29,8 +30,10 @@ function ThemeSwitch() {
 
 export default function Header({ staff, onSignOut }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void }) {
   const path = usePathname();
+  const portal = portalForPath(path);
   const nav = staff ? [
-    ["/staff", "Queue"], ["/staff/properties", "Properties"], ["/staff/team", "Team"],
+    ...(portal.key === "maintenance" ? [["/staff", "Queue"]] : []),
+    ["/staff/properties", "Properties"], ["/staff/team", "Team"],
     ["/staff/settings", "Settings"],
     ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
     ...(staff.is_admin && staff.is_owner ? [["/owner", "Hosts"]] : []),
@@ -41,7 +44,7 @@ export default function Header({ staff, onSignOut }: { staff?: { name: string; i
         <Link className="brand" href={staff ? "/staff" : "/"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="TrustiHost" width={166} height={30} />
-          <small>Maintenance Portal</small>
+          <small>{staff ? portal.name : "Maintenance Portal"}</small>
         </Link>
         {nav.length > 0 && (
           <nav className="nav" aria-label="Portal">

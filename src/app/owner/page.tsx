@@ -6,7 +6,7 @@ import { api } from "@/components/client";
 type Row = {
   id: string; name: string; is_owner: boolean; plan_status: string; trial_ends_at: string | null; period_ends_at: string | null; cancel_at: string | null;
   created_at: string; listings: number; all_properties: number; team: number; reports_30d: number; admin_email: string | null; admin_name: string | null;
-  subdomain: string | null; own_database: boolean;
+  subdomain: string | null; own_database: boolean; interest: string[];
 };
 const STATUS: Record<string, [string, string]> = {
   trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
@@ -39,6 +39,10 @@ function Owner() {
       <div className="kpi"><b>£{mrr.toFixed(2)}</b><span>Monthly revenue</span></div>
       <div className="kpi"><b>£{pipeline.toFixed(2)}</b><span>Monthly, if trials convert</span></div>
     </div>
+    <div className="kpis">{["cleaning", "connect", "channels"].map((k) => {
+      const name = k === "cleaning" ? "Cleaning Portal" : k === "connect" ? "Host Connect" : "Channel Manager";
+      return <div className="kpi" key={k}><b>{hosts.filter((h) => h.interest?.includes(k)).length}</b><span>Hosts interested in {name}</span></div>;
+    })}</div>
     <p className="muted small">Revenue is estimated from listings shown to guests (minimum 1 each). Stripe has the exact figures, refunds and VAT.</p>
     {hosts.length === 0 ? <div className="empty">No hosts have signed up yet. Share <b>/hosts</b> on your website to get the first ones.</div> : (
       <div className="panel scroll-x" style={{ padding: 0 }}>
@@ -52,7 +56,7 @@ function Owner() {
                 <td><span className={`pill ${cls}`}>{label}</span>
                   <div className="muted small">{r.plan_status === "trialing" ? `Trial ends ${day(r.trial_ends_at)}` : r.cancel_at ? `Ends ${day(r.cancel_at)}` : (r.plan_status === "active" || r.plan_status === "past_due") && r.period_ends_at ? `Renews ${day(r.period_ends_at)}` : ""}</div></td>
                 <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">£{(Math.max(1, r.listings) * price / 100).toFixed(2)}/mo</div></td>
-                <td>{r.team}</td><td>{r.reports_30d}</td><td>{day(r.created_at)}</td>
+                <td>{r.team}</td><td>{r.reports_30d}{r.interest?.length ? <div className="muted small">Wants: {r.interest.map((k) => k === "connect" ? "Host Connect" : k === "channels" ? "Channel Manager" : "Cleaning").join(", ")}</div> : null}</td><td>{day(r.created_at)}</td>
               </tr>
             );
           })}</tbody>
