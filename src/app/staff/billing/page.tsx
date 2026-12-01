@@ -67,9 +67,10 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
       <div className="row"><h3 className="grow">Your plan</h3><span className={`pill ${running ? "s-fixed" : "s-escalated"}`}>{STATUS[account.status] ?? account.status}</span></div>
       <dl className="facts">
         <dt>Package</dt><dd>{planByKey(account.plan)?.name ?? "Launch plan"}</dd>
-        <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per month</dd>
+        <dt>Billing</dt><dd>{account.billingInterval === "year" ? "Yearly" : "Monthly, no commitment"}</dd>
+        <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per {account.billingInterval === "year" ? "year" : "month"}</dd>
         <dt>Listings</dt><dd>{account.listings} shown to guests{account.listings === 0 ? " (minimum 1 is billed)" : ""}</dd>
-        <dt>Monthly total</dt><dd><b>{gbp(monthly)}</b></dd>
+        <dt>{account.billingInterval === "year" ? "Yearly total" : "Monthly total"}</dt><dd><b>{gbp(monthly)}</b></dd>
         {account.status === "trialing" && account.trialEndsAt && <><dt>Free until</dt><dd>{day(account.trialEndsAt)}. Your first payment is taken then.</dd></>}
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
@@ -102,7 +103,7 @@ function PlanSwitch({ current, onDone }: { current: string | null; onDone: () =>
           setBusy(p.key); setErr("");
           try { await api("/api/staff/billing/plan", { body: { plan: p.key } }); onDone(); }
           catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
-        }}>{busy === p.key ? "Switching…" : `Switch to ${p.name} (${gbp(p.pence)} per listing)`}</button>
+        }}>{busy === p.key ? "Switching…" : `Switch to ${p.name}`}</button>
       ))}
       <span className="muted small">Switching takes effect straight away; the part-month difference is added to or taken off your next bill.</span>
       {err && <p className="callout">{err}</p>}

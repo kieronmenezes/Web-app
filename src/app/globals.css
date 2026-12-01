@@ -447,3 +447,27 @@ a.sol:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow
   .marquee-track .marquee-item:nth-child(n+8) { display: none }
   .hp-toast { transition: none }
 }
+
+/* Pricing calculator: units slider + billing preference */
+.calc { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px 28px; align-items: start; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 20px; padding: 20px 22px }
+@media (max-width: 760px) { .calc { grid-template-columns: 1fr; padding: 18px } }
+.calc-units, .calc-billing { display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+.calc-units label, .calc-label { font-weight: 800; font-size: 1.02rem; color: var(--site-ink) }
+.calc-row { display: flex; align-items: center; gap: 16px }
+.calc-num { width: 92px !important; flex: none; text-align: center; font-weight: 900; font-size: 1.25rem; padding: 10px 8px !important; border-radius: 14px !important; background: var(--site-card) !important; border: 1.5px solid var(--site-line) !important }
+.calc-hint { color: var(--site-muted); font-size: .84rem }
+.range { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 8px; border-radius: 999px; outline-offset: 6px;
+  background: linear-gradient(90deg, var(--forest-2) 0 var(--fill, 0%), var(--site-line) var(--fill, 0%) 100%) }
+:root[data-theme="dark"] .range { background: linear-gradient(90deg, var(--gold) 0 var(--fill, 0%), var(--site-line) var(--fill, 0%) 100%) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .range { background: linear-gradient(90deg, var(--gold) 0 var(--fill, 0%), var(--site-line) var(--fill, 0%) 100%) } }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--gold); border: 4px solid #fff; box-shadow: 0 4px 12px rgb(11 42 23 / .35); cursor: grab }
+.range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--gold); border: 4px solid #fff; box-shadow: 0 4px 12px rgb(11 42 23 / .35); cursor: grab }
+.range:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.08) }
+.billing-toggle { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 1.5px solid var(--site-line); border-radius: 14px; padding: 4px; background: var(--ivory) }
+.billing-toggle button { border: 0; background: none; padding: 11px 8px; border-radius: 10px; font: inherit; font-weight: 800; color: var(--site-muted); cursor: pointer; transition: background .2s, color .2s }
+.billing-toggle button[aria-checked="true"] { background: linear-gradient(170deg, var(--forest-2), var(--forest)); color: #fff; box-shadow: 0 6px 14px -8px rgb(11 42 23 / .6) }
+.save-badge { position: absolute; top: -12px; right: -6px; background: var(--gold); color: var(--gold-ink); font-size: .72rem; font-weight: 900; padding: 3px 9px; border-radius: 8px; box-shadow: 0 4px 10px -4px rgb(0 0 0 / .3); pointer-events: none }
+.plan-was { color: var(--site-muted); font-size: 1.05rem; margin-right: 8px; text-decoration-thickness: 2px }
+.site .plan.featured .plan-was { color: rgb(255 255 255 / .55) }
+.plan-billed { color: var(--site-muted); font-size: .82rem; margin-top: -6px }
+.site .plan.featured .plan-billed { color: rgb(255 255 255 / .65) }

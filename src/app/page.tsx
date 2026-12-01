@@ -4,7 +4,7 @@ import { useState } from "react";
 import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
-import { PLANS, TRIAL_DAYS, gbp, type PlanKey } from "@/lib/plans";
+import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, TRIAL_DAYS, gbp, periodPence, type Interval, type PlanKey } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
 import { CountUp, HeroPreview, Marquee, useReveal, useTween } from "@/components/Motion";
 
@@ -14,6 +14,8 @@ const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 export default function Home() {
   const [listings, setListings] = useState(10);
   const [pick, setPick] = useState<PlanKey>("pro");
+  const [billing, setBilling] = useState<Interval>("month");
+  const SLIDER_MAX = 100;
   const [waitlist, setWaitlist] = useState(false);
   const n = Math.max(1, listings || 1);
   useReveal();
@@ -55,14 +57,28 @@ export default function Home() {
             <div className="lux-head" data-reveal="0">
               <span className="lux-kicker">Packages</span>
               <h2>Simple pricing, per listing</h2>
-              <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay by card or Apple Pay, cancel any time.</p>
+              <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
             </div>
-            <div className="lux-calc">
-              <label htmlFor="n">How many listings do you have?</label>
-              <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                <button type="button" className="btn small" aria-label="One fewer listing" onClick={() => setListings(Math.max(1, n - 1))}>−</button>
-                <input id="n" type="number" inputMode="numeric" min={1} max={5000} value={listings || ""} onChange={(e) => setListings(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
-                <button type="button" className="btn small" aria-label="One more listing" onClick={() => setListings(Math.min(5000, n + 1))}>+</button>
+            <div className="calc" data-reveal="1">
+              <div className="calc-units">
+                <label htmlFor="n-range">How many properties are you managing?</label>
+                <div className="calc-row">
+                  <input id="n-range" className="range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)}
+                    style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
+                    aria-valuetext={`${n} listing${n === 1 ? "" : "s"}`} onChange={(e) => setListings(Number(e.target.value))} />
+                  <input id="n" className="calc-num" type="number" inputMode="numeric" min={1} max={5000} aria-label="Number of listings" value={listings || ""}
+                    onChange={(e) => setListings(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
+                </div>
+                {n >= SLIDER_MAX && <span className="calc-hint">More than {SLIDER_MAX}? Type the exact number in the box.</span>}
+              </div>
+              <div className="calc-billing">
+                <span id="billing-label" className="calc-label">Billing preference</span>
+                <div className="billing-toggle" role="radiogroup" aria-labelledby="billing-label">
+                  <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+                  <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Annually</button>
+                  <span className="save-badge">Save {ANNUAL_SAVING_PCT}%</span>
+                </div>
+                <span className="calc-hint">{billing === "month" ? "No commitment. Cancel any time." : `${12 - ANNUAL_MONTHS_PAID} months free, billed once a year.`}</span>
               </div>
             </div>
 
@@ -75,14 +91,18 @@ export default function Home() {
                     {p.key === "pro" && <span className="plan-flag">Most popular</span>}
                     <h3>{p.name}</h3>
                     <p className="plan-tag">{p.tagline}</p>
-                    <p className="plan-price"><b>{gbp(p.pence)}</b><span> per listing / month</span></p>
-                    <p className="plan-total">{n} listing{n === 1 ? "" : "s"} · <b><Money pence={p.pence * n} /></b> a month</p>
+                    <p className="plan-price">
+                      {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
+                      <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
+                    </p>
+                    <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
+                    <p className="plan-total">{n} listing{n === 1 ? "" : "s"} · <b><Money pence={periodPence(p.pence, billing) * n} /></b> {billing === "year" ? "a year" : "a month"}</p>
                     <ul className="plan-list">
                       {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
                       {p.extras.map((e) => <li key={e}>{e}</li>)}
                     </ul>
                     {p.buyable
-                      ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
+                      ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
                       : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
                     {!p.buyable && <p className="plan-note">Opening soon.</p>}
                   </div>

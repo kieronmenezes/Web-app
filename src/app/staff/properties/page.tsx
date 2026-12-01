@@ -39,7 +39,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
       </>}
     </div>
     {me.is_admin && !account.isOwner && <HostawayConnect account={account} onChange={refresh} />}
-    {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a month for each listing shown to guests on your package. Untick &quot;Show this property to guests&quot; on any you don&apos;t want to pay for.</p>}
+    {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each listing shown to guests on your package. Untick &quot;Show this property to guests&quot; on any you don&apos;t want to pay for.</p>}
     {!services.hostaway && me.is_admin && account.isOwner && (
       <div className="banner">
         <p><b>Hostaway isn&apos;t connected yet.</b> This version of the site is missing: {services.hostawayCheck?.missing.join(" and ") || "HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY"}.</p>

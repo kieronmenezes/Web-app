@@ -22,7 +22,15 @@ export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string
 ];
 
 export const TRIAL_DAYS = 30;
+
+/** Annual billing: pay for this many months, get 12. 10 = two months free. */
+export const ANNUAL_MONTHS_PAID = 10;
+export const ANNUAL_SAVING_PCT = Math.round((1 - ANNUAL_MONTHS_PAID / 12) * 100);
+export type Interval = "month" | "year";
+export const isInterval = (v: unknown): v is Interval => v === "month" || v === "year";
+/** Price per listing for one billing period. */
+export const periodPence = (monthlyPence: number, interval: Interval) => (interval === "year" ? monthlyPence * ANNUAL_MONTHS_PAID : monthlyPence);
 export const planByKey = (k: string | null | undefined) => PLANS.find((p) => p.key === k) ?? null;
 export const buyablePlan = (k: unknown) => PLANS.find((p) => p.key === k && p.buyable) ?? null;
-export const gbp = (pence: number) => `£${(pence / 100).toFixed(2)}`;
+export const gbp = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const planIncludes = (k: string | null | undefined, portal: PortalKey) => !!planByKey(k)?.portals.includes(portal);

@@ -23,7 +23,7 @@ export const GET = handle(async (req: Request) => {
     account: a ? {
       id: a.id, name: a.name, isOwner: a.is_owner, status: a.plan_status, usable: isUsable(a),
       trialEndsAt: a.trial_ends_at, periodEndsAt: a.period_ends_at, cancelAt: a.cancel_at, hasSubscription: !!a.stripe_subscription_id,
-      listings: await activeListings(a.id), pricePence: accountPrice(a), plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
+      listings: await activeListings(a.id), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
       hostawayConnected: hostawayConfigured(a), hostawayAccountId: a.is_owner ? null : a.hostaway_account_id,
       textAlertsOnly: !a.alert_calls,
       address: !a.is_owner && a.subdomain && rootDomain() ? siteOrigin(a.subdomain) : null,

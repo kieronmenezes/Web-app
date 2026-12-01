@@ -232,6 +232,9 @@ create unique index if not exists properties_feed_token_idx on properties(feed_t
 -- Team members who do turnover cleans (they see the Cleaning Portal first).
 alter table technicians add column if not exists is_cleaner boolean not null default false;
 
+-- Monthly (no commitment) or annual billing.
+alter table accounts add column if not exists billing_interval text not null default 'month';
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

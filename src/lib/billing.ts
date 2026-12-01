@@ -8,10 +8,15 @@ import { HttpError } from "./errors";
  * (at most every 15 minutes), so no webhook setup is needed.
  */
 
-import { PLANS, TRIAL_DAYS, planByKey } from "./plans";
+import { PLANS, TRIAL_DAYS, planByKey, periodPence, type Interval } from "./plans";
 export { TRIAL_DAYS };
-/** Per-listing monthly price for an account: what they signed up at, else their package's price. */
-export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier">) => a.price_pence ?? planByKey(a.plan_tier)?.pence ?? PLANS[1].pence;
+/** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
+export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
+  a.price_pence ?? periodPence(planByKey(a.plan_tier)?.pence ?? PLANS[1].pence, (a.billing_interval as Interval) || "month");
+/** Per-listing price per month, for revenue figures. */
+export const monthlyEquivalent = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
+  a.billing_interval === "year" ? accountPrice(a) / 12 : accountPrice(a);
+const intervalOf = (a: { billing_interval?: string | null }): Interval => (a.billing_interval === "year" ? "year" : "month");
 export const USABLE = ["trialing", "active", "past_due"];
 const SYNC_EVERY_MS = 15 * 60 * 1000;
 
@@ -22,7 +27,7 @@ export type Account = {
   billed_quantity: number | null; had_trial: boolean; synced_at: Date | null; alert_calls: boolean;
   hostaway_account_id: string | null; hostaway_api_key_enc: string | null; created_at: Date;
   subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
-  plan_tier: string | null; price_pence: number | null;
+  plan_tier: string | null; price_pence: number | null; billing_interval: string;
 };
 
 let client: Stripe | null = null;
@@ -115,8 +120,8 @@ export async function startCheckout(a: Account, email: string, origin: string, e
       quantity,
       price_data: {
         currency: "gbp",
-        unit_amount: plan.pence,
-        recurring: { interval: "month" },
+        unit_amount: periodPence(plan.pence, intervalOf(a)),
+        recurring: { interval: intervalOf(a) },
         product_data: { name: `TrustiHost ${plan.name} (per listing)` },
       },
     }],
@@ -143,7 +148,7 @@ export async function completeCheckout(a: Account, sessionId: string) {
   const sub = session.subscription;
   if (!sub || typeof sub === "string") throw new HttpError(409, "Stripe hasn't finished setting up the subscription. Refresh in a moment.");
   await saveSub(a.id, sub, typeof session.customer === "string" ? session.customer : session.customer?.id);
-  const unit = (sub.items.data[0]?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? planByKey(a.plan_tier)?.pence ?? null;
+  const unit = (sub.items.data[0]?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
   const s = await db();
   await s`update accounts set price_pence = ${unit}, plan_tier = coalesce(plan_tier, 'pro') where id = ${a.id}`;
 }
@@ -158,12 +163,12 @@ export async function changePlan(a: Account, planKey: string) {
     const item = await st.subscriptionItems.retrieve(a.stripe_item_id);
     const product = typeof item.price.product === "string" ? item.price.product : item.price.product.id;
     await st.subscriptionItems.update(a.stripe_item_id, {
-      price_data: { currency: "gbp", product, unit_amount: plan.pence, recurring: { interval: "month" } },
+      price_data: { currency: "gbp", product, unit_amount: periodPence(plan.pence, intervalOf(a)), recurring: { interval: intervalOf(a) } },
       proration_behavior: "create_prorations",
     });
   }
   const s = await db();
-  await s`update accounts set plan_tier = ${plan.key}, price_pence = ${plan.pence} where id = ${a.id}`;
+  await s`update accounts set plan_tier = ${plan.key}, price_pence = ${periodPence(plan.pence, intervalOf(a))} where id = ${a.id}`;
 }
 
 /** Opens Stripe's billing page where hosts update their card, see invoices or cancel. */
