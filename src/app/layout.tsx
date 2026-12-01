@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "TrustiHost Maintenance Portal",
   description: "Report a maintenance issue at your TrustiHost stay and get help fast.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#90a16d" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0b2a17" };
 
 // Applies the saved light/dark choice before first paint.
 const themeScript = `try{var t=localStorage.getItem("th_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;

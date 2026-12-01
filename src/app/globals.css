@@ -327,3 +327,39 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .lux-band p { color: rgb(255 255 255 / .75) }
 .lux-foot { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; color: var(--site-muted); font-size: .86rem; padding: 8px 0 20px }
 .lux-foot a { color: var(--site-muted) }
+
+/* ---------- Premium header (all pages) ---------- */
+.top {
+  background: linear-gradient(180deg, #0f3520 0%, #0b2a17 100%);
+  color: #fff; border-bottom: 1px solid rgb(201 168 92 / .35);
+  box-shadow: 0 10px 30px -18px rgb(0 0 0 / .6);
+  padding-block: 12px;
+}
+body::before { background: #0b2a17 }
+.top-in { gap: 10px 16px }
+.brand img { height: 30px }
+.brand small { color: #c9a85c; opacity: 1; border-left-color: rgb(201 168 92 / .45); font-weight: 800; letter-spacing: .14em; font-size: .7rem }
+.top .nav a { color: rgb(255 255 255 / .78); font-weight: 700; letter-spacing: .01em; transition: color .15s, background .15s }
+.top .nav a:hover { color: #fff; background: rgb(255 255 255 / .08) }
+.top .nav a[aria-current="page"] { background: #c9a85c; color: #2b2208 }
+.top .seg { background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1) }
+.top .seg button { color: rgb(255 255 255 / .7) }
+.top .seg button[aria-pressed="true"] { background: rgb(255 255 255 / .16); color: #fff; box-shadow: none }
+.top .btn { background: transparent; border-color: rgb(255 255 255 / .3); color: #fff }
+.top .btn:hover { background: rgb(255 255 255 / .08) }
+@media (min-width: 761px) { .rail { top: 55px } }
+.rail-item[aria-current="page"] { background: linear-gradient(170deg, #123c22, #0b2a17); color: #e6cf98 }
+.rail-item[aria-current="page"] em { background: rgb(201 168 92 / .25); color: #e6cf98 }
+/* phones: logo and controls on one line, the menu as a single scrolling row underneath */
+@media (max-width: 760px) {
+  .top { padding-block: 10px 8px }
+  .brand img { height: 24px }
+  .top .nav { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding-bottom: 2px }
+  .top .nav::-webkit-scrollbar { display: none }
+  .top .nav a { white-space: nowrap; padding: 6px 12px; font-size: .88rem }
+  .top .seg button { padding: 4px 9px; font-size: .86rem; line-height: 1 }
+  .top .t-full { display: none }
+  .top .t-icon { display: block }
+  .top .btn.small { padding: 5px 10px; font-size: .8rem }
+}
+.t-icon { display: none }
