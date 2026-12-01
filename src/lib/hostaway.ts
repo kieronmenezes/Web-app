@@ -37,7 +37,7 @@ export function hostawayDiagnosis() {
   };
 }
 
-async function accessToken(creds: { accountId?: string; apiKey?: string }): Promise<string> {
+export async function accessToken(creds: { accountId?: string; apiKey?: string }): Promise<string> {
   const res = await fetch(`${API}/accessTokens`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-control": "no-cache" },

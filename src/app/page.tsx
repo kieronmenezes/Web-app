@@ -23,7 +23,7 @@ export default function Home() {
             <span className="label">The channel manager for short-let hosts</span>
             <h1 style={{ fontSize: "clamp(2rem, 6vw, 3.1rem)", lineHeight: 1.05 }}>All your listings, every booking site, one place.</h1>
             <p style={{ fontSize: "1.1rem", maxWidth: 640 }}>
-              TrustiHost keeps your calendars and prices in sync across Airbnb, Booking.com and Vrbo, then takes care of what happens between bookings: cleaning, maintenance and guest messages.
+              TrustiHost keeps your calendars in sync across Airbnb, Booking.com, Vrbo and more, so you never get a double booking, then takes care of what happens between bookings: cleaning, maintenance and guest messages.
             </p>
             <div className="row" style={{ marginTop: 4 }}>
               <a className="btn primary" href="#pricing">See packages and prices</a>

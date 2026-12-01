@@ -225,6 +225,10 @@ create table if not exists waitlist (
   unique (plan, email)
 );
 
+-- Secret token in each property's Channel Manager export links.
+alter table properties add column if not exists feed_token text;
+create unique index if not exists properties_feed_token_idx on properties(feed_token);
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

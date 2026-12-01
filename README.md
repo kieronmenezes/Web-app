@@ -32,6 +32,17 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 
 Tools not built yet are marked "Coming soon" and are included when released. Each host keeps the price they signed up at; admins can switch between Pro and Complete on the Billing page. Guests who want to report a problem use their property's QR code or `/report`.
 
+## Channel Manager
+
+The **Channels** portal keeps each listing's calendar in sync across booking platforms and shows every booking on one timeline.
+
+- **How it connects:** Airbnb, Booking.com, Vrbo, Expedia (where offered), Google Calendar and any other site with an iCal link. For each listing, the host pastes the platform's calendar link into TrustiHost, and pastes TrustiHost's link for that platform into the platform. A booking on one platform then blocks the dates on the others. Each TrustiHost link leaves out the platform's own bookings.
+- **Hostaway:** hosts who connected Hostaway can import reservations with guest names, guest counts, prices and channels.
+- **Calendar:** a month timeline per listing with bookings coloured by platform, blocked dates striped, and **double bookings outlined in red**. Hosts can add direct bookings or block dates, and these are sent to every platform.
+- **Keeping in sync:** a Vercel Cron job (`vercel.json`) re-reads every calendar link every 30 minutes and needs `CRON_SECRET` set (every-30-minutes schedules need a paid Vercel plan). Opening the calendar also refreshes stale links, and there's a **Sync now** button.
+- **Echo protection:** TrustiHost remembers which dates it sent to each platform, so when a platform sends those dates back they're recognised and not re-shared. This prevents loops that would keep dates closed after a cancellation.
+- **Limits of calendar links:** they carry dates only (no prices, and usually no guest names), and platforms re-read them on their own schedule (often every 1 to 3 hours). Full two-way connections (prices, availability rules, messages) need each platform's partner programme: Airbnb Software Partner, Booking.com Connectivity Partner and Expedia Group / Vrbo connectivity.
+
 ## Selling it to other hosts
 
 Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout page, and get a 30-day free trial. After that Stripe charges **£2.50 per listing per month**, where listings means properties shown to guests (minimum 1).

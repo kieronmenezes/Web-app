@@ -1,0 +1,24 @@
+import { timingSafeEqual } from "crypto";
+import { db } from "@/lib/db";
+import { handle, json, bad } from "@/lib/http";
+import { syncAccountFeeds } from "@/lib/channels";
+import { USABLE } from "@/lib/billing";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/** Called by Vercel Cron every 30 minutes (see vercel.json) to keep every host's calendars in sync. */
+export const GET = handle(async (req: Request) => {
+  const secret = process.env.CRON_SECRET;
+  const given = Buffer.from(req.headers.get("authorization") || ""), want = Buffer.from(`Bearer ${secret}`);
+  if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) bad("Not allowed.", 401);
+  const s = await db();
+  const accounts = await s<{ id: string }[]>`select id from accounts where is_owner or plan_status = any(${USABLE})`;
+  const started = Date.now();
+  let synced = 0;
+  for (const a of accounts) {
+    if (Date.now() - started > 240_000) break; // leave time to finish; the rest go next run
+    try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { console.error("calendar sync failed for", a.id, e); }
+  }
+  return json({ accounts: accounts.length, synced });
+});
