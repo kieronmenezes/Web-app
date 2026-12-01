@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
@@ -82,6 +82,15 @@ export default function Home() {
               </div>
             </div>
 
+            {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = periodPence(cp.pence, billing) * n; return (
+              <div className="calc-total" data-reveal="1" aria-live="polite">
+                <div className="calc-total-copy">
+                  <span>Your price on <b>{cp.name}</b></span>
+                  <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))} {billing === "year" ? "a year" : "a month"}</small>
+                </div>
+                <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
+              </div>); })()}
+
             <div className="plans" role="radiogroup" aria-label="Choose a package">
               {PLANS.map((p, pi) => {
                 const chosen = pick === p.key;
@@ -96,7 +105,11 @@ export default function Home() {
                       <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
                     </p>
                     <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
-                    <p className="plan-total">{n} listing{n === 1 ? "" : "s"} · <b><Money pence={periodPence(p.pence, billing) * n} /></b> {billing === "year" ? "a year" : "a month"}</p>
+                    <div className="plan-total" aria-live="polite">
+                      <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}</span>
+                      <span className="plan-total-amt"><b><Money pence={periodPence(p.pence, billing) * n} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
+                      <Change pence={periodPence(p.pence, billing) * n} />
+                    </div>
                     <ul className="plan-list">
                       {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
                       {p.extras.map((e) => <li key={e}>{e}</li>)}
@@ -132,9 +145,7 @@ export default function Home() {
                   <b>{x.name}</b>
                   <span className="sol-text">{x.text}</span>
                 </>);
-                return x.href
-                  ? <Link key={x.key} href={x.href} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</Link>
-                  : <div key={x.key} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</div>;
+                return <Link key={x.key} href={`/platform/${x.key}`} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</Link>;
               })}
             </div>
           </section>
@@ -149,13 +160,27 @@ export default function Home() {
 
           <footer className="lux-foot">
             <span>© {new Date().getFullYear()} TrustiHost</span>
-            <Link href="/report">Staying with one of our hosts? Report a problem</Link>
             <Link href="/staff">Sign in</Link>
           </footer>
         </div>
       </main>
     </div>
   );
+}
+
+/** A "+£5.00" or "−£5.00" chip that pops up for a moment whenever a total changes. */
+function Change({ pence }: { pence: number }) {
+  const prev = useRef(pence);
+  const [d, setD] = useState<{ v: number; id: number } | null>(null);
+  useEffect(() => {
+    if (pence === prev.current) return;
+    const v = pence - prev.current; prev.current = pence;
+    setD((x) => ({ v, id: (x?.id ?? 0) + 1 }));
+    const t = setTimeout(() => setD(null), 1600);
+    return () => clearTimeout(t);
+  }, [pence]);
+  if (!d) return null;
+  return <span key={d.id} className={`price-change ${d.v > 0 ? "up" : "down"}`} aria-hidden="true">{d.v > 0 ? "+" : "−"}{gbp(Math.abs(d.v))}</span>;
 }
 
 /** A price that rolls to its new value when the listing count changes. */

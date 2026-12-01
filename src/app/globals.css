@@ -524,3 +524,33 @@ a.lux-tool { text-decoration: none; color: inherit; transition: transform .2s, b
 a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rgb(11 42 23 / .5) }
 .feat-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 22px; padding: 24px }
 .feat-plan .price { font-size: 2rem; font-weight: 900; color: var(--site-ink) }
+
+/* ---------- Bigger, livelier totals on the pricing section ---------- */
+.site .plan-total { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1.5px solid color-mix(in srgb, var(--gold) 55%, transparent); border-radius: 16px;
+  background: color-mix(in srgb, var(--gold) 9%, transparent) }
+.plan-total-label { font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--site-muted) }
+.plan-total-amt { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap }
+.plan-total-amt b { font-size: clamp(1.6rem, 3.4vw, 2rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums }
+.plan-total-amt small { font-weight: 700; color: var(--site-muted) }
+.site .plan.featured .plan-total { background: rgb(201 168 92 / .14); border-color: rgb(201 168 92 / .6) }
+.site .plan.featured .plan-total-label, .site .plan.featured .plan-total-amt small { color: rgb(255 255 255 / .7) }
+.site .plan.featured .plan-total-amt b { color: #e6cf98 }
+
+.calc-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 20px 26px; border-radius: 20px;
+  background: linear-gradient(120deg, var(--forest), var(--forest-2)); color: #fff; box-shadow: 0 20px 40px -26px rgb(11 42 23 / .7); position: relative }
+.calc-total-copy { display: flex; flex-direction: column; gap: 2px }
+.calc-total-copy span { font-size: 1.1rem; font-weight: 700 }
+.calc-total-copy b { color: #e6cf98 }
+.calc-total-copy small { color: rgb(255 255 255 / .7); font-size: .9rem; font-variant-numeric: tabular-nums }
+.calc-total-amt { position: relative; display: flex; align-items: baseline; gap: 8px }
+.calc-total-amt b { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1; color: #e6cf98; font-variant-numeric: tabular-nums }
+.calc-total-amt small { color: rgb(255 255 255 / .75); font-weight: 700; font-size: 1rem }
+
+.price-change { position: absolute; right: 0; top: -14px; font-size: .82rem; font-weight: 900; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  animation: price-pop 1.6s cubic-bezier(.2,.7,.2,1) forwards; font-variant-numeric: tabular-nums }
+.plan-total .price-change { top: 10px; right: 12px }
+.price-change.up { background: #c9a85c; color: #2b2208 }
+.price-change.down { background: #dbeed9; color: #1d5c2e }
+@keyframes price-pop { 0% { opacity: 0; transform: translateY(8px) scale(.9) } 15% { opacity: 1; transform: none } 75% { opacity: 1 } 100% { opacity: 0; transform: translateY(-10px) } }
+@media (max-width: 760px) { .calc-total { padding: 18px } .calc-total-amt { flex-wrap: wrap; align-items: center } .calc-total .price-change { position: static; align-self: center } }
+@media (prefers-reduced-motion: reduce) { .price-change { animation: none } }

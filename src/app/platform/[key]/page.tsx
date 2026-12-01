@@ -86,7 +86,6 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
           <footer className="lux-foot">
             <span>© {new Date().getFullYear()} TrustiHost</span>
             <Link href="/">Home</Link>
-            <Link href="/report">Staying with one of our hosts? Report a problem</Link>
             <Link href="/staff">Sign in</Link>
           </footer>
         </div>
