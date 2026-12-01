@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
+import { PLANS, planByKey } from "@/lib/plans";
 
 export default function BillingPage() {
   return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col"><Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
@@ -65,6 +66,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     <section className="panel">
       <div className="row"><h3 className="grow">Your plan</h3><span className={`pill ${running ? "s-fixed" : "s-escalated"}`}>{STATUS[account.status] ?? account.status}</span></div>
       <dl className="facts">
+        <dt>Package</dt><dd>{planByKey(account.plan)?.name ?? "Launch plan"}</dd>
         <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per month</dd>
         <dt>Listings</dt><dd>{account.listings} shown to guests{account.listings === 0 ? " (minimum 1 is billed)" : ""}</dd>
         <dt>Monthly total</dt><dd><b>{gbp(monthly)}</b></dd>
@@ -72,6 +74,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
       </dl>
+      {me.is_admin && account.billingReady && <PlanSwitch current={account.plan} onDone={refresh} />}
       <p className="muted small">The bill follows the number of listings shown to guests. Hide a listing on the Properties page to stop paying for it; adding listings raises the bill from the next payment, part-month adjusted.</p>
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
@@ -85,4 +88,24 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     </section>
     {account.textAlertsOnly && <p className="muted small">Your plan includes text-message alerts to your team for every new report.</p>}
   </>);
+}
+
+function PlanSwitch({ current, onDone }: { current: string | null; onDone: () => void }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const options = PLANS.filter((p) => p.buyable && p.key !== current);
+  if (!options.length) return null;
+  return (
+    <div className="field" style={{ gap: 6 }}>
+      {options.map((p) => (
+        <button key={p.key} className="btn small" style={{ alignSelf: "flex-start" }} disabled={!!busy} onClick={async () => {
+          setBusy(p.key); setErr("");
+          try { await api("/api/staff/billing/plan", { body: { plan: p.key } }); onDone(); }
+          catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+        }}>{busy === p.key ? "Switching…" : `Switch to ${p.name} (${gbp(p.pence)} per listing)`}</button>
+      ))}
+      <span className="muted small">Switching takes effect straight away; the part-month difference is added to or taken off your next bill.</span>
+      {err && <p className="callout">{err}</p>}
+    </div>
+  );
 }

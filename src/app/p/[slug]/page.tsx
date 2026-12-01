@@ -126,7 +126,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
     }
   }
 
-  if (loadErr) return (<><Header /><main className="wrap"><div className="col"><p className="callout">{loadErr}</p><a className="btn" href="/">Choose your property</a></div></main></>);
+  if (loadErr) return (<><Header /><main className="wrap"><div className="col"><p className="callout">{loadErr}</p><a className="btn" href="/report">Choose your property</a></div></main></>);
   if (!prop) return (<><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>);
 
   const okStep1 = name.trim().length > 0;
@@ -189,7 +189,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
             {err && <p className="callout">{err}</p>}
             {err && created && <button className="btn" onClick={() => router.push(`/i/${created.id}#t=${created.token}`)}>Continue without the video</button>}
             <div className="row" style={{ justifyContent: "space-between" }}>
-              {step === 1 ? <a className="btn" href="/">Cancel</a> : <button className="btn" disabled={!!sending} onClick={() => setStep(step - 1)}>Back</button>}
+              {step === 1 ? <a className="btn" href="/report">Cancel</a> : <button className="btn" disabled={!!sending} onClick={() => setStep(step - 1)}>Back</button>}
               {step === 1 && <button className="btn primary" disabled={!okStep1} onClick={() => setStep(2)}>Next</button>}
               {step === 2 && <button className="btn primary" disabled={!okStep2} onClick={() => setStep(3)}>{videos ? "Next: photos & videos" : "Next: photos"}</button>}
               {step === 3 && <button className="btn primary" onClick={() => setStep(4)}>{media.length ? "Next: describe it" : "Skip this"}</button>}

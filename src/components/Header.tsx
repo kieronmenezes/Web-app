@@ -28,7 +28,7 @@ function ThemeSwitch() {
   );
 }
 
-export default function Header({ staff, onSignOut }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void }) {
+export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
   const path = usePathname();
   const portal = portalForPath(path);
   const nav = staff ? [
@@ -41,14 +41,22 @@ export default function Header({ staff, onSignOut }: { staff?: { name: string; i
   return (
     <header className="top">
       <div className="top-in">
-        <Link className="brand" href={staff ? "/staff" : "/"}>
+        <Link className="brand" href={staff ? "/staff" : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="TrustiHost" width={166} height={30} />
-          <small>{staff ? portal.name : "Maintenance Portal"}</small>
+          {!site && <small>{staff ? portal.name : "Maintenance Portal"}</small>}
         </Link>
         {nav.length > 0 && (
           <nav className="nav" aria-label="Portal">
             {nav.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}
+          </nav>
+        )}
+        {site && (
+          <nav className="nav" aria-label="Site">
+            <Link href="/#solutions">Solutions</Link>
+            <Link href="/#pricing">Pricing</Link>
+            <Link href="/report">Report a problem</Link>
+            <Link href="/staff">Sign in</Link>
           </nav>
         )}
         <ThemeSwitch />

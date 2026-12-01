@@ -81,7 +81,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt("Copy this link", url); }
   }
 
-  if (err && !issue) return (<><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p><a className="btn" href="/">Go to the start page</a></div></main></>);
+  if (err && !issue) return (<><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p><a className="btn" href="/report">Go to the start page</a></div></main></>);
   if (!issue) return (<><Header /><main className="wrap"><div className="col"><p className="muted">Loading your report…</p></div></main></>);
 
   const closed = issue.status === "fixed" || issue.status === "resolved";
@@ -96,7 +96,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
       <Header />
       <main className="wrap">
         <div className="col">
-          <a className="btn small" href="/" style={{ alignSelf: "flex-start" }}>← All reports</a>
+          <a className="btn small" href="/report" style={{ alignSelf: "flex-start" }}>← All reports</a>
           <section className="panel">
             <div className="row">
               <span className="mono muted">{ticket(issue.ref)}</span>

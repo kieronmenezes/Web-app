@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { hashPassword, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { billingConfigured } from "@/lib/billing";
+import { buyablePlan } from "@/lib/plans";
 import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
 import { provisionTenantDb } from "@/lib/tenant";
 
@@ -21,6 +22,7 @@ export const POST = handle(async (req: Request) => {
   if (password.length < 10) bad("Use a password of at least 10 characters.");
   if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter your mobile in international format, like +447700900123.");
   if (body.terms !== true) bad("Please accept the terms to continue.");
+  const plan = buyablePlan(body.plan) ?? bad("Choose the Pro or Complete package.");
   const s = await db();
   if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("There's already an account with that email. Sign in instead.", 409);
   const wanted = str(body.subdomain, 30, "Web address", false).toLowerCase();
@@ -28,7 +30,7 @@ export const POST = handle(async (req: Request) => {
   const subdomain = wanted || (await suggestSubdomain(company));
   const hash = await hashPassword(password);
   const techId = await s.begin(async (tx) => {
-    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone) values (${company}, 'incomplete', ${subdomain}, ${phone || null}) returning id`;
+    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone, plan_tier, price_pence) values (${company}, 'incomplete', ${subdomain}, ${phone || null}, ${plan.key}, ${plan.pence}) returning id`;
     const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${a.id}, ${name}, ${email}, ${phone}, ${hash}, true) returning id`;
     return { techId: t.id, accountId: a.id };
   });

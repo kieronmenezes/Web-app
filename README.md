@@ -20,6 +20,18 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 - **Team** page: add technicians, set who gets alerts, reset passwords.
 - Light, dark or automatic colour mode on every page.
 
+## The website and packages
+
+The home page (`/`) presents TrustiHost as a channel manager, shows the four tools, and has three packages with a listings calculator. Prices and contents live in `src/lib/plans.ts`:
+
+| Package | Per listing / month | Includes | On sale |
+|---|---|---|---|
+| Starter | £2.50 | Channel Manager | Waitlist until Channel Manager launches |
+| Pro | £5 | Channel Manager, Maintenance, Cleaning | Yes, 30-day free trial |
+| Complete | £9 | Everything in Pro, plus Host Connect | Yes, 30-day free trial |
+
+Tools not built yet are marked "Coming soon" and are included when released. Each host keeps the price they signed up at; admins can switch between Pro and Complete on the Billing page. Guests who want to report a problem use their property's QR code or `/report`.
+
 ## Selling it to other hosts
 
 Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout page, and get a 30-day free trial. After that Stripe charges **£2.50 per listing per month**, where listings means properties shown to guests (minimum 1).

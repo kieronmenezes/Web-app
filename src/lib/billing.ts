@@ -8,8 +8,10 @@ import { HttpError } from "./errors";
  * (at most every 15 minutes), so no webhook setup is needed.
  */
 
-export const PRICE_PENCE = 250;
-export const TRIAL_DAYS = 30;
+import { PLANS, TRIAL_DAYS, planByKey } from "./plans";
+export { TRIAL_DAYS };
+/** Per-listing monthly price for an account: what they signed up at, else their package's price. */
+export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier">) => a.price_pence ?? planByKey(a.plan_tier)?.pence ?? PLANS[1].pence;
 export const USABLE = ["trialing", "active", "past_due"];
 const SYNC_EVERY_MS = 15 * 60 * 1000;
 
@@ -20,6 +22,7 @@ export type Account = {
   billed_quantity: number | null; had_trial: boolean; synced_at: Date | null; alert_calls: boolean;
   hostaway_account_id: string | null; hostaway_api_key_enc: string | null; created_at: Date;
   subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
+  plan_tier: string | null; price_pence: number | null;
 };
 
 let client: Stripe | null = null;
@@ -103,6 +106,7 @@ export async function startCheckout(a: Account, email: string, origin: string, e
     await s`update accounts set stripe_customer_id = ${customer} where id = ${a.id}`;
   }
   const quantity = Math.max(1, await activeListings(a.id));
+  const plan = planByKey(a.plan_tier) ?? PLANS[1];
   const session = await st.checkout.sessions.create({
     mode: "subscription",
     customer,
@@ -111,12 +115,12 @@ export async function startCheckout(a: Account, email: string, origin: string, e
       quantity,
       price_data: {
         currency: "gbp",
-        unit_amount: PRICE_PENCE,
+        unit_amount: plan.pence,
         recurring: { interval: "month" },
-        product_data: { name: "TrustiHost Maintenance Portal (per listing)" },
+        product_data: { name: `TrustiHost ${plan.name} (per listing)` },
       },
     }],
-    subscription_data: { metadata: { account_id: a.id }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
+    subscription_data: { metadata: { account_id: a.id, plan: plan.key }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
     payment_method_collection: "always",
     allow_promotion_codes: true,
     ...(embedded
@@ -139,6 +143,27 @@ export async function completeCheckout(a: Account, sessionId: string) {
   const sub = session.subscription;
   if (!sub || typeof sub === "string") throw new HttpError(409, "Stripe hasn't finished setting up the subscription. Refresh in a moment.");
   await saveSub(a.id, sub, typeof session.customer === "string" ? session.customer : session.customer?.id);
+  const unit = (sub.items.data[0]?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? planByKey(a.plan_tier)?.pence ?? null;
+  const s = await db();
+  await s`update accounts set price_pence = ${unit}, plan_tier = coalesce(plan_tier, 'pro') where id = ${a.id}`;
+}
+
+/** Moves a host between packages (Pro ⇄ Complete). Takes effect now, with the part-month difference on the next bill. */
+export async function changePlan(a: Account, planKey: string) {
+  const plan = PLANS.find((p) => p.key === planKey && p.buyable);
+  if (!plan) throw new HttpError(400, "That package isn't available.");
+  if (a.plan_tier === plan.key) return;
+  if (a.stripe_item_id && USABLE.includes(a.plan_status)) {
+    const st = stripe();
+    const item = await st.subscriptionItems.retrieve(a.stripe_item_id);
+    const product = typeof item.price.product === "string" ? item.price.product : item.price.product.id;
+    await st.subscriptionItems.update(a.stripe_item_id, {
+      price_data: { currency: "gbp", product, unit_amount: plan.pence, recurring: { interval: "month" } },
+      proration_behavior: "create_prorations",
+    });
+  }
+  const s = await db();
+  await s`update accounts set plan_tier = ${plan.key}, price_pence = ${plan.pence} where id = ${a.id}`;
 }
 
 /** Opens Stripe's billing page where hosts update their card, see invoices or cancel. */

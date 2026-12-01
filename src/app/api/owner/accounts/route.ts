@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
-import { PRICE_PENCE } from "@/lib/billing";
+import { accountPrice } from "@/lib/billing";
 import { tenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export const GET = handle(async () => {
   await requireOwner();
   const s = await db();
   const accounts = await s`
-    select a.id, a.name, a.is_owner, a.db_name, a.subdomain, a.plan_status, a.trial_ends_at, a.period_ends_at, a.cancel_at, a.created_at, a.billed_quantity,
+    select a.id, a.name, a.is_owner, a.db_name, a.subdomain, a.plan_tier, a.price_pence, a.plan_status, a.trial_ends_at, a.period_ends_at, a.cancel_at, a.created_at, a.billed_quantity,
       a.stripe_customer_id,
       (select count(*)::int from properties p where p.account_id = a.id and p.active) as listings,
       (select count(*)::int from properties p where p.account_id = a.id) as all_properties,
@@ -30,7 +30,8 @@ export const GET = handle(async () => {
         [{ n: reports }] = await t<{ n: number }[]>`select count(*)::int as n from issues where property_id = any(${props.map((p) => p.id)}) and created_at > now() - interval '30 days'`;
       }
     } catch (e) { console.error("couldn't count reports for", a.id, e); }
-    return { ...a, reports_30d: reports, own_database: !!a.db_name };
+    return { ...a, reports_30d: reports, own_database: !!a.db_name, price: accountPrice({ price_pence: a.price_pence as number | null, plan_tier: a.plan_tier as string | null }) };
   }));
-  return json({ accounts: withReports, pricePence: PRICE_PENCE });
+  const waitlist = await s`select plan, name, email, company, listings, created_at from waitlist order by created_at desc limit 500`;
+  return json({ accounts: withReports, waitlist });
 });

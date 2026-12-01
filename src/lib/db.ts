@@ -208,6 +208,23 @@ create table if not exists portal_interest (
   primary key (account_id, portal)
 );
 
+-- Packages: which plan a host is on and the per-listing price they signed up at.
+alter table accounts add column if not exists plan_tier text;
+alter table accounts add column if not exists price_pence int;
+update accounts set price_pence = 250 where price_pence is null and stripe_subscription_id is not null; -- signed up before packages existed
+
+-- People who asked to hear when a package (Starter) opens.
+create table if not exists waitlist (
+  id uuid primary key default gen_random_uuid(),
+  plan text not null,
+  name text not null,
+  email text not null,
+  company text not null default '',
+  listings int,
+  created_at timestamptz not null default now(),
+  unique (plan, email)
+);
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

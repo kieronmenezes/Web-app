@@ -6,7 +6,7 @@ import { api } from "@/components/client";
 type Row = {
   id: string; name: string; is_owner: boolean; plan_status: string; trial_ends_at: string | null; period_ends_at: string | null; cancel_at: string | null;
   created_at: string; listings: number; all_properties: number; team: number; reports_30d: number; admin_email: string | null; admin_name: string | null;
-  subdomain: string | null; own_database: boolean; interest: string[];
+  subdomain: string | null; own_database: boolean; interest: string[]; plan_tier: string | null; price: number;
 };
 const STATUS: Record<string, [string, string]> = {
   trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
@@ -20,16 +20,16 @@ export default function OwnerPage() {
 
 function Owner() {
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [price, setPrice] = useState(250);
+  const [waitlist, setWaitlist] = useState<{ plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[]>([]);
   const [err, setErr] = useState("");
-  useEffect(() => { api<{ accounts: Row[]; pricePence: number }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setPrice(d.pricePence); }).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { api<{ accounts: Row[]; waitlist: typeof waitlist }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setWaitlist(d.waitlist); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <p className="callout">{err}</p>;
   if (!rows) return <p className="muted">Loading…</p>;
   const hosts = rows.filter((r) => !r.is_owner);
   const paying = hosts.filter((r) => r.plan_status === "active" || r.plan_status === "past_due");
   const trials = hosts.filter((r) => r.plan_status === "trialing");
-  const mrr = paying.reduce((t, r) => t + Math.max(1, r.listings) * price, 0) / 100;
-  const pipeline = trials.reduce((t, r) => t + Math.max(1, r.listings) * price, 0) / 100;
+  const mrr = paying.reduce((t, r) => t + Math.max(1, r.listings) * r.price, 0) / 100;
+  const pipeline = trials.reduce((t, r) => t + Math.max(1, r.listings) * r.price, 0) / 100;
   return (<>
     <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Hosts</h1></div>
     <div className="kpis">
@@ -55,7 +55,7 @@ function Owner() {
                 <td><b>{r.name}</b><div className="muted small">{r.admin_name}{r.admin_email ? ` · ${r.admin_email}` : ""}</div><div className="muted small mono">{r.subdomain ?? "no address"} · {r.own_database ? "own database" : "shared database"}</div></td>
                 <td><span className={`pill ${cls}`}>{label}</span>
                   <div className="muted small">{r.plan_status === "trialing" ? `Trial ends ${day(r.trial_ends_at)}` : r.cancel_at ? `Ends ${day(r.cancel_at)}` : (r.plan_status === "active" || r.plan_status === "past_due") && r.period_ends_at ? `Renews ${day(r.period_ends_at)}` : ""}</div></td>
-                <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">£{(Math.max(1, r.listings) * price / 100).toFixed(2)}/mo</div></td>
+                <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">{r.plan_tier ? r.plan_tier[0].toUpperCase() + r.plan_tier.slice(1) : "Launch"} · £{(Math.max(1, r.listings) * r.price / 100).toFixed(2)}/mo</div></td>
                 <td>{r.team}</td><td>{r.reports_30d}{r.interest?.length ? <div className="muted small">Wants: {r.interest.map((k) => k === "connect" ? "Host Connect" : k === "channels" ? "Channel Manager" : "Cleaning").join(", ")}</div> : null}</td><td>{day(r.created_at)}</td>
               </tr>
             );
@@ -63,5 +63,12 @@ function Owner() {
         </table>
       </div>
     )}
+    <section className="panel">
+      <h3>Starter waitlist · {waitlist.length}</h3>
+      {waitlist.length === 0 ? <p className="muted small">Nobody yet. People who tap &quot;Join the waitlist&quot; on the Starter package appear here.</p> : (
+        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Business</th><th>Listings</th><th>Joined</th></tr></thead>
+          <tbody>{waitlist.map((w) => <tr key={w.email + w.plan}><td>{w.name}</td><td>{w.email}</td><td>{w.company || "–"}</td><td>{w.listings ?? "–"}</td><td>{day(w.created_at)}</td></tr>)}</tbody></table></div>
+      )}
+    </section>
   </>);
 }
