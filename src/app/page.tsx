@@ -5,15 +5,10 @@ import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { PLANS, TRIAL_DAYS, gbp, type PlanKey } from "@/lib/plans";
+import { SOLUTIONS } from "@/lib/solutions";
 
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 
-const ICONS: Record<string, React.ReactNode> = {
-  channels: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
-  maintenance: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />,
-  cleaning: <><path d="M9 3h6l-1 6h-4z" /><path d="M7 9h10l1 12H6z" /></>,
-  connect: <><path d="M4 5h16v10H8l-4 4z" /><path d="M8 9h8M8 12h5" /></>,
-};
 
 export default function Home() {
   const [listings, setListings] = useState(10);
@@ -86,22 +81,27 @@ export default function Home() {
           </section>
 
           <section id="solutions" className="lux-section" style={{ scrollMarginTop: 80 }}>
+            <div className="sol-title">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-dark.png" alt="TrustiHost" width={300} height={54} />
+              <p>Connect. Manage. Automate. Grow.</p>
+            </div>
             <div className="lux-head">
               <span className="lux-kicker">Our solutions</span>
-              <h2>Four tools that work together</h2>
-              <p>A booking lands in the Channel Manager, the clean is scheduled, and anything the guest reports goes straight to your maintenance team.</p>
+              <h2>Everything you need to run short lets</h2>
+              <p>One platform for your bookings, guests, team and money. Tools marked &quot;Soon&quot; are included in your package when they&apos;re released.</p>
             </div>
-            <div className="lux-tools">
-              {["channels", "maintenance", "cleaning", "connect"].map((k) => {
-                const p = portalName(k);
-                return (
-                  <div key={k} className="lux-tool">
-                    <span className="lux-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[k]}</svg></span>
-                    <span className="row" style={{ justifyContent: "space-between", gap: 8 }}><b>{p.name}</b><span className={`lux-badge${p.live ? " live" : ""}`}>{p.live ? "Available now" : "Coming soon"}</span></span>
-                    <span className="lux-tool-text">{p.blurb}</span>
-                    {!p.live && <Link className="small" href={p.href} style={{ fontWeight: 700 }}>What it will do →</Link>}
-                  </div>
-                );
+            <div className="sol-grid">
+              {SOLUTIONS.map((x) => {
+                const inner = (<>
+                  <span className={`sol-badge${x.live ? " live" : ""}`}>{x.live ? "Live" : "Soon"}</span>
+                  <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{x.icon}</svg>
+                  <b>{x.name}</b>
+                  <span className="sol-text">{x.text}</span>
+                </>);
+                return x.href
+                  ? <Link key={x.key} href={x.href} className="sol" title={x.text}>{inner}</Link>
+                  : <div key={x.key} className="sol" title={x.text}>{inner}</div>;
               })}
             </div>
           </section>

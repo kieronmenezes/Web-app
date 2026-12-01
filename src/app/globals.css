@@ -277,7 +277,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 .lux-section { display: flex; flex-direction: column; gap: 22px }
 .lux-head { display: flex; flex-direction: column; gap: 6px; max-width: 640px }
-.lux-head h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); letter-spacing: -0.02em; font-weight: 900; color: var(--site-ink) }
+.lux-head h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 900; color: var(--site-ink) }
 .lux-head p { color: var(--site-muted); font-size: 1.02rem }
 .lux-kicker { font-size: .74rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--gold) }
 .lux-calc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 18px; padding: 14px 18px; align-self: flex-start }
@@ -363,3 +363,28 @@ body::before { background: #0b2a17 }
   .top .btn.small { padding: 5px 10px; font-size: .8rem }
 }
 .t-icon { display: none }
+
+/* Solutions grid (home page) */
+.sol-title { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: clamp(28px, 6vw, 48px) 20px; border-radius: 24px;
+  background: radial-gradient(90% 120% at 50% 0%, rgb(144 161 109 / .32), transparent 60%), linear-gradient(170deg, var(--forest-2), var(--forest));
+  border: 1px solid rgb(201 168 92 / .35); box-shadow: 0 24px 50px -30px rgb(11 42 23 / .6) }
+.sol-title img { width: min(340px, 78%); height: auto }
+.sol-title p { color: #e6cf98; font-size: clamp(.95rem, 2.6vw, 1.15rem); letter-spacing: .06em; font-weight: 600 }
+.sol-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px }
+@media (max-width: 980px) { .sol-grid { grid-template-columns: repeat(4, 1fr) } }
+@media (max-width: 760px) { .sol-grid { grid-template-columns: repeat(3, 1fr); gap: 9px } }
+.sol { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; text-align: center;
+  padding: 22px 10px 16px; border-radius: 18px; background: var(--site-card); border: 1px solid var(--site-line); color: var(--site-ink); text-decoration: none;
+  transition: transform .15s, box-shadow .15s, border-color .15s; min-width: 0 }
+.sol svg { color: #2f7a52 }
+:root[data-theme="dark"] .sol svg { color: var(--brand) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sol svg { color: var(--brand) } }
+.sol b { font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere }
+.sol-text { color: var(--site-muted); font-size: .8rem; line-height: 1.4 }
+a.sol:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 16px 30px -22px rgb(11 42 23 / .5) }
+.sol-badge { position: absolute; top: 8px; right: 8px; font-size: .58rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 18%, transparent); color: #8a6d2c }
+.sol-badge.live { background: color-mix(in srgb, var(--brand) 28%, transparent); color: var(--forest-2) }
+:root[data-theme="dark"] .sol-badge, :root[data-theme="dark"] .sol-badge.live { color: #e6cf98 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sol-badge, :root:not([data-theme="light"]) .sol-badge.live { color: #e6cf98 } }
+@media (max-width: 760px) { .sol { padding: 20px 6px 12px } .sol b { font-size: .86rem } .sol-text { display: none } .sol svg { width: 26px; height: 26px } }
