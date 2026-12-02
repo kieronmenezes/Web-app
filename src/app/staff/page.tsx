@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import MaintenanceTabs from "@/components/MaintenanceTabs";
 import StaffGate, { ServiceWarnings, type Me } from "@/components/StaffGate";
 import { api, ago, poll, shrinkPhoto, ticket, waited, STATUS_LABEL, type VideoItem } from "@/components/client";
 import Videos from "@/components/Videos";
@@ -27,7 +28,7 @@ type Tech = { id: string; name: string; active: boolean; open_jobs: number };
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide"><ServiceWarnings services={services} /><Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide"><MaintenanceTabs /><ServiceWarnings services={services} /><Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 

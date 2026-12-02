@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import MaintenanceTabs from "@/components/MaintenanceTabs";
 import StaffGate, { type Account, type Me, type Services } from "@/components/StaffGate";
 import { api } from "@/components/client";
 
@@ -7,7 +8,7 @@ type Prop = { id: string; name: string; slug: string; city: string; address: str
 type Repeat = { property: string; category: string; n: number };
 
 export default function PropertiesPage() {
-  return <StaffGate>{(me, services, account, refresh) => <main className="wrap"><div className="wide"><Properties me={me} services={services} account={account} refresh={refresh} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, services, account, refresh) => <main className="wrap"><div className="wide"><MaintenanceTabs /><Properties me={me} services={services} account={account} refresh={refresh} /></div></main>}</StaffGate>;
 }
 
 function Properties({ me, services, account, refresh }: { me: Me; services: Services; account: Account; refresh: () => void }) {

@@ -80,7 +80,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
     </button>
   );
   const nav = staff ? [
-    ...(portal.key === "maintenance" ? [["/staff", "Queue"]] : []),
+    ...(portal.key === "maintenance" ? [["/staff", "Queue"], ["/staff/guest", "Guest view"]] : []),
     ["/staff/properties", "Properties"], ["/staff/team", "Team"],
     ["/staff/settings", "Settings"],
     ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
