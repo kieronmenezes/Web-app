@@ -161,7 +161,7 @@ export default function Home() {
                 <li>Help moving over from your current tools</li>
               </ul>
             </div>
-            <DemoForm listings={n} />
+            <DemoBooking listings={n} />
           </section>
 
           <section className="lux-band" data-reveal="0">
@@ -203,6 +203,38 @@ function Change({ pence }: { pence: number }) {
 /** A price that rolls to its new value when the listing count changes. */
 function Money({ pence }: { pence: number }) {
   return <>{gbp(Math.round(useTween(pence)))}</>;
+}
+
+/** Shows the owner's Calendly booking calendar when one is set, with the request form as the alternative. */
+function DemoBooking({ listings }: { listings: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [tab, setTab] = useState<"book" | "call">("book");
+  const [booked, setBooked] = useState(false);
+  useEffect(() => { api<{ calendlyUrl: string }>("/api/site").then((d) => setUrl(d.calendlyUrl || "")).catch(() => setUrl("")); }, []);
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      if (e.origin !== "https://calendly.com") return;
+      if ((e.data as { event?: string })?.event === "calendly.event_scheduled") setBooked(true);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
+  if (url === null) return <div className="demo-form demo-loading"><span className="spin" /></div>;
+  if (!url) return <DemoForm listings={listings} />;
+  const src = `${url}?embed_type=Inline&embed_domain=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.hostname)}&hide_gdpr_banner=1&primary_color=0b2a17`;
+  return (
+    <div className="demo-book">
+      <div className="billing-toggle demo-tabs" role="tablist" aria-label="How to book">
+        <button type="button" role="tab" aria-selected={tab === "book"} onClick={() => setTab("book")}>Pick a time</button>
+        <button type="button" role="tab" aria-selected={tab === "call"} onClick={() => setTab("call")}>Ask us to call you</button>
+      </div>
+      {tab === "book" ? (<>
+        {booked && <p className="callout ok" role="status">You&apos;re booked in! Check your email for the invite and joining link.</p>}
+        <iframe className="demo-cal" src={src} title="Choose a time for your TrustiHost demo" loading="lazy" />
+        <p className="lux-fine">Times are shown in your own time zone. You&apos;ll get a calendar invite by email straight away.</p>
+      </>) : <DemoForm listings={listings} />}
+    </div>
+  );
 }
 
 function DemoForm({ listings }: { listings: number }) {

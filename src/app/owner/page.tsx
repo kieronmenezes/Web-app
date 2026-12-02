@@ -64,6 +64,7 @@ function Owner() {
         </table>
       </div>
     )}
+    <DemoBooking />
     <section className="panel">
       <h3>Demo requests · {demos.length}</h3>
       {demos.length === 0 ? <p className="muted small">Nobody yet. People who fill in &quot;Book a demo&quot; on the website appear here, and your admins with alerts on get a text.</p> : (
@@ -79,4 +80,50 @@ function Owner() {
       )}
     </section>
   </>);
+}
+
+/** Where the TrustiHost owner pastes their Calendly link, so visitors can book demos in their free slots. */
+function DemoBooking() {
+  const [url, setUrl] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ calendlyUrl: string }>("/api/owner/site").then((d) => { setUrl(d.calendlyUrl); setSaved(d.calendlyUrl); }).catch((e) => setErr(e.message)); }, []);
+  async function save(value: string) {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const d = await api<{ calendlyUrl: string }>("/api/owner/site", { method: "PUT", body: { calendlyUrl: value } });
+      setUrl(d.calendlyUrl); setSaved(d.calendlyUrl);
+      setMsg(d.calendlyUrl ? "Saved. Visitors can now book a demo in your free times." : "Booking calendar switched off. Visitors see the request form instead.");
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <section className="panel">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h3>Demo booking calendar</h3>
+        <span className={`badge ${saved ? "s-fixed" : "sev-routine"}`}>{saved === null ? "…" : saved ? "On" : "Off"}</span>
+      </div>
+      <p className="muted small">Paste your Calendly link. The website&apos;s demo section then shows your free dates and times, and bookings go straight into your Outlook calendar with a Teams or Zoom link if you&apos;ve set one up in Calendly.</p>
+      <form className="row" style={{ gap: 8, alignItems: "flex-end" }} onSubmit={(e) => { e.preventDefault(); save(url); }}>
+        <div className="field grow" style={{ minWidth: 240 }}><label htmlFor="cal-url">Calendly link</label>
+          <input id="cal-url" type="url" inputMode="url" placeholder="https://calendly.com/your-name/30min" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
+        <button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+        {saved && <button type="button" className="btn" disabled={busy} onClick={() => save("")}>Turn off</button>}
+        {saved && <a className="btn" href="/#demo" target="_blank" rel="noopener">View on website</a>}
+      </form>
+      {msg && <p className="callout ok">{msg}</p>}
+      {err && <p className="callout">{err}</p>}
+      <details className="small">
+        <summary>How to get your Calendly link</summary>
+        <ol>
+          <li>Go to calendly.com and sign up free with your Microsoft (Outlook) account.</li>
+          <li>When asked, connect your Outlook calendar, so Calendly hides times you&apos;re busy and adds new bookings to it.</li>
+          <li>Under <b>Availability</b>, set the days and hours you&apos;re free for demos.</li>
+          <li>Create an event type, e.g. &quot;TrustiHost demo&quot;, 30 minutes. Under <b>Location</b>, choose Microsoft Teams or Zoom.</li>
+          <li>Click <b>Copy link</b> on that event and paste it above.</li>
+        </ol>
+      </details>
+    </section>
+  );
 }

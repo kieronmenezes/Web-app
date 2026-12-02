@@ -32,7 +32,7 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 
 Hosts can pay monthly with no commitment, or yearly for the price of 10 months (save 17%). Change `ANNUAL_MONTHS_PAID` in `src/lib/plans.ts` to adjust the annual discount. The home page has a listings slider and a Monthly/Annually switch.
 
-Visitors can **book a demo** from the header, the hero and the form near the bottom of the home page (`#demo`). Requests appear under **Demo requests** on the owner Hosts page, and the TrustiHost account's admins with alerts on get a text (when Twilio is set up).
+Visitors can **book a demo** from the header, the hero and the form near the bottom of the home page (`#demo`). Requests appear under **Demo requests** on the owner Hosts page, and the TrustiHost account's admins with alerts on get a text (when Twilio is set up). To let visitors pick a free time instead, paste a Calendly link under **Demo booking calendar** on the Hosts page: the demo section then shows Calendly's booking calendar (connected to your Outlook calendar in Calendly), with the request form as "Ask us to call you".
 
 The header has **Platform** and **Solutions** menus. Platform lists every tool by group, and each has a page at `/platform/<tool>`. Solutions lists who TrustiHost is for (by business size, need and property type), each with a page at `/solutions/<name>`. Edit the menu wording in `src/lib/site-menu.tsx`.
 
