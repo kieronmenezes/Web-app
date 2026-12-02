@@ -181,7 +181,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .pay-apple { background: #000; color: #fff; border-color: #000 }
 .pay-frame { background: #fff; border-radius: 14px; padding: 8px 0; min-height: 420px; border: 1px solid var(--line) }
 
-/* Portal switcher: right-hand rail on wide screens, bottom tab bar on phones. */
+/* Portal switcher: left-hand rail on wide screens (see below), bottom tab bar on phones. */
 .rail { position: fixed; z-index: 4; display: flex; background: var(--surface); }
 .rail-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none;
   color: var(--muted); font-weight: 700; font-size: .7rem; text-align: center; line-height: 1.15; border-radius: 14px; padding: 10px 4px }
@@ -630,3 +630,9 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .own-link span { color: #8a6d2c; font-weight: 800 }
 .own-table td { vertical-align: top }
 @media (max-width: 760px) { .own-hero { padding: 22px 18px } .own-hero-side, .own-hero-side > div { flex: 1 1 100% } }
+
+/* Portal switcher on the left on wide screens, always below the header and scrollable if the screen is short. */
+@media (min-width: 761px) {
+  .rail { top: var(--top-h, 56px); left: 0; right: auto; bottom: 0; border-left: 0; border-right: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain }
+  .with-rail { padding-right: 0; padding-left: 88px }
+}

@@ -58,6 +58,14 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
   const hover = useRef(false);
   useEffect(() => { hover.current = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false; }, []);
   useEffect(() => { setOpen(null); }, [path]);
+  // Publish the header's height so the portal switcher always starts just below it, even when the header wraps.
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--top-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
