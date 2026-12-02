@@ -32,7 +32,7 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 
 Hosts can pay monthly with no commitment, or yearly for the price of 10 months (save 17%). Change `ANNUAL_MONTHS_PAID` in `src/lib/plans.ts` to adjust the annual discount. The home page has a listings slider and a Monthly/Annually switch.
 
-Visitors can **book a demo** from the header, the hero and the form near the bottom of the home page (`#demo`). Requests appear under **Demo requests** on the owner Hosts page, and the TrustiHost account's admins with alerts on get a text (when Twilio is set up). To let visitors pick a free time instead, paste a Calendly link under **Demo booking calendar** on the Hosts page: the demo section then shows Calendly's booking calendar (connected to your Outlook calendar in Calendly), with the request form as "Ask us to call you".
+Visitors can **book a demo** from the header, the hero and the form near the bottom of the home page (`#demo`). Requests appear under **Demo requests** on the Owner Portal, and the TrustiHost account's admins with alerts on get a text (when Twilio is set up). To let visitors pick a free time instead, paste a Calendly link under **Demo booking calendar** in the Owner Portal (Demos tab): the demo section then shows Calendly's booking calendar (connected to your Outlook calendar in Calendly), with the request form as "Ask us to call you".
 
 The header has **Platform** and **Solutions** menus. Platform lists every tool by group, and each has a page at `/platform/<tool>`. Solutions lists who TrustiHost is for (by business size, need and property type), each with a page at `/solutions/<name>`. Edit the menu wording in `src/lib/site-menu.tsx`.
 
@@ -69,7 +69,11 @@ Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout p
 - Other hosts' teams get **text alerts only**. Phone calls stay on for the TrustiHost account.
 - If a host's trial ends without payment, or they cancel, their QR codes pause ("Reporting is paused for this property") and their portal shows only the Billing page. Nothing is deleted, and restarting switches everything back on.
 - Hosts manage their card, invoices and cancellation through Stripe's billing page (the **Billing** tab).
-- The TrustiHost account (the first one created) is never billed and has a **Hosts** tab listing every host, their plan, listings and estimated monthly revenue.
+- The TrustiHost account (the first one created) is never billed. Its admins land in the **Owner Portal** (`/owner`) after signing in, and have an **Owner** button in the portal switcher. It shows:
+  - **Overview:** monthly recurring revenue (yearly plans counted as a twelfth), the yearly rate, revenue waiting on trials, money actually collected in Stripe by month, paying customers, listings paid for, average per customer, trial-to-paid rate, sign-ups by month, revenue by package, and how many hosts use each tool (guest reports, AI-solved issues, cleans, connected calendars, bookings) over the last 30 days.
+  - **Customers:** every host with status, package, billing, listings, revenue, per-tool usage and last activity, with filters, search and a CSV download.
+  - **Demos:** Calendly bookings (with `CALENDLY_API_TOKEN` set), call-back requests and the Calendly link setting.
+  - **Waitlist:** people waiting for Starter.
 
 **Every host is its own tenant:**
 - **Own database.** At sign-up the app creates a database just for that host (`t_<account id>`) on your Postgres server. All their guest data (reports, chats, photos, the alert log) lives only there. The main database keeps the shared directory: accounts, sign-ins, properties, billing and an index that sends each guest link to the right database. Hosts who signed up before this, and the TrustiHost account, stay in the main database, still kept apart by account. If the server refuses to create a database, the host falls back to the main database, and the owner dashboard shows "shared database".

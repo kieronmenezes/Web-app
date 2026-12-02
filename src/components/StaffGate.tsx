@@ -23,6 +23,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   useEffect(() => { refresh(); }, [refresh]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
   useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
+  // The TrustiHost owner starts in the Owner Portal straight after signing in.
+  const [justSignedIn, setJustSignedIn] = useState(false);
+  useEffect(() => { if (justSignedIn && state?.me?.is_owner && state.me.is_admin && path === "/staff") window.location.replace("/owner"); }, [justSignedIn, state, path]);
 
   const signOut = async () => { await api("/api/staff/logout", { method: "POST" }).catch(() => {}); refresh(); };
 
@@ -37,9 +40,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
     return <><Header staff={state.me} onSignOut={signOut} /><div className="with-rail">{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail /></>;
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} /></>;
   }
-  return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={refresh} />}</div></main></>;
+  return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
 }
 
 function Paused({ me, account }: { me: Me; account: Account }) {

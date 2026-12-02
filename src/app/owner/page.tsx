@@ -3,83 +3,294 @@ import { useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 
-type Row = {
-  id: string; name: string; is_owner: boolean; plan_status: string; trial_ends_at: string | null; period_ends_at: string | null; cancel_at: string | null;
-  created_at: string; listings: number; all_properties: number; team: number; reports_30d: number; admin_email: string | null; admin_name: string | null;
-  subdomain: string | null; own_database: boolean; interest: string[]; plan_tier: string | null; price: number;
+type Usage = { reports30: number; aiSolved30: number; fixed30: number; cleansDone30: number; cleansUpcoming: number; calendars: number; bookings30: number; upcomingBookings: number; lastActivity: string | null };
+type Host = {
+  id: string; name: string; is_owner: boolean; plan_status: string; plan_tier: string | null; billing_interval: string; trial_ends_at: string | null; period_ends_at: string | null;
+  cancel_at: string | null; created_at: string; listings: number; all_properties: number; team: number; cleaners: number; admin_email: string | null; admin_name: string | null;
+  admin_phone: string | null; subdomain: string | null; db_name: string | null; interest: string[]; perListing: number; billed: number; monthly: number; usage: Usage;
 };
+type Demo = { id: string; name: string; email: string; phone: string; company: string; listings: number | null; best_time: string; message: string; created_at: string };
+type CalDemo = { start: string; end: string; name: string; email: string; status: string; joinUrl: string | null; answers: { q: string; a: string }[] };
+type Metrics = {
+  totals: { mrr: number; arr: number; pipeline: number; customers: number; paying: number; trials: number; ended: number; noCard: number; listingsAll: number; listingsPaying: number; arpa: number; conversion: number | null; newLast30: number; yearly: number };
+  tools: { maintenance: { hosts: number; reports30: number; aiSolved30: number; fixed30: number }; cleaning: { hosts: number; done30: number; upcoming: number }; channels: { hosts: number; calendars: number; bookings30: number; upcoming: number }; own: Usage | null };
+  signups: { month: string; count: number }[];
+  byPlan: { key: string; name: string; hosts: number; listings: number; monthly: number }[];
+  money: { months: { month: string; pence: number }[]; last30: number; thisMonth: number } | null;
+  hosts: Host[]; demos: Demo[]; waitlist: { plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[];
+  calendly: { connected: boolean; error?: string; demos: CalDemo[] };
+};
+
 const STATUS: Record<string, [string, string]> = {
   trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
   canceled: ["Cancelled", "sev-routine"], unpaid: ["Unpaid", "s-escalated"], incomplete: ["No card added", "sev-routine"], incomplete_expired: ["No card added", "sev-routine"],
 };
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
+const when = (d: string) => new Date(d).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const ago = (d: string | null) => {
+  if (!d) return "Never";
+  const days = Math.floor((Date.now() - new Date(d).getTime()) / 86400000);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 30 ? `${days} days ago` : day(d);
+};
+const money = (pence: number) => "£" + (pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const short = (pence: number) => "£" + Math.round(pence / 100).toLocaleString("en-GB");
+const monthName = (m: string) => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+const planName = (k: string | null) => (k ? k[0].toUpperCase() + k.slice(1) : "Pro");
+const isPaying = (h: Host) => h.plan_status === "active" || h.plan_status === "past_due";
 
 export default function OwnerPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide">{me.is_owner && me.is_admin ? <Owner /> : <p className="callout">This page is only for TrustiHost.</p>}</div></main>}</StaffGate>;
 }
 
+type Tab = "overview" | "customers" | "demos" | "waitlist";
+
 function Owner() {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [waitlist, setWaitlist] = useState<{ plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[]>([]);
+  const [m, setM] = useState<Metrics | null>(null);
   const [err, setErr] = useState("");
-  const [demos, setDemos] = useState<{ id: string; name: string; email: string; phone: string; company: string; listings: number | null; best_time: string; message: string; created_at: string }[]>([]);
-  useEffect(() => { api<{ accounts: Row[]; waitlist: typeof waitlist; demos: typeof demos }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setWaitlist(d.waitlist); setDemos(d.demos ?? []); }).catch((e) => setErr(e.message)); }, []);
+  const [tab, setTab] = useState<Tab>("overview");
+  const load = () => api<Metrics>("/api/owner/metrics").then(setM).catch((e) => setErr(e.message));
+  useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "customers", "demos", "waitlist"].includes(h)) setTab(h); }, []);
+  const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
   if (err) return <p className="callout">{err}</p>;
-  if (!rows) return <p className="muted">Loading…</p>;
-  const hosts = rows.filter((r) => !r.is_owner);
-  const paying = hosts.filter((r) => r.plan_status === "active" || r.plan_status === "past_due");
-  const trials = hosts.filter((r) => r.plan_status === "trialing");
-  const mrr = paying.reduce((t, r) => t + Math.max(1, r.listings) * r.price, 0) / 100;
-  const pipeline = trials.reduce((t, r) => t + Math.max(1, r.listings) * r.price, 0) / 100;
+  if (!m) return <p className="muted">Loading your figures…</p>;
+  const upcoming = m.calendly.demos.filter((d) => new Date(d.start).getTime() > Date.now() && d.status === "active").length;
+  const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length]];
   return (<>
-    <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Hosts</h1></div>
-    <div className="kpis">
-      <div className="kpi"><b>{hosts.length}</b><span>Host accounts</span></div>
-      <div className="kpi"><b>{paying.length}</b><span>Paying</span></div>
-      <div className="kpi"><b>{trials.length}</b><span>On free trial</span></div>
-      <div className="kpi"><b>£{mrr.toFixed(2)}</b><span>Monthly revenue</span></div>
-      <div className="kpi"><b>£{pipeline.toFixed(2)}</b><span>Monthly, if trials convert</span></div>
+    <div className="own-head">
+      <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Owner Portal</h1></div>
+      <button className="btn small" onClick={() => { setM(null); load(); }}>Refresh</button>
     </div>
-    <div className="kpis">{["cleaning", "connect", "channels"].map((k) => {
-      const name = k === "cleaning" ? "Cleaning Portal" : k === "connect" ? "Host Connect" : "Channel Manager";
-      return <div className="kpi" key={k}><b>{hosts.filter((h) => h.interest?.includes(k)).length}</b><span>Hosts interested in {name}</span></div>;
-    })}</div>
-    <p className="muted small">Revenue is estimated from listings shown to guests (minimum 1 each). Stripe has the exact figures, refunds and VAT.</p>
-    {hosts.length === 0 ? <div className="empty">No hosts have signed up yet. Share <b>/hosts</b> on your website to get the first ones.</div> : (
-      <div className="panel scroll-x" style={{ padding: 0 }}>
-        <table className="table">
-          <thead><tr><th>Host</th><th>Plan</th><th>Listings</th><th>Team</th><th>Reports (30 days)</th><th>Signed up</th></tr></thead>
-          <tbody>{hosts.map((r) => {
-            const [label, cls] = STATUS[r.plan_status] ?? [r.plan_status, "sev-routine"];
-            return (
-              <tr key={r.id}>
-                <td><b>{r.name}</b><div className="muted small">{r.admin_name}{r.admin_email ? ` · ${r.admin_email}` : ""}</div><div className="muted small mono">{r.subdomain ?? "no address"} · {r.own_database ? "own database" : "shared database"}</div></td>
-                <td><span className={`pill ${cls}`}>{label}</span>
-                  <div className="muted small">{r.plan_status === "trialing" ? `Trial ends ${day(r.trial_ends_at)}` : r.cancel_at ? `Ends ${day(r.cancel_at)}` : (r.plan_status === "active" || r.plan_status === "past_due") && r.period_ends_at ? `Renews ${day(r.period_ends_at)}` : ""}</div></td>
-                <td>{r.listings}{r.all_properties > r.listings ? <span className="muted small"> (+{r.all_properties - r.listings} hidden)</span> : null}<div className="muted small">{r.plan_tier ? r.plan_tier[0].toUpperCase() + r.plan_tier.slice(1) : "Launch"} · £{(Math.max(1, r.listings) * r.price / 100).toFixed(2)}/mo</div></td>
-                <td>{r.team}</td><td>{r.reports_30d}{r.interest?.length ? <div className="muted small">Wants: {r.interest.map((k) => k === "connect" ? "Host Connect" : k === "channels" ? "Channel Manager" : "Cleaning").join(", ")}</div> : null}</td><td>{day(r.created_at)}</td>
-              </tr>
-            );
-          })}</tbody>
-        </table>
-      </div>
-    )}
-    <DemoBooking />
-    <section className="panel">
-      <h3>Demo requests · {demos.length}</h3>
-      {demos.length === 0 ? <p className="muted small">Nobody yet. People who fill in &quot;Book a demo&quot; on the website appear here, and your admins with alerts on get a text.</p> : (
-        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Contact</th><th>Business</th><th>Listings</th><th>Best time</th><th>Message</th><th>Asked</th></tr></thead>
-          <tbody>{demos.map((d) => <tr key={d.id}><td>{d.name}</td><td><a href={`mailto:${d.email}`}>{d.email}</a>{d.phone && <><br /><a href={`tel:${d.phone}`}>{d.phone}</a></>}</td><td>{d.company || "–"}</td><td>{d.listings ?? "–"}</td><td>{d.best_time || "–"}</td><td style={{ maxWidth: 260 }}>{d.message || "–"}</td><td>{day(d.created_at)}</td></tr>)}</tbody></table></div>
-      )}
-    </section>
-    <section className="panel">
-      <h3>Starter waitlist · {waitlist.length}</h3>
-      {waitlist.length === 0 ? <p className="muted small">Nobody yet. People who tap &quot;Join the waitlist&quot; on the Starter package appear here.</p> : (
-        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Business</th><th>Listings</th><th>Joined</th></tr></thead>
-          <tbody>{waitlist.map((w) => <tr key={w.email + w.plan}><td>{w.name}</td><td>{w.email}</td><td>{w.company || "–"}</td><td>{w.listings ?? "–"}</td><td>{day(w.created_at)}</td></tr>)}</tbody></table></div>
-      )}
-    </section>
+    <div className="own-tabs" role="tablist">
+      {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{label}{n !== null && <em>{n}</em>}</button>)}
+    </div>
+    {tab === "overview" && <Overview m={m} go={go} upcoming={upcoming} />}
+    {tab === "customers" && <Customers hosts={m.hosts.filter((h) => !h.is_owner)} />}
+    {tab === "demos" && <Demos m={m} />}
+    {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
   </>);
+}
+
+function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcoming: number }) {
+  const t = m.totals;
+  const interested = (k: string) => m.hosts.filter((h) => !h.is_owner && h.interest?.includes(k)).length;
+  return (<>
+    <section className="own-hero">
+      <div>
+        <span className="own-k">Monthly recurring revenue</span>
+        <b className="own-big">{money(t.mrr)}</b>
+        <span className="own-sub">{money(t.arr)} a year at today&apos;s rate · {t.paying} paying customer{t.paying === 1 ? "" : "s"}{t.yearly ? ` (${t.yearly} billed yearly)` : ""}</span>
+      </div>
+      <div className="own-hero-side">
+        <div><span>If trials convert</span><b>+{money(t.pipeline)}</b><small>a month from {t.trials} trial{t.trials === 1 ? "" : "s"}</small></div>
+        <div><span>Collected this month</span><b>{m.money ? money(m.money.thisMonth) : "–"}</b><small>{m.money ? `${money(m.money.last30)} in the last 30 days` : "Stripe not connected"}</small></div>
+      </div>
+    </section>
+
+    <div className="kpis">
+      <Kpi v={t.paying} label="Paying customers" />
+      <Kpi v={t.trials} label="On free trial" />
+      <Kpi v={t.listingsPaying} label="Listings paid for" sub={`${t.listingsAll} listings across all hosts`} />
+      <Kpi v={money(t.arpa)} label="Average per customer" sub="a month" />
+      <Kpi v={t.conversion === null ? "–" : `${Math.round(t.conversion * 100)}%`} label="Trial to paid" sub={`${t.ended} cancelled or ended`} />
+      <Kpi v={t.newLast30} label="New sign-ups" sub="last 30 days" />
+    </div>
+
+    <div className="own-grid">
+      <section className="panel">
+        <h3>Money collected</h3>
+        <p className="muted small">Paid invoices in Stripe, by month (after any discounts, before Stripe&apos;s fees).</p>
+        {m.money ? <ColumnChart data={m.money.months.map((x) => ({ label: monthName(x.month), value: x.pence }))} fmt={short} name="Money collected" />
+          : <p className="callout">Add STRIPE_SECRET_KEY in Vercel to see the money collected each month.</p>}
+      </section>
+      <section className="panel">
+        <h3>New host sign-ups</h3>
+        <p className="muted small">Accounts created each month, including ones that haven&apos;t added a card yet.</p>
+        <ColumnChart data={m.signups.map((x) => ({ label: monthName(x.month), value: x.count }))} fmt={(n) => String(n)} name="Sign-ups" />
+      </section>
+    </div>
+
+    <section className="panel">
+      <h3>Revenue by package</h3>
+      <div className="scroll-x"><table className="table">
+        <thead><tr><th>Package</th><th>Paying hosts</th><th>Listings</th><th>Monthly revenue</th><th>Share</th></tr></thead>
+        <tbody>{m.byPlan.map((p) => (
+          <tr key={p.key}><td><b>{p.name}</b></td><td>{p.hosts}</td><td>{p.listings}</td><td>{money(p.monthly)}</td>
+            <td><div className="own-meter" title={`${t.mrr ? Math.round((p.monthly / t.mrr) * 100) : 0}%`}><span style={{ width: `${t.mrr ? (p.monthly / t.mrr) * 100 : 0}%` }} /></div></td></tr>
+        ))}</tbody>
+      </table></div>
+    </section>
+
+    <h2 className="own-h2">How hosts use the tools <span className="muted small">last 30 days, all customers</span></h2>
+    <div className="own-tools">
+      <ToolCard name="Maintenance" hosts={m.tools.maintenance.hosts} of={t.customers} rows={[["Guest reports", m.tools.maintenance.reports30], ["Solved by AI", m.tools.maintenance.aiSolved30], ["Fixed by teams", m.tools.maintenance.fixed30]]} />
+      <ToolCard name="Cleaning" hosts={m.tools.cleaning.hosts} of={t.customers} rows={[["Cleans finished", m.tools.cleaning.done30], ["Cleans coming up", m.tools.cleaning.upcoming]]} />
+      <ToolCard name="Channel Manager" hosts={m.tools.channels.hosts} of={t.customers} rows={[["Calendars connected", m.tools.channels.calendars], ["New bookings", m.tools.channels.bookings30], ["Upcoming stays", m.tools.channels.upcoming]]} />
+      <ToolCard name="Host Connect" soon hosts={interested("connect")} of={t.customers} rows={[["Hosts asking for it", interested("connect")]]} />
+    </div>
+
+    <div className="own-grid">
+      <button className="panel own-link" onClick={() => go("demos")}><h3>Demos</h3><p><b>{upcoming}</b> booked in Calendly coming up · <b>{m.demos.length}</b> call-back request{m.demos.length === 1 ? "" : "s"}</p><span>See demos →</span></button>
+      <button className="panel own-link" onClick={() => go("customers")}><h3>Needs attention</h3>
+        <p><b>{m.hosts.filter((h) => h.plan_status === "past_due").length}</b> payment overdue · <b>{t.noCard}</b> signed up without a card · <b>{m.hosts.filter((h) => !h.is_owner && h.cancel_at).length}</b> cancelling</p><span>See customers →</span></button>
+    </div>
+    <p className="muted small">Monthly revenue counts paying customers&apos; listings (minimum 1 each); yearly plans are shown as a twelfth of the yearly price. Stripe has the exact figures, refunds and VAT.</p>
+  </>);
+}
+
+function Kpi({ v, label, sub }: { v: number | string; label: string; sub?: string }) {
+  return <div className="kpi"><b>{v}</b><span>{label}</span>{sub && <small className="muted">{sub}</small>}</div>;
+}
+
+function ToolCard({ name, hosts, of, rows, soon }: { name: string; hosts: number; of: number; rows: [string, number][]; soon?: boolean }) {
+  return (
+    <section className="panel own-tool">
+      <div className="row" style={{ justifyContent: "space-between" }}><h3>{name}</h3>{soon && <span className="pill sev-routine">Coming soon</span>}</div>
+      <p className="muted small">{soon ? `${hosts} of ${of} hosts want it` : `Used by ${hosts} of ${of} host${of === 1 ? "" : "s"}`}</p>
+      {!soon && <div className="own-meter"><span style={{ width: `${of ? (hosts / of) * 100 : 0}%` }} /></div>}
+      <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.toLocaleString("en-GB")}</dd></div>)}</dl>
+    </section>
+  );
+}
+
+/** Single-series column chart: thin columns from one baseline, hover or tap a column for its value. */
+function ColumnChart({ data, fmt, name }: { data: { label: string; value: number }[]; fmt: (n: number) => string; name: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 520, H = 190, top = 24, bottom = 26, max = Math.max(1, ...data.map((d) => d.value));
+  const slot = W / data.length, bw = Math.min(24, slot * 0.5);
+  const y = (v: number) => top + (H - top - bottom) * (1 - v / max);
+  const shown = hover ?? data.length - 1;
+  return (
+    <figure className="own-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${name}: ${data.map((d) => `${d.label} ${fmt(d.value)}`).join(", ")}`} onMouseLeave={() => setHover(null)}>
+        <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} className="own-base" />
+        {data.map((d, i) => {
+          const x = slot * i + slot / 2, yy = y(d.value), h = H - bottom - yy;
+          return (
+            <g key={d.label} onMouseEnter={() => setHover(i)} onClick={() => setHover(i)}>
+              <rect x={slot * i} y={0} width={slot} height={H} fill="transparent" />
+              {h > 0 && <path d={`M${x - bw / 2},${H - bottom} V${yy + Math.min(4, h)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${H - bottom} z`} className={`own-bar${i === shown ? " on" : ""}`} />}
+              {i === shown && <text x={x} y={Math.max(14, yy - 8)} textAnchor="middle" className="own-val">{fmt(d.value)}</text>}
+              <text x={x} y={H - 8} textAnchor="middle" className="own-lab">{d.label}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <details className="small"><summary>Show as table</summary>
+        <table className="table"><tbody>{data.map((d) => <tr key={d.label}><td>{d.label}</td><td>{fmt(d.value)}</td></tr>)}</tbody></table></details>
+    </figure>
+  );
+}
+
+type Filter = "all" | "paying" | "trial" | "ended" | "nocard";
+function Customers({ hosts }: { hosts: Host[] }) {
+  const [f, setF] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const match = (h: Host) => f === "all" || (f === "paying" && isPaying(h)) || (f === "trial" && h.plan_status === "trialing")
+    || (f === "ended" && ["canceled", "unpaid", "incomplete_expired"].includes(h.plan_status)) || (f === "nocard" && h.plan_status === "incomplete");
+  const rows = hosts.filter(match).filter((h) => !q || `${h.name} ${h.admin_name} ${h.admin_email}`.toLowerCase().includes(q.toLowerCase()));
+  const counts: Record<Filter, number> = { all: hosts.length, paying: hosts.filter(isPaying).length, trial: hosts.filter((h) => h.plan_status === "trialing").length,
+    ended: hosts.filter((h) => ["canceled", "unpaid", "incomplete_expired"].includes(h.plan_status)).length, nocard: hosts.filter((h) => h.plan_status === "incomplete").length };
+  const csv = () => {
+    const head = ["Business", "Contact", "Email", "Phone", "Status", "Package", "Billing", "Listings", "Billed listings", "Monthly revenue (GBP)", "Reports 30d", "AI solved 30d", "Cleans done 30d", "Calendars", "Bookings 30d", "Team", "Last active", "Signed up"];
+    const lines = rows.map((h) => [h.name, h.admin_name ?? "", h.admin_email ?? "", h.admin_phone ?? "", STATUS[h.plan_status]?.[0] ?? h.plan_status, planName(h.plan_tier), h.billing_interval === "year" ? "Yearly" : "Monthly",
+      h.listings, h.billed, (h.monthly / 100).toFixed(2), h.usage.reports30, h.usage.aiSolved30, h.usage.cleansDone30, h.usage.calendars, h.usage.bookings30, h.team, h.usage.lastActivity ? day(h.usage.lastActivity) : "Never", day(h.created_at)]);
+    const text = [head, ...lines].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "trustihost-customers.csv"; a.click();
+  };
+  if (!hosts.length) return <div className="empty">No hosts have signed up yet. Share your website to get the first ones.</div>;
+  return (<>
+    <div className="row" style={{ gap: 10, justifyContent: "space-between" }}>
+      <div className="seg" role="group" aria-label="Show">
+        {([["all", "All"], ["paying", "Paying"], ["trial", "Trial"], ["nocard", "No card"], ["ended", "Ended"]] as [Filter, string][]).map(([k, l]) =>
+          <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l} {counts[k]}</button>)}
+      </div>
+      <div className="row" style={{ gap: 8 }}>
+        <input type="text" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} aria-label="Search customers" />
+        <button className="btn small" onClick={csv}>Download CSV</button>
+      </div>
+    </div>
+    <div className="panel scroll-x" style={{ padding: 0 }}>
+      <table className="table own-table">
+        <thead><tr><th>Customer</th><th>Status</th><th>Package</th><th>Listings</th><th>Revenue</th><th>Maintenance</th><th>Cleaning</th><th>Channels</th><th>Last active</th></tr></thead>
+        <tbody>{rows.map((h) => {
+          const [label, cls] = STATUS[h.plan_status] ?? [h.plan_status, "sev-routine"];
+          return (
+            <tr key={h.id}>
+              <td><b>{h.name}</b><div className="muted small">{h.admin_name}{h.admin_email ? <> · <a href={`mailto:${h.admin_email}`}>{h.admin_email}</a></> : null}</div>
+                {h.admin_phone && <div className="muted small"><a href={`tel:${h.admin_phone}`}>{h.admin_phone}</a></div>}
+                <div className="muted small">Since {day(h.created_at)} · team of {h.team}</div></td>
+              <td><span className={`pill ${cls}`}>{label}</span>
+                <div className="muted small">{h.plan_status === "trialing" ? `Trial ends ${day(h.trial_ends_at)}` : h.cancel_at ? `Ends ${day(h.cancel_at)}` : isPaying(h) && h.period_ends_at ? `Renews ${day(h.period_ends_at)}` : ""}</div></td>
+              <td>{planName(h.plan_tier)}<div className="muted small">{h.billing_interval === "year" ? "Yearly" : "Monthly"} · {money(h.perListing)}/listing/mo</div></td>
+              <td><b>{h.listings}</b>{h.all_properties > h.listings && <div className="muted small">+{h.all_properties - h.listings} hidden</div>}</td>
+              <td><b>{isPaying(h) ? money(h.monthly) : "–"}</b><div className="muted small">{isPaying(h) ? "a month" : h.plan_status === "trialing" ? `${money(h.monthly)} after trial` : ""}</div></td>
+              <td>{h.usage.reports30} reports<div className="muted small">{h.usage.aiSolved30} solved by AI · {h.usage.fixed30} fixed</div></td>
+              <td>{h.usage.cleansDone30} cleans<div className="muted small">{h.usage.cleansUpcoming} coming up · {h.cleaners} cleaner{h.cleaners === 1 ? "" : "s"}</div></td>
+              <td>{h.usage.calendars} calendar{h.usage.calendars === 1 ? "" : "s"}<div className="muted small">{h.usage.bookings30} new bookings · {h.usage.upcomingBookings} upcoming</div></td>
+              <td>{ago(h.usage.lastActivity)}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </div>
+    <p className="muted small">Usage is for the last 30 days. &quot;Last active&quot; is the latest sign-in, guest report or clean.</p>
+  </>);
+}
+
+function Demos({ m }: { m: Metrics }) {
+  const now = Date.now();
+  const cal = m.calendly;
+  const upcoming = cal.demos.filter((d) => new Date(d.start).getTime() > now).sort((a, b) => +new Date(a.start) - +new Date(b.start));
+  const past = cal.demos.filter((d) => new Date(d.start).getTime() <= now);
+  const row = (d: CalDemo) => (
+    <tr key={d.start + d.email}><td><b>{when(d.start)}</b>{d.status !== "active" && <div><span className="pill sev-routine">Cancelled</span></div>}</td>
+      <td>{d.name}<div className="muted small">{d.email && <a href={`mailto:${d.email}`}>{d.email}</a>}</div></td>
+      <td className="small">{d.answers.length ? d.answers.map((a) => <div key={a.q}><span className="muted">{a.q}:</span> {a.a}</div>) : "–"}</td>
+      <td>{d.joinUrl && d.status === "active" && new Date(d.end).getTime() > now ? <a className="btn small" href={d.joinUrl} target="_blank" rel="noopener">Join call</a> : null}</td></tr>
+  );
+  return (<>
+    <section className="panel">
+      <h3>Demos booked in Calendly</h3>
+      {!cal.connected ? (
+        <div className="muted small">
+          <p>To list your Calendly bookings here, connect Calendly once:</p>
+          <ol>
+            <li>In Calendly, go to <b>Integrations &amp; apps → API and webhooks</b> and click <b>Generate new token</b>. Name it &quot;TrustiHost&quot; and copy it.</li>
+            <li>In Vercel, open your project → <b>Settings → Environment Variables</b>, add <span className="mono">CALENDLY_API_TOKEN</span> with the token as the value (tick <b>Sensitive</b>), and save.</li>
+            <li>Go to <b>Deployments</b> → ⋯ on the latest one → <b>Redeploy</b>.</li>
+          </ol>
+          <p>Until then, Calendly emails you about each booking and adds it to your Outlook calendar.</p>
+        </div>
+      ) : cal.error ? <p className="callout">{cal.error}</p> : (<>
+        <h4 className="own-h4">Coming up · {upcoming.length}</h4>
+        {upcoming.length ? <div className="scroll-x"><table className="table"><thead><tr><th>When</th><th>Who</th><th>Their answers</th><th /></tr></thead><tbody>{upcoming.map(row)}</tbody></table></div>
+          : <p className="muted small">No demos booked yet.</p>}
+        {past.length > 0 && <><h4 className="own-h4">Last 30 days · {past.length}</h4>
+          <div className="scroll-x"><table className="table"><thead><tr><th>When</th><th>Who</th><th>Their answers</th><th /></tr></thead><tbody>{past.map(row)}</tbody></table></div></>}
+      </>)}
+    </section>
+    <section className="panel">
+      <h3>Call-back requests · {m.demos.length}</h3>
+      {m.demos.length === 0 ? <p className="muted small">Nobody yet. People who choose &quot;Ask us to call you&quot; on the website appear here, and your admins with alerts on get a text.</p> : (
+        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Contact</th><th>Business</th><th>Listings</th><th>Best time</th><th>Message</th><th>Asked</th></tr></thead>
+          <tbody>{m.demos.map((d) => <tr key={d.id}><td>{d.name}</td><td><a href={`mailto:${d.email}`}>{d.email}</a>{d.phone && <><br /><a href={`tel:${d.phone}`}>{d.phone}</a></>}</td><td>{d.company || "–"}</td><td>{d.listings ?? "–"}</td><td>{d.best_time || "–"}</td><td style={{ maxWidth: 260 }}>{d.message || "–"}</td><td>{day(d.created_at)}</td></tr>)}</tbody></table></div>
+      )}
+    </section>
+    <DemoBooking />
+  </>);
+}
+
+function Waitlist({ rows }: { rows: Metrics["waitlist"] }) {
+  return (
+    <section className="panel">
+      <h3>Starter waitlist · {rows.length}</h3>
+      <p className="muted small">{rows.reduce((t, w) => t + (w.listings ?? 0), 0)} listings between them. Email them when Starter opens.</p>
+      {rows.length === 0 ? <p className="muted small">Nobody yet. People who tap &quot;Join the waitlist&quot; on the Starter package appear here.</p> : (
+        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Business</th><th>Listings</th><th>Joined</th></tr></thead>
+          <tbody>{rows.map((w) => <tr key={w.email + w.plan}><td>{w.name}</td><td><a href={`mailto:${w.email}`}>{w.email}</a></td><td>{w.company || "–"}</td><td>{w.listings ?? "–"}</td><td>{day(w.created_at)}</td></tr>)}</tbody></table></div>
+      )}
+    </section>
+  );
 }
 
 /** Where the TrustiHost owner pastes their Calendly link, so visitors can book demos in their free slots. */

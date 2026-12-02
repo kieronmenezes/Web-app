@@ -76,7 +76,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
     ["/staff/properties", "Properties"], ["/staff/team", "Team"],
     ["/staff/settings", "Settings"],
     ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
-    ...(staff.is_admin && staff.is_owner ? [["/owner", "Hosts"]] : []),
+    ...(staff.is_admin && staff.is_owner ? [["/owner", "Owner"]] : []),
   ] : [];
   return (
     <header className="top" ref={ref} onMouseLeave={() => { if (hover.current) setOpen(null); }}>
@@ -84,7 +84,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
         <Link className="brand" href={staff ? "/staff" : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-dark.png" alt="TrustiHost" width={166} height={30} />
-          {!site && <small>{staff ? portal.name : "Maintenance Portal"}</small>}
+          {!site && <small>{staff ? (path.startsWith("/owner") ? "Owner Portal" : portal.name) : "Maintenance Portal"}</small>}
         </Link>
         {nav.length > 0 && (
           <nav className="nav" aria-label="Portal">

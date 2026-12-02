@@ -213,6 +213,9 @@ alter table accounts add column if not exists plan_tier text;
 alter table accounts add column if not exists price_pence int;
 update accounts set price_pence = 250 where price_pence is null and stripe_subscription_id is not null; -- signed up before packages existed
 
+-- When each team member last signed in, for the owner's usage figures.
+alter table technicians add column if not exists last_login_at timestamptz;
+
 -- Website-wide settings the TrustiHost owner can change (e.g. the Calendly booking link).
 create table if not exists site_settings (
   key text primary key,

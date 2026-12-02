@@ -32,7 +32,7 @@ export type Account = {
 
 let client: Stripe | null = null;
 export const billingConfigured = () => !!process.env.STRIPE_SECRET_KEY;
-function stripe() {
+export function stripe() {
   if (!process.env.STRIPE_SECRET_KEY) throw new HttpError(503, "Payments aren't set up yet (STRIPE_SECRET_KEY is missing).");
   if (!client) {
     const host = process.env.STRIPE_API_HOST; // only for local testing against a mock

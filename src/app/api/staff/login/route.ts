@@ -17,5 +17,6 @@ export const POST = handle(async (req: Request) => {
   const here = await accountForRequest(req);
   if (here && here.id !== t.account_id) bad(`This sign-in page is for ${here.name}. Sign in at your own TrustiHost address.`, 403);
   await startSession(t.id, req);
+  await s`update technicians set last_login_at = now() where id = ${t.id}`;
   return json({ ok: true });
 });
