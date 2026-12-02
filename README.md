@@ -16,7 +16,7 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 - Queue with emergencies and urgent jobs first. The AI rates each report as Emergency, Urgent or Routine.
 - Every new report sends each team member with alerts switched on a **text message and an automated phone call** telling them to check the portal. Escalations send a text, and assigning a job texts and calls that person.
 - Assign jobs to a specific technician, or take one yourself. Mark "On the way", chat with the guest, then close the job with proof of fix: what was done, parts, cost and "after" photos.
-- **Properties** page: import listings from Hostaway, write notes for the assistant (where the fuse box, stopcock and router are), download each property's QR code or print a ready-made sign. Recurring problems are flagged.
+- **Properties** page: add a property by typing its name and pressing **+ Add** (or **Add several at once**, one per line), delete one with its **Delete** button, or tick several to show, hide or delete them together. A switch on each row shows or hides it from guests. Import listings from Hostaway, write notes for the assistant (where the fuse box, stopcock and router are), download each property's QR code or print a ready-made sign. Recurring problems are flagged.
 - **Team** page: add technicians, set who gets alerts, reset passwords.
 - Every page uses the light TrustiHost colours.
 
