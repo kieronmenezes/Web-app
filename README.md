@@ -18,7 +18,7 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 - Assign jobs to a specific technician, or take one yourself. Mark "On the way", chat with the guest, then close the job with proof of fix: what was done, parts, cost and "after" photos.
 - **Properties** page: import listings from Hostaway, write notes for the assistant (where the fuse box, stopcock and router are), download each property's QR code or print a ready-made sign. Recurring problems are flagged.
 - **Team** page: add technicians, set who gets alerts, reset passwords.
-- Light, dark or automatic colour mode on every page.
+- Every page uses the light TrustiHost colours.
 
 ## The website and packages
 
@@ -31,6 +31,8 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 | Complete | £9 | Everything in Pro, plus Host Connect | Yes, 30-day free trial |
 
 Hosts can pay monthly with no commitment, or yearly for the price of 10 months (save 17%). Change `ANNUAL_MONTHS_PAID` in `src/lib/plans.ts` to adjust the annual discount. The home page has a listings slider and a Monthly/Annually switch.
+
+Visitors can **book a demo** from the header, the hero and the form near the bottom of the home page (`#demo`). Requests appear under **Demo requests** on the owner Hosts page, and the TrustiHost account's admins with alerts on get a text (when Twilio is set up).
 
 The header has **Platform** and **Solutions** menus. Platform lists every tool by group, and each has a page at `/platform/<tool>`. Solutions lists who TrustiHost is for (by business size, need and property type), each with a page at `/solutions/<name>`. Edit the menu wording in `src/lib/site-menu.tsx`.
 

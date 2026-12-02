@@ -554,3 +554,29 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 @keyframes price-pop { 0% { opacity: 0; transform: translateY(8px) scale(.9) } 15% { opacity: 1; transform: none } 75% { opacity: 1 } 100% { opacity: 0; transform: translateY(-10px) } }
 @media (max-width: 760px) { .calc-total { padding: 18px } .calc-total-amt { flex-wrap: wrap; align-items: center } .calc-total .price-change { position: static; align-self: center } }
 @media (prefers-reduced-motion: reduce) { .price-change { animation: none } }
+
+/* ---------- Book a demo ---------- */
+.top .nav a.nav-demo { background: #c9a85c; color: #2b2208; margin-left: 4px }
+.top .nav a.nav-demo:hover { background: #d6b76c; color: #2b2208 }
+.demo { display: grid; grid-template-columns: 1fr 1.25fr; gap: 28px; align-items: start; background: var(--site-card); border: 1px solid var(--site-line); border-radius: 26px; padding: clamp(22px, 4vw, 40px);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 24px 50px -32px rgb(11 42 23 / .45) }
+.demo-copy { display: flex; flex-direction: column; gap: 10px }
+.demo-copy h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 900; color: var(--site-ink) }
+.demo-copy p { color: var(--site-muted); font-size: 1.02rem; line-height: 1.6 }
+.demo-list { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 10px; color: var(--site-ink); font-weight: 600 }
+.demo-list li { display: flex; gap: 10px; align-items: flex-start }
+.demo-list li::before { content: "✓"; flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 900; background: var(--gold); color: var(--gold-ink) }
+.demo-form { display: flex; flex-direction: column; gap: 12px; background: var(--ivory); border: 1px solid var(--site-line); border-radius: 20px; padding: 20px; position: relative }
+.demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.demo-form .btn.big { width: 100% }
+.demo-done { align-items: center; text-align: center; padding: 40px 24px; gap: 8px }
+.demo-done h3 { color: var(--site-ink); font-size: 1.4rem }
+.demo-done p { color: var(--site-muted) }
+.demo-tick { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 900; background: var(--gold); color: var(--gold-ink) }
+@media (max-width: 860px) { .demo { grid-template-columns: 1fr } }
+@media (max-width: 520px) { .demo-grid { grid-template-columns: 1fr } }
+.top-demo { display: none }
+@media (max-width: 760px) {
+  .top .nav a.nav-demo { display: none }
+  .top-demo { display: inline-block; background: #c9a85c; color: #2b2208; text-decoration: none; font-weight: 800; font-size: .86rem; padding: 7px 14px; border-radius: 999px; white-space: nowrap }
+}

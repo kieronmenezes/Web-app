@@ -35,7 +35,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
             <p>{a.intro}</p>
             <div className="row" style={{ gap: 12 }}>
               <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Start your {TRIAL_DAYS}-day free trial</Link>
-              <Link className="btn lux-ghost" href="/#pricing">See prices</Link>
+              <Link className="btn lux-ghost" href="/#demo">Book a free demo</Link>
             </div>
           </section>
 

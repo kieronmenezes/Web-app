@@ -37,7 +37,7 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
             <p>{s.text}</p>
             <div className="row" style={{ gap: 12 }}>
               <Link className="btn lux-cta" href="/#pricing">{s.live ? `Start your ${TRIAL_DAYS}-day free trial` : "See packages"}</Link>
-              <Link className="btn lux-ghost" href="/#solutions">All tools</Link>
+              <Link className="btn lux-ghost" href="/#demo">Book a free demo</Link>
             </div>
           </section>
 

@@ -33,5 +33,6 @@ export const GET = handle(async () => {
     return { ...a, reports_30d: reports, own_database: !!a.db_name, price: monthlyEquivalent({ price_pence: a.price_pence as number | null, plan_tier: a.plan_tier as string | null, billing_interval: a.billing_interval as string }) };
   }));
   const waitlist = await s`select plan, name, email, company, listings, created_at from waitlist order by created_at desc limit 500`;
-  return json({ accounts: withReports, waitlist });
+  const demos = await s`select id, name, email, phone, company, listings, best_time, message, created_at from demo_requests order by created_at desc limit 500`;
+  return json({ accounts: withReports, waitlist, demos });
 });

@@ -91,3 +91,15 @@ export async function alertAssigned(i: { id: string; ref: number; property: stri
   const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check the TrustiHost Maintenance Portal.`;
   await send(i.accountId, i.id, [tech], sms, team.calls ? speech : null);
 }
+
+/** A demo was requested on the website: text the TrustiHost account's team members who get alerts. */
+export async function alertDemoRequest(d: { name: string; company: string; phone: string; email: string; listings: number | null; bestTime: string }) {
+  if (!twilioReady()) return;
+  const s = await db();
+  const people = await s<Recipient[]>`select t.id, t.name, t.phone from technicians t join accounts a on a.id = t.account_id
+    where a.is_owner and t.active and t.receive_alerts and t.is_admin and t.phone <> ''`;
+  const body = `TrustiHost: demo request from ${d.name}${d.company ? ` (${d.company})` : ""}${d.listings ? `, ${d.listings} listings` : ""}. ${d.phone || d.email}${d.bestTime ? `. Best time: ${d.bestTime}` : ""}. Details: ${portalUrl("/owner")}`;
+  for (const p of people) {
+    try { await twilio("Messages", { To: p.phone, Body: body.slice(0, 600) }); } catch (e) { console.error("demo alert failed", e); }
+  }
+}

@@ -35,7 +35,7 @@ export default function Home() {
             </p>
             <div className="row" style={{ gap: 12 }}>
               <a className="btn lux-cta" href="#pricing">See packages and prices</a>
-              <Link className="btn lux-ghost" href="/staff">Sign in</Link>
+              <a className="btn lux-ghost" href="#demo">Book a free demo</a>
             </div>
             </div>
             <HeroPreview />
@@ -150,12 +150,29 @@ export default function Home() {
             </div>
           </section>
 
+          <section id="demo" className="demo" data-reveal="0" style={{ scrollMarginTop: 80 }}>
+            <div className="demo-copy">
+              <span className="lux-kicker">Free demo</span>
+              <h2>See TrustiHost in action</h2>
+              <p>Book a free, no-obligation demo with our team. We&apos;ll show you the Channel Manager, Maintenance and Cleaning portals using your own listings, and answer your questions.</p>
+              <ul className="demo-list">
+                <li>A 30-minute video call at a time that suits you</li>
+                <li>Tailored to how many listings you run</li>
+                <li>Help moving over from your current tools</li>
+              </ul>
+            </div>
+            <DemoForm listings={n} />
+          </section>
+
           <section className="lux-band" data-reveal="0">
             <div className="grow" style={{ minWidth: 0 }}>
               <h3>Ready to take the busywork out of hosting?</h3>
               <p>Start your {TRIAL_DAYS}-day free trial today. No charge until it ends.</p>
             </div>
-            <a className="btn lux-cta" href="#pricing">Choose a package</a>
+            <div className="row" style={{ gap: 10 }}>
+              <a className="btn lux-cta" href="#pricing">Choose a package</a>
+              <a className="btn lux-ghost" href="#demo">Book a demo</a>
+            </div>
           </section>
 
           <footer className="lux-foot">
@@ -186,6 +203,44 @@ function Change({ pence }: { pence: number }) {
 /** A price that rolls to its new value when the listing count changes. */
 function Money({ pence }: { pence: number }) {
   return <>{gbp(Math.round(useTween(pence)))}</>;
+}
+
+function DemoForm({ listings }: { listings: number }) {
+  const [f, setF] = useState({ name: "", email: "", phone: "", company: "", bestTime: "Any time", message: "", website: "" });
+  const [count, setCount] = useState<number | null>(null);
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  if (done) return (
+    <div className="demo-form demo-done" role="status">
+      <span className="demo-tick" aria-hidden="true">✓</span>
+      <h3>Thanks, {f.name.split(" ")[0]}!</h3>
+      <p>We&apos;ve got your request and will be in touch within one working day to arrange your demo.</p>
+    </div>
+  );
+  return (
+    <form className="demo-form" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr("");
+      try { await api("/api/demo", { body: { ...f, listings: count ?? listings } }); setDone(true); }
+      catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+    }}>
+      <div className="demo-grid">
+        <div className="field"><label htmlFor="dm-n">Your name</label><input id="dm-n" type="text" autoComplete="name" required value={f.name} onChange={set("name")} /></div>
+        <div className="field"><label htmlFor="dm-c">Business name <span className="muted">(optional)</span></label><input id="dm-c" type="text" autoComplete="organization" value={f.company} onChange={set("company")} /></div>
+        <div className="field"><label htmlFor="dm-e">Email</label><input id="dm-e" type="email" autoComplete="email" required value={f.email} onChange={set("email")} /></div>
+        <div className="field"><label htmlFor="dm-p">Phone <span className="muted">(optional)</span></label><input id="dm-p" type="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} /></div>
+        <div className="field"><label htmlFor="dm-l">Number of listings</label><input id="dm-l" type="number" inputMode="numeric" min={1} max={99999} value={count ?? listings} onChange={(e) => setCount(Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></div>
+        <div className="field"><label htmlFor="dm-t">Best time to call</label>
+          <select id="dm-t" value={f.bestTime} onChange={set("bestTime")}>{["Any time", "Morning", "Afternoon", "Evening"].map((t) => <option key={t}>{t}</option>)}</select></div>
+      </div>
+      <div className="field"><label htmlFor="dm-m">Anything you&apos;d like us to cover? <span className="muted">(optional)</span></label><textarea id="dm-m" rows={3} value={f.message} onChange={set("message")} /></div>
+      <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
+      {err && <p className="callout">{err}</p>}
+      <button className="btn lux-cta big" disabled={busy}>{busy ? <><span className="spin" /> Sending…</> : "Book my free demo"}</button>
+      <p className="lux-fine">No obligation. We&apos;ll only use your details to arrange your demo.</p>
+    </form>
+  );
 }
 
 function Waitlist({ listings, onClose }: { listings: number; onClose: () => void }) {

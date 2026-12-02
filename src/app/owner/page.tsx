@@ -22,7 +22,8 @@ function Owner() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [waitlist, setWaitlist] = useState<{ plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[]>([]);
   const [err, setErr] = useState("");
-  useEffect(() => { api<{ accounts: Row[]; waitlist: typeof waitlist }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setWaitlist(d.waitlist); }).catch((e) => setErr(e.message)); }, []);
+  const [demos, setDemos] = useState<{ id: string; name: string; email: string; phone: string; company: string; listings: number | null; best_time: string; message: string; created_at: string }[]>([]);
+  useEffect(() => { api<{ accounts: Row[]; waitlist: typeof waitlist; demos: typeof demos }>("/api/owner/accounts").then((d) => { setRows(d.accounts); setWaitlist(d.waitlist); setDemos(d.demos ?? []); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <p className="callout">{err}</p>;
   if (!rows) return <p className="muted">Loading…</p>;
   const hosts = rows.filter((r) => !r.is_owner);
@@ -63,6 +64,13 @@ function Owner() {
         </table>
       </div>
     )}
+    <section className="panel">
+      <h3>Demo requests · {demos.length}</h3>
+      {demos.length === 0 ? <p className="muted small">Nobody yet. People who fill in &quot;Book a demo&quot; on the website appear here, and your admins with alerts on get a text.</p> : (
+        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Contact</th><th>Business</th><th>Listings</th><th>Best time</th><th>Message</th><th>Asked</th></tr></thead>
+          <tbody>{demos.map((d) => <tr key={d.id}><td>{d.name}</td><td><a href={`mailto:${d.email}`}>{d.email}</a>{d.phone && <><br /><a href={`tel:${d.phone}`}>{d.phone}</a></>}</td><td>{d.company || "–"}</td><td>{d.listings ?? "–"}</td><td>{d.best_time || "–"}</td><td style={{ maxWidth: 260 }}>{d.message || "–"}</td><td>{day(d.created_at)}</td></tr>)}</tbody></table></div>
+      )}
+    </section>
     <section className="panel">
       <h3>Starter waitlist · {waitlist.length}</h3>
       {waitlist.length === 0 ? <p className="muted small">Nobody yet. People who tap &quot;Join the waitlist&quot; on the Starter package appear here.</p> : (

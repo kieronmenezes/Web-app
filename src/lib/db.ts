@@ -213,6 +213,19 @@ alter table accounts add column if not exists plan_tier text;
 alter table accounts add column if not exists price_pence int;
 update accounts set price_pence = 250 where price_pence is null and stripe_subscription_id is not null; -- signed up before packages existed
 
+-- People who asked for a demo on the website.
+create table if not exists demo_requests (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  phone text not null default '',
+  company text not null default '',
+  listings int,
+  best_time text not null default '',
+  message text not null default '',
+  created_at timestamptz not null default now()
+);
+
 -- People who asked to hear when a package (Starter) opens.
 create table if not exists waitlist (
   id uuid primary key default gen_random_uuid(),

@@ -50,35 +50,6 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
   );
 }
 
-type Theme = "auto" | "light" | "dark";
-
-function ThemeSwitch() {
-  const [theme, setTheme] = useState<Theme>("auto");
-  useEffect(() => {
-    try { const t = localStorage.getItem("th_theme"); if (t === "light" || t === "dark") setTheme(t); } catch {}
-  }, []);
-  const pick = (t: Theme) => {
-    setTheme(t);
-    try { localStorage.setItem("th_theme", t); } catch {}
-    if (t === "auto") document.documentElement.removeAttribute("data-theme");
-    else document.documentElement.setAttribute("data-theme", t);
-  };
-  return (
-    <div className="seg" role="group" aria-label="Colour mode">
-      {(["auto", "light", "dark"] as const).map((t) => (
-        <button key={t} aria-pressed={theme === t} onClick={() => pick(t)} aria-label={t === "auto" ? "Match my device" : `${t[0].toUpperCase()}${t.slice(1)} mode`} title={t === "auto" ? "Match my device" : `${t[0].toUpperCase()}${t.slice(1)} mode`}>
-          <span className="t-full">{t === "auto" ? "Auto" : t === "light" ? "Light" : "Dark"}</span>
-          <svg className="t-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            {t === "auto" ? <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></>
-              : t === "light" ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
-              : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
-          </svg>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
   const path = usePathname();
   const portal = portalForPath(path);
@@ -126,9 +97,10 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
             {drop("solutions", "Solutions")}
             <Link href="/#pricing">Pricing</Link>
             <Link href="/staff">Sign in</Link>
+            <Link href="/#demo" className="nav-demo">Book a demo</Link>
           </nav>
         )}
-        <ThemeSwitch />
+        {site && <Link href="/#demo" className="top-demo">Book a demo</Link>}
         {staff && onSignOut && <button className="btn small" onClick={onSignOut}>Sign out</button>}
       </div>
       {site && open && <><div className="mega-scrim" onClick={() => setOpen(null)} /><MegaPanel menu={open} close={() => setOpen(null)} /></>}
