@@ -11,7 +11,7 @@ export type Account = {
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
   hostawayConnected: boolean; hostawayAccountId: string | null; textAlertsOnly: boolean; address: string | null;
 };
-export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
+export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; inbox?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
 type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; account?: Account; wrongAddress?: string | null; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */
@@ -44,7 +44,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
     return <><Header staff={state.me} onSignOut={signOut} /><div className="with-rail">{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} only={state.me.cleaning_only ? "cleaning" : undefined} /></>;
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} only={state.me.cleaning_only ? "cleaning" : undefined} live={state.services.inbox ? ["inbox"] : []} /></>;
   }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
 }

@@ -10,7 +10,8 @@ import { getAccount, syncQuantity, type Account } from "./billing";
  * Property notes written in the portal are never overwritten.
  */
 
-const API = "https://api.hostaway.com/v1";
+const API = process.env.HOSTAWAY_API_BASE || "https://api.hostaway.com/v1"; // HOSTAWAY_API_BASE is only for tests
+export const HOSTAWAY_API = API;
 
 const ID_NAMES = ["HOSTAWAY_ACCOUNT_ID", "HOSTAWAY_ACCOUNTID", "HOSTAWAY_ACCOUNT", "HOSTAWAY_CLIENT_ID", "HOSTAWAY_ID"];
 const KEY_NAMES = ["HOSTAWAY_API_KEY", "HOSTAWAY_APIKEY", "HOSTAWAY_API", "HOSTAWAY_KEY", "HOSTAWAY_API_SECRET", "HOSTAWAY_CLIENT_SECRET", "HOSTAWAY_SECRET"];

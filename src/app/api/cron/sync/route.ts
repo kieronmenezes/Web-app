@@ -2,7 +2,8 @@ import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
-import { USABLE } from "@/lib/billing";
+import { USABLE, getAccount } from "@/lib/billing";
+import { inboxEnabled, syncHostawayInbox } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -20,5 +21,10 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 240_000) break; // leave time to finish; the rest go next run
     try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { console.error("calendar sync failed for", a.id, e); }
   }
-  return json({ accounts: accounts.length, synced });
+  // Keep the Unified Inbox fresh even when nobody has it open (TrustiHost's own Hostaway inbox for now).
+  let inbox = 0;
+  for (const a of await s<{ id: string }[]>`select id from accounts where is_owner`) {
+    try { if (inboxEnabled(await getAccount(a.id))) inbox += (await syncHostawayInbox(a.id, 1)).messages; } catch (e) { console.error("inbox sync failed for", a.id, e); }
+  }
+  return json({ accounts: accounts.length, synced, inbox });
 });

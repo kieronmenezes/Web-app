@@ -1,5 +1,237 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import StaffGate from "@/components/StaffGate";
 import ComingSoon from "@/components/ComingSoon";
+import { api, ago, poll } from "@/components/client";
 
-export default function Page() {
-  return <ComingSoon portal="inbox" />;
+type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
+  reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
+type List = { threads: Thread[]; unread: number; sync: { at: string | null; error: string | null; running: boolean } };
+type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string }[] };
+type Detail = {
+  thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
+    check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean };
+  messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
+};
+type Filter = "all" | "unread" | "stays" | "archived";
+
+const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
+const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
+const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
+const today = () => new Date().toISOString().slice(0, 10);
+function stay(t: { check_in: string | null; check_out: string | null }) {
+  if (!t.check_in || !t.check_out) return null;
+  const d = today();
+  const label = d < t.check_in ? "Arriving" : d < t.check_out ? "Staying now" : d === t.check_out ? "Checking out today" : "Stayed";
+  return { label, dates: `${day(t.check_in)} – ${day(t.check_out)}`, now: d >= t.check_in && d <= t.check_out };
+}
+function when(iso: string) {
+  const d = new Date(iso), n = new Date();
+  if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (n.getTime() - d.getTime() < 6 * 86400000) return d.toLocaleDateString("en-GB", { weekday: "short" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+export default function InboxPage() {
+  const [mode, setMode] = useState<"loading" | "inbox" | "soon">("loading");
+  useEffect(() => { api<{ services?: { inbox?: boolean } }>("/api/staff/me").then((d) => setMode(d.services?.inbox ? "inbox" : "soon")).catch(() => setMode("soon")); }, []);
+  if (mode === "soon") return <ComingSoon portal="inbox" />;
+  if (mode === "loading") return <main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios"><Inbox meName={me.name} /></div></main>}</StaffGate>;
+}
+
+function Inbox({ meName }: { meName: string }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [data, setData] = useState<List | null>(null);
+  const [err, setErr] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const load = useCallback(() => api<List>(`/api/inbox?filter=${filter}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message)), [filter, q]);
+  useEffect(() => { const t = setTimeout(load, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
+  useEffect(() => poll(load, 15000), [load]);
+  // The first visit pulls from Hostaway in the background: check back shortly so conversations appear.
+  useEffect(() => { if (data?.sync.running) { const t = setTimeout(load, 4000); return () => clearTimeout(t); } }, [data, load]);
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("c"); if (id) setSelected(id); }, []);
+  const select = useCallback((id: string | null) => {
+    setSelected(id);
+    const u = new URL(window.location.href); if (id) u.searchParams.set("c", id); else u.searchParams.delete("c"); window.history.replaceState(null, "", u);
+  }, []);
+  async function refresh() {
+    setSyncing(true); setErr("");
+    try { await api("/api/inbox/sync", { body: {} }); await load(); } catch (e) { setErr((e as Error).message); } finally { setSyncing(false); }
+  }
+  const rows = data?.threads ?? null;
+  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ["stays", "Staying & arriving"], ["archived", "Archived"]];
+
+  return (
+    <div className={`ib ux${selected ? " has-job" : ""}`}>
+      <aside className="ib-list">
+        <div className="ib-head">
+          <div className="row" style={{ alignItems: "center" }}>
+            <h1>Inbox</h1>
+            <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages from Hostaway" title="Get new messages from Hostaway">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
+            </button>
+          </div>
+          <p className="ux-src"><span className="ux-ha">Hostaway</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
+          <div className="ios-search">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
+            <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, properties, messages" />
+          </div>
+          <div className="ib-filters" role="group" aria-label="Filter">
+            {FILTERS.map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={k === "unread" && data?.unread ? "hot" : ""}>{l}{k === "unread" && data?.unread ? <span className="n">{data.unread}</span> : null}</button>)}
+          </div>
+        </div>
+        {err && <p className="callout" style={{ margin: "0 12px" }}>{err}</p>}
+        {rows === null ? <p className="muted ib-empty">Loading…</p> : rows.length === 0 ? (
+          <div className="ib-empty"><span className="ib-empty-ic">{data?.sync.running ? <span className="spin" /> : "✓"}</span>
+            <b>{data?.sync.running ? "Bringing in your Hostaway messages…" : q ? "No matches" : filter === "unread" ? "All caught up" : "No conversations"}</b>
+            <span className="muted small">{data?.sync.running ? "This takes a minute the first time." : q ? "Try another word." : "New guest messages from Hostaway appear here."}</span></div>
+        ) : (
+          <div className="ib-rows" role="list">
+            {rows.map((r) => {
+              const [cn, cc] = chan(r.channel); const st = stay(r);
+              return (
+                <button key={r.id} role="listitem" className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
+                  <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /></span>
+                  <span className="ib-main">
+                    <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
+                    <span className="ib-l2">{r.property ?? "Property not matched"}{st ? ` · ${st.dates}` : ""}</span>
+                    <span className="ib-l3">{r.last_incoming === false ? "You: " : ""}{r.last_preview ?? ""}</span>
+                    <span className="ib-l4"><span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{st?.now && <span className="ios-pill st-fixed">{st.label}</span>}</span>
+                  </span>
+                  {r.unread && <span className="ib-dot" aria-label="Unread" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </aside>
+      <section className="ib-detail">
+        {selected ? <Conversation key={selected} id={selected} meName={meName} onClose={() => select(null)} onChange={load} />
+          : <div className="ib-none"><span className="ios-icon" style={{ background: "#0a84ff", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
+            <b>Every guest message, one inbox</b><span className="muted small">Pick a conversation. Replies go back through Hostaway to Airbnb, Booking.com and the rest.</span></div>}
+      </section>
+    </div>
+  );
+}
+
+function Avatar({ name, pic, big }: { name: string; pic: string | null; big?: boolean }) {
+  const [bad, setBad] = useState(false);
+  // eslint-disable-next-line @next/next/no-img-element
+  if (pic && !bad && /^https:\/\//.test(pic)) return <img className={`ux-pic${big ? " big" : ""}`} src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+  return <span className={`ib-avatar${big ? " big" : ""}`}>{initials(name)}</span>;
+}
+
+function Conversation({ id, meName, onClose, onChange }: { id: string; meName: string; onClose: () => void; onChange: () => void }) {
+  const [d, setD] = useState<Detail | null>(null);
+  const [err, setErr] = useState("");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(false);
+  const chat = useRef<HTMLDivElement>(null);
+  const seen = useRef(0);
+  const draftKey = `th_inbox_draft_${id}`;
+  const load = useCallback(async (fresh = false) => {
+    try { setD(await api<Detail>(`/api/inbox/${id}${fresh ? "?fresh=1" : ""}`)); setErr(""); } catch (e) { setErr((e as Error).message); }
+  }, [id]);
+  useEffect(() => { load().then(onChange); try { setText(localStorage.getItem(draftKey) ?? ""); } catch {} }, [load, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => poll(() => load(), 20000), [load]);
+  useEffect(() => { try { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch {} }, [text, draftKey]);
+  useEffect(() => {
+    const n = d?.messages.length ?? 0;
+    if (n !== seen.current) { seen.current = n; const go = () => {
+        const el = chat.current; if (!el) return;
+        if (el.scrollHeight > el.clientHeight + 2) el.scrollTo({ top: el.scrollHeight });
+        else el.lastElementChild?.scrollIntoView({ block: "center" }); // phones: the page scrolls, not the chat
+      }; requestAnimationFrame(go); setTimeout(go, 250); }
+  }, [d]);
+
+  async function send() {
+    const body = text.trim(); if (!body || busy) return;
+    setBusy(true); setErr("");
+    try { await api(`/api/inbox/${id}/messages`, { body: { text: body } }); setText(""); await load(); onChange(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function patch(body: Record<string, unknown>) { try { await api(`/api/inbox/${id}`, { method: "PATCH", body }); onChange(); if (body.unread) onClose(); else load(); } catch (e) { setErr((e as Error).message); } }
+
+  if (!d) return <div className="ib-none">{err ? <p className="callout">{err}</p> : <span className="spin" />}</div>;
+  const t = d.thread; const [cn, cc] = chan(t.channel); const st = stay(t);
+  let lastDay = "";
+  return (
+    <div className="ib-job">
+      <header className="ib-bar">
+        <button className="ib-back" onClick={onClose} aria-label="Back to inbox">‹ Inbox</button>
+        <Avatar name={t.guest_name} pic={t.guest_picture} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <h2>{t.guest_name}</h2>
+          <span className="muted small">{d.property?.name ?? "Property not matched"} · <span style={{ color: cc, fontWeight: 600 }}>{cn}</span>{st ? ` · ${st.label}` : ""}</span>
+        </div>
+        <button className="ib-info-btn" aria-pressed={info} onClick={() => setInfo(!info)}>Details</button>
+      </header>
+      <div className={`ib-body${info ? " show-info" : ""}`}>
+        <div className="ib-convo">
+          <div className="ib-chat" ref={chat} aria-live="polite">
+            {d.messages.length === 0 && <div className="ib-day">No messages in this conversation yet.</div>}
+            {d.messages.map((m) => {
+              const dl = new Date(m.sent_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+              const head = dl !== lastDay ? (lastDay = dl) : null;
+              const time = new Date(m.sent_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+              return (
+                <div key={m.id} className="ux-msg">
+                  {head && <div className="ib-day">{head}</div>}
+                  <div className={`bub ${m.incoming ? "them" : "me"}`}>
+                    {!m.incoming && m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === meName ? "You" : m.sender}</div>}
+                    {m.body}
+                    {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, i) => /\.(jpe?g|png|gif|webp)(\?|$)/i.test(a.url)
+                      ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${i + 1}`} referrerPolicy="no-referrer" /></a>
+                      : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
+                    <time>{time}{m.comm_type && m.comm_type !== "channel" ? ` · ${m.comm_type}` : ""}</time>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="ib-compose">
+            {err && <p className="callout small">{err}</p>}
+            <div className="ib-input">
+              <textarea aria-label={`Reply to ${t.guest_name}`} placeholder={`Reply on ${cn}…`} value={text} rows={1}
+                onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; }}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
+              <button className="ib-send" aria-label="Send" disabled={busy || !text.trim()} onClick={send}>
+                {busy ? <span className="spin" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
+              </button>
+            </div>
+            <span className="muted small ux-hint">Sent through Hostaway to the guest on {cn}. Ctrl/⌘ + Enter to send.</span>
+          </div>
+        </div>
+        <aside className="ib-info">
+          <div className="ios-group"><div className="ios-cell guest"><Avatar name={t.guest_name} pic={t.guest_picture} big /><span className="grow"><b>{t.guest_name}</b><span className="muted small">{cn} guest</span></span></div></div>
+          <div className="ios-group">
+            {d.property && <div className="ios-cell"><span className="k">Property</span><span className="v">{d.property.name}{d.property.city ? `, ${d.property.city}` : ""}</span></div>}
+            {st && <div className="ios-cell"><span className="k">Stay</span><span className="v">{st.dates} <span className="muted small">({st.label.toLowerCase()})</span></span></div>}
+            {t.guests ? <div className="ios-cell"><span className="k">Guests</span><span className="v">{t.guests}</span></div> : null}
+            {t.reservation_status && <div className="ios-cell"><span className="k">Status</span><span className="v" style={{ textTransform: "capitalize" }}>{t.reservation_status.replace(/_/g, " ")}</span></div>}
+            {t.reservation_ref && <div className="ios-cell"><span className="k">Hostaway</span><span className="v mono">#{t.reservation_ref}</span></div>}
+            {t.guest_phone && <div className="ios-cell"><span className="k">Phone</span><a className="v" href={`tel:${t.guest_phone}`}>{t.guest_phone}</a></div>}
+            {t.guest_email && <div className="ios-cell"><span className="k">Email</span><span className="v small">{t.guest_email}</span></div>}
+            {d.property?.code && <div className="ios-cell"><span className="k">Stay code</span><span className="v mono">{d.property.code}</span></div>}
+          </div>
+          {d.issues.length > 0 && <div className="ios-group">
+            <div className="ios-cell"><b>Open maintenance at this property</b></div>
+            {d.issues.map((i) => <Link key={i.id} className="ios-cell link" href={`/staff?issue=${i.id}`}>MX-{String(i.ref).padStart(4, "0")} · {i.title}</Link>)}
+          </div>}
+          <div className="ios-group">
+            <button className="ios-cell link" onClick={() => load(true)}>Check Hostaway for new messages</button>
+            <button className="ios-cell link" onClick={() => patch({ unread: true })}>Mark as unread</button>
+            <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>
+          </div>
+          <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes in Hostaway.</p>
+        </aside>
+      </div>
+    </div>
+  );
 }

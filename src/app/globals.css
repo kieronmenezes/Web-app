@@ -913,7 +913,7 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .ib-body.show-info { grid-template-columns: 1fr 300px } .ib-body.show-info .ib-info { display: flex; border-left: 1px solid var(--ios-sep) }
 }
 @media (max-width: 900px) {
-  .ib { grid-template-columns: 1fr; height: auto; min-height: 0; border-radius: 20px; position: static }
+  .ib { grid-template-columns: 1fr; height: auto; min-height: 0; border-radius: 20px; position: static; overflow: clip } /* clip, not hidden: hidden would trap the sticky reply bar */
   .ib-list { border-right: 0 }
   .ib-rows { overflow: visible }
   .ib.has-job .ib-list { display: none } .ib:not(.has-job) .ib-detail { display: none }
@@ -922,7 +922,7 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .ib-bar h2 { white-space: normal; font-size: 1.1rem }
   .ib-bar .ios-btn { flex: 1 1 100%; padding: 13px }
   .ib-body.show-info { grid-template-columns: 1fr } .ib-body.show-info .ib-convo { display: none } .ib-body.show-info .ib-info { border-left: 0 }
-  .ib-chat { overflow: visible; min-height: 50vh }
+  .ib-chat { overflow: visible; min-height: 50vh; flex: none }
   .ib-compose { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 2; border-radius: 0 0 20px 20px }
   .ib-keys { display: none }
 }
@@ -1343,3 +1343,18 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .gf-slot-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; font-size: .9rem }
 button.ios-act, label.ios-act { border: 0; cursor: pointer; font-family: inherit }
 .gf-card { text-align: left } .gf-slot-foot { flex-wrap: wrap } .gf-slot-foot .row { flex-wrap: nowrap }
+
+/* ---------------- Unified Inbox ---------------- */
+.ux-refresh { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--ios-fill); color: var(--accent); display: grid; place-items: center; cursor: pointer }
+.ux-refresh:disabled { opacity: .6 } .ux-refresh .spinning { animation: s 1s linear infinite }
+.ux-src { font-size: .78rem; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: -4px }
+.ux-src b { color: #c4261b; font-weight: 600 }
+.ux-ha { background: #fff1e4; color: #c2620a; font-weight: 700; border-radius: 6px; padding: 1px 7px; font-size: .72rem }
+.ux-pic { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; display: block; flex: none; background: var(--ios-fill) }
+.ux-pic.big, .ib-avatar.big { width: 52px; height: 52px }
+.ux .ib-bar .ib-avatar, .ux .ib-bar .ux-pic { width: 38px; height: 38px; font-size: .85rem }
+.ux-msg { display: flex; flex-direction: column }
+.ux-file { display: inline-block; font-size: .82rem; color: inherit }
+.ux-hint { padding: 0 6px; font-size: .74rem }
+.ux .ib-back { white-space: nowrap }
+@media (max-width: 760px) { .ux .ib-bar .ib-back { width: auto } .ux .ib-bar { flex-wrap: nowrap } .ux-hint { display: none } }

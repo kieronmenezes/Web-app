@@ -4,6 +4,7 @@ import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
 import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
 import { videosConfigured } from "@/lib/videos";
+import { inboxEnabled } from "@/lib/inbox";
 import { accountForRequest, rootDomain, siteOrigin } from "@/lib/domains";
 import { activeListings, accountPrice, billingConfigured, getAccount, isUsable, syncAccount } from "@/lib/billing";
 
@@ -33,6 +34,7 @@ export const GET = handle(async (req: Request) => {
       alerts: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
       hostaway: hostawayConfigured(a),
       videos: videosConfigured(),
+      inbox: !me.cleaning_only && inboxEnabled(a),
     } : undefined,
     wrongAddress: me && raw ? await (async () => { const here = await accountForRequest(req); return here && here.id !== raw.id ? here.name : null; })() : null,
     hostawayCheck: me?.is_admin && a?.is_owner && !hostawayConfigured(a) ? hostawayDiagnosis() : undefined,
