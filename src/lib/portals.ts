@@ -101,13 +101,14 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "onboarding", name: "Property Onboarding", short: "Onboarding", href: "/onboarding", live: false,
-    blurb: "Bring a new property live step by step, from listing details to QR signs and checklists.",
+    key: "onboarding", name: "Property Onboarding", short: "Onboarding", href: "/onboarding", live: true,
+    blurb: "Take on properties from landlords and agents with one private link: certificates, access, bills, meters and inventory, with UK compliance tracked.",
     features: [
-      "A step-by-step checklist for every new property",
-      "Wi-Fi, access codes, house rules and appliance guides collected once",
-      "Cleaning checklists, QR signs and team access set up for you",
-      "See which properties are ready to take bookings",
+      "Send landlords and agents a private checklist link, no account needed",
+      "Gas, electrical, EPC, fire and insurance certificates with expiry tracking",
+      "Door codes, key safe and Wi-Fi collected once and kept encrypted",
+      "Bill providers, handover meter readings, inventory and key contacts",
+      "Approve each item, ask for changes, then add the property in one tap",
     ],
   },
 ];
