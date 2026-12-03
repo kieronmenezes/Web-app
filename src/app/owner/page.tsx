@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
+import { PORTALS } from "@/lib/portals";
 
 type Usage = { reports30: number; aiSolved30: number; fixed30: number; cleansDone30: number; cleansUpcoming: number; calendars: number; bookings30: number; upcomingBookings: number; lastActivity: string | null };
 type Host = {
@@ -125,7 +126,9 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
       <ToolCard name="Maintenance" hosts={m.tools.maintenance.hosts} of={t.customers} rows={[["Guest reports", m.tools.maintenance.reports30], ["Solved by AI", m.tools.maintenance.aiSolved30], ["Fixed by teams", m.tools.maintenance.fixed30]]} />
       <ToolCard name="Cleaning" hosts={m.tools.cleaning.hosts} of={t.customers} rows={[["Cleans finished", m.tools.cleaning.done30], ["Cleans coming up", m.tools.cleaning.upcoming]]} />
       <ToolCard name="Channel Manager" hosts={m.tools.channels.hosts} of={t.customers} rows={[["Calendars connected", m.tools.channels.calendars], ["New bookings", m.tools.channels.bookings30], ["Upcoming stays", m.tools.channels.upcoming]]} />
-      <ToolCard name="Host Connect" soon hosts={interested("connect")} of={t.customers} rows={[["Hosts asking for it", interested("connect")]]} />
+      {PORTALS.filter((p) => !p.live).map((p) => (
+        <ToolCard key={p.key} name={p.name} soon hosts={interested(p.key)} of={t.customers} rows={[["Hosts asking for it", interested(p.key)]]} />
+      ))}
     </div>
 
     <div className="own-grid">

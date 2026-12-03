@@ -1,7 +1,19 @@
-/** The TrustiHost portals shown in the switcher. Only Maintenance is built so far; the others open a "coming soon" page. */
-export type PortalKey = "maintenance" | "cleaning" | "connect" | "channels";
+/** The TrustiHost portals shown in the switcher, in order. Ones that aren't live open a "coming soon" page. */
+export type PortalKey =
+  | "inbox" | "maintenance" | "cleaning" | "connect" | "channels"
+  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding";
 
 export const PORTALS: { key: PortalKey; name: string; short: string; href: string; live: boolean; blurb: string; features: string[] }[] = [
+  {
+    key: "inbox", name: "Unified Inbox", short: "Inbox", href: "/inbox", live: false,
+    blurb: "Messages from Airbnb, Booking.com, Vrbo, WhatsApp and direct bookings in one inbox.",
+    features: [
+      "Every guest message from every booking site in one place",
+      "The booking, property and guest shown next to each conversation",
+      "Saved replies and scheduled messages",
+      "Assign conversations to your team and see who has replied",
+    ],
+  },
   {
     key: "maintenance", name: "Maintenance Portal", short: "Maintenance", href: "/staff", live: true,
     blurb: "Guest-reported issues, AI troubleshooting and your maintenance team's job queue.",
@@ -38,7 +50,69 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
       "New bookings create cleaning jobs and guest messages automatically",
     ],
   },
+  {
+    key: "crm", name: "Guest CRM", short: "Guest CRM", href: "/crm", live: false,
+    blurb: "Every guest's stays, preferences and history in one place.",
+    features: [
+      "A profile for every guest, built automatically from their bookings",
+      "Notes, preferences and special dates kept with the guest",
+      "Repeat guests spotted so you can invite them back",
+      "Past issues and reviews shown before they arrive",
+    ],
+  },
+  {
+    key: "pricing", name: "Dynamic Pricing", short: "Pricing", href: "/dynamic-pricing", live: false,
+    blurb: "Nightly prices that follow demand, seasons and local events.",
+    features: [
+      "Prices set each night from demand, seasons and local events",
+      "Minimum stays and gap-night rules set for you",
+      "Your own floor and ceiling prices, always respected",
+      "Price changes sent to every booking site through the Channel Manager",
+    ],
+  },
+  {
+    key: "trustiai", name: "TrustiAi", short: "TrustiAi", href: "/trustiai", live: false,
+    blurb: "Your AI assistant for TrustiHost: ask about your bookings, properties and team, and let it handle routine admin.",
+    features: [
+      "Ask questions in plain English, such as \"Which properties turn over on Friday?\"",
+      "Drafts guest replies, reminders and review responses",
+      "Spots problems early, such as tight turnovers or repeat faults",
+      "You decide what it does on its own and what it checks with you first",
+    ],
+  },
+  {
+    key: "finance", name: "Finance", short: "Finance", href: "/finance", live: false,
+    blurb: "Income, costs and owner statements for every property.",
+    features: [
+      "Income and costs for every property, from bookings and jobs",
+      "Cleaning and maintenance costs added automatically",
+      "Owner statements produced for you each month",
+      "Export to your accountant in one click",
+    ],
+  },
+  {
+    key: "contractors", name: "Contractor Portal", short: "Contractors", href: "/contractors", live: false,
+    blurb: "Send jobs to outside trades and get quotes, updates and invoices back.",
+    features: [
+      "Send maintenance jobs to plumbers, electricians and other trades",
+      "Quotes, photos, updates and invoices back in one place",
+      "Contractors use their phone, with no account to set up",
+      "Compare contractors on speed, cost and guest ratings",
+    ],
+  },
+  {
+    key: "onboarding", name: "Property Onboarding", short: "Onboarding", href: "/onboarding", live: false,
+    blurb: "Bring a new property live step by step, from listing details to QR signs and checklists.",
+    features: [
+      "A step-by-step checklist for every new property",
+      "Wi-Fi, access codes, house rules and appliance guides collected once",
+      "Cleaning checklists, QR signs and team access set up for you",
+      "See which properties are ready to take bookings",
+    ],
+  },
 ];
 
+const MAINTENANCE = PORTALS.find((p) => p.key === "maintenance")!;
+
 export const portalForPath = (path: string) =>
-  PORTALS.find((p) => p.key !== "maintenance" && (path === p.href || path.startsWith(p.href + "/"))) ?? PORTALS[0];
+  PORTALS.find((p) => p.key !== "maintenance" && (path === p.href || path.startsWith(p.href + "/"))) ?? MAINTENANCE;

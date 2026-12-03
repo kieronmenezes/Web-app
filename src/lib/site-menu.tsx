@@ -6,9 +6,9 @@ import { SOLUTIONS, type Solution } from "./solutions";
 import type { PlanKey } from "./plans";
 
 export const PLATFORM_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Guests and reservations", keys: ["guest-portal", "inbox", "whatsapp", "telephone", "crm", "connect"] },
-  { title: "Distribution and operations", keys: ["channels", "direct", "maintenance", "cleaning", "inspections", "contractors"] },
-  { title: "Business and AI", keys: ["pricing", "finance", "agents"] },
+  { title: "Guests and reservations", keys: ["inbox", "guest-portal", "whatsapp", "telephone", "crm", "connect"] },
+  { title: "Distribution and operations", keys: ["channels", "direct", "maintenance", "cleaning", "inspections", "contractors", "onboarding"] },
+  { title: "Business and AI", keys: ["pricing", "finance", "trustiai", "agents"] },
 ];
 
 export const solutionByKey = (k: string): Solution | undefined => SOLUTIONS.find((s) => s.key === k);
@@ -34,6 +34,8 @@ export const SOLUTION_POINTS: Record<string, string[]> = {
   direct: ["Your own booking website, with no platform fees.", "Live availability from your Channel Manager.", "Take card payments and deposits securely."],
   contractors: ["Send jobs to outside trades, such as plumbers and electricians.", "Get quotes, updates, photos and invoices back in one place.", "Compare contractors on speed, cost and guest ratings."],
   finance: ["Income and costs for every property.", "Owner statements produced for you each month.", "Export to your accountant in one click."],
+  trustiai: ["Ask questions about your bookings, properties and team in plain English.", "It drafts guest replies, reminders and review responses.", "It spots problems early, such as tight turnovers or repeat faults."],
+  onboarding: ["A step-by-step checklist for every new property.", "Wi-Fi, access codes, house rules and appliance guides collected once.", "Cleaning checklists, QR signs and team access set up for you."],
   connect: ["AI drafts replies to guest messages for you to approve.", "Check-in instructions sent automatically before arrival.", "Every message in the guest's own language."],
 };
 
