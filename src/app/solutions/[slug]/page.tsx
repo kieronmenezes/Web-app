@@ -24,7 +24,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
   const group = AUDIENCE_GROUPS.find((g) => g.key === a.group)!;
   const more = AUDIENCES.filter((x) => x.group === a.group && x.slug !== a.slug);
   return (
-    <div className="site">
+    <div className="site ax-site ax-sub">
       <Header site />
       <main className="wrap">
         <div className="col" style={{ maxWidth: 1040, gap: 28 }}>

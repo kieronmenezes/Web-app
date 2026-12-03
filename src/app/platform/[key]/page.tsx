@@ -26,7 +26,7 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
   const related = group.keys.filter((k) => k !== key).map((k) => solutionByKey(k)!);
   const forWho = AUDIENCES.filter((a) => a.helps.some((h) => h.key === key)).slice(0, 4);
   return (
-    <div className="site">
+    <div className="site ax-site ax-sub">
       <Header site />
       <main className="wrap">
         <div className="col" style={{ maxWidth: 1040, gap: 28 }}>

@@ -6,7 +6,9 @@ import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, TRIAL_DAYS, gbp, periodPence, type Interval, type PlanKey } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
-import { CountUp, HeroPreview, Marquee, useReveal, useTween } from "@/components/Motion";
+import { CountUp, Marquee, useReveal, useTween } from "@/components/Motion";
+import { ChannelBoard, ChatMini, CleanMini, GuestTiles, InboxMini, MacWindow, Phone, useScrollProgress } from "@/components/Showcase";
+import { AUDIENCES } from "@/lib/site-menu";
 
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 
@@ -21,167 +23,289 @@ export default function Home() {
   useReveal();
 
   return (
-    <div className="site">
+    <div className="site ax-site">
       <Header site />
-      <main className="wrap">
-        <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
-          <section className="lux-hero">
-            <div className="hero-grid">
-            <div className="hero-copy">
-            <span className="lux-eyebrow">The channel manager for short-let hosts</span>
-            <h1>All your listings, every booking site, one place.</h1>
-            <p>
-              TrustiHost keeps your calendars in sync across Airbnb, Booking.com, Vrbo and more, so you never get a double booking, then takes care of what happens between stays: cleaning, maintenance and guest messages.
-            </p>
-            <div className="row" style={{ gap: 12 }}>
-              <a className="btn lux-cta" href="#pricing">See packages and prices</a>
-              <a className="btn lux-ghost" href="#demo">Book a free demo</a>
-            </div>
-            </div>
-            <HeroPreview />
-            </div>
-            <div className="lux-works">
-              <span>Works with</span>
-              <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Google Calendar", "Hostaway", "iCal"]} />
-            </div>
-          </section>
+      <main className="ax">
+        <Hero />
 
-          <section className="stats" aria-label="TrustiHost in numbers">
-            <div data-reveal="0"><b><CountUp to={15} /></b><span>tools in one platform</span></div>
-            <div data-reveal="1"><b><CountUp to={27} /></b><span>guest languages</span></div>
-            <div data-reveal="2"><b><CountUp to={30} suffix="-day" /></b><span>free trial</span></div>
-            <div data-reveal="3"><b>24/7</b><span>AI help for guests</span></div>
-          </section>
-
-          <section id="pricing" className="lux-section" style={{ scrollMarginTop: 80 }}>
-            <div className="lux-head" data-reveal="0">
-              <span className="lux-kicker">Packages</span>
-              <h2>Simple pricing, per listing</h2>
-              <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
+        <section className="ax-sec ax-light">
+          <div className="ax-in">
+            <div className="ax-head center" data-reveal="0">
+              <span className="ax-kicker">Channel Manager</span>
+              <h2>One calendar.<br />Every channel.</h2>
+              <p>Airbnb, Booking.com, Vrbo, Expedia and your direct bookings, live on one beautiful calendar. When a stay is booked anywhere, the dates close everywhere, in seconds.</p>
             </div>
-            <div className="calc" data-reveal="1">
-              <div className="calc-units">
-                <label htmlFor="n-range">How many properties are you managing?</label>
-                <div className="calc-row">
-                  <input id="n-range" className="range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)}
-                    style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
-                    aria-valuetext={`${n} listing${n === 1 ? "" : "s"}`} onChange={(e) => setListings(Number(e.target.value))} />
-                  <input id="n" className="calc-num" type="number" inputMode="numeric" min={1} max={5000} aria-label="Number of listings" value={listings || ""}
-                    onChange={(e) => setListings(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
+            <div className="ax-stage" data-reveal="1"><MacWindow title="TrustiHost · Channels"><ChannelBoard /></MacWindow></div>
+            <div className="ax-points" data-reveal="2">
+              <div><b>Zero</b><span>double bookings, with clashes caught before they happen</span></div>
+              <div><b>Seconds</b><span>to block dates across every booking site</span></div>
+              <div><b>Every</b><span>property and channel on one screen, on any device</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="ax-sec ax-dark">
+          <div className="ax-in ax-split">
+            <div className="ax-copy" data-reveal="0">
+              <span className="ax-kicker gold">Guest Support</span>
+              <h2>Problems, solved before they become reviews.</h2>
+              <p>Guests scan a QR code or type a four-letter stay code, tap what&apos;s wrong, and get a fix in their own language. If it needs a person, your team is texted instantly, and the guest can close the page and carry on by text.</p>
+              <ul className="ax-ticks">
+                <li>Picture tiles for every room and appliance, no typing</li>
+                <li>Quick fixes that end call-outs before they start</li>
+                <li>Emergency steps for gas, leaks and alarms</li>
+                <li>27 languages, translated both ways</li>
+              </ul>
+            </div>
+            <div className="ax-phones" data-reveal="1">
+              <Phone className="back"><ChatMini /></Phone>
+              <Phone className="front"><GuestTiles /></Phone>
+            </div>
+          </div>
+        </section>
+
+        <section className="ax-sec ax-light">
+          <div className="ax-in">
+            <div className="ax-head center" data-reveal="0">
+              <span className="ax-kicker">The platform</span>
+              <h2>Everything between<br />check‑in and check‑out.</h2>
+            </div>
+            <div className="ax-bento">
+              <article className="bx bx-wide bx-dark" data-reveal="0">
+                <div className="bx-copy"><span className="ax-kicker gold">Team inbox</span><h3>Every job. One calm inbox.</h3><p>See what needs a reply, take a job in one tap, and message guests in their language.</p></div>
+                <InboxMini />
+              </article>
+              <article className="bx bx-num" data-reveal="1">
+                <b className="ax-grad"><CountUp to={27} /></b><h3>languages</h3><p>Guests write in theirs. Your team reads English.</p>
+              </article>
+              <article className="bx" data-reveal="0">
+                <div className="bx-copy"><span className="ax-kicker">Cleaner Manager</span><h3>Turnovers, on autopilot.</h3><p>Cleans from every check-out, with checklists and video walkthroughs.</p></div>
+                <CleanMini />
+              </article>
+              <article className="bx bx-code" data-reveal="1">
+                <span className="ax-kicker">Stay codes</span>
+                <div className="bx-boxes" aria-hidden="true"><i>K</i><i>7</i><i>P</i><i>M</i></div>
+                <h3>No QR code? No problem.</h3><p>Every property has a code guests can type in seconds.</p>
+              </article>
+              <article className="bx bx-num bx-dark" data-reveal="2">
+                <b className="ax-grad gold">24/7</b><h3>AI help for guests</h3><p>Simple problems fixed at 3am, without waking you.</p>
+              </article>
+              <article className="bx" data-reveal="1">
+                <div className="bx-copy"><span className="ax-kicker">Your own address</span><h3>Your brand, front and centre.</h3><p>Guests and your team use your own TrustiHost web address.</p></div>
+                <div className="bx-url" aria-hidden="true"><span><b>harbourstays</b>.trustihost.com</span></div>
+              </article>
+              <article className="bx bx-wide bx-text" data-reveal="0">
+                <div className="bx-copy"><span className="ax-kicker">Two-way texting</span><h3>They leave the page. The conversation doesn&apos;t.</h3><p>Guests get a private link by text and simply reply to keep talking to your team.</p></div>
+                <div className="bx-sms" aria-hidden="true">
+                  <span className="in">Is it OK if Sam comes at 3pm?</span>
+                  <span className="out">Perfect, thank you! 🙏</span>
                 </div>
-                {n >= SLIDER_MAX && <span className="calc-hint">More than {SLIDER_MAX}? Type the exact number in the box.</span>}
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="ax-sec ax-black">
+          <div className="ax-in">
+            <div className="ax-stats">
+              <div data-reveal="0"><b><CountUp to={15} /></b><span>tools, one subscription</span></div>
+              <div data-reveal="1"><b><CountUp to={30} /></b><span>day free trial</span></div>
+              <div data-reveal="2"><b>£0</b><span>setup fees</span></div>
+              <div data-reveal="3"><b>1</b><span>place for everything</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="ax-sec ax-light" id="who">
+          <div className="ax-in">
+            <div className="ax-head center" data-reveal="0">
+              <span className="ax-kicker">Made for you</span>
+              <h2>Built for every kind of host.</h2>
+              <p>From a single flat to a portfolio of hundreds.</p>
+            </div>
+            <div className="ax-aud" data-reveal="1">
+              {AUDIENCES.map((a) => (
+                <Link key={a.slug} href={`/solutions/${a.slug}`} className="ax-aud-card">
+                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{a.icon}</svg>
+                  <b>{a.name}</b><span>{a.short}</span><em>Learn more ›</em>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="ax-sec ax-white">
+            <section id="pricing" className="lux-section ax-in" style={{ scrollMarginTop: 80 }}>
+              <div className="ax-head center" data-reveal="0">
+                <span className="ax-kicker">Pricing</span>
+                <h2>Premium. Not pricey.</h2>
+                <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
               </div>
-              <div className="calc-billing">
-                <span id="billing-label" className="calc-label">Billing preference</span>
-                <div className="billing-toggle" role="radiogroup" aria-labelledby="billing-label">
-                  <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
-                  <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Annually</button>
-                  <span className="save-badge">Save {ANNUAL_SAVING_PCT}%</span>
-                </div>
-                <span className="calc-hint">{billing === "month" ? "No commitment. Cancel any time." : `${12 - ANNUAL_MONTHS_PAID} months free, billed once a year.`}</span>
-              </div>
-            </div>
-
-            {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = periodPence(cp.pence, billing) * n; return (
-              <div className="calc-total" data-reveal="1" aria-live="polite">
-                <div className="calc-total-copy">
-                  <span>Your price on <b>{cp.name}</b></span>
-                  <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))} {billing === "year" ? "a year" : "a month"}</small>
-                </div>
-                <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
-              </div>); })()}
-
-            <div className="plans" role="radiogroup" aria-label="Choose a package">
-              {PLANS.map((p, pi) => {
-                const chosen = pick === p.key;
-                return (
-                  <div key={p.key} data-reveal={pi} className={`plan${chosen ? " chosen" : ""}${p.key === "pro" ? " featured" : ""}`} role="radio" aria-checked={chosen} tabIndex={0}
-                    onClick={() => setPick(p.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPick(p.key); } }}>
-                    {p.key === "pro" && <span className="plan-flag">Most popular</span>}
-                    <h3>{p.name}</h3>
-                    <p className="plan-tag">{p.tagline}</p>
-                    <p className="plan-price">
-                      {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
-                      <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
-                    </p>
-                    <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
-                    <div className="plan-total" aria-live="polite">
-                      <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}</span>
-                      <span className="plan-total-amt"><b><Money pence={periodPence(p.pence, billing) * n} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
-                      <Change pence={periodPence(p.pence, billing) * n} />
-                    </div>
-                    <ul className="plan-list">
-                      {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
-                      {p.extras.map((e) => <li key={e}>{e}</li>)}
-                    </ul>
-                    {p.buyable
-                      ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
-                      : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
-                    {!p.buyable && <p className="plan-note">Opening soon.</p>}
+              <div className="calc" data-reveal="1">
+                <div className="calc-units">
+                  <label htmlFor="n-range">How many properties are you managing?</label>
+                  <div className="calc-row">
+                    <input id="n-range" className="range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)}
+                      style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
+                      aria-valuetext={`${n} listing${n === 1 ? "" : "s"}`} onChange={(e) => setListings(Number(e.target.value))} />
+                    <input id="n" className="calc-num" type="number" inputMode="numeric" min={1} max={5000} aria-label="Number of listings" value={listings || ""}
+                      onChange={(e) => setListings(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
                   </div>
-                );
-              })}
-            </div>
-            {waitlist && <Waitlist listings={n} onClose={() => setWaitlist(false)} />}
-            <p className="lux-fine">&quot;Coming soon&quot; tools are included in your package at no extra cost as soon as they&apos;re released. Your price is locked in when you sign up. VAT may apply.</p>
-          </section>
+                  {n >= SLIDER_MAX && <span className="calc-hint">More than {SLIDER_MAX}? Type the exact number in the box.</span>}
+                </div>
+                <div className="calc-billing">
+                  <span id="billing-label" className="calc-label">Billing preference</span>
+                  <div className="billing-toggle" role="radiogroup" aria-labelledby="billing-label">
+                    <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+                    <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Annually</button>
+                    <span className="save-badge">Save {ANNUAL_SAVING_PCT}%</span>
+                  </div>
+                  <span className="calc-hint">{billing === "month" ? "No commitment. Cancel any time." : `${12 - ANNUAL_MONTHS_PAID} months free, billed once a year.`}</span>
+                </div>
+              </div>
 
-          <section id="solutions" className="lux-section" style={{ scrollMarginTop: 80 }}>
-            <div className="sol-title" data-reveal="0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo-dark.png" alt="TrustiHost" width={300} height={54} />
-              <p>Connect. Manage. Automate. Grow.</p>
-            </div>
-            <div className="lux-head" data-reveal="0">
-              <span className="lux-kicker">Our solutions</span>
-              <h2>Everything you need to run short lets</h2>
-              <p>One platform for your bookings, guests, team and money. Tools marked &quot;Soon&quot; are included in your package when they&apos;re released.</p>
+              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = periodPence(cp.pence, billing) * n; return (
+                <div className="calc-total" data-reveal="1" aria-live="polite">
+                  <div className="calc-total-copy">
+                    <span>Your price on <b>{cp.name}</b></span>
+                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))} {billing === "year" ? "a year" : "a month"}</small>
+                  </div>
+                  <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
+                </div>); })()}
+
+              <div className="plans" role="radiogroup" aria-label="Choose a package">
+                {PLANS.map((p, pi) => {
+                  const chosen = pick === p.key;
+                  return (
+                    <div key={p.key} data-reveal={pi} className={`plan${chosen ? " chosen" : ""}${p.key === "pro" ? " featured" : ""}`} role="radio" aria-checked={chosen} tabIndex={0}
+                      onClick={() => setPick(p.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPick(p.key); } }}>
+                      {p.key === "pro" && <span className="plan-flag">Most popular</span>}
+                      <h3>{p.name}</h3>
+                      <p className="plan-tag">{p.tagline}</p>
+                      <p className="plan-price">
+                        {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
+                        <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
+                      </p>
+                      <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
+                      <div className="plan-total" aria-live="polite">
+                        <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}</span>
+                        <span className="plan-total-amt"><b><Money pence={periodPence(p.pence, billing) * n} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
+                        <Change pence={periodPence(p.pence, billing) * n} />
+                      </div>
+                      <ul className="plan-list">
+                        {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
+                        {p.extras.map((e) => <li key={e}>{e}</li>)}
+                      </ul>
+                      {p.buyable
+                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
+                        : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
+                      {!p.buyable && <p className="plan-note">Opening soon.</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              {waitlist && <Waitlist listings={n} onClose={() => setWaitlist(false)} />}
+              <p className="lux-fine">&quot;Coming soon&quot; tools are included in your package at no extra cost as soon as they&apos;re released. Your price is locked in when you sign up. VAT may apply.</p>
+            </section>
+
+        </section>
+
+        <section className="ax-sec ax-light" id="solutions">
+          <div className="ax-in">
+            <div className="ax-head center" data-reveal="0">
+              <span className="ax-kicker">Every tool</span>
+              <h2>One subscription.<br />No add-ons.</h2>
+              <p>Tools marked &quot;Soon&quot; join your package at no extra cost the day they launch.</p>
             </div>
             <div className="sol-grid">
-              {SOLUTIONS.map((x, xi) => {
-                const inner = (<>
+              {SOLUTIONS.map((x, xi) => (
+                <Link key={x.key} href={`/platform/${x.key}`} className="sol" title={x.text} data-reveal={xi % 5}>
                   <span className={`sol-badge${x.live ? " live" : ""}`}>{x.live ? "Live" : "Soon"}</span>
                   <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{x.icon}</svg>
                   <b>{x.name}</b>
                   <span className="sol-text">{x.text}</span>
-                </>);
-                return <Link key={x.key} href={`/platform/${x.key}`} className="sol" title={x.text} data-reveal={xi % 5}>{inner}</Link>;
-              })}
+                </Link>
+              ))}
             </div>
-          </section>
+          </div>
+        </section>
 
-          <section id="demo" className="demo" data-reveal="0" style={{ scrollMarginTop: 80 }}>
-            <div className="demo-copy">
-              <span className="lux-kicker">Free demo</span>
-              <h2>See TrustiHost in action</h2>
-              <p>Book a free, no-obligation demo with our team. We&apos;ll show you the Channel Manager, Maintenance and Cleaning portals using your own listings, and answer your questions.</p>
-              <ul className="demo-list">
-                <li>A 30-minute video call at a time that suits you</li>
-                <li>Tailored to how many listings you run</li>
-                <li>Help moving over from your current tools</li>
-              </ul>
-            </div>
-            <DemoBooking listings={n} />
-          </section>
+        <section className="ax-sec ax-white">
+            <section id="demo" className="demo ax-in" data-reveal="0" style={{ scrollMarginTop: 80 }}>
+              <div className="demo-copy">
+                <span className="lux-kicker">Free demo</span>
+                <h2>See TrustiHost in action</h2>
+                <p>Book a free, no-obligation demo with our team. We&apos;ll show you the Channel Manager, Maintenance and Cleaning portals using your own listings, and answer your questions.</p>
+                <ul className="demo-list">
+                  <li>A 30-minute video call at a time that suits you</li>
+                  <li>Tailored to how many listings you run</li>
+                  <li>Help moving over from your current tools</li>
+                </ul>
+              </div>
+              <DemoBooking listings={n} />
+            </section>
 
-          <section className="lux-band" data-reveal="0">
-            <div className="grow" style={{ minWidth: 0 }}>
-              <h3>Ready to take the busywork out of hosting?</h3>
-              <p>Start your {TRIAL_DAYS}-day free trial today. No charge until it ends.</p>
-            </div>
-            <div className="row" style={{ gap: 10 }}>
-              <a className="btn lux-cta" href="#pricing">Choose a package</a>
-              <a className="btn lux-ghost" href="#demo">Book a demo</a>
-            </div>
-          </section>
+        </section>
 
-          <footer className="lux-foot">
-            <span>© {new Date().getFullYear()} TrustiHost</span>
-            <Link href="/staff">Sign in</Link>
-          </footer>
-        </div>
+        <section className="ax-sec ax-final">
+          <div className="ax-in center" data-reveal="0">
+            <h2>Your guests deserve the best.<br /><span className="ax-grad gold">So do you.</span></h2>
+            <p>Start your {TRIAL_DAYS}-day free trial today. No charge until it ends, and no commitment after.</p>
+            <div className="ax-ctas">
+              <a className="ax-btn" href="#pricing">Start free trial</a>
+              <a className="ax-link" href="#demo">Book a demo ›</a>
+            </div>
+          </div>
+        </section>
+
+        <SiteFooter />
       </main>
     </div>
+  );
+}
+
+function Hero() {
+  const ref = useScrollProgress<HTMLElement>();
+  return (
+    <section className="ax-hero" ref={ref}>
+      <div className="ax-in center">
+        <span className="ax-hero-eye">TrustiHost</span>
+        <h1>Hosting.<br /><span className="ax-grad gold">Perfected.</span></h1>
+        <p>The premium channel manager and operations platform for short-let hosts. Every booking, clean and repair, beautifully in one place.</p>
+        <div className="ax-ctas">
+          <a className="ax-btn" href="#pricing">Start {TRIAL_DAYS}-day free trial</a>
+          <a className="ax-link" href="#demo">Book a demo ›</a>
+        </div>
+      </div>
+      <div className="ax-hero-stage">
+        <MacWindow title="TrustiHost · Channels"><ChannelBoard /></MacWindow>
+        <Phone className="ax-hero-phone"><GuestTiles count={9} /></Phone>
+      </div>
+      <div className="ax-works">
+        <span>Works with</span>
+        <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Google Calendar", "Hostaway", "iCal"]} />
+      </div>
+    </section>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="ax-foot">
+      <div className="ax-in">
+        <div className="ax-foot-cols">
+          <div className="ax-foot-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-dark.png" alt="TrustiHost" width={180} height={32} />
+            <p>Connect. Manage. Automate. Grow.</p>
+          </div>
+          <div><b>Platform</b>{SOLUTIONS.filter((x) => x.live).map((x) => <Link key={x.key} href={`/platform/${x.key}`}>{x.name}</Link>)}</div>
+          <div><b>Solutions</b>{AUDIENCES.slice(0, 6).map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`}>{a.name}</Link>)}</div>
+          <div><b>TrustiHost</b><a href="#pricing">Pricing</a><a href="#demo">Book a demo</a><Link href="/staff">Sign in</Link><Link href="/report">Guest support</Link></div>
+        </div>
+        <div className="ax-foot-fine"><span>© {new Date().getFullYear()} TrustiHost. All rights reserved.</span><span>Prices exclude VAT where applicable. Sample data shown in illustrations.</span></div>
+      </div>
+    </footer>
   );
 }
 
