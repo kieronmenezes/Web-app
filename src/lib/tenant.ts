@@ -94,6 +94,9 @@ create table if not exists alerts (
   detail text,
   created_at timestamptz not null default now()
 );
+
+-- When the guest last had their report open, so we only text them when they've left.
+alter table issues add column if not exists guest_seen_at timestamptz;
 `;
 
 /** Database name for an account's own database. */

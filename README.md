@@ -8,7 +8,8 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 - Find the property: scan the QR code, type its 4-character **stay code** at `/report` (printed on the sign and shown next to each property in the Maintenance portal), search by a few letters of the name, street, town or postcode, or pick their town. On a host's own web address every property is shown as a card. The last property used on that phone is offered first ("Still staying here?").
 - Pick what's wrong from picture tiles (Wi-Fi, TV, heating & hot water, kitchen, bathroom, leaks, power, doors & keys, safety, furniture, cleaning, outdoors, something else), or type a word. Each tile lists the usual problems (e.g. Bathroom → toilet seat loose, won't flush, blocked, shower cold…). The list lives in `src/lib/guest-issues.ts` and each problem files under one of the team's categories.
 - Get quick fixes to try first; "That fixed it" ends without a report. Emergencies (gas, burst pipes, sparks, alarms) show safety steps and call buttons for 999, the gas emergency line and the host straight away.
-- Add photos and videos (up to 4 photos and 2 videos of up to 3 minutes each), then name, optional notes, phone and language, and send. "Speak to a person" calls the host's urgent number.
+- Add photos and videos (up to 4 photos and 2 videos of up to 3 minutes each), then name, optional notes, phone and language, and send.
+- Guests who give a mobile number get a text with a private link to their report, so they can close the page. While they're away, the team's replies and progress updates are texted to them, and they can reply by text: it lands in the same chat (and goes straight to the team if the assistant was still helping). Past reports are never listed for other people: `/report` only offers the latest report made on that phone in the last 14 days, with a button to remove it. "Speak to a person" calls the host's urgent number.
 - Chat with the AI assistant, which uses the photos and your notes about the property to suggest safe fixes.
 - If it's still broken, say whether a technician can come in while they're out and when suits them, then send it to the team.
 - Follow progress (In queue → Assigned → On the way → Fixed), chat with the technician, see the "after" photos, rate the fix, or reopen it.
@@ -99,6 +100,7 @@ You need accounts with: **GitHub** (this code), **Vercel** (hosting, free tier i
    - `SETUP_CODE`: a code you'll type once to create the first admin.
    - `ANTHROPIC_API_KEY`: from console.anthropic.com → API Keys.
    - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`: from your Twilio console. Buy a number that supports SMS and voice in your country.
+     So guests can **reply by text**, open the number in the Twilio console (Phone Numbers → Manage → Active numbers), and under Messaging set "A message comes in" to Webhook, `https://<your domain>/api/sms/inbound`, HTTP POST. Use the exact address guests use (e.g. `https://www.trustihost.com/api/sms/inbound`): Twilio signs each text and the app checks the signature against that address.
    - `HOSTAWAY_ACCOUNT_ID`, `HOSTAWAY_API_KEY`: from Hostaway → Settings → Hostaway API → Create.
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the settings take effect.
 6. Open `https://your-site/staff`, enter the setup code and create your admin account.

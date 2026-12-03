@@ -1,4 +1,6 @@
 import { db } from "./db";
+import { e164, textGuestIfAway } from "./guest-sms";
+import { twilioReady } from "./alerts";
 import { photoUrl, sameHash, sha256, HttpError } from "./auth";
 import { assistantReply, aiConfigured, translate, ESCALATE_MARK } from "./ai";
 import { videosOf, videoUrl } from "./videos";
@@ -95,6 +97,7 @@ export async function guestView(issue: IssueRow) {
     id: issue.id, ref: issue.ref, property: issue.property_name, category: issue.category, title: issue.title,
     description: issue.description, status: issue.status, severity: issue.severity, aiPending: issue.ai_pending,
     lang: issue.guest_lang, guestName: issue.guest_name,
+    textUpdates: twilioReady() && !!e164(issue.guest_phone),
     entryPermission: issue.entry_permission, availability: issue.availability,
     technician: issue.assigned_name ? firstName(issue.assigned_name) : null,
     fixNote: issue.fix_note, rating: issue.rating, ratingComment: issue.rating_comment,
@@ -146,6 +149,11 @@ export async function addMessage(issue: Pick<IssueRow, "id" | "guest_lang" | "ac
   const t = await issueDb(issue);
   await t`insert into messages (issue_id, role, tech_id, body, body_en, body_guest) values (${issue.id}, ${role}, ${techId}, ${body}, ${bodyEn}, ${bodyGuest})`;
   await t`update issues set updated_at = now() where id = ${issue.id}`;
+  if (role !== "guest") {
+    // If the guest has left the page, text it to them so the conversation carries on.
+    const [g] = await t<{ guest_phone: string }[]>`select guest_phone from issues where id = ${issue.id}`;
+    if (g?.guest_phone) await textGuestIfAway({ id: issue.id, account_id: issue.account_id, guest_phone: g.guest_phone }, role === "ai" ? stripMark(body) : bodyGuest ?? body).catch((e) => console.error(e));
+  }
 }
 
 /** Runs one troubleshooting turn of the assistant. Safe to call in the background. */

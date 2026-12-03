@@ -8,11 +8,11 @@ import { siteOrigin } from "./domains";
  * Without them, alerts are skipped and recorded as "skipped".
  */
 
-const twilioReady = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+export const twilioReady = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
 
-async function twilio(path: "Messages" | "Calls", params: Record<string, string>) {
+export async function twilio(path: "Messages" | "Calls", params: Record<string, string>) {
   const sid = process.env.TWILIO_ACCOUNT_SID!;
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/${path}.json`, {
+  const res = await fetch(`${process.env.TWILIO_API_BASE || "https://api.twilio.com"}/2010-04-01/Accounts/${sid}/${path}.json`, { // TWILIO_API_BASE is for tests only
     method: "POST",
     headers: {
       Authorization: "Basic " + Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64"),

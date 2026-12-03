@@ -1,3 +1,4 @@
+import { registerGuestThread, textReportLink } from "@/lib/guest-sms";
 import { after } from "next/server";
 import { db } from "@/lib/db";
 import { handle, json, bad, str, readPhotos } from "@/lib/http";
@@ -51,6 +52,9 @@ export const POST = handle(async (req: Request) => {
   }
 
   after(async () => {
+    // Text the guest their private link, so they can leave the page and keep in touch.
+    if (await registerGuestThread(issue.id, property.account_id, guestPhone).catch(() => null))
+      await textReportLink({ id: issue.id, ref: issue.ref, token, property: property.name, phone: guestPhone, lang, accountId: property.account_id }).catch((e) => console.error(e));
     // Urgency + English copy for the team, then alert everyone, then the assistant's first reply.
     const [tri, titleEn, descEn] = await Promise.all([
       triage({ category, title, description }),

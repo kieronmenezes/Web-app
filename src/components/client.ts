@@ -59,9 +59,13 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 /* Guests' reports are remembered on their device so they can come back to them. */
-export type SavedReport = { id: string; token: string; title: string; property: string; at: number };
+export type SavedReport = { id: string; token: string; title: string; property: string; at: number; ref?: number };
 export function savedReports(): SavedReport[] {
-  try { return JSON.parse(localStorage.getItem("th_reports") || "[]"); } catch { return []; }
+  // Only this device's reports from the last 14 days, so the next guest on a shared phone or tablet doesn't see them.
+  try { return (JSON.parse(localStorage.getItem("th_reports") || "[]") as SavedReport[]).filter((r) => Date.now() - r.at < 14 * 864e5); } catch { return []; }
+}
+export function forgetReports() {
+  try { localStorage.removeItem("th_reports"); localStorage.removeItem("th_last_prop"); } catch {}
 }
 export function saveReport(r: SavedReport) {
   try { localStorage.setItem("th_reports", JSON.stringify([r, ...savedReports().filter((x) => x.id !== r.id)].slice(0, 20))); } catch {}

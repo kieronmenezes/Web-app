@@ -152,8 +152,8 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
           if (m.kind === "photo") form.append("photos", m.blob, `photo-${i + 1}.jpg`);
           else if (m.poster) form.append("frames", m.poster, `frame-${i + 1}.jpg`);
         });
-        const r = await api<{ id: string; token: string; frameIds: string[] }>("/api/issues", { form });
-        saveReport({ id: r.id, token: r.token, title, property: prop.name, at: Date.now() });
+        const r = await api<{ id: string; ref: number; token: string; frameIds: string[] }>("/api/issues", { form });
+        saveReport({ id: r.id, token: r.token, title, property: prop.name, ref: r.ref, at: Date.now() });
         issue = { id: r.id, token: r.token, frameIds: r.frameIds }; setCreated(issue);
       }
       if (videoCount) await uploadVideos(issue);
@@ -307,8 +307,9 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
               <textarea id="desc" maxLength={1800} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="When did it start? Where exactly? Any noises, smells or leaks?" /></div>
             <div className="field"><label htmlFor="name">Your name</label>
               <input id="name" type="text" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Shah" /></div>
-            <div className="field"><label htmlFor="phone">Mobile number <span className="muted">(optional)</span></label>
-              <input id="phone" type="tel" autoComplete="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="So a technician can reach you" /></div>
+            <div className="field"><label htmlFor="phone">Mobile number for text updates <span className="muted">(recommended)</span></label>
+              <input id="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 07700 900123" />
+              <span className="muted small">We&apos;ll text you a private link to your report. You can then close this page: replies come by text, and you can text back.</span></div>
             <div className="field"><label htmlFor="lang">Language for the chat</label>
               <select id="lang" value={lang} onChange={(e) => setLang(e.target.value)}>
                 {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}

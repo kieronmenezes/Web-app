@@ -8,7 +8,7 @@ import { RTL } from "@/lib/languages";
 type Msg = { id: string; role: string; at: string; who: string | null; text: string };
 type Issue = {
   id: string; ref: number; property: string; category: string; title: string; description: string; status: string; severity: string;
-  aiPending: boolean; lang: string; guestName: string; entryPermission: string | null; availability: string | null; technician: string | null;
+  aiPending: boolean; textUpdates?: boolean; lang: string; guestName: string; entryPermission: string | null; availability: string | null; technician: string | null;
   fixNote: string | null; rating: number | null; ratingComment: string | null; aiSuggestsEscalation: boolean; createdAt: string;
   contactPhone: string | null; emergencyPhone: string | null;
   photos: { id: string; kind: string; url: string }[]; videos: VideoItem[]; messages: Msg[];
@@ -45,7 +45,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
     try {
       const d = await api<{ issue: Issue }>(`/api/issues/${id}`, { token: tok });
       setIssue(d.issue); setErr("");
-      saveReport({ id, token: tok, title: d.issue.title, property: d.issue.property, at: new Date(d.issue.createdAt).getTime() });
+      saveReport({ id, token: tok, title: d.issue.title, property: d.issue.property, ref: d.issue.ref, at: new Date(d.issue.createdAt).getTime() });
     } catch (e) { setErr((e as Error).message); }
   }, [id, token]);
 
@@ -96,7 +96,10 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
       <Header />
       <main className="wrap">
         <div className="col">
-          <a className="btn small" href="/report" style={{ alignSelf: "flex-start" }}>← All reports</a>
+          <a className="btn small" href="/report" style={{ alignSelf: "flex-start" }}>← Report something else</a>
+          {!closed && (issue.textUpdates
+            ? <p className="callout ok">You can close this page. We&apos;ll text updates to your phone, and you can reply by text to message the team.</p>
+            : <p className="callout">Keep this page open, or copy the link below to come back later. Want updates by text? Add your mobile number when you send it to the team.</p>)}
           <section className="panel">
             <div className="row">
               <span className="mono muted">{ticket(issue.ref)}</span>

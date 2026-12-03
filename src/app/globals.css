@@ -925,3 +925,4 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .ib-compose { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 2; border-radius: 0 0 20px 20px }
   .ib-keys { display: none }
 }
+.find-mine { animation: ios-in .45s var(--spring) both }

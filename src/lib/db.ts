@@ -274,6 +274,16 @@ do $$ declare r record; begin
 end $$;
 alter table properties alter column code set default th_code();
 
+-- Guests who gave a mobile number: their texts in reply go to their latest report.
+create table if not exists guest_threads (
+  issue_id uuid primary key,
+  account_id uuid not null,
+  phone text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists guest_threads_phone_idx on guest_threads(phone, created_at desc);
+alter table issues add column if not exists guest_seen_at timestamptz;
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
-import { api, savedReports, ago, type SavedReport } from "@/components/client";
+import { api, savedReports, forgetReports, ago, ticket, type SavedReport } from "@/components/client";
 
 type Prop = { name: string; slug: string; city: string };
 type City = { city: string; n: number };
@@ -68,7 +68,8 @@ export default function ReportHome() {
   const [hostAll, setHostAll] = useState<Prop[] | null>(null);
 
   useEffect(() => {
-    setMine(savedReports()); setLast(lastProperty());
+    // In the team's preview (an embedded frame) show what a new guest sees, not this browser's own reports.
+    if (window.self === window.top) { setMine(savedReports().slice(0, 1)); setLast(lastProperty()); }
     api<{ cities: City[]; total: number; host: string | null }>("/api/properties?cities=1").then((d) => {
       setCities(d);
       if (d.host && d.total <= 60) api<{ properties: Prop[] }>("/api/properties?all=1").then((r) => setHostAll(r.properties)).catch(() => {});
@@ -157,21 +158,18 @@ export default function ReportHome() {
             </>)}
           </section>
 
-          <section className="panel">
-            <h3>Your reports</h3>
-            {mine.length === 0 ? (
-              <div className="empty">No reports on this device yet. Anything you report will appear here so you can follow its progress.</div>
-            ) : (
-              <div className="list">
-                {mine.map((r) => (
-                  <Link key={r.id} className="item" href={`/i/${r.id}#t=${r.token}`}>
-                    <span className="t">{r.title}</span><span />
-                    <span className="m"><span>{r.property}</span><span>{ago(new Date(r.at))}</span></span>
-                  </Link>
-                ))}
+          {mine[0] && (
+            <section className="panel find-mine">
+              <div className="row" style={{ alignItems: "center" }}>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <span className="muted small">Your report on this phone · {ago(new Date(mine[0].at))}</span>
+                  <b style={{ display: "block" }}>{ticket(mine[0].ref ?? 0)} · {mine[0].property}</b>
+                </div>
+                <Link className="btn primary small" href={`/i/${mine[0].id}#t=${mine[0].token}`}>Open</Link>
               </div>
-            )}
-          </section>
+              <button className="linkish small" style={{ alignSelf: "flex-start" }} onClick={() => { forgetReports(); setMine([]); setLast(null); }}>Not yours? Remove it from this phone</button>
+            </section>
+          )}
           <p className="muted small" style={{ textAlign: "center" }}>Run holiday lets? <Link href="/">See how TrustiHost works</Link></p>
         </div>
       </main>
