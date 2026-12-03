@@ -179,7 +179,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
     <>
       <Header />
       <main className="wrap">
-        <div className="col gi">
+        <div className="col gi ios">
           <div className="row"><span className="label">{prop.name}</span>
             {screen !== "pick" && <button className="btn small gi-back" disabled={!!sending} onClick={back}>‹ Back</button>}</div>
           <ol className="gi-stages" aria-label="Progress">{STAGES.map((l, i) => <li key={l} className={i + 1 < stage ? "done" : i + 1 === stage ? "on" : ""} aria-current={i + 1 === stage ? "step" : undefined}>{l}</li>)}</ol>
@@ -195,14 +195,14 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
               <div className="gi-list">
                 {hits.map(({ a, p }) => (
                   <button key={a.key + p.key} className="gi-row" onClick={() => chooseProblem(a, p)}>
-                    <span className="gi-row-ic"><Icon d={a.icon} size={20} /></span>
+                    <span className="ios-icon sm" style={{ background: a.tint }}><Icon d={a.icon} size={18} /></span>
                     <span className="grow"><b>{p.label}</b><span className="muted small">{a.label}</span></span>
                     {p.level && <span className={`gi-tag ${p.level}`}>{p.level === "emergency" ? "Emergency" : "Urgent"}</span>}
                     <span className="find-go" aria-hidden="true">›</span>
                   </button>
                 ))}
                 <button className="gi-row" onClick={() => { setArea(areaByKey("other")!); setProblem(null); setTitle(find.trim().slice(0, 100)); setScreen("send"); }}>
-                  <span className="gi-row-ic"><Icon d={areaByKey("other")!.icon} size={20} /></span>
+                  <span className="ios-icon sm" style={{ background: areaByKey("other")!.tint }}><Icon d={areaByKey("other")!.icon} size={18} /></span>
                   <span className="grow"><b>{hits.length ? "None of these" : `Report "${find.trim()}"`}</b><span className="muted small">Tell us in your own words</span></span>
                   <span className="find-go" aria-hidden="true">›</span>
                 </button>
@@ -211,7 +211,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
               <div className="gi-tiles">
                 {AREAS.map((a) => (
                   <button key={a.key} className="gi-tile" onClick={() => chooseArea(a)}>
-                    <Icon d={a.icon} /><span>{a.label}</span>
+                    <span className="ios-icon" style={{ background: a.tint }}><Icon d={a.icon} size={26} /></span><span>{a.label}</span>
                   </button>
                 ))}
               </div>
@@ -224,7 +224,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
           </section>)}
 
           {screen === "problem" && area && (<section className="panel">
-            <div className="gi-head"><span className="gi-row-ic big"><Icon d={area.icon} size={26} /></span><div><span className="muted small">{area.label}</span><h2>What&apos;s happening?</h2></div></div>
+            <div className="gi-head"><span className="ios-icon lg" style={{ background: area.tint }}><Icon d={area.icon} size={30} /></span><div><span className="muted small">{area.label}</span><h2>What&apos;s happening?</h2></div></div>
             <div className="gi-list">
               {area.problems.map((p) => (
                 <button key={p.key} className={`gi-row${p.key === "other" ? " other" : ""}`} onClick={() => chooseProblem(area, p)}>
@@ -249,7 +249,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
           </section>)}
 
           {screen === "fixed" && (<section className="panel gi-done">
-            <span className="gi-tick" aria-hidden="true">✓</span>
+            <span className="gi-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
             <h2>Great, glad that&apos;s sorted!</h2>
             <p className="muted">Nothing has been sent. If it happens again, come back here any time.</p>
             <div className="gi-choice">
@@ -289,15 +289,15 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
             </div>
             <input id="media" type="file" accept={videos ? "image/*,video/*" : "image/*"} multiple hidden onChange={(e) => { addMedia(e.target.files); e.target.value = ""; }} />
             {err && <p className="callout">{err}</p>}
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button className="btn primary" onClick={() => { setErr(""); setScreen("send"); window.scrollTo(0, 0); }}>{media.length ? "Next" : "Skip this"}</button>
+            <div className="row gi-media-next" style={{ justifyContent: "flex-end" }}>
+              <button className="btn primary" style={{ flex: 1, padding: 15 }} onClick={() => { setErr(""); setScreen("send"); window.scrollTo(0, 0); }}>{media.length ? "Next" : "Skip this"}</button>
             </div>
           </section>)}
 
           {screen === "send" && (<section className="panel">
             <h2>Nearly done</h2>
             {area && problem && problem.key !== "other" ? (
-              <div className="gi-summary"><Icon d={area.icon} size={20} /><span className="grow"><b>{problem.label}</b><span className="muted small">{area.label}{media.length ? ` · ${media.length} attached` : ""}</span></span>
+              <div className="gi-summary"><span className="ios-icon sm" style={{ background: area.tint }}><Icon d={area.icon} size={18} /></span><span className="grow"><b>{problem.label}</b><span className="muted small">{area.label}{media.length ? ` · ${media.length} attached` : ""}</span></span>
                 {problem.level && <span className={`gi-tag ${problem.level}`}>{problem.level === "emergency" ? "Emergency" : "Urgent"}</span>}</div>
             ) : (
               <div className="field"><label htmlFor="title">What&apos;s wrong, in a few words</label>

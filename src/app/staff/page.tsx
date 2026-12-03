@@ -1,16 +1,19 @@
 "use client";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import MaintenanceTabs from "@/components/MaintenanceTabs";
 import StaffGate, { ServiceWarnings, type Me } from "@/components/StaffGate";
 import { api, ago, poll, shrinkPhoto, ticket, waited, STATUS_LABEL, type VideoItem } from "@/components/client";
 import Videos from "@/components/Videos";
 import { langName } from "@/lib/languages";
+import { categoryLook } from "@/lib/guest-issues";
+import { QUICK_REPLIES } from "@/lib/quick-replies";
 
 type Row = {
   id: string; ref: number; title: string; category: string; severity: string; status: string; guest_name: string; ai_pending: boolean;
   created_at: string; updated_at: string; escalated_at: string | null; closed_at: string | null; assigned_tech_id: string | null;
   rating: number | null; property: string; assigned_name: string | null; photo_count: number;
+  guest_lang: string; last_role: string | null; last_text: string | null; last_at: string | null; needs_reply: boolean;
 };
 type Stats = { fixed_by_ai: number; fixed: number; avg_rating: number | null };
 type Detail = {
@@ -25,10 +28,23 @@ type Detail = {
   messages: { id: string; role: string; at: string; who: string | null; techId: string | null; text: string; original: string | null }[];
 };
 type Tech = { id: string; name: string; active: boolean; open_jobs: number };
+type Filter = "reply" | "waiting" | "active" | "mine" | "ai" | "all";
+
+const SHORT_STATUS: Record<string, string> = { troubleshooting: "With AI", escalated: "Waiting", assigned: "Assigned", on_the_way: "On the way", fixed: "Fixed", resolved: "AI fixed" };
+const tel = (n: string) => n.replace(/[^+0-9]/g, "");
+
+function Glyph({ d, size = 18 }: { d: string; size?: number }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+}
+function CatIcon({ category, size = 40 }: { category: string; size?: number }) {
+  const a = categoryLook(category);
+  return <span className="ios-icon" style={{ background: a.tint, width: size, height: size }}><Glyph d={a.icon} size={Math.round(size * 0.55)} /></span>;
+}
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide"><MaintenanceTabs /><ServiceWarnings services={services} /><Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide ib-page ios"><MaintenanceTabs /><ServiceWarnings services={services} /><Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 
@@ -37,6 +53,8 @@ function Queue({ me }: { me: Me }) {
   const params = useSearchParams();
   const selected = params.get("issue");
   const [view, setView] = useState<"open" | "closed">("open");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [err, setErr] = useState("");
@@ -45,86 +63,147 @@ function Queue({ me }: { me: Me }) {
     try { const d = await api<{ issues: Row[]; stats: Stats }>(`/api/staff/issues?view=${view}`); setRows(d.issues); setStats(d.stats); setErr(""); }
     catch (e) { setErr((e as Error).message); }
   }, [view]);
-  useEffect(() => { setRows(null); load(); return poll(load, 10000); }, [load]);
+  useEffect(() => { setRows(null); load(); return poll(load, 8000); }, [load]);
 
-  const select = (id: string) => { router.replace(`/staff?issue=${id}`, { scroll: false }); if (window.innerWidth < 860) window.scrollTo(0, 0); };
-  const waiting = rows?.filter((r) => r.status === "escalated") ?? [];
-  const active = rows?.filter((r) => r.status === "assigned" || r.status === "on_the_way") ?? [];
-  const withAi = rows?.filter((r) => r.status === "troubleshooting") ?? [];
-  const mine = active.filter((r) => r.assigned_tech_id === me.id).length;
+  const open = rows ?? [];
+  const counts = {
+    reply: open.filter((r) => r.needs_reply).length,
+    waiting: open.filter((r) => r.status === "escalated").length,
+    active: open.filter((r) => r.status === "assigned" || r.status === "on_the_way").length,
+    mine: open.filter((r) => r.assigned_tech_id === me.id).length,
+    ai: open.filter((r) => r.status === "troubleshooting").length,
+    all: open.length,
+  };
+  const shown = useMemo(() => {
+    let list = open;
+    if (view === "open") {
+      if (filter === "reply") list = list.filter((r) => r.needs_reply);
+      if (filter === "waiting") list = list.filter((r) => r.status === "escalated");
+      if (filter === "active") list = list.filter((r) => r.status === "assigned" || r.status === "on_the_way");
+      if (filter === "mine") list = list.filter((r) => r.assigned_tech_id === me.id);
+      if (filter === "ai") list = list.filter((r) => r.status === "troubleshooting");
+    }
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) list = list.filter((r) => { const h = `${r.title} ${r.property} ${r.guest_name} ${ticket(r.ref)} ${r.category}`.toLowerCase(); return words.every((w) => h.includes(w)); });
+    return list;
+  }, [open, view, filter, q, me.id]);
 
-  const group = (title: string, items: Row[], hint: string) => (
-    <div className="field">
-      <span className="label">{title} · {items.length}</span>
-      {items.length ? <div className="list">{items.map((r) => <Item key={r.id} r={r} current={r.id === selected} onClick={() => select(r.id)} />)}</div>
-        : <p className="muted small">{hint}</p>}
-    </div>
-  );
+  const select = useCallback((id: string | null) => {
+    router.replace(id ? `/staff?issue=${id}` : "/staff", { scroll: false });
+    if (id && window.innerWidth < 900) window.scrollTo(0, 0);
+  }, [router]);
+
+  // j / k to move through the list, Esc to close the job.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) return;
+      if (e.key === "Escape" && selected) select(null);
+      if (e.key !== "j" && e.key !== "k") return;
+      const i = shown.findIndex((r) => r.id === selected);
+      const next = shown[e.key === "j" ? Math.min(shown.length - 1, i + 1) : Math.max(0, i - 1)];
+      if (next) select(next.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown, selected, select]);
+
+  const FILTERS: [Filter, string][] = [["all", "All open"], ["reply", "Needs reply"], ["waiting", "Waiting"], ["active", "In progress"], ["mine", "Mine"], ["ai", "With AI"]];
 
   return (
-    <div className="split">
-      <aside className="field" style={{ gap: 16 }}>
-        <div className="field" style={{ gap: 4 }}>
-          <span className="label">Maintenance queue</span>
-          <h1>{rows === null ? "Loading…" : waiting.length ? `${waiting.length} waiting for a technician` : "Queue is clear"}</h1>
-        </div>
-        <div className="kpis">
-          <div className="kpi"><b>{waiting.length}</b><span>In queue</span></div>
-          <div className="kpi"><b>{active.length}</b><span>In progress{mine ? ` · ${mine} yours` : ""}</span></div>
-          <div className="kpi"><b>{stats?.fixed_by_ai ?? "–"}</b><span>Fixed by AI help, 30 days</span></div>
-          <div className="kpi"><b>{stats?.avg_rating ?? "–"}</b><span>Average rating</span></div>
-        </div>
-        <div className="seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
-          <button aria-pressed={view === "open"} onClick={() => setView("open")}>Open</button>
-          <button aria-pressed={view === "closed"} onClick={() => setView("closed")}>Closed</button>
+    <div className={`ib${selected ? " has-job" : ""}`}>
+      <aside className="ib-list">
+        <div className="ib-head">
+          <div className="row" style={{ alignItems: "baseline" }}>
+            <h1>Inbox</h1>
+            <div className="ios-seg" role="group" aria-label="Show" style={{ marginLeft: "auto" }}>
+              <button aria-pressed={view === "open"} onClick={() => setView("open")}>Open</button>
+              <button aria-pressed={view === "closed"} onClick={() => setView("closed")}>Closed</button>
+            </div>
+          </div>
+          {view === "open" && <div className="ib-stats">
+            <span><b>{counts.waiting}</b> waiting</span><span><b>{counts.active}</b> in progress</span>
+            <span><b>{stats?.fixed_by_ai ?? "–"}</b> fixed by AI <small>30d</small></span><span><b>{stats?.avg_rating ?? "–"}</b>★ rating</span>
+          </div>}
+          <div className="ios-search">
+            <Glyph d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" size={16} />
+            <input type="search" aria-label="Search jobs" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs, guests, properties" />
+          </div>
+          {view === "open" && <div className="ib-filters" role="group" aria-label="Filter">
+            {FILTERS.map(([k, l]) => (
+              <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={k === "reply" && counts.reply ? "hot" : ""}>
+                {l}{counts[k] ? <span className="n">{counts[k]}</span> : null}
+              </button>
+            ))}
+          </div>}
         </div>
         {err && <p className="callout">{err}</p>}
-        {rows && view === "open" && <>
-          {group("Waiting", waiting, "Nothing waiting. Escalated issues appear here, emergencies first.")}
-          {group("In progress", active, "No jobs in progress.")}
-          {group("Guest trying AI help", withAi, "No guests are troubleshooting right now.")}
-        </>}
-        {rows && view === "closed" && group("Closed", rows, "Closed jobs appear here.")}
+        {rows === null ? <p className="muted ib-empty">Loading…</p> : shown.length === 0 ? (
+          <div className="ib-empty"><span className="ib-empty-ic">✓</span><b>{q ? "No matches" : view === "closed" ? "No closed jobs yet" : filter === "reply" ? "All caught up" : "Nothing here"}</b>
+            <span className="muted small">{q ? "Try another word." : view === "open" ? "New reports appear here as soon as guests send them." : "Fixed jobs appear here."}</span></div>
+        ) : (
+          <div className="ib-rows" role="list">
+            {shown.map((r) => <Item key={r.id} r={r} me={me} current={r.id === selected} onClick={() => select(r.id)} />)}
+          </div>
+        )}
+        <p className="muted small ib-keys">Tip: press <kbd>J</kbd> / <kbd>K</kbd> to move between jobs.</p>
       </aside>
-      <section style={{ minWidth: 0 }}>
-        {selected ? <JobDetail key={selected} id={selected} me={me} onChange={load} />
-          : <div className="empty">Select a job to see the photos, the AI conversation and the guest&apos;s access details, and to chat with the guest.</div>}
+      <section className="ib-detail">
+        {selected ? <JobDetail key={selected} id={selected} me={me} onChange={load} onClose={() => select(null)} />
+          : <div className="ib-none"><span className="ios-icon" style={{ background: "#0b2a17", width: 64, height: 64 }}><Glyph d="M4 5h16v11H8l-4 4z" size={32} /></span>
+              <b>Choose a job</b><span className="muted">See the photos, what the guest tried, and reply. Replies are translated for the guest.</span></div>}
       </section>
     </div>
   );
 }
 
-function Item({ r, current, onClick }: { r: Row; current: boolean; onClick: () => void }) {
+function Item({ r, me, current, onClick }: { r: Row; me: Me; current: boolean; onClick: () => void }) {
+  const when = r.status === "escalated" && r.escalated_at ? waited(r.escalated_at) : ago(r.last_at ?? r.closed_at ?? r.updated_at);
+  const preview = r.last_text ? `${r.last_role === "guest" ? "" : r.last_role === "ai" ? "Assistant: " : r.last_role === "staff" ? "Team: " : ""}${r.last_text}` : r.guest_name;
   return (
-    <button className={`item ${r.status === "fixed" || r.status === "resolved" ? "" : r.severity}`} aria-current={current} onClick={onClick}>
-      <span className="t">{r.title}</span>
-      <span className={`pill s-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-      <span className="m">
-        <span className="mono">{ticket(r.ref)}</span><span>{r.property}</span>
-        {r.severity !== "routine" && <span className={`pill sev-${r.severity}`}>{r.severity === "emergency" ? "Emergency" : "Urgent"}</span>}
-        {r.assigned_name && <span>{r.assigned_name.split(" ")[0]}</span>}
-        <span>{r.status === "escalated" && r.escalated_at ? `waiting ${waited(r.escalated_at)}` : ago(r.closed_at ?? r.updated_at)}</span>
-        {r.rating && <span>{"★".repeat(r.rating)}</span>}
+    <button role="listitem" className={`ib-row${r.needs_reply ? " unread" : ""}`} aria-current={current} onClick={onClick}>
+      <span className="ib-av"><CatIcon category={r.category} />{r.severity !== "routine" && r.status !== "fixed" && r.status !== "resolved" && <span className={`ib-sev ${r.severity}`} title={r.severity} />}</span>
+      <span className="ib-main">
+        <span className="ib-l1"><b>{r.title}</b><time>{when}</time></span>
+        <span className="ib-l2">{r.property} · {r.guest_name}{r.guest_lang && r.guest_lang !== "en" ? ` · ${langName(r.guest_lang)}` : ""}</span>
+        <span className="ib-l3">{preview}</span>
+        <span className="ib-l4">
+          <span className={`ios-pill st-${r.status}`}>{SHORT_STATUS[r.status] ?? r.status}</span>
+          {r.severity === "emergency" && <span className="ios-pill red">Emergency</span>}
+          {r.severity === "urgent" && <span className="ios-pill amber">Urgent</span>}
+          {r.assigned_name && <span className="ios-pill plain">{r.assigned_tech_id === me.id ? "You" : r.assigned_name.split(" ")[0]}</span>}
+          {r.photo_count > 0 && <span className="ios-pill plain">{r.photo_count} photo{r.photo_count > 1 ? "s" : ""}</span>}
+          {r.rating && <span className="ios-pill plain">{"★".repeat(r.rating)}</span>}
+        </span>
       </span>
+      {r.needs_reply && <span className="ib-dot" aria-label="Needs a reply" />}
     </button>
   );
 }
 
-function JobDetail({ id, me, onChange }: { id: string; me: Me; onChange: () => void }) {
+function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange: () => void; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [team, setTeam] = useState<Tech[]>([]);
   const [err, setErr] = useState("");
   const [actionErr, setActionErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
-  const [assignTo, setAssignTo] = useState("");
   const [fixing, setFixing] = useState(false);
+  const [info, setInfo] = useState(false);
+  const chatEnd = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const seen = useRef(0);
 
   const load = useCallback(async () => {
     try { const r = await api<{ issue: Detail }>(`/api/staff/issues/${id}`); setD(r.issue); setErr(""); }
     catch (e) { setErr((e as Error).message); }
   }, [id]);
   useEffect(() => { load(); api<{ team: Tech[] }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active))).catch(() => {}); return poll(load, 5000); }, [load]);
+  useEffect(() => {
+    const n = d?.messages.length ?? 0;
+    // Keep the newest message in view inside the chat pane (not the whole page).
+    if (n !== seen.current) { seen.current = n; const el = chatEnd.current?.parentElement; if (el && el.scrollHeight > el.clientHeight) el.scrollTo({ top: el.scrollHeight }); }
+  }, [d?.messages.length]);
 
   async function act(path: string, body?: unknown, form?: FormData) {
     setBusy(true); setActionErr("");
@@ -132,96 +211,132 @@ function JobDetail({ id, me, onChange }: { id: string; me: Me; onChange: () => v
     catch (e) { setActionErr((e as Error).message); return false; }
     finally { setBusy(false); }
   }
+  async function send(t = text.trim()) {
+    if (!t) return;
+    setText("");
+    if (!(await act("messages", { text: t }))) setText(t);
+  }
 
   if (err && !d) return <p className="callout">{err}</p>;
-  if (!d) return <p className="muted">Loading job…</p>;
+  if (!d) return <div className="ib-none"><span className="spin" /></div>;
 
   const closed = d.status === "fixed" || d.status === "resolved";
   const report = d.photos.filter((p) => p.kind === "report");
   const after = d.photos.filter((p) => p.kind === "fix");
   const alertsSent = d.alerts.filter((a) => a.status === "sent").length;
   const alertsFailed = d.alerts.filter((a) => a.status === "failed").length;
+  const mineJob = d.assignedTechId === me.id;
+  const stage = closed ? "closing" : d.status === "assigned" || d.status === "on_the_way" ? "active" : "waiting";
+  const replies = QUICK_REPLIES.filter((r) => r.when === "any" || r.when === stage || (stage === "active" && r.when === "closing"));
+
+  // The one obvious next step for this job.
+  const next = closed ? null
+    : !d.assignedTechId || d.status === "escalated" || d.status === "troubleshooting" ? { label: mineJob ? "Start job" : "Take this job", run: () => act("assign", { techId: me.id }) }
+    : d.status === "assigned" ? { label: "I'm on the way", run: () => act("status", { status: "on_the_way" }) }
+    : { label: "Mark fixed", run: async () => { setFixing(true); return true; } };
+
+  const facts = (
+    <div className="ib-info">
+      <div className="ios-group">
+        <div className="ios-cell guest"><span className="ib-avatar">{initials(d.guestName)}</span>
+          <span className="grow"><b>{d.guestName}</b><span className="muted small">{d.lang !== "en" ? `Writes in ${langName(d.lang)} · auto-translated` : "Guest"}</span></span></div>
+        {d.guestPhone && <div className="ios-cell actions">
+          <a className="ios-act" href={`tel:${tel(d.guestPhone)}`}><Glyph d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /> Call</a>
+          <a className="ios-act" href={`sms:${tel(d.guestPhone)}`}><Glyph d="M4 5h16v11H8l-4 4z" /> Text</a>
+          <span className="muted small grow" style={{ textAlign: "right" }}>{d.guestPhone}</span>
+        </div>}
+      </div>
+      <div className="ios-group">
+        <div className="ios-cell"><span className="k">Property</span><span className="v">{d.property}{d.city ? `, ${d.city}` : ""}</span></div>
+        <div className="ios-cell"><span className="k">Reported</span><span className="v">{ago(d.createdAt)}{d.status === "escalated" && d.escalatedAt ? ` · waiting ${waited(d.escalatedAt)}` : ""}</span></div>
+        {d.entryPermission && <div className="ios-cell"><span className="k">Entry</span><span className="v"><b>{d.entryPermission}</b></span></div>}
+        {d.availability && <div className="ios-cell"><span className="k">When suits</span><span className="v">{d.availability}</span></div>}
+        <div className="ios-cell"><span className="k">Category</span><span className="v">{d.category}</span></div>
+        <div className="ios-cell"><span className="k">Ticket</span><span className="v mono">{ticket(d.ref)}</span></div>
+        <div className="ios-cell"><span className="k">Alerts</span><span className="v">{d.alerts.length ? `${alertsSent} sent${alertsFailed ? `, ${alertsFailed} failed` : ""}${d.alerts.every((a) => a.status === "skipped") ? " (texts not set up)" : ""}` : "None yet"}</span></div>
+      </div>
+      {!closed && <div className="ios-group">
+        <label className="ios-cell" htmlFor="assign"><span className="k">Assigned to</span>
+          <select id="assign" className="ios-select" value={d.assignedTechId ?? ""} disabled={busy} onChange={(e) => e.target.value && act("assign", { techId: e.target.value })}>
+            <option value="" disabled>Nobody yet</option>
+            {team.map((t) => <option key={t.id} value={t.id}>{t.id === me.id ? "Me" : t.name} · {t.open_jobs} open</option>)}
+          </select></label>
+        {(d.status === "assigned" || d.status === "on_the_way") && <button className="ios-cell link" disabled={busy} onClick={() => act("status", { status: "escalated" })}>Put back in the queue</button>}
+        {next?.label !== "Mark fixed" && <button className="ios-cell link good" disabled={busy} onClick={() => setFixing(true)}>Mark fixed…</button>}
+      </div>}
+      {(report.length > 0 || (d.videos ?? []).length > 0) && <div className="ios-group pad">
+        <span className="k">From the guest</span>
+        {report.length > 0 && <div className="ib-photos">{report.map((p, i) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`Guest photo ${i + 1}`} /></a>)}</div>}
+        <Videos videos={d.videos ?? []} label="Guest video" />
+      </div>}
+    </div>
+  );
 
   return (
-    <div className="field" style={{ gap: 14 }}>
-      <section className="panel">
-        <div className="row">
-          <span className="mono muted">{ticket(d.ref)}</span>
-          <span className="muted">{d.property}{d.city ? `, ${d.city}` : ""}</span>
-          <span className="muted">{d.category}</span>
-          <span className={`pill sev-${d.severity}`}>{d.severity[0].toUpperCase() + d.severity.slice(1)}</span>
-          <span className={`pill s-${d.status}`} style={{ marginLeft: "auto" }}>{STATUS_LABEL[d.status]}</span>
+    <div className="ib-job">
+      <header className="ib-bar">
+        <button className="ib-back" onClick={onClose} aria-label="Back to inbox">‹ Inbox</button>
+        <CatIcon category={d.category} size={36} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <h2>{d.title}</h2>
+          <span className="muted small">{d.property} · {d.guestName}</span>
         </div>
-        <h2>{d.title}</h2>
-        <dl className="facts">
-          <dt>Guest</dt><dd>{d.guestName}{d.lang !== "en" ? ` · writes in ${langName(d.lang)}` : ""}</dd>
-          {d.guestPhone && <><dt>Phone</dt><dd><a href={`tel:${d.guestPhone}`}>{d.guestPhone}</a></dd></>}
-          <dt>Reported</dt><dd>{ago(d.createdAt)}{d.status === "escalated" && d.escalatedAt ? ` · waiting ${waited(d.escalatedAt)}` : ""}</dd>
-          {d.entryPermission && <><dt>Entry</dt><dd><b>{d.entryPermission}</b></dd></>}
-          {d.availability && <><dt>When suits</dt><dd>{d.availability}</dd></>}
-          {d.assignedName && <><dt>Assigned to</dt><dd>{d.assignedName}</dd></>}
-          <dt>Alerts</dt><dd>{d.alerts.length ? `${alertsSent} sent${alertsFailed ? `, ${alertsFailed} failed` : ""}${d.alerts.every((a) => a.status === "skipped") ? " (Twilio not set up)" : ""}` : "None yet"}</dd>
-        </dl>
-        {report.length > 0 && <div className="photos">{report.map((p, i) => <a key={p.id} className="ph" href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`Guest photo ${i + 1}`} /></a>)}</div>}
-        <Videos videos={d.videos ?? []} label="Guest video" />
+        <span className={`ios-pill st-${d.status}`}>{STATUS_LABEL[d.status]}</span>
+        {d.severity !== "routine" && !closed && <span className={`ios-pill ${d.severity === "emergency" ? "red" : "amber"}`}>{d.severity === "emergency" ? "Emergency" : "Urgent"}</span>}
+        <button className="ib-info-btn" aria-pressed={info} onClick={() => setInfo(!info)}>Details</button>
+        {next && <button className="ios-btn" disabled={busy} onClick={next.run}>{next.label}</button>}
+      </header>
+      {actionErr && <p className="callout">{actionErr}</p>}
 
-        {!closed && (
-          <div className="field" style={{ gap: 10 }}>
-            <div className="row">
-              <select aria-label="Assign to" value={assignTo} onChange={(e) => setAssignTo(e.target.value)} style={{ flex: "1 1 200px", width: "auto" }}>
-                <option value="">Assign to…</option>
-                {team.map((t) => <option key={t.id} value={t.id}>{t.name}{t.id === me.id ? " (me)" : ""} · {t.open_jobs} open</option>)}
-              </select>
-              <button className="btn" disabled={busy || !assignTo} onClick={async () => { if (await act("assign", { techId: assignTo })) setAssignTo(""); }}>Assign</button>
-              {d.assignedTechId !== me.id && <button className="btn primary" disabled={busy} onClick={() => act("assign", { techId: me.id })}>Take this job</button>}
-            </div>
-            <div className="row">
-              {d.status === "assigned" && <button className="btn warn" disabled={busy} onClick={() => act("status", { status: "on_the_way" })}>On the way</button>}
-              {!fixing && <button className="btn good" disabled={busy} onClick={() => setFixing(true)}>Mark fixed…</button>}
-              {(d.status === "assigned" || d.status === "on_the_way") && <button className="btn small" disabled={busy} onClick={() => act("status", { status: "escalated" })}>Back to queue</button>}
-            </div>
+      <div className={`ib-body${info ? " show-info" : ""}`}>
+        <div className="ib-convo">
+          {fixing && !closed && <FixForm busy={busy} onCancel={() => setFixing(false)} onSubmit={async (form) => { if (await act("fix", undefined, form)) setFixing(false); }} />}
+          {closed && (
+            <section className="ios-card done">
+              <b>{d.status === "resolved" ? "Fixed by the guest with AI help" : "Fixed"}{d.closedAt ? ` · ${ago(d.closedAt)}` : ""}</b>
+              {d.fixNote && <p style={{ whiteSpace: "pre-wrap" }}>{d.fixNote}</p>}
+              {(d.fixParts || d.fixCost) && <p className="muted small">{d.fixParts && <>Parts: {d.fixParts}</>}{d.fixParts && d.fixCost && " · "}{d.fixCost && <>Cost: {Number(d.fixCost).toFixed(2)}</>}</p>}
+              {after.length > 0 && <div className="ib-photos">{after.map((p, i) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`After photo ${i + 1}`} /></a>)}</div>}
+              <p>{d.rating ? <>Guest rating <b style={{ color: "#f5a400" }}>{"★".repeat(d.rating)}</b>{d.ratingComment ? ` “${d.ratingComment}”` : ""}</> : <span className="muted">Not rated yet.</span>}</p>
+              <button className="ios-btn ghost" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => act("status", { status: "escalated" })}>Reopen</button>
+            </section>
+          )}
+          <div className="ib-chat" aria-live="polite">
+            <div className="ib-day">Reported {ago(d.createdAt)}</div>
+            <div className="bub them"><div className="who">{d.guestName}</div>{d.descriptionEn ?? d.description}
+              {report.length > 0 && <div className="ib-photos in">{report.slice(0, 4).map((p, i) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`Guest photo ${i + 1}`} /></a>)}</div>}
+              {d.descriptionEn && <details><summary>Original ({langName(d.lang)})</summary>{d.title}{"\n\n"}{d.description}</details>}</div>
+            {d.messages.map((m) => {
+              if (m.role === "system") return <div key={m.id} className="ib-day">{m.text} · {ago(m.at)}</div>;
+              const mine = m.role === "staff" && m.techId === me.id;
+              const cls = mine ? "me" : m.role === "ai" ? "ai" : m.role === "staff" ? "team" : "them";
+              const who = mine ? null : m.role === "ai" ? "TrustiHost assistant" : m.role === "staff" ? (m.who ?? "Team") : d.guestName;
+              return <div key={m.id} className={`bub ${cls}`}>{who && <div className="who">{who}</div>}{m.text}
+                {m.original && <details><summary>Original ({langName(d.lang)})</summary>{m.original}</details>}
+                <time>{ago(m.at)}</time></div>;
+            })}
+            {d.aiPending && <div className="bub ai"><div className="who">TrustiHost assistant</div><span className="typing"><i /><i /><i /></span></div>}
+            <div ref={chatEnd} />
           </div>
-        )}
-        {actionErr && <p className="callout">{actionErr}</p>}
-      </section>
-
-      {fixing && !closed && <FixForm busy={busy} onCancel={() => setFixing(false)} onSubmit={async (form) => { if (await act("fix", undefined, form)) setFixing(false); }} />}
-
-      {closed && (
-        <section className="panel">
-          <h3>{d.status === "resolved" ? "Fixed by the guest with AI help" : "Proof of fix"}</h3>
-          {d.fixNote && <p style={{ whiteSpace: "pre-wrap" }}>{d.fixNote}</p>}
-          {(d.fixParts || d.fixCost) && <dl className="facts">{d.fixParts && <><dt>Parts</dt><dd>{d.fixParts}</dd></>}{d.fixCost && <><dt>Cost</dt><dd>{Number(d.fixCost).toFixed(2)}</dd></>}</dl>}
-          {after.length > 0 && <div className="photos">{after.map((p, i) => <a key={p.id} className="ph" href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={`After photo ${i + 1}`} /><span className="tag">After</span></a>)}</div>}
-          <p>{d.rating ? <>Guest rating: <b style={{ color: "var(--amber)" }}>{"★".repeat(d.rating)}</b>{d.ratingComment ? ` “${d.ratingComment}”` : ""}</> : <span className="muted">The guest hasn&apos;t rated this yet.</span>}</p>
-          <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => act("status", { status: "escalated" })}>Reopen</button>
-        </section>
-      )}
-
-      <section className="panel">
-        <h3>Conversation</h3>
-        <div className="chat" aria-live="polite">
-          <div className="msg other"><div className="who">{d.guestName} · report</div>{d.descriptionEn ?? d.description}
-            {d.descriptionEn && <details><summary>Original ({langName(d.lang)})</summary>{d.title}{"\n\n"}{d.description}</details>}</div>
-          {d.messages.map((m) => {
-            if (m.role === "system") return <div key={m.id} className="msg sys">{m.text} · {ago(m.at)}</div>;
-            const mine = m.role === "staff" && m.techId === me.id;
-            const cls = mine ? "me" : m.role === "ai" ? "ai" : m.role === "staff" ? "staff" : "other";
-            const who = mine ? "You" : m.role === "ai" ? "TrustiHost assistant" : m.role === "staff" ? `${m.who ?? "Team"} · Maintenance` : d.guestName;
-            return <div key={m.id} className={`msg ${cls}`}><div className="who">{who} · {ago(m.at)}</div>{m.text}
-              {m.original && <details><summary>Original ({langName(d.lang)})</summary>{m.original}</details>}</div>;
-          })}
-          {d.aiPending && <div className="msg ai"><div className="who">TrustiHost assistant</div><span className="row" style={{ gap: 8 }}><span className="spin" /> Replying…</span></div>}
+          {!closed && (
+            <div className="ib-compose">
+              <div className="ib-quick" role="group" aria-label="Quick replies">
+                {replies.map((r) => <button key={r.label} disabled={busy} title={r.text} onClick={() => { setText(r.text); box.current?.focus(); }}>{r.label}</button>)}
+              </div>
+              <div className="ib-input">
+                <textarea ref={box} aria-label="Message the guest" rows={1} maxLength={2000} value={text}
+                  onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; }}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+                  placeholder={d.lang !== "en" ? `Message ${d.guestName.split(" ")[0]} (sent in ${langName(d.lang)})` : `Message ${d.guestName.split(" ")[0]}`} />
+                <button className="ib-send" aria-label="Send" disabled={busy || !text.trim()} onClick={() => send()}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-        {!closed && (
-          <div className="composer">
-            <div className="grow"><textarea aria-label="Message the guest" rows={1} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
-              onKeyDown={async (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const t = text.trim(); if (t) { setText(""); if (!(await act("messages", { text: t }))) setText(t); } } }}
-              placeholder={d.lang !== "en" ? `Message the guest (translated into ${langName(d.lang)})…` : "Message the guest…"} /></div>
-            <button className="btn primary" disabled={busy || !text.trim()} onClick={async () => { const t = text.trim(); setText(""); if (!(await act("messages", { text: t }))) setText(t); }}>Send</button>
-          </div>
-        )}
-      </section>
+        {facts}
+      </div>
     </div>
   );
 }
@@ -230,7 +345,7 @@ function FixForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => 
   const [note, setNote] = useState(""); const [parts, setParts] = useState(""); const [cost, setCost] = useState("");
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]); const [err, setErr] = useState("");
   return (
-    <section className="panel">
+    <section className="ios-card">
       <h3>Proof of fix</h3>
       <div className="field"><label htmlFor="fx-note">What did you do?</label><textarea id="fx-note" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Replaced the shower cartridge, tested hot water for 5 minutes." /></div>
       <div className="row">

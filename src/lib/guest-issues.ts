@@ -16,13 +16,13 @@ export type Problem = {
   /** For emergencies: what to do right now, before anything else. */
   safety?: string[];
 };
-export type Area = { key: string; label: string; category: string; icon: string; problems: Problem[] };
+export type Area = { key: string; tint: string; label: string; category: string; icon: string; problems: Problem[] };
 
 const other = (what: string): Problem => ({ key: "other", label: `Something else ${what}` });
 
 export const AREAS: Area[] = [
   {
-    key: "wifi", label: "Wi-Fi & internet", category: "Wi-Fi & TV",
+    key: "wifi", tint: "#0a84ff", label: "Wi-Fi & internet", category: "Wi-Fi & TV",
     icon: "M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M2 9.5a14.5 14.5 0 0 1 20 0M12 19h.01",
     problems: [
       { key: "no-signal", label: "No Wi-Fi network showing", tips: ["Find the router. Its lights should be on. If they're all off, check it's plugged in and switched on at the wall.", "Switch the router off at the wall, wait 30 seconds, then switch it back on.", "Give it 3 minutes to start up, then look for the network again."] },
@@ -33,7 +33,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "tv", label: "TV & entertainment", category: "Wi-Fi & TV",
+    key: "tv", tint: "#5e5ce6", label: "TV & entertainment", category: "Wi-Fi & TV",
     icon: "M3.5 7.5h17v11h-17zM8.5 3.5l3.5 4 3.5-4",
     problems: [
       { key: "wont-turn-on", label: "TV won't turn on", tips: ["Check it's switched on at the wall socket.", "Press the power button on the TV itself (usually underneath or on the back, bottom right).", "Try new batteries in the remote, if there are spares."] },
@@ -45,7 +45,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "heating", label: "Heating & hot water", category: "Heating & cooling",
+    key: "heating", tint: "#ff6b2c", label: "Heating & hot water", category: "Heating & cooling",
     icon: "M12 3.5v10M9.5 6.5V14a3.5 3.5 0 1 0 5 0V6.5a2.5 2.5 0 0 0-5 0z",
     problems: [
       { key: "no-heating", label: "No heating", tips: ["Check the thermostat is set higher than the room temperature, e.g. 21°C.", "Check the heating timer or programme is on (some boilers have a separate heating dial).", "Look at the boiler's pressure gauge: it should read between 1 and 1.5."] },
@@ -58,7 +58,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "kitchen", label: "Kitchen & appliances", category: "Appliances",
+    key: "kitchen", tint: "#f59e0b", label: "Kitchen & appliances", category: "Appliances",
     icon: "M5 10h14v9.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM4 10h16M9 6.5l1-3h4l1 3",
     problems: [
       { key: "oven-hob", label: "Oven or hob not working", tips: ["Check the switch on the wall next to the cooker is on (often a large red switch).", "Some ovens need the clock set before they'll heat. Try pressing the clock or Auto button."] },
@@ -71,7 +71,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "bathroom", label: "Bathroom & toilet", category: "Plumbing",
+    key: "bathroom", tint: "#14a3c7", label: "Bathroom & toilet", category: "Plumbing",
     icon: "M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V5.5a2 2 0 0 1 4 0M8 19l-1 2M16 19l1 2",
     problems: [
       { key: "wont-flush", label: "Toilet won't flush", tips: ["Lift the cistern lid and check the chain or lever is connected to the flush.", "Press the flush firmly and hold it for a second."] },
@@ -86,7 +86,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "leaks", label: "Leaks, water & damp", category: "Plumbing",
+    key: "leaks", tint: "#2f6fed", label: "Leaks, water & damp", category: "Plumbing",
     icon: "M12 3.5c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z",
     problems: [
       { key: "burst", label: "Water pouring out, or a burst pipe", level: "emergency",
@@ -98,7 +98,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "power", label: "Power & lights", category: "Electrical",
+    key: "power", tint: "#e8a100", label: "Power & lights", category: "Electrical",
     icon: "M13 3 5 13.5h6l-1 7.5 8-10.5h-6z",
     problems: [
       { key: "no-power", label: "No power anywhere", level: "urgent", tips: ["Find the fuse box (often in a hallway cupboard or under the stairs).", "If a switch has flipped down, unplug everything you've just used, then push the switch back up.", "If it keeps tripping, leave it off and tell us what was plugged in."] },
@@ -110,7 +110,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "access", label: "Doors, locks & keys", category: "Doors & locks",
+    key: "access", tint: "#8d6e4c", label: "Doors, locks & keys", category: "Doors & locks",
     icon: "M14.5 9.5a4 4 0 1 1-1.2-2.8M13.3 6.7 20 13.5l-2 2-1.5-1.5-1.5 1.5-1.5-1.5",
     problems: [
       { key: "locked-out", label: "Locked out or can't get in", level: "urgent", tips: ["Check your check-in message for the door code or key safe details.", "For smart locks, make sure you're using the code for today's date."] },
@@ -122,7 +122,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "safety", label: "Safety & alarms", category: "Other",
+    key: "safety", tint: "#ff3b30", label: "Safety & alarms", category: "Other",
     icon: "M12 3.5 4.5 6.5v5c0 4.5 3.2 8 7.5 9 4.3-1 7.5-4.5 7.5-9v-5z",
     problems: [
       { key: "gas", label: "Smell of gas", category: "Heating & cooling", level: "emergency",
@@ -137,7 +137,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "furniture", label: "Beds & furniture", category: "Other",
+    key: "furniture", tint: "#a95fd6", label: "Beds & furniture", category: "Other",
     icon: "M3.5 18v-7.5h17V18M3.5 14.5h17M6.5 10.5V8a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 12.5 8v2.5",
     problems: [
       { key: "bed", label: "Bed broken or uncomfortable" },
@@ -148,7 +148,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "cleaning", label: "Cleaning & supplies", category: "Other",
+    key: "cleaning", tint: "#2fb55a", label: "Cleaning & supplies", category: "Other",
     icon: "M11 3.5 12.6 8l4.4 1.6-4.4 1.6L11 15.5l-1.6-4.3L5 9.6 9.4 8zM18 4.5h.01M17 16l1 2.5 2.5 1-2.5 1L17 23",
     problems: [
       { key: "not-clean", label: "Wasn't clean when I arrived" },
@@ -159,7 +159,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "outdoor", label: "Outdoors, hot tub & parking", category: "Other",
+    key: "outdoor", tint: "#0f9d76", label: "Outdoors, hot tub & parking", category: "Other",
     icon: "M4 20.5h16M7 20.5V13M17 20.5V10M12 20.5V6.5M9 9.5l3-3 3 3",
     problems: [
       { key: "hot-tub", label: "Hot tub not heating or working", tips: ["Check the lid is fully on: hot tubs heat slowly with the lid off.", "Check the control panel for an error code and take a photo of it."] },
@@ -168,8 +168,12 @@ export const AREAS: Area[] = [
       other("outside"),
     ],
   },
-  { key: "other", label: "Something else", category: "Other", icon: "M4.5 18.5V6a1.5 1.5 0 0 1 1.5-1.5h12A1.5 1.5 0 0 1 19.5 6v8.5A1.5 1.5 0 0 1 18 16H8z", problems: [] },
+  { key: "other", tint: "#6b7280", label: "Something else", category: "Other", icon: "M4.5 18.5V6a1.5 1.5 0 0 1 1.5-1.5h12A1.5 1.5 0 0 1 19.5 6v8.5A1.5 1.5 0 0 1 18 16H8z", problems: [] },
 ];
 
 export const areaByKey = (k: string) => AREAS.find((a) => a.key === k);
 export const categoryFor = (a: Area, p?: Problem) => p?.category ?? a.category;
+
+/** Icon and colour for each of the team's categories, for the queue. */
+const CATEGORY_AREA: Record<string, string> = { Plumbing: "bathroom", Electrical: "power", "Heating & cooling": "heating", Appliances: "kitchen", "Wi-Fi & TV": "wifi", "Doors & locks": "access", Other: "other" };
+export const categoryLook = (c: string) => areaByKey(CATEGORY_AREA[c] ?? "other") ?? AREAS[AREAS.length - 1];

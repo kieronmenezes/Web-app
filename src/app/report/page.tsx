@@ -104,7 +104,7 @@ export default function ReportHome() {
     <>
       <Header />
       <main className="wrap">
-        <div className="col">
+        <div className="col ios find-page">
           <div className="hero-band">
             <span className="label">Guest support</span>
             <h1>Something not working at your stay?</h1>
