@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 import AppShell from "./AppShell";
 import { api } from "./client";
 import { isAppMode } from "./app-mode";
 
-export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
@@ -31,6 +31,18 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const [justSignedIn, setJustSignedIn] = useState(false);
   useEffect(() => { if (justSignedIn && state?.me?.is_owner && state.me.is_admin && path === "/staff") window.location.replace("/owner"); }, [justSignedIn, state, path]);
 
+  // A cleaner who works for several hosts: a link with ?as=<their login at that host> moves them to that host first.
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => {
+    const me = state?.me;
+    const as = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("as") : null;
+    if (!me || !as) return;
+    const clean = () => { const u = new URL(window.location.href); u.searchParams.delete("as"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); };
+    if (as === me.id || !me.links?.includes(as)) { clean(); return; }
+    setSwitching(true);
+    api("/api/staff/switch", { body: { id: as } }).then(() => { clean(); return refresh(); }).finally(() => setSwitching(false));
+  }, [state, refresh]);
+
   // Inside the iPhone app, signing in happens on the app's own screen (mobile number and texted code).
   const toApp = !!state && !state.me && !state.needsSetup && isAppMode();
   useEffect(() => { if (toApp) window.location.replace(`/app?next=${encodeURIComponent(path)}`); }, [toApp, path]);
@@ -40,6 +52,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
   if (toApp) return <main className="ap"><p className="ap-wait">Opening…</p></main>;
+  if (switching) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening…</p></div></main></>;
   if (lockedOut) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening your cleans…</p></div></main></>;
   if (state.me && state.services && state.account) {
     if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">
@@ -50,7 +63,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
     return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</AppShell>;
+      : <Fragment key={state.me.id}>{children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</Fragment>}</AppShell>;
   }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
 }

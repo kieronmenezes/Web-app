@@ -17,6 +17,8 @@ create table if not exists push_devices (
   last_seen timestamptz not null default now()
 );
 create index if not exists push_devices_staff_idx on push_devices(staff_id);
+-- A cleaner who works for several hosts gets every host's notifications on the same phone.
+alter table push_devices add column if not exists also uuid[] not null default '{}';
 `;
 let ready: Promise<unknown> | null = null;
 async function pushDb() {
@@ -28,21 +30,21 @@ async function pushDb() {
 
 export const apnsReady = () => !!(process.env.APNS_KEY && process.env.APNS_KEY_ID && process.env.APNS_TEAM_ID && process.env.APNS_BUNDLE_ID);
 
-export async function registerDevice(staffId: string, token: string, platform: string) {
+export async function registerDevice(staffId: string, token: string, platform: string, also: string[] = []) {
   const s = await pushDb();
-  await s`insert into push_devices (token, staff_id, platform) values (${token}, ${staffId}, ${platform})
-    on conflict (token) do update set staff_id = excluded.staff_id, platform = excluded.platform, last_seen = now()`;
+  await s`insert into push_devices (token, staff_id, platform, also) values (${token}, ${staffId}, ${platform}, ${also})
+    on conflict (token) do update set staff_id = excluded.staff_id, platform = excluded.platform, also = excluded.also, last_seen = now()`;
 }
 export async function forgetDevice(staffId: string, token: string) {
   const s = await pushDb();
-  await s`delete from push_devices where token = ${token} and staff_id = ${staffId}`;
+  await s`delete from push_devices where token = ${token} and (staff_id = ${staffId} or ${staffId} = any(also))`;
 }
 
 /** Which of these people have the app installed (with notifications on). */
 export async function withApp(staffIds: string[]): Promise<Set<string>> {
   if (!staffIds.length) return new Set();
   const s = await pushDb();
-  return new Set((await s<{ staff_id: string }[]>`select distinct staff_id from push_devices where staff_id = any(${staffIds})`).map((r) => r.staff_id));
+  return new Set((await s<{ staff_id: string; also: string[] }[]>`select staff_id, also from push_devices where staff_id = any(${staffIds}) or also && ${staffIds}::uuid[]`).flatMap((r) => [r.staff_id, ...r.also]));
 }
 
 let jwt: { token: string; at: number } | null = null;
@@ -75,7 +77,7 @@ function sendOne(client: http2.ClientHttp2Session, token: string, auth: string, 
 export async function notify(staffIds: string[], msg: { title: string; body: string; url: string; badge?: number }): Promise<number> {
   if (!staffIds.length) return 0;
   const s = await pushDb();
-  const devices = await s<{ token: string }[]>`select token from push_devices where staff_id = any(${staffIds}) and platform = 'ios'`;
+  const devices = await s<{ token: string }[]>`select token from push_devices where (staff_id = any(${staffIds}) or also && ${staffIds}::uuid[]) and platform = 'ios'`;
   if (!devices.length || !apnsReady()) return 0;
   const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
   let sent = 0;

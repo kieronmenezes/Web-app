@@ -8,7 +8,8 @@ import { api, poll, shrinkPhoto } from "@/components/client";
 type Msg = { id: string; sender: string; from_cleaner: boolean; body: string; clean_id: string | null; clean: string | null; photo: string | null; read_at: string | null; created_at: string };
 type Thread = { cleaner: { id: string; name: string; phone: string; app: boolean }; unread: number; last: { body: string; fromCleaner: boolean; at: string } | null };
 type HostData = { side: "host"; threads: Thread[]; messages: Msg[] | null };
-type CleanerData = { side: "cleaner"; host: string; messages: Msg[] };
+type HostThread = { as: string; host: string; unread: number; last: { body: string; fromCleaner: boolean; at: string } | null };
+type CleanerData = { side: "cleaner"; host: string; me: string; messages: Msg[]; hosts: HostThread[] };
 
 const initials = (s: string) => s.replace(/[^\p{L} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 const when = (t: string) => {
@@ -39,13 +40,49 @@ function Messages({ me }: { me: Me }) {
   const host = me.is_admin && !me.cleaning_only;
   const [data, setData] = useState<HostData | CleanerData | null>(null);
   const [err, setErr] = useState("");
+  const openChat = sp.get("open") === "1";
+  const manyHosts = useRef(false);
   const load = useCallback(async () => {
-    try { setData(await api<HostData | CleanerData>(`/api/cleaning/messages${host && c ? `?c=${c}` : ""}`)); setErr(""); window.dispatchEvent(new Event("th:counts")); }
+    // On a phone, a cleaner with several hosts sees the list first: don't mark that host's messages read until they open it.
+    const peek = !host && manyHosts.current && !openChat && window.matchMedia("(max-width: 760px)").matches;
+    try {
+      const d = await api<HostData | CleanerData>(`/api/cleaning/messages${host && c ? `?c=${c}` : peek ? "?read=0" : ""}`);
+      if (d.side === "cleaner") manyHosts.current = d.hosts.length > 1;
+      setData(d); setErr(""); window.dispatchEvent(new Event("th:counts"));
+    }
     catch (e) { setErr((e as Error).message); }
-  }, [host, c]);
+  }, [host, c, openChat]);
   useEffect(() => { load(); return poll(load, 6000); }, [load]);
 
   if (!data) return err ? <p className="callout">{err}</p> : <p className="muted">Loading messages…</p>;
+
+  // A cleaner who works for several hosts: one conversation per host.
+  if (data.side === "cleaner" && data.hosts.length > 1) {
+    return (
+      <div className={`cm-split${openChat ? " has-open" : ""}`}>
+        <aside className="cm-list">
+          <div className="cm-list-head"><h1>Messages</h1></div>
+          {data.hosts.map((h) => (
+            <button key={h.as} className={`cm-thread${h.as === data.me ? " on" : ""}${h.unread ? " unread" : ""}`}
+              onClick={async () => {
+                if (h.as === data.me) return router.replace("/cleaning/messages?open=1", { scroll: false });
+                // Another host: move to the cleaner's login there, then reopen the page as them.
+                try { await api("/api/staff/switch", { body: { id: h.as } }); window.location.assign("/cleaning/messages?open=1"); } catch (e) { setErr((e as Error).message); }
+              }}>
+              <span className="cm-av">{initials(h.host)}</span>
+              <span className="cm-th-main"><span className="cm-th-top"><b>{h.host}</b>{h.last && <small>{when(h.last.at)}</small>}</span>
+                <span className="cm-th-prev">{h.last ? `${h.last.fromCleaner ? "You: " : ""}${h.last.body}` : "No messages yet"}</span></span>
+              {h.unread > 0 && <em className="cm-badge">{h.unread}</em>}
+            </button>
+          ))}
+        </aside>
+        <section className="cm-main">
+          <Chat key={data.me} title={data.host} subtitle="Your host" messages={data.messages} mineIsCleaner quick={CLEANER_QUICK} clean={clean} cleanerId={me.id} onSent={load}
+            back={() => router.replace("/cleaning/messages", { scroll: false })} />
+        </section>
+      </div>
+    );
+  }
 
   if (data.side === "cleaner") return (
     <div className="cm-solo">

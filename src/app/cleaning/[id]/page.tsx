@@ -73,12 +73,12 @@ function Clean({ id, me, services }: { id: string; me: Me; services: Services })
       <Link className="cl-back" href="/cleaning">‹ {me.is_admin ? "Cleaning board" : "My cleans"}</Link>
       {me.is_admin && !me.cleaning_only
         ? c.cleaner_id && c.cleaner_id !== me.id && <Link className="cl-msg" href={`/cleaning/messages?c=${c.cleaner_id}&clean=${c.id}`}>💬 Message {c.cleaner?.split(" ")[0] ?? "cleaner"}</Link>
-        : <Link className="cl-msg" href={`/cleaning/messages?clean=${c.id}`}>💬 Message host</Link>}
+        : <Link className="cl-msg" href={`/cleaning/messages?clean=${c.id}&open=1`}>💬 Message {me.links?.length ? me.account_name : "host"}</Link>}
     </div>
 
     <section className={`cl-hero ${done ? "ready" : running ? "now" : ""}`}>
       <div className="grow">
-        <span className="cl-kicker">{done ? "Guest ready ✓" : running ? "Cleaning now" : "Turnover clean"}</span>
+        <span className="cl-kicker">{me.links?.length ? `${me.account_name} · ` : ""}{done ? "Guest ready ✓" : running ? "Cleaning now" : "Turnover clean"}</span>
         <h1>{d.property.name}</h1>
         <p>{nice(c.scheduled_date)}{d.property.address ? ` · ${d.property.address}` : ""}</p>
         <div className="cl-chips">

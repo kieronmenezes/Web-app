@@ -35,8 +35,8 @@ export function sameCode(phone: string, code: string, stored: string) {
 export async function staffByPhone(phone: string, e164: (s: string) => string | null) {
   const s = await db();
   const tail = phone.replace(/\D/g, "").slice(-9);
-  const rows = await s<{ id: string; phone: string; account_id: string }[]>`
-    select id, phone, account_id from technicians where active and phone <> '' and regexp_replace(phone, '[^0-9]', '', 'g') like ${"%" + tail}
+  const rows = await s<{ id: string; phone: string; account_id: string; cleaning_only: boolean }[]>`
+    select id, phone, account_id, cleaning_only from technicians where active and phone <> '' and regexp_replace(phone, '[^0-9]', '', 'g') like ${"%" + tail}
     order by last_login_at desc nulls last`;
   return rows.filter((r) => e164(r.phone) === phone);
 }

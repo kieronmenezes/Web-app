@@ -1,22 +1,36 @@
 import { db } from "@/lib/db";
-import { checkPassword, startSession } from "@/lib/auth";
+import { checkPassword, hashPrint, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { accountForRequest } from "@/lib/domains";
 
 export const dynamic = "force-dynamic";
 
+const DUMMY = "$2b$11$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali";
+
+/**
+ * Email and password sign-in. A cleaner who works for several hosts has a login at each host under the same email:
+ * every one the password matches is opened together, so they see all their hosts' cleans at once.
+ */
 export const POST = handle(async (req: Request) => {
   const body = await req.json().catch(() => ({}));
   const email = str(body.email, 200, "Email").toLowerCase();
   const password = str(body.password, 200, "Password");
   const s = await db();
-  const [t] = await s<{ id: string; password_hash: string; account_id: string }[]>`select id, password_hash, account_id from technicians where lower(email) = ${email} and active`;
-  // Same message and similar timing whether or not the email exists.
-  const ok = await checkPassword(password, t?.password_hash ?? "$2b$11$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali");
-  if (!t || !ok) bad("That email and password don't match. Check them and try again.", 401);
   const here = await accountForRequest(req);
-  if (here && here.id !== t.account_id) bad(`This sign-in page is for ${here.name}. Sign in at your own TrustiHost address.`, 403);
-  await startSession(t.id, req);
-  await s`update technicians set last_login_at = now() where id = ${t.id}`;
+  const rows = await s<{ id: string; password_hash: string; account_id: string; cleaning_only: boolean }[]>`
+    select id, password_hash, account_id, cleaning_only from technicians where lower(email) = ${email} and active order by last_login_at desc nulls last limit 12`;
+  // Same message and similar timing whether or not the email exists.
+  const ok: (typeof rows)[number][] = [];
+  if (!rows.length) await checkPassword(password, DUMMY);
+  for (const r of rows) if (await checkPassword(password, r.password_hash)) ok.push(r);
+  if (!ok.length) bad("That email and password don't match. Check them and try again.", 401);
+  const mine = here ? ok.filter((r) => r.account_id === here.id) : ok;
+  if (!mine.length) bad(`This sign-in page is for ${here!.name}. Sign in at your own TrustiHost address.`, 403);
+  // A host's own login always wins; otherwise open every cleaning login this password matched.
+  const main = mine.find((r) => !r.cleaning_only);
+  const first = main ?? mine[0];
+  const crew = main ? [] : mine.map((r) => r.id);
+  await startSession(first.id, req, crew.length ? { via: "password", email, ids: crew, fps: [...new Set(mine.map((r) => hashPrint(r.password_hash)))] } : undefined);
+  await s`update technicians set last_login_at = now() where id = ${first.id}`;
   return json({ ok: true });
 });

@@ -4,6 +4,8 @@ import { tenantDb } from "./tenant";
 import { siteOrigin } from "./domains";
 import { twilio, twilioReady } from "./alerts";
 import { translate } from "./ai";
+import { e164 } from "./phone";
+export { e164 };
 
 /**
  * Two-way texting with guests, so they can close the page and still talk to the team.
@@ -12,15 +14,6 @@ import { translate } from "./ai";
  * - They can reply by text: Twilio sends it to /api/sms/inbound and it lands in the same chat.
  * Uses the same Twilio number as the team alerts.
  */
-
-/** A UK-style or international number as +447700900123, or null if it doesn't look like a mobile number. */
-export function e164(raw: string | null | undefined): string | null {
-  let n = (raw || "").replace(/[\s().-]/g, "");
-  if (n.startsWith("00")) n = "+" + n.slice(2);
-  else if (/^0\d{10}$/.test(n)) n = "+44" + n.slice(1);
-  else if (/^44\d{10}$/.test(n)) n = "+" + n;
-  return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
-}
 
 /** Remembers the guest's number for this report, so their text replies reach it. */
 export async function registerGuestThread(issueId: string, accountId: string, phoneRaw: string) {

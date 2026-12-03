@@ -6,6 +6,7 @@ import { db } from "./db";
 import { HttpError, ConfigError } from "./errors";
 import { getAccount, isUsable, syncAccount } from "./billing";
 import { cookieDomain } from "./domains";
+import { e164 } from "./phone";
 export { HttpError, ConfigError };
 
 const COOKIE = "th_staff";
@@ -17,7 +18,20 @@ function secret() {
 }
 const key = () => new TextEncoder().encode(secret());
 
-export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner: boolean; cleaning_only: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner: boolean; cleaning_only: boolean; account_id: string; account_name: string; is_owner: boolean;
+  /** For a cleaner who works for several hosts: their login at each host (this one included). */
+  links?: string[] };
+
+/**
+ * How someone proved who they are when they signed in. A cleaner who works for several hosts has one cleaning-only
+ * login per host; one sign-in opens all of them, but only the ones the proof covers:
+ *  - a texted code proves the mobile number, so every cleaning login with that number;
+ *  - a password proves the logins it was checked against, plus ones later added for the same email that share that password.
+ */
+export type Proof = { via: "phone"; phone: string } | { via: "password"; email: string; ids: string[]; fps: string[] };
+
+/** A fingerprint of a stored password hash, so a sign-in only stretches to logins that had that same password when it happened. */
+export const hashPrint = (hash: string) => createHash("sha256").update(hash).digest("hex");
 
 export async function hashPassword(pw: string) {
   return bcrypt.hash(pw, 11);
@@ -26,8 +40,8 @@ export async function checkPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function startSession(techId: string, req?: Request) {
-  const token = await new SignJWT({ sub: techId })
+export async function startSession(techId: string, req?: Request, proof?: Proof) {
+  const token = await new SignJWT({ sub: techId, ...(proof ? { proof } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
@@ -58,10 +72,45 @@ export async function currentStaff(): Promise<Staff | null> {
     const rows = await s<Staff[]>`
       select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.account_id, a.name as account_name, a.is_owner
       from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
-    return rows[0] ?? null;
+    const me = rows[0] ?? null;
+    if (me?.cleaning_only && payload.proof) {
+      const links = await linkedLogins(payload.proof as Proof);
+      if (links.includes(me.id) && links.length > 1) me.links = links;
+    }
+    return me;
   } catch {
     return null;
   }
+}
+
+/** Every active cleaning-only login the sign-in proof covers, most recently used first. */
+export async function linkedLogins(proof: Proof): Promise<string[]> {
+  const s = await db();
+  if (proof?.via === "phone" && typeof proof.phone === "string") {
+    const tail = proof.phone.replace(/\D/g, "").slice(-9);
+    const rows = await s<{ id: string; phone: string }[]>`select id, phone from technicians
+      where active and cleaning_only and phone <> '' and regexp_replace(phone, '[^0-9]', '', 'g') like ${"%" + tail} order by last_login_at desc nulls last`;
+    return rows.filter((r) => e164(r.phone) === proof.phone).map((r) => r.id);
+  }
+  if (proof?.via === "password" && typeof proof.email === "string" && Array.isArray(proof.ids) && proof.ids.length) {
+    // The logins the password was checked against, plus ones a host added later for this email with that exact password.
+    // Bound to the password as it was at sign-in: if it changes, an older sign-in doesn't stretch to new logins.
+    const fps = Array.isArray(proof.fps) ? proof.fps : [];
+    const rows = await s<{ id: string; password_hash: string }[]>`select id, password_hash from technicians
+      where active and cleaning_only and lower(email) = ${proof.email} order by last_login_at desc nulls last`;
+    return rows.filter((r) => proof.ids.includes(r.id) || fps.includes(hashPrint(r.password_hash))).map((r) => r.id);
+  }
+  return [];
+}
+
+/** Moves a cleaner who works for several hosts to their login at another host, keeping the same sign-in. */
+export async function switchLogin(me: Staff, to: string, req?: Request) {
+  if (!me.links?.includes(to)) throw new HttpError(404, "That host isn't one of yours.");
+  const token = (await cookies()).get(COOKIE)?.value;
+  const { payload } = await jwtVerify(token!, key());
+  await startSession(to, req, payload.proof as Proof);
+  const s = await db();
+  await s`update technicians set last_login_at = now() where id = ${to}`;
 }
 
 /**

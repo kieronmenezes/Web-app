@@ -2368,3 +2368,10 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .cl-person { flex-wrap: wrap }
 .cl-person-acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-left: 50px }
 @media (max-width: 520px) { .cl-person-acts { padding-left: 0 } .cl-person .ios-act { padding: 8px 12px } }
+/* A cleaner who works for several hosts */
+.cl-hosts { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px 0; padding: 0 16px }
+.cl-hosts::-webkit-scrollbar { display: none }
+.cl-hosts button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: 600 .86rem var(--ios-font, system-ui); cursor: pointer }
+.cl-hosts button.on { background: #0f3520; border-color: #0f3520; color: #fff }
+.cl-host { display: inline-block; align-self: flex-start; font: 700 .68rem var(--ios-font, system-ui); letter-spacing: .04em; text-transform: uppercase; color: #8a6d2b; background: rgb(201 168 92 / .16); border-radius: 6px; padding: 2px 7px; margin-bottom: 3px }
+.cl-person.cl-hostrow .grow { flex: 1 1 0 !important }

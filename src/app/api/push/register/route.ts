@@ -10,7 +10,7 @@ export const POST = handle(async (req: Request) => {
   const me = await requireStaff(false, { cleaning: true });
   const b = await req.json().catch(() => ({}));
   if (!ok(b.token)) bad("That isn't a device token.");
-  await registerDevice(me.id, b.token, b.platform === "android" ? "android" : "ios");
+  await registerDevice(me.id, b.token, b.platform === "android" ? "android" : "ios", (me.links ?? []).filter((id) => id !== me.id));
   return json({ ok: true });
 });
 

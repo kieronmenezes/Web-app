@@ -13,12 +13,16 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
   const [err, setErr] = useState("");
   const [adding, setAdding] = useState(false);
   const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [joined, setJoined] = useState<{ id: string; name: string; phone: string } | null>(null);
   const [reset, setReset] = useState<{ name: string; email: string; password: string } | null>(null);
   const [sent, setSent] = useState("");
   const [mobile, setMobile] = useState<{ id: string; value: string } | null>(null);
   async function invite(p: Person) {
     setErr(""); setSent("");
-    try { await api("/api/cleaning/invite", { body: { cleanerId: p.id } }); setSent(`Invite texted to ${p.name}. They download the app and sign in with their mobile number.`); }
+    try {
+      const r = await api<{ already: boolean }>("/api/cleaning/invite", { body: { cleanerId: p.id } });
+      setSent(r.already ? `Text sent to ${p.name}. They already use the TrustiHost app for another host, so your cleans will appear there next to their others.` : `Invite texted to ${p.name}. They download the app and sign in with their mobile number.`);
+    }
     catch (e) { setErr((e as Error).message); }
   }
   const load = useCallback(() => api<{ team: Person[] }>("/api/staff/team").then((d) => setTeam(d.team)).catch((e) => setErr(e.message)), []);
@@ -44,6 +48,14 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
       <p className="muted small">Cleaning companies and cleaners sign in with their own login and only see the Cleaning Portal: just the cleans you assign them. No guest messages, bookings, settings or billing.</p>
       {err && <p className="callout">{err}</p>}
       {sent && <p className="callout ok" role="status">{sent}</p>}
+      {joined && <div className="cl-creds" role="status">
+        <b>✓ {joined.name} already uses TrustiHost</b>
+        <p className="small">They clean for another host too, so they keep their usual sign-in. Your cleans now show up in their app next to their other hosts&apos; cleans, each one labelled with your name. No new password needed.</p>
+        <div className="row">
+          {joined.phone && <button className="ios-btn" onClick={async () => { await invite({ id: joined.id, name: joined.name } as Person); setJoined(null); }}>Text them to say they&apos;re added</button>}
+          <button className="ios-btn ghost" onClick={() => setJoined(null)}>Done</button>
+        </div>
+      </div>}
       {made && <Credentials title={`${made.name} can sign in now`} {...made} onDone={() => setMade(null)} />}
       {reset && <Credentials title={`New password for ${reset.name}`} {...reset} onDone={() => setReset(null)} />}
       {team === null ? <p className="muted small">Loading…</p> : (
@@ -71,20 +83,20 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
           ))}
         </div>
       )}
-      {adding ? <AddCleaner onMade={(c) => { setAdding(false); setMade(c); load(); }} onCancel={() => setAdding(false)} />
+      {adding ? <AddCleaner onMade={(c) => { setAdding(false); if (c.existing) setJoined({ id: c.id, name: c.name, phone: c.phone }); else setMade(c); load(); }} onCancel={() => setAdding(false)} />
         : <button className="ios-btn" style={{ alignSelf: "flex-start" }} onClick={() => setAdding(true)}>+ Add a cleaning company or cleaner</button>}
     </section>
   );
 }
 
-function AddCleaner({ onMade, onCancel }: { onMade: (c: { name: string; email: string; password: string }) => void; onCancel: () => void }) {
+function AddCleaner({ onMade, onCancel }: { onMade: (c: { id: string; name: string; email: string; password: string; phone: string; existing: boolean }) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", password: "" });
   useEffect(() => { setF((x) => ({ ...x, password: makePassword() })); }, []);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
     <form className="field cl-add" style={{ gap: 12 }} onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setErr("");
-      try { await api("/api/staff/team", { body: { ...f, cleaningOnly: true } }); onMade({ name: f.name, email: f.email.trim().toLowerCase(), password: f.password }); }
+      try { const r = await api<{ id: string; existing: boolean }>("/api/staff/team", { body: { ...f, cleaningOnly: true } }); onMade({ ...r, name: f.name, email: f.email.trim().toLowerCase(), password: f.password, phone: f.phone }); }
       catch (x) { setErr((x as Error).message); setBusy(false); }
     }}>
       <div className="row">
@@ -100,7 +112,7 @@ function AddCleaner({ onMade, onCancel }: { onMade: (c: { name: string; email: s
           </div>
         </div>
       </div>
-      <p className="muted small">Add their mobile so you can text them an app invite: they sign in with a code we text them, no password needed. They&apos;ll only have access to the Cleaning Portal. You can switch them off or reset the password at any time.</p>
+      <p className="muted small">Already cleaning for another TrustiHost host? Use the email they already sign in with: they keep the same login and see your cleans alongside their others. Add their mobile so you can text them an app invite: they sign in with a code we text them, no password needed. They&apos;ll only have access to the Cleaning Portal. You can switch them off or reset the password at any time.</p>
       {err && <p className="callout">{err}</p>}
       <div className="row"><button className="ios-btn" disabled={busy || !f.name.trim() || !f.email.trim() || f.password.length < 10}>{busy ? "Creating…" : "Create login"}</button><button type="button" className="ios-btn ghost" onClick={onCancel}>Cancel</button></div>
     </form>

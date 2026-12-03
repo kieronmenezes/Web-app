@@ -6,6 +6,7 @@ import { getAccount } from "./billing";
 import { notify } from "./push";
 import type { Staff } from "./auth";
 import { bad } from "./http";
+import { hostLogins } from "./crew-hosts";
 
 /**
  * Messages between a host's team and each of their cleaners. Each cleaner has one conversation with the host team.
@@ -73,9 +74,26 @@ export async function markRead(accountId: string, cleanerId: string, readerIsCle
 }
 
 export async function unreadFor(me: Staff): Promise<number> {
-  const t = await crewDb(me.account_id);
-  if (isHostSide(me)) return (await t<{ n: number }[]>`select count(*)::int as n from crew_messages where from_cleaner and read_at is null`)[0].n;
-  return (await t<{ n: number }[]>`select count(*)::int as n from crew_messages where cleaner_id = ${me.id} and not from_cleaner and read_at is null`)[0].n;
+  if (isHostSide(me)) {
+    const t = await crewDb(me.account_id);
+    return (await t<{ n: number }[]>`select count(*)::int as n from crew_messages where from_cleaner and read_at is null`)[0].n;
+  }
+  return (await cleanerInbox(me)).reduce((n, h) => n + h.unread, 0);
+}
+
+/** A cleaner's conversation with each host they work for, busiest first. */
+export async function cleanerInbox(me: Staff) {
+  const hosts = me.links?.length ? await hostLogins(me) : [{ as: me.id, accountId: me.account_id, host: me.account_name, name: me.name }];
+  const out = await Promise.all(hosts.map(async (h) => {
+    try {
+      const t = await crewDb(h.accountId);
+      const [u] = await t<{ n: number }[]>`select count(*)::int as n from crew_messages where cleaner_id = ${h.as} and not from_cleaner and read_at is null`;
+      const [l] = await t<{ body: string; has_photo: boolean; from_cleaner: boolean; created_at: Date }[]>`
+        select body, photo is not null as has_photo, from_cleaner, created_at from crew_messages where cleaner_id = ${h.as} order by created_at desc limit 1`;
+      return { as: h.as, host: h.host, unread: u.n, last: l ? { body: l.body || (l.has_photo ? "Photo" : ""), fromCleaner: l.from_cleaner, at: l.created_at.toISOString() } : null };
+    } catch { return { as: h.as, host: h.host, unread: 0, last: null }; }
+  }));
+  return out.sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "") || a.host.localeCompare(b.host));
 }
 
 /** Saves a message and lets the other side know. */
@@ -104,7 +122,7 @@ export async function sendCrewMessage(me: Staff, input: { cleanerId: string; bod
     await notify(hosts, { title: me.name, body: preview, url: `/cleaning/messages?c=${me.id}` });
   } else {
     const unread = (await t<{ n: number }[]>`select count(*)::int as n from crew_messages where cleaner_id = ${cleaner!.id} and not from_cleaner and read_at is null`)[0].n;
-    const reached = await notify([cleaner!.id], { title: account?.name ?? "Your host", body: preview, url: "/cleaning/messages", badge: unread });
+    const reached = await notify([cleaner!.id], { title: account?.name ?? "Your host", body: preview, url: `/cleaning/messages?as=${cleaner!.id}&open=1`, badge: unread });
     // No app on their phone: send a text, but only one until they've read their messages.
     const phone = e164(cleaner!.phone);
     if (!reached && phone && twilioReady()) {

@@ -19,22 +19,36 @@ export const GET = handle(async () => {
   return json({ team: team.map((t) => ({ ...t, open_jobs: open.get(t.id as string) ?? 0 })) });
 });
 
-/** Admin adds a team member with a starting password to pass on to them. */
+/**
+ * Admin adds a team member with a starting password to pass on to them.
+ * A cleaner who already works for another TrustiHost host keeps their usual sign-in: they get a login at this host
+ * with the same email and password, and see this host's cleans next to their others.
+ */
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const body = await req.json().catch(() => ({}));
   const name = str(body.name, 80, "Name");
   const email = str(body.email, 200, "Email").toLowerCase();
-  const phone = str(body.phone, 30, "Mobile number", false);
-  const password = str(body.password, 200, "Starting password");
-  if (password.length < 10) bad("Use a starting password of at least 10 characters.");
-  if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
-  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone.replace(/[\s-]/g, ""))) bad("Enter the mobile number in international format, like +447700900123.");
-  const s = await db();
-  if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
-  // A cleaning-only login (e.g. a cleaning company) is a cleaner, never an admin, and doesn't get maintenance alerts.
+  const phone = str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "");
   const cleaningOnly = body.cleaningOnly === true;
+  if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
+  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
+  const s = await db();
+  const same = await s<{ account_id: string; cleaning_only: boolean; password_hash: string }[]>`
+    select account_id, cleaning_only, password_hash from technicians where lower(email) = ${email} order by active desc, last_login_at desc nulls last`;
+  if (!cleaningOnly && same.length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
+  if (same.some((t) => t.account_id === me.account_id)) bad("That cleaner is already on your team.", 409);
+  if (same.some((t) => !t.cleaning_only)) bad("That email belongs to a host's own TrustiHost login. Ask the cleaner for the email they use for cleaning work.", 409);
+  const existing = same[0];
+  let hash: string;
+  if (existing) hash = existing.password_hash;
+  else {
+    const password = str(body.password, 200, "Starting password");
+    if (password.length < 10) bad("Use a starting password of at least 10 characters.");
+    hash = await hashPassword(password);
+  }
+  // A cleaning-only login (e.g. a cleaning company) is a cleaner, never an admin, and doesn't get maintenance alerts.
   const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin, is_cleaner, cleaning_only, receive_alerts)
-    values (${me.account_id}, ${name}, ${email}, ${phone.replace(/[\s-]/g, "")}, ${await hashPassword(password)}, ${!cleaningOnly && body.isAdmin === true}, ${cleaningOnly || body.isCleaner === true}, ${cleaningOnly}, ${!cleaningOnly}) returning id`;
-  return json({ id: t.id }, 201);
+    values (${me.account_id}, ${name}, ${email}, ${phone}, ${hash}, ${!cleaningOnly && body.isAdmin === true}, ${cleaningOnly || body.isCleaner === true}, ${cleaningOnly}, ${!cleaningOnly}) returning id`;
+  return json({ id: t.id, existing: !!existing }, 201);
 });

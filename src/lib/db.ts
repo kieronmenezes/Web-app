@@ -294,6 +294,18 @@ create table if not exists alerts (
   detail text,
   created_at timestamptz not null default now()
 );
+
+-- A cleaner can work for several hosts: each host has its own cleaning-only login row for them, sharing one email.
+-- Hosts' own logins still need an email nobody else uses.
+do $$ begin
+  if exists (select 1 from pg_constraint where conname = 'technicians_email_key') then
+    create unique index if not exists technicians_email_main_idx on technicians (lower(email)) where not cleaning_only;
+    create unique index if not exists technicians_email_crew_idx on technicians (account_id, lower(email)) where cleaning_only;
+    alter table technicians drop constraint technicians_email_key;
+  end if;
+exception when others then raise notice 'technicians email index: %', sqlerrm;
+end $$;
+create index if not exists technicians_email_idx on technicians (lower(email));
 `;
 
 export async function db() {

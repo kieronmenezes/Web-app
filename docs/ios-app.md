@@ -10,6 +10,16 @@ What a cleaner sees:
 4. Tabs along the bottom: **My cleans**, **Messages**, **Account**. Hosts who sign in get **Cleans**, **Messages**, **Team**, **Account**.
 5. When you message them from the web portal, their phone buzzes. If they haven't installed the app yet, they get a text instead (one text until they read it, so they're not spammed).
 
+### Cleaners who work for several hosts
+
+A cleaner uses **one login for every host**:
+
+- When another TrustiHost host adds them with the same email or mobile number, they don't get a new password. They sign in as usual.
+- **My cleans** shows every host's cleans together, each labelled with the host's name. There are buttons along the top to see one host at a time.
+- **Messages** has one conversation per host.
+- **Account** lists the hosts they clean for. They can leave a host, and a new password applies to every host at once.
+- Each host only ever sees their own cleans and their own conversation with the cleaner. A host can't see the cleaner's other hosts.
+
 ---
 
 ## What you need (one-off)

@@ -11,6 +11,8 @@ type Clean = { id: string; property_id: string; property: string; scheduled_date
   tasks: number; tasks_done: number; restock: number; ghost_score: number | null; ghost_checks: number };
 type Person = { id: string; name: string; is_cleaner: boolean; cleaning_only: boolean };
 type Board = { cleans: Clean[]; properties: { id: string; name: string }[]; team: Person[] };
+/** A cleaner's own cleans, across every host they work for. */
+type Mine = { hosts: { as: string; host: string }[]; cleans: (Clean & { as: string; host: string })[] };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const nice = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -189,40 +191,53 @@ function AddClean({ props, team, onDone }: { props: { id: string; name: string }
 /* ---------------- Cleaner: today ---------------- */
 
 function CleanerToday({ me }: { me: Me }) {
-  const [today, setToday] = useState<Board | null>(null);
-  const [open, setOpen] = useState<Board | null>(null);
+  const [today, setToday] = useState<Mine | null>(null);
+  const [open, setOpen] = useState<Mine | null>(null);
   const [err, setErr] = useState("");
+  const [only, setOnly] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const [a, b] = await Promise.all([api<Board>("/api/cleaning/cleans?view=today&mine=1"), api<Board>("/api/cleaning/cleans?view=open&mine=1")]);
+      // Cleaning-only logins see every host they clean for; a host's own team member just sees this host.
+      const get = async (view: string): Promise<Mine> => me.cleaning_only ? api<Mine>(`/api/cleaning/mine?view=${view}`)
+        : api<Board>(`/api/cleaning/cleans?view=${view}&mine=1`).then((b) => ({ hosts: [], cleans: b.cleans.map((c) => ({ ...c, as: me.id, host: me.account_name })) }));
+      const [a, b] = await Promise.all([get("today"), get("open")]);
       setToday(a); setOpen(b); setErr("");
     } catch (e) { setErr((e as Error).message); }
-  }, []);
+  }, [me]);
+  const hosts = today?.hosts ?? [];
+  const many = hosts.length > 1;
+  const pick = <T extends { as: string }>(xs: T[]) => (only ? xs.filter((x) => x.as === only) : xs);
+  const go = (c: { id: string; as: string }) => `/cleaning/${c.id}${c.as !== me.id ? `?as=${c.as}` : ""}`;
   useEffect(() => { load(); return poll(load, 30000); }, [load]);
   const t = iso(new Date());
   const h = new Date().getHours();
   const hello = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  const jobs = today?.cleans ?? [];
+  const jobs = pick(today?.cleans ?? []);
   const left = jobs.filter((c) => c.status !== "done").length;
-  const upcoming = (open?.cleans ?? []).filter((c) => c.scheduled_date > t);
+  const upcoming = pick(open?.cleans ?? []).filter((c) => c.scheduled_date > t);
 
   return (<>
     <div className="cl-head">
       <div className="grow">
         <span className="label">{long(new Date())}</span>
         <h1>{hello}, {me.cleaning_only ? me.name : me.name.split(" ")[0]}</h1>
-        <p className="muted">{!today ? "Loading your day…" : jobs.length === 0 ? "No cleans today. Enjoy the break." : left === 0 ? "All done for today. Every property is guest ready ✓" : `${left} clean${left === 1 ? "" : "s"} to do today`}</p>
+        <p className="muted">{!today ? "Loading your day…" : jobs.length === 0 ? "No cleans today. Enjoy the break." : left === 0 ? "All done for today. Every property is guest ready ✓" : `${left} clean${left === 1 ? "" : "s"} to do today`}{many && !only ? ` for ${hosts.length} hosts` : ""}</p>
       </div>
     </div>
+    {many && <div className="cl-hosts" role="group" aria-label="Show cleans for">
+      <button className={!only ? "on" : ""} aria-pressed={!only} onClick={() => setOnly(null)}>All hosts</button>
+      {hosts.map((h) => <button key={h.as} className={only === h.as ? "on" : ""} aria-pressed={only === h.as} onClick={() => setOnly(h.as)}>{h.host}</button>)}
+    </div>}
     {err && <p className="callout">{err}</p>}
 
     <div className="cl-jobs">
       {jobs.map((c) => {
         const p = pct(c);
         return (
-          <Link key={c.id} href={`/cleaning/${c.id}`} className={`cl-job ${lane(c)}`}>
+          <Link key={c.id} href={go(c)} className={`cl-job ${lane(c)}`}>
             <Ring p={p} done={c.status === "done"} />
             <span className="grow">
+              {many && <span className="cl-host">{c.host}</span>}
               <b>{c.property}</b>
               <span className="small">{c.status === "done" ? "Guest ready ✓" : c.status === "in_progress" ? `In progress · ${c.tasks_done}/${c.tasks} tasks` : nextGuests(c, t)}</span>
               {c.host_notes && c.status !== "done" && <span className="small cl-note">📝 {c.host_notes}</span>}
@@ -237,9 +252,9 @@ function CleanerToday({ me }: { me: Me }) {
       <section className="field" style={{ gap: 10 }}>
         <h2>Coming up</h2>
         <div className="ios-group">{upcoming.map((c) => (
-          <Link key={c.id} href={`/cleaning/${c.id}`} className="ios-cell cl-row-main">
+          <Link key={c.id} href={go(c)} className="ios-cell cl-row-main">
             <span className="cl-date"><small>{nice(c.scheduled_date).split(" ")[0]}</small>{nice(c.scheduled_date).split(" ")[1]}</span>
-            <span className="grow"><b>{c.property}</b><span className="muted small">{nextGuests(c, t)}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
+            <span className="grow"><b>{c.property}</b><span className="muted small">{many ? `${c.host} · ` : ""}{nextGuests(c, t)}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
             <span className="find-go" aria-hidden="true">›</span>
           </Link>
         ))}</div>
