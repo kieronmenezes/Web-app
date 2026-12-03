@@ -1,17 +1,17 @@
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
-import { cleaningDb, finishProblems, loadClean, mediaUrl, requireCleaningPlan, ensureTemplates } from "@/lib/cleaning";
+import { cleaningDb, finishProblems, loadClean, mediaUrl, requireCleaningPlan, ensureTemplates, roomRefs } from "@/lib/cleaning";
 import { techNames } from "@/lib/issues";
 
 export const dynamic = "force-dynamic";
 
 /** Everything a cleaner needs for one clean: focus notes, checklist, videos/photos and the inventory count. */
 export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   await requireCleaningPlan(me.account_id);
   const { id } = await ctx.params;
-  const { t, clean } = await loadClean(me.account_id, id);
+  const { t, clean } = await loadClean(me, id);
   const s = await db();
   const [prop] = await s<{ name: string; city: string; address: string; notes: string }[]>`select name, city, address, notes from properties where id = ${clean.property_id}`;
   const [c] = await t<Record<string, unknown>[]>`select id, property_id, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(due_date, 'YYYY-MM-DD') as due_date,
@@ -19,7 +19,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
   await ensureTemplates(t, clean.property_id);
   const tasks = await t`select id, section, label, kind, required, done, done_at, done_by, note from clean_tasks where clean_id = ${id} order by position`;
   const preview = tasks.length ? [] : await t`select section, label, kind, required from checklist_items where property_id = ${clean.property_id} order by position`;
-  const media = await t<{ id: string; task_id: string | null; stage: string; kind: string; mime: string; created_at: Date }[]>`select id, task_id, stage, kind, mime, created_at from clean_media where clean_id = ${id} order by created_at`;
+  const media = await t<{ id: string; task_id: string | null; stage: string; kind: string; mime: string; section: string | null; ai: unknown; created_at: Date }[]>`select id, task_id, stage, kind, mime, section, ai, created_at from clean_media where clean_id = ${id} order by created_at`;
   const inventory = await t<{ id: string; name: string; par: number; unit: string }[]>`select id, name, par, unit from inventory_items where property_id = ${clean.property_id} order by position`;
   const counts = await t<{ item_id: string; count: number }[]>`select item_id, count from inventory_counts where clean_id = ${id}`;
   // Focus: what happened during the guests' stay
@@ -31,7 +31,8 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
   const [prev] = await t<{ id: string }[]>`select id from cleans where property_id = ${clean.property_id} and status = 'done' and id <> ${id} order by finished_at desc limit 1`;
   const lastLow = prev ? await t<{ name: string; count: number; par: number }[]>`select name, count, par from inventory_counts where clean_id = ${prev.id} and count < par order by name` : [];
   const names = await techNames([c.cleaner_id as string | null, ...tasks.map((k) => k.done_by as string | null)]);
-  const team = await s<{ id: string; name: string; is_cleaner: boolean }[]>`select id, name, is_cleaner from technicians where account_id = ${me.account_id} and active order by is_cleaner desc, name`;
+  const team = me.is_admin ? await s<{ id: string; name: string; is_cleaner: boolean; cleaning_only: boolean }[]>`select id, name, is_cleaner, cleaning_only from technicians where account_id = ${me.account_id} and active order by cleaning_only desc, is_cleaner desc, name` : [];
+  if (me.cleaning_only) c.guest_name = null;
   return json({
     clean: { ...c, cleaner: c.cleaner_id ? names.get(c.cleaner_id as string) ?? null : null },
     property: prop,
@@ -42,6 +43,8 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
     focus: { reported, lastLow },
     problems: c.status === "in_progress" ? await finishProblems(t, id, clean.property_id) : [],
     team,
+    refs: await roomRefs(t, me.account_id, clean.property_id),
+    minutes: c.started_at ? Math.round(((c.finished_at ? new Date(c.finished_at as string).getTime() : Date.now()) - new Date(c.started_at as string).getTime()) / 60000) : null,
   });
 });
 
@@ -50,7 +53,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const me = await requireStaff(true);
   await requireCleaningPlan(me.account_id);
   const { id } = await ctx.params;
-  const { t } = await loadClean(me.account_id, id);
+  const { t } = await loadClean(me, id);
   const body = await req.json().catch(() => ({}));
   if (body.cleanerId !== undefined) {
     const cleaner = body.cleanerId || null;
@@ -60,6 +63,6 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (body.hostNotes !== undefined) await t`update cleans set host_notes = ${str(body.hostNotes, 2000, "Notes", false) || null} where id = ${id}`;
   if (body.date !== undefined) { const d = str(body.date, 10, "Date"); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) bad("Enter the date as YYYY-MM-DD."); await t`update cleans set scheduled_date = ${d} where id = ${id}`; }
   if (body.cancel === true) await t`update cleans set status = 'cancelled' where id = ${id} and status <> 'done'`;
-  if (body.reopen === true) await t`update cleans set status = 'in_progress', finished_at = null where id = ${id} and status = 'done'`;
+  if (body.reopen === true) await t`update cleans set status = 'in_progress', finished_at = null, ready_alerted = false where id = ${id} and status = 'done'`;
   return json({ ok: true });
 });

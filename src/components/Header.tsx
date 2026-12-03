@@ -50,7 +50,7 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
   );
 }
 
-export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
+export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean; cleaning_only?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
   const path = usePathname();
   const portal = portalForPath(path);
   const [open, setOpen] = useState<Menu | null>(null);
@@ -79,7 +79,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
       {label}<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
     </button>
   );
-  const nav = staff ? [
+  const nav = staff?.cleaning_only ? [["/cleaning", "My cleans"], ["/cleaning/account", "My account"]] : staff ? [
     ...(portal.key === "maintenance" ? [["/staff", "Queue"], ["/staff/guest", "Guest view"]] : []),
     ["/staff/properties", "Properties"], ["/staff/team", "Team"],
     ["/staff/settings", "Settings"],
@@ -89,7 +89,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
   return (
     <header className="top" ref={ref} onMouseLeave={() => { if (hover.current) setOpen(null); }}>
       <div className="top-in">
-        <Link className="brand" href={staff ? "/staff" : site ? "/" : "/report"}>
+        <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? "/staff" : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-dark.png" alt="TrustiHost" width={166} height={30} />
           {!site && <small>{staff ? (path.startsWith("/owner") ? "Owner Portal" : portal.name) : "Maintenance Portal"}</small>}

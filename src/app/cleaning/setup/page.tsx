@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
-import { api } from "@/components/client";
+import { api, shrinkPhoto } from "@/components/client";
 
 type Task = { section: string; label: string; kind: "check" | "photo" | "video"; required: boolean };
 type Item = { id?: string; name: string; par: number; unit: string };
 
 export default function SetupPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="col" style={{ maxWidth: 820 }}><Setup me={me} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="col ios cl" style={{ maxWidth: 860 }}><Setup me={me} /></div></main>}</StaffGate>;
 }
 
 function Setup({ me }: { me: Me }) {
@@ -27,8 +27,8 @@ function Setup({ me }: { me: Me }) {
   if (err && !props.length) return <p className="callout">{err}</p>;
   if (!props.length) return <div className="empty">Add properties first (Properties page), then set their cleaning checklists here.</div>;
   return (<>
-    <a className="btn small" href="/cleaning" style={{ alignSelf: "flex-start" }}>← Cleaning</a>
-    <div className="field" style={{ gap: 4 }}><span className="label">Cleaning Portal</span><h1>Checklists &amp; supplies</h1></div>
+    <a className="cl-back" href="/cleaning">‹ Cleaning board</a>
+    <div className="field" style={{ gap: 4 }}><span className="label">Cleaning Portal</span><h1>Rooms &amp; checklists</h1></div>
     <div className="field"><label htmlFor="su-p">Property</label><select id="su-p" value={pid} onChange={(e) => setPid(e.target.value)}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
     {!tasks ? <p className="muted">Loading…</p> : (<>
       <section className="panel" style={{ gap: 10 }}>
@@ -47,6 +47,7 @@ function Setup({ me }: { me: Me }) {
         ))}
         <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setTasks([...tasks, { section: tasks[tasks.length - 1]?.section ?? "General", label: "", kind: "check", required: false }])}>+ Add task</button>
       </section>
+      <RoomPhotos propertyId={pid} rooms={[...new Set(tasks.map((t) => t.section.trim()).filter(Boolean))]} />
       <section className="panel" style={{ gap: 10 }}>
         <h3>Supplies to count</h3>
         <p className="muted small">Set the level to keep in the property. Cleaners count each item; anything below goes on your restock list.</p>
@@ -72,4 +73,49 @@ function Setup({ me }: { me: Me }) {
       }}>{busy ? "Saving…" : "Save"}</button>
     </>)}
   </>);
+}
+
+/* Ghost Frames: the host's "picture-perfect" photo of each room. Cleaners line their camera up with it and the AI checks the match. */
+function RoomPhotos({ propertyId, rooms }: { propertyId: string; rooms: string[] }) {
+  const [refs, setRefs] = useState<{ section: string; url: string }[] | null>(null);
+  const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  useEffect(() => { setRefs(null); api<{ refs: { section: string; url: string }[] }>(`/api/cleaning/refs?propertyId=${propertyId}`).then((d) => setRefs(d.refs)).catch((e) => setErr(e.message)); }, [propertyId]);
+  async function add(room: string, file: File) {
+    setBusy(room); setErr("");
+    try {
+      const f = new FormData(); f.set("propertyId", propertyId); f.set("section", room); f.append("photo", await shrinkPhoto(file, 1600, 0.85), "room.jpg");
+      setRefs((await api<{ refs: { section: string; url: string }[] }>("/api/cleaning/refs", { form: f })).refs);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+  async function remove(room: string) {
+    setBusy(room); setErr("");
+    try { setRefs((await api<{ refs: { section: string; url: string }[] }>(`/api/cleaning/refs?propertyId=${propertyId}&section=${encodeURIComponent(room)}`, { method: "DELETE" })).refs); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+  const shown = rooms.filter((r) => !/^(on arrival|finish)$/i.test(r));
+  return (
+    <section className="panel" style={{ gap: 10 }}>
+      <div className="row" style={{ alignItems: "center" }}><h3 className="grow">Ghost Frames</h3><span className="ios-pill st-fixed">New</span></div>
+      <p className="muted small">Add a photo of each room looking exactly how guests should find it. Cleaners see it as a see-through “ghost” over their camera, line up the same shot, and our AI compares the two and tells them what to fix (a missing cushion, an unmade bed) before they leave. You get the side-by-side proof.</p>
+      {err && <p className="callout">{err}</p>}
+      {!refs ? <p className="muted small">Loading…</p> : (
+        <div className="gf-setup">
+          {shown.map((room) => {
+            const r = refs.find((x) => x.section === room);
+            const id = `ref-${room.replace(/[^a-z0-9]/gi, "-")}`;
+            return (
+              <div key={room} className={`gf-slot${r ? " set" : ""}`}>
+                {r ? <img src={r.url} alt={`How the ${room} should look`} /> : <label htmlFor={id} className="gf-empty">＋<span>Add photo</span></label>}
+                <div className="gf-slot-foot"><b>{room}</b>
+                  {busy === room ? <span className="spin" /> : r ? <span className="row" style={{ gap: 6 }}><label htmlFor={id} className="linkish small">Replace</label><button type="button" className="linkish small" onClick={() => remove(room)}>Remove</button></span> : null}
+                </div>
+                <input id={id} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(room, f); }} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="muted small">Rooms come from your checklist sections. Save the checklist first if you&apos;ve just added a room.</p>
+    </section>
+  );
 }

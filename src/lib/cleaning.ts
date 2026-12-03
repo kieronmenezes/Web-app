@@ -4,6 +4,7 @@ import { HttpError } from "./errors";
 import { channelDb, accountProperties, dedupe } from "./channels";
 import { getAccount } from "./billing";
 import { planIncludes } from "./plans";
+import { twilioReady, twilio, portalUrl } from "./alerts";
 
 /**
  * Cleaning Portal: turnover cleans created from bookings, per-property checklists (with before/after videos),
@@ -88,6 +89,18 @@ create table if not exists inventory_counts (
   counted_at timestamptz not null default now(),
   primary key (clean_id, item_id)
 );
+-- Ghost Frame: the host's "picture-perfect" photo of each room. Cleaners line their camera up with it and the AI compares.
+create table if not exists room_refs (
+  property_id uuid not null,
+  section text not null,
+  mime text not null,
+  data bytea not null,
+  updated_at timestamptz not null default now(),
+  primary key (property_id, section)
+);
+alter table clean_media add column if not exists section text;
+alter table clean_media add column if not exists ai jsonb;
+alter table cleans add column if not exists ready_alerted boolean not null default false;
 `;
 
 /** Starting checklist for a property that hasn't set its own. */
@@ -203,14 +216,41 @@ export function mediaSigOk(id: string, accountId: string, sig: string) {
   return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
 }
 
-/** Loads a clean that belongs to this account, or throws 404. */
-export async function loadClean(accountId: string, id: string) {
+type Who = { id: string; account_id: string; cleaning_only?: boolean };
+
+/** Signed link to a room's picture-perfect photo (`v` busts the cache when the host replaces it). */
+const refSig = (accountId: string, propertyId: string, section: string) => createHmac("sha256", secret()).update(`room-ref:${accountId}:${propertyId}:${section}`).digest("base64url").slice(0, 32);
+export const refUrl = (accountId: string, propertyId: string, section: string, v: Date | string) =>
+  `/api/clean-media/ref?a=${accountId}&p=${propertyId}&s=${encodeURIComponent(section)}&v=${new Date(v).getTime()}&sig=${refSig(accountId, propertyId, section)}`;
+export function refSigOk(accountId: string, propertyId: string, section: string, sig: string) {
+  const want = refSig(accountId, propertyId, section);
+  return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+}
+/** Every room at a property that has a picture-perfect photo. */
+export async function roomRefs(t: Sql, accountId: string, propertyId: string) {
+  const rows = await t<{ section: string; updated_at: Date }[]>`select section, updated_at from room_refs where property_id = ${propertyId} order by section`;
+  return rows.map((r) => ({ section: r.section, url: refUrl(accountId, propertyId, r.section, r.updated_at) }));
+}
+
+/** Loads a clean that belongs to this account, or throws 404. Cleaning-only logins only see cleans assigned to them. */
+export async function loadClean(me: Who, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Clean not found.");
-  const t = await cleaningDb(accountId);
-  const ids = await propertyIdsOf(accountId);
+  const t = await cleaningDb(me.account_id);
+  const ids = await propertyIdsOf(me.account_id);
   const [c] = await t<{ id: string; property_id: string; status: string; cleaner_id: string | null }[]>`select * from cleans where id = ${id} and property_id = any(${ids})`;
-  if (!c) throw new HttpError(404, "Clean not found.");
+  if (!c || (me.cleaning_only && c.cleaner_id !== me.id)) throw new HttpError(404, "Clean not found.");
   return { t, clean: c };
+}
+
+/** Rooms in this clean that have a picture-perfect photo but no matching Ghost Frame photo yet. */
+export async function missingGhosts(t: Sql, cleanId: string, propertyId: string) {
+  const rows = await t<{ section: string }[]>`
+    select r.section from room_refs r
+    where r.property_id = ${propertyId}
+      and exists (select 1 from clean_tasks k where k.clean_id = ${cleanId} and k.section = r.section)
+      and not exists (select 1 from clean_media m where m.clean_id = ${cleanId} and m.stage = 'ghost' and m.section = r.section)
+    order by r.section`;
+  return rows.map((r) => r.section);
 }
 
 /** What still blocks finishing a clean. */
@@ -218,10 +258,27 @@ export async function finishProblems(t: Sql, cleanId: string, propertyId: string
   const problems: string[] = [];
   const open = await t<{ label: string; kind: string; id: string }[]>`select id, label, kind from clean_tasks where clean_id = ${cleanId} and required and not done`;
   for (const o of open) problems.push(`Required: ${o.label}`);
+  for (const room of await missingGhosts(t, cleanId, propertyId)) problems.push(`Ghost Frame photo: ${room}`);
   const [{ items }] = await t<{ items: number }[]>`select count(*)::int as items from inventory_items where property_id = ${propertyId}`;
   const [{ counted }] = await t<{ counted: number }[]>`select count(*)::int as counted from inventory_counts where clean_id = ${cleanId}`;
   if (items && counted < items) problems.push(`Inventory: ${items - counted} item${items - counted === 1 ? "" : "s"} not counted yet`);
   return problems;
+}
+
+/** "Guest ready": text the host's admins (who get alerts) when a clean is finished. */
+export async function alertGuestReady(accountId: string, c: { id: string; property: string; cleaner: string; minutes: number | null; score: number | null; restock: number; damage: number }) {
+  if (!twilioReady()) return;
+  const s = await db();
+  const people = await s<{ phone: string }[]>`select phone from technicians where account_id = ${accountId} and active and is_admin and receive_alerts and not cleaning_only and phone <> ''`;
+  const [a] = await s<{ subdomain: string | null }[]>`select subdomain from accounts where id = ${accountId}`;
+  const bits = [
+    c.minutes ? `${c.minutes} min` : null,
+    c.score !== null ? `Ghost Frame match ${c.score}%` : null,
+    c.restock ? `${c.restock} to restock` : null,
+    c.damage ? `${c.damage} issue${c.damage === 1 ? "" : "s"} reported` : null,
+  ].filter(Boolean).join(" · ");
+  const body = `TrustiHost: ${c.property} is guest ready ✓ Cleaned by ${c.cleaner}${bits ? ` (${bits})` : ""}. ${portalUrl(`/cleaning/${c.id}`, a?.subdomain ?? null)}`;
+  for (const p of people) await twilio("Messages", { To: p.phone, Body: body }).catch((e) => console.error("guest-ready text failed", e));
 }
 
 export async function cleanerIds(accountId: string) {

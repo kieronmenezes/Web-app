@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** Change a team member's details, alerts, admin rights, password, or deactivate them. Members can edit themselves. */
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   const { id } = await ctx.params;
   if (!me.is_admin && me.id !== id) bad("Only an admin can change other team members.", 403);
   const body = await req.json().catch(() => ({}));
@@ -19,7 +19,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const receiveAlerts = typeof body.receiveAlerts === "boolean" ? body.receiveAlerts : cur.receive_alerts;
   const isAdmin = me.is_admin && typeof body.isAdmin === "boolean" ? body.isAdmin : cur.is_admin;
   const active = me.is_admin && typeof body.active === "boolean" ? body.active : cur.active;
-  const isCleaner = me.is_admin && typeof body.isCleaner === "boolean" ? body.isCleaner : cur.is_cleaner;
+  const cleaningOnly = me.is_admin && me.id !== id && typeof body.cleaningOnly === "boolean" ? body.cleaningOnly : cur.cleaning_only;
+  const isCleaner = cleaningOnly || (me.is_admin && typeof body.isCleaner === "boolean" ? body.isCleaner : cur.is_cleaner);
   if (me.id === id && (!isAdmin && cur.is_admin || !active)) bad("You can't remove your own admin rights or deactivate yourself.");
   let hash = cur.password_hash;
   if (body.password) {
@@ -28,6 +29,6 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     hash = await hashPassword(pw);
   }
   phone = phone || "";
-  await s`update technicians set name = ${name}, phone = ${phone}, receive_alerts = ${receiveAlerts}, is_admin = ${isAdmin}, active = ${active}, is_cleaner = ${isCleaner}, password_hash = ${hash} where id = ${id}`;
+  await s`update technicians set name = ${name}, phone = ${phone}, receive_alerts = ${receiveAlerts}, is_admin = ${isAdmin && !cleaningOnly}, active = ${active}, is_cleaner = ${isCleaner}, cleaning_only = ${cleaningOnly}, password_hash = ${hash} where id = ${id}`;
   return json({ ok: true });
 });

@@ -6,10 +6,10 @@ export const dynamic = "force-dynamic";
 
 /** Tick (or untick) a checklist task, optionally with a note. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string; taskId: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   await requireCleaningPlan(me.account_id);
   const { id, taskId } = await ctx.params;
-  const { t, clean } = await loadClean(me.account_id, id);
+  const { t, clean } = await loadClean(me, id);
   if (clean.status !== "in_progress") bad("Start the clean first.", 409);
   const body = await req.json().catch(() => ({}));
   const done = body.done === true;

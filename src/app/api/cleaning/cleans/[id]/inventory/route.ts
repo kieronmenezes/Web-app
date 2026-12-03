@@ -6,10 +6,10 @@ export const dynamic = "force-dynamic";
 
 /** Save the cleaner's supply counts. Anything under its target level goes on the restock list. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   await requireCleaningPlan(me.account_id);
   const { id } = await ctx.params;
-  const { t, clean } = await loadClean(me.account_id, id);
+  const { t, clean } = await loadClean(me, id);
   if (clean.status !== "in_progress") bad("Start the clean first.", 409);
   const body = await req.json().catch(() => ({}));
   const counts = Array.isArray(body.counts) ? body.counts : bad("Send the counts.");

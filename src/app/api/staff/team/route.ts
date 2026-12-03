@@ -9,7 +9,7 @@ export const GET = handle(async () => {
   const me = await requireStaff();
   const s = await db();
   const team = await s`
-    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active, t.is_cleaner
+    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active, t.is_cleaner, t.cleaning_only
     from technicians t where t.account_id = ${me.account_id} order by t.active desc, t.name`;
   const td = await tenantDb(me.account_id);
   const ids = team.map((t) => t.id as string);
@@ -32,7 +32,9 @@ export const POST = handle(async (req: Request) => {
   if (phone && !/^\+[1-9]\d{6,14}$/.test(phone.replace(/[\s-]/g, ""))) bad("Enter the mobile number in international format, like +447700900123.");
   const s = await db();
   if ((await s`select 1 from technicians where lower(email) = ${email}`).length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
-  const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin, is_cleaner)
-    values (${me.account_id}, ${name}, ${email}, ${phone.replace(/[\s-]/g, "")}, ${await hashPassword(password)}, ${body.isAdmin === true}, ${body.isCleaner === true}) returning id`;
+  // A cleaning-only login (e.g. a cleaning company) is a cleaner, never an admin, and doesn't get maintenance alerts.
+  const cleaningOnly = body.cleaningOnly === true;
+  const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin, is_cleaner, cleaning_only, receive_alerts)
+    values (${me.account_id}, ${name}, ${email}, ${phone.replace(/[\s-]/g, "")}, ${await hashPassword(password)}, ${!cleaningOnly && body.isAdmin === true}, ${cleaningOnly || body.isCleaner === true}, ${cleaningOnly}, ${!cleaningOnly}) returning id`;
   return json({ id: t.id }, 201);
 });

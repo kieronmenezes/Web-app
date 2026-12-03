@@ -15,7 +15,7 @@ async function forProperty(me: { account_id: string }, propertyId: string) {
 
 /** A property's cleaning checklist and supplies list. */
 export const GET = handle(async (req: Request) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   await requireCleaningPlan(me.account_id);
   const propertyId = new URL(req.url).searchParams.get("propertyId") || "";
   const t = await forProperty(me, propertyId);

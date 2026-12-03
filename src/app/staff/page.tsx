@@ -27,7 +27,7 @@ type Detail = {
   alerts: { channel: string; status: string; tech_name: string | null; created_at: string }[];
   messages: { id: string; role: string; at: string; who: string | null; techId: string | null; text: string; original: string | null }[];
 };
-type Tech = { id: string; name: string; active: boolean; open_jobs: number };
+type Tech = { id: string; name: string; active: boolean; open_jobs: number; cleaning_only?: boolean };
 type Filter = "reply" | "waiting" | "active" | "mine" | "ai" | "all";
 
 const SHORT_STATUS: Record<string, string> = { troubleshooting: "With AI", escalated: "Waiting", assigned: "Assigned", on_the_way: "On the way", fixed: "Fixed", resolved: "AI fixed" };
@@ -198,7 +198,7 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
     try { const r = await api<{ issue: Detail }>(`/api/staff/issues/${id}`); setD(r.issue); setErr(""); }
     catch (e) { setErr((e as Error).message); }
   }, [id]);
-  useEffect(() => { load(); api<{ team: Tech[] }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active))).catch(() => {}); return poll(load, 5000); }, [load]);
+  useEffect(() => { load(); api<{ team: Tech[] }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active && !x.cleaning_only))).catch(() => {}); return poll(load, 5000); }, [load]);
   useEffect(() => {
     const n = d?.messages.length ?? 0;
     // Keep the newest message in view inside the chat pane (not the whole page).

@@ -12,10 +12,10 @@ export const maxDuration = 30;
 
 /** A cleaner reports damage or something broken: it goes straight into the Maintenance queue with photos. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   await requireCleaningPlan(me.account_id);
   const { id } = await ctx.params;
-  const { t, clean } = await loadClean(me.account_id, id);
+  const { t, clean } = await loadClean(me, id);
   const form = await req.formData().catch(() => bad("Send the report as a form."));
   const title = str(form.get("title"), 100, "What's wrong");
   const description = str(form.get("description"), 2000, "Details", false) || title;

@@ -143,3 +143,47 @@ export async function translate(text: string, toLang: string, fromLang?: string)
     return null;
   }
 }
+
+const RoomCheck = z.object({
+  score: z.number().int().min(0).max(100),
+  verdict: z.enum(["guest_ready", "check"]),
+  notes: z.array(z.string()).max(4),
+});
+export type RoomCheckResult = z.infer<typeof RoomCheck>;
+
+/**
+ * Ghost Frame check: compares the cleaner's photo of a room with the host's "picture-perfect" photo of the same room
+ * and lists anything that differs (missing cushions, unmade bed, items left out). Returns null when AI is off or fails.
+ */
+export async function compareRoom(room: string, reference: { mime: string; data: Buffer }, result: { mime: string; data: Buffer }): Promise<RoomCheckResult | null> {
+  if (!aiConfigured()) return null;
+  const ok = (m: string) => (CLAUDE_IMAGE_TYPES as readonly string[]).includes(m);
+  if (!ok(reference.mime) || !ok(result.mime)) return null;
+  const img = (p: { mime: string; data: Buffer }) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mime as ImageType, data: p.data.toString("base64") } });
+  try {
+    const res = await ai().messages.parse({
+      model: MODEL,
+      max_tokens: 2000,
+      output_config: { effort: "low", format: zodOutputFormat(RoomCheck) },
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: `Image 1 is the host's reference photo of the ${room} in a holiday rental, showing exactly how it should look for the next guests.` },
+          img(reference),
+          { type: "text", text: "Image 2 is the cleaner's photo of the same room after cleaning, taken from about the same angle." },
+          img(result),
+          { type: "text", text: `Compare the two for guest-readiness. Ignore lighting, small camera-angle differences and image quality.
+Look for: beds not made the same way, missing or moved cushions, throws or towels, items left out or missing, rubbish, marks or spills, lights or curtains different, doors or cupboards left open.
+score: 0 to 100, how closely the room matches the reference for guest-readiness (100 = identical presentation).
+verdict: guest_ready if it matches well enough for guests, otherwise check.
+notes: up to 4 short, specific, friendly instructions for the cleaner in English (e.g. "Add the two grey cushions to the sofa"). Empty if nothing to fix.
+If image 2 is clearly a different room or not a room at all, use score 0, verdict check, and say so in notes.` },
+        ],
+      }],
+    });
+    return res.parsed_output ?? null;
+  } catch (e) {
+    console.error("room compare failed", e);
+    return null;
+  }
+}

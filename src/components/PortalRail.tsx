@@ -11,7 +11,7 @@ const ICONS: Record<PortalKey, React.ReactNode> = {
 };
 
 /** Switch between TrustiHost portals: a rail on the right on wide screens, a tab bar at the bottom on phones. */
-export default function PortalRail({ owner = false }: { owner?: boolean }) {
+export default function PortalRail({ owner = false, only }: { owner?: boolean; only?: PortalKey }) {
   const path = usePathname();
   const onOwner = path === "/owner" || path.startsWith("/owner/");
   const current = onOwner ? null : portalForPath(path).key;
@@ -23,7 +23,7 @@ export default function PortalRail({ owner = false }: { owner?: boolean }) {
           <span>Owner</span>
         </Link>
       )}
-      {PORTALS.map((p) => (
+      {PORTALS.filter((p) => !only || p.key === only).map((p) => (
         <Link key={p.key} href={p.href} className="rail-item" aria-current={p.key === current ? "page" : undefined} title={p.live ? p.name : `${p.name} (coming soon)`}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[p.key]}</svg>
           <span>{p.short}</span>

@@ -5,7 +5,7 @@ import Header from "./Header";
 import PortalRail from "./PortalRail";
 import { api } from "./client";
 
-export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; account_id: string; account_name: string; is_owner: boolean };
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
@@ -21,6 +21,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const [err, setErr] = useState("");
   const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
   useEffect(() => { refresh(); }, [refresh]);
+  // Cleaning-only logins (e.g. a cleaning company) can only be in the Cleaning Portal.
+  const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/");
+  useEffect(() => { if (lockedOut) window.location.replace("/cleaning"); }, [lockedOut]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
   useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
   // The TrustiHost owner starts in the Owner Portal straight after signing in.
@@ -31,6 +34,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
 
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
+  if (lockedOut) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening your cleans…</p></div></main></>;
   if (state.me && state.services && state.account) {
     if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">
       <h1>This is {state.wrongAddress}&apos;s portal</h1>
@@ -40,7 +44,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
     return <><Header staff={state.me} onSignOut={signOut} /><div className="with-rail">{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} /></>;
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} only={state.me.cleaning_only ? "cleaning" : undefined} /></>;
   }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
 }
@@ -54,7 +58,7 @@ function Paused({ me, account }: { me: Me; account: Account }) {
       <p className="muted">{neverStarted
         ? "Add a card to start your 30-day free trial. You won't be charged until the trial ends, and you can cancel any time before then."
         : "Your properties' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
-      {me.is_admin ? <a className="btn primary big" href="/staff/billing">{neverStarted ? "Start free trial" : "Go to billing"}</a>
+      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href="/staff/billing">{neverStarted ? "Start free trial" : "Go to billing"}</a>
         : <p className="callout">Ask an admin on your team to sort out billing.</p>}
     </section>
   );
@@ -67,13 +71,13 @@ function Login({ done }: { done: () => void }) {
       e.preventDefault(); setBusy(true); setErr("");
       try { await api("/api/staff/login", { body: { email, password: pw } }); done(); } catch (x) { setErr((x as Error).message); setBusy(false); }
     }}>
-      <span className="label">Maintenance team</span>
+      <span className="label">TrustiHost team</span>
       <h1>Sign in</h1>
       <div className="field"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
-      <p className="muted small">Forgotten your password? Ask an admin to set a new one on the Team page.</p>
+      <p className="muted small">Forgotten your password? Ask your host to set a new one.</p>
       <p className="muted small">New to TrustiHost? <a href="/hosts">Start a 30-day free trial</a></p>
     </form>
   );

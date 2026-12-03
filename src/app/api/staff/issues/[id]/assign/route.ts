@@ -17,7 +17,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const body = await req.json().catch(() => ({}));
   const techId = typeof body.techId === "string" ? body.techId : me.id;
   const s = await db();
-  const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and account_id = ${me.account_id} and active`;
+  const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and account_id = ${me.account_id} and active and not cleaning_only`;
   if (!tech) bad("Choose an active team member.");
   const t = await issueDb(issue);
   await t`update issues set assigned_tech_id = ${tech.id}, assigned_at = now(),

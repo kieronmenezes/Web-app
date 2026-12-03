@@ -59,7 +59,7 @@ async function send(accountId: string, issueId: string, people: Recipient[], sms
 /** The host's team members who get alerts, and whether that host gets phone calls (TrustiHost's own account) or texts only. */
 async function alertTeam(accountId: string) {
   const s = await db();
-  const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and phone <> ''`;
+  const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and not cleaning_only and phone <> ''`;
   const [a] = await s<{ alert_calls: boolean; alert_mode: string; subdomain: string | null }[]>`select alert_calls, alert_mode, subdomain from accounts where id = ${accountId}`;
   return { people, calls: !!a?.alert_calls, newReports: a?.alert_mode !== "escalated", subdomain: a?.subdomain ?? null };
 }
