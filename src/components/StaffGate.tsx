@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Header from "./Header";
 import AppShell from "./AppShell";
 import { api } from "./client";
+import { isAppMode } from "./app-mode";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean };
 export type Account = {
@@ -30,10 +31,15 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const [justSignedIn, setJustSignedIn] = useState(false);
   useEffect(() => { if (justSignedIn && state?.me?.is_owner && state.me.is_admin && path === "/staff") window.location.replace("/owner"); }, [justSignedIn, state, path]);
 
+  // Inside the iPhone app, signing in happens on the app's own screen (mobile number and texted code).
+  const toApp = !!state && !state.me && !state.needsSetup && isAppMode();
+  useEffect(() => { if (toApp) window.location.replace(`/app?next=${encodeURIComponent(path)}`); }, [toApp, path]);
+
   const signOut = async () => { await api("/api/staff/logout", { method: "POST" }).catch(() => {}); refresh(); };
 
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
   if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
+  if (toApp) return <main className="ap"><p className="ap-wait">Opening…</p></main>;
   if (lockedOut) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening your cleans…</p></div></main></>;
   if (state.me && state.services && state.account) {
     if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">

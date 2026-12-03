@@ -1,0 +1,123 @@
+# Putting the TrustiHost Cleaning app on the App Store
+
+The app lives in the `mobile/` folder. It's a thin iPhone wrapper around **trustihost.com/app**. Almost everything (screens, messages, cleans) comes from the website. That means **you don't need to resubmit the app when the portal changes**. You only resubmit for a new icon, a new name, or a new version of the wrapper itself.
+
+What a cleaner sees:
+
+1. You add them in **Cleaning → Cleaning team** with their mobile number, then tap **Text app invite**.
+2. They get a text with the download link. They open the app and type their mobile number.
+3. We text them a 6-digit code. They type it in and they're signed in. They don't need a password.
+4. Tabs along the bottom: **My cleans**, **Messages**, **Account**. Hosts who sign in get **Cleans**, **Messages**, **Team**, **Account**.
+5. When you message them from the web portal, their phone buzzes. If they haven't installed the app yet, they get a text instead (one text until they read it, so they're not spammed).
+
+---
+
+## What you need (one-off)
+
+| Thing | Why | Cost |
+|---|---|---|
+| A Mac with **Xcode** (free from the Mac App Store) | Apple only lets you build iPhone apps on a Mac | Free |
+| An **Apple Developer** account, at developer.apple.com/programs | To publish on the App Store and send notifications | $99 a year |
+| An iPhone for testing | To try it before Apple reviews it | You have one |
+
+Sign up as an **Organisation** if TrustiHost is a company. The App Store then shows "TrustiHost Ltd" instead of your personal name. You'll need a D-U-N-S number, which is free and takes a few days.
+
+---
+
+## Step 1: Create the app's ID at Apple
+
+1. Go to developer.apple.com → **Account** → **Certificates, IDs & Profiles** → **Identifiers** → **+**.
+2. Choose **App IDs** → **App**.
+3. Description: `TrustiHost Cleaning`. Bundle ID (Explicit): `com.trustihost.cleaning`.
+4. Under Capabilities, tick **Push Notifications**. Save.
+
+## Step 2: Make the notification key (so the portal can buzz phones)
+
+1. Same page → **Keys** → **+**.
+2. Name it `TrustiHost push`. Tick **Apple Push Notifications service (APNs)**. Continue, then Register.
+3. **Download** the `.p8` file. Apple only lets you download it once, so keep it somewhere safe.
+4. Note the **Key ID** (10 characters) shown on that page.
+5. Note your **Team ID**: top right of the developer site, or under Membership.
+
+## Step 3: Add the settings in Vercel
+
+In Vercel → your project → **Settings** → **Environment Variables**, add the following. Never paste these into a chat.
+
+| Name | Value |
+|---|---|
+| `APNS_KEY` | Open the `.p8` file in TextEdit and paste **everything**, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines |
+| `APNS_KEY_ID` | The Key ID from step 2 |
+| `APNS_TEAM_ID` | Your Team ID |
+| `APNS_BUNDLE_ID` | `com.trustihost.cleaning` |
+| `APNS_ENV` | Leave this out for the App Store. Set it to `sandbox` only while testing a build you installed straight from Xcode |
+| `NEXT_PUBLIC_APP_STORE_URL` | Add this once the app is live, e.g. `https://apps.apple.com/app/id1234567890`. Until then, invites link to trustihost.com/app |
+
+Redeploy after adding them. Text sign-in codes and text invites use the Twilio settings you already have.
+
+## Step 4: Build it on the Mac
+
+Open **Terminal** on the Mac and run these one at a time:
+
+```bash
+git clone https://github.com/kieronmenezes/Web-app.git
+```
+```bash
+cd Web-app/mobile
+```
+```bash
+npm install
+```
+```bash
+npx cap sync ios
+```
+```bash
+npx cap open ios
+```
+
+Xcode opens. Then:
+
+1. Click **App** at the top of the left-hand list, then the **App** target → **Signing & Capabilities**.
+2. Tick **Automatically manage signing** and choose your Team.
+3. Click **+ Capability** → **Push Notifications**. Click **+ Capability** again → **Background Modes**, then tick **Remote notifications**.
+4. **General** tab: set Version `1.0` and Build `1`.
+5. **App icon:** in the left list open **App → Assets → AppIcon** and drop in a 1024×1024 PNG of the TrustiHost logo on dark green. It must have no transparency.
+6. Plug in your iPhone, pick it at the top of Xcode, and press ▶︎ to try it. Set `APNS_ENV=sandbox` in Vercel while you test this way.
+
+## Step 5: Send it to Apple
+
+1. In Xcode choose **Any iOS Device** at the top, then **Product → Archive**.
+2. When the Organizer window opens, click **Distribute App** → **App Store Connect** → **Upload**.
+3. Go to **appstoreconnect.apple.com** → **Apps** → **+** → **New App**:
+   - Name `TrustiHost Cleaning`
+   - Bundle ID `com.trustihost.cleaning`
+   - SKU `trustihost-cleaning`
+4. **TestFlight** tab: after about 15 minutes the build appears. Add yourself and a friendly cleaner as testers to try it on real phones first.
+5. **App Store** tab, fill in:
+   - **Subtitle:** "Cleans, checklists and messages"
+   - **Description:** "The app for cleaners working with TrustiHost hosts. See your cleans for today, follow the checklist room by room, add photos, and message your host…"
+   - **Screenshots:** take them on an iPhone 15 Pro Max or 16 Pro Max (6.9-inch). Open the app, press side button + volume up.
+   - **Privacy Policy URL:** Apple requires one. TrustiHost doesn't have a privacy policy page yet. Have one written (or ask Claude to draft one for your solicitor to check), publish it at `https://trustihost.com/privacy`, then put that link here.
+   - **App Privacy:** you collect **Name**, **Phone number**, **Email**, **Photos** and **Other user content** (messages). All are linked to the user and used for **App Functionality**. Not used for tracking.
+   - **Category:** Business. **Age rating:** 4+.
+6. **App Review Information** (very important):
+   - **Sign-in required:** Yes. Create a demo cleaner in Cleaning team, for example `appreview@trustihost.com` with a password, and give Apple that email and password. They'll use "Sign in with email and password instead".
+   - **Notes:** "This app is for cleaning staff invited by short-let hosts who use TrustiHost. Cleaners see their assigned cleans, complete checklists with photos, and message their host. Use the demo login provided."
+7. Click **Add for Review**, then **Submit**. Review usually takes 1–3 days.
+
+## Step 6: Once it's live
+
+- Copy the App Store link and put it in Vercel as `NEXT_PUBLIC_APP_STORE_URL`. From then on, **Text app invite** sends people straight to the App Store.
+- Changes to the portal show up in the app straight away. No resubmission needed.
+
+---
+
+### If Apple rejects it
+
+- **Guideline 4.2 (minimum functionality / "just a website")**: reply that the app uses native phone notifications for new cleans and messages, the camera for checklist photos, and text-code sign-in made for cleaning staff. Attach a screenshot of a notification.
+- **Guideline 2.1 (couldn't sign in)**: check the demo login still works and the demo cleaner has a clean assigned for today.
+
+### Technical notes (for a developer)
+
+- Capacitor 7 with Swift Package Manager. The config is in `mobile/capacitor.config.json`. `server.url` points at `https://trustihost.com/app` and `appendUserAgent` is `TrustiHostApp`. The web app looks for that word to switch on the bottom tab bar and register for notifications through `@capacitor/push-notifications`.
+- Device tokens are saved through `POST /api/push/register` and removed on sign-out. Notifications are sent from `src/lib/push.ts` over HTTP/2 to APNs with a token-based (.p8) key.
+- `mobile/www/index.html` is only the offline fallback page.

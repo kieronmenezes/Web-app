@@ -5,6 +5,7 @@ import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, u
 import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
 import { SECTIONS } from "@/lib/property-profile";
+import { isAppMode, isNativeApp, startPush, stopPush } from "./app-mode";
 import { api } from "./client";
 import type { Me, Account, Services } from "./StaffGate";
 
@@ -29,6 +30,7 @@ const X: Record<string, React.ReactNode> = {
   send: <path d="M4 12 20 4l-6 16-3-7z" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  chat: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H10l-4.5 3.5V17H4.5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" />,
   phone: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
   eyeoff: <><path d="M3 3l18 18" /><path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.7M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.3-1.1" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
@@ -68,7 +70,8 @@ const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p 
 
 function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } {
   if (me.cleaning_only) return { items: [
-    { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !p.startsWith("/cleaning/account")) },
+    { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !starts("/cleaning/account", "/cleaning/messages")(p)) },
+    { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
     { href: "/cleaning/account", label: "My account", icon: "user", match: starts("/cleaning/account") },
   ], soon: [] };
   const live = (k: PortalKey) => portal(k).live || (k === "inbox" && !!services.inbox);
@@ -78,7 +81,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
     p("channels"),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
-    p("cleaning"),
+    p("cleaning", { badge: "crew" }),
     p("connect", { badge: "connect" }),
     p("onboarding"),
   ];
@@ -117,6 +120,19 @@ function subPanel(path: string, me: Me): Sub | null {
       ],
     };
   }
+  if (starts("/cleaning")(path)) return {
+    title: "Cleaning",
+    groups: [
+      { items: [
+        { href: "/cleaning", label: me.is_admin ? "Cleaning board" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
+        { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
+      ] },
+      ...(me.is_admin ? [{ title: "Set up", items: [
+        { href: "/cleaning/team", label: "Cleaning team", icon: "team" },
+        { href: "/cleaning/setup", label: "Checklists & supplies", icon: "check" },
+      ] }] : []),
+    ],
+  };
   if (path === "/staff" || path === "/staff/guest") return {
     title: "Maintenance",
     groups: [
@@ -169,10 +185,17 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
-    if (me.cleaning_only) return;
     const load = () => api<Record<string, number>>("/api/staff/counts").then(setCounts).catch(() => {});
-    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
-  }, [path, me.cleaning_only]);
+    load(); const t = setInterval(load, 60000);
+    window.addEventListener("th:counts", load);
+    return () => { clearInterval(t); window.removeEventListener("th:counts", load); };
+  }, [path]);
+  // Inside the iPhone app: tabs along the bottom instead of the side menu, and phone notifications.
+  const router = useRouter();
+  const [app, setApp] = useState(false);
+  useEffect(() => { setApp(isAppMode()); }, []);
+  useEffect(() => { if (isNativeApp()) startPush((u) => router.push(u)); }, [router]);
+  const signOut = async () => { await stopPush(); onSignOut(); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch((s) => !s); }
@@ -205,7 +228,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   }, [items, soon, me]);
 
   return (
-    <div className={`as${collapsed ? " collapsed" : ""}${sub ? " has-sub" : ""}${drawer ? " drawer" : ""}`}>
+    <div className={`as${collapsed ? " collapsed" : ""}${sub && !app ? " has-sub" : ""}${drawer ? " drawer" : ""}${app ? " as-app" : ""}`}>
       <header className="as-mtop">
         <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
         <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
@@ -227,12 +250,34 @@ export default function AppShell({ me, account, services, onSignOut, children }:
           {items.map((i) => <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
           {soon.length > 0 && <SoonGroup items={soon} path={path} />}
         </nav>
-        <Foot me={me} account={account} path={path} mini={mini} onSignOut={onSignOut} />
+        <Foot me={me} account={account} path={path} mini={mini} onSignOut={signOut} />
       </aside>
-      {sub && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
+      {sub && !app && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
       <div className="as-main"><ExtraCtx.Provider value={setExtra}>{children}</ExtraCtx.Provider></div>
+      {app && <AppTabs me={me} path={path} counts={counts} />}
       {search && <Search items={all} close={() => setSearch(false)} />}
     </div>
+  );
+}
+
+/** The bar along the bottom of the iPhone app. Cleaners and hosts get different tabs. */
+function AppTabs({ me, path, counts }: { me: Me; path: string; counts: Record<string, number> }) {
+  const host = me.is_admin && !me.cleaning_only;
+  const tabs: Item[] = [
+    { href: "/cleaning", label: host ? "Cleans" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
+    { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
+    ...(host ? [{ href: "/cleaning/team", label: "Team", icon: "team", match: starts("/cleaning/team") }] : []),
+    { href: "/cleaning/account", label: "Account", icon: "user", match: starts("/cleaning/account") },
+  ];
+  return (
+    <nav className="as-tabs" aria-label="App menu">
+      {tabs.map((t) => {
+        const on = t.match!(path, new URLSearchParams()); const n = t.badge ? counts[t.badge] : 0;
+        return <Link key={t.href} href={t.href} className={on ? "on" : ""} aria-current={on ? "page" : undefined}>
+          <span className="as-tab-ic"><Ic n={t.icon} s={24} />{n ? <em>{n > 99 ? "99+" : n}</em> : null}</span>{t.label}
+        </Link>;
+      })}
+    </nav>
   );
 }
 

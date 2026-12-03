@@ -1,0 +1,82 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/components/client";
+import { markAppMode } from "@/components/app-mode";
+
+/** Where the TrustiHost iPhone app opens. Signed-in people go straight to their cleans; everyone else signs in here. */
+export default function AppHome() {
+  const [state, setState] = useState<"loading" | "signin">("loading");
+  useEffect(() => {
+    markAppMode();
+    const next = new URLSearchParams(window.location.search).get("next");
+    const go = () => window.location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/cleaning");
+    api<{ me: unknown }>("/api/staff/me").then((r) => (r.me ? go() : setState("signin"))).catch(() => setState("signin"));
+  }, []);
+  return (
+    <main className="ap">
+      <div className="ap-top">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-dark.png" alt="TrustiHost" width={170} height={31} />
+      </div>
+      {state === "loading" ? <p className="ap-wait">Opening…</p> : <SignIn />}
+    </main>
+  );
+}
+
+function SignIn() {
+  const [mode, setMode] = useState<"phone" | "code" | "email">("phone");
+  const [phone, setPhone] = useState(""), [code, setCode] = useState("");
+  const [email, setEmail] = useState(""), [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
+  const codeBox = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (mode === "code") codeBox.current?.focus(); }, [mode]);
+  const done = () => { const next = new URLSearchParams(window.location.search).get("next"); window.location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/cleaning"); };
+  const run = (f: () => Promise<void>) => async (e?: React.FormEvent) => {
+    e?.preventDefault(); setBusy(true); setErr("");
+    try { await f(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  };
+  const sendCode = run(async () => { await api("/api/staff/code", { body: { phone } }); setCode(""); setMode("code"); setNote(`We've texted a 6-digit code to ${phone}.`); });
+  const verify = run(async () => { await api("/api/staff/code/verify", { body: { phone, code } }); done(); });
+  const login = run(async () => { await api("/api/staff/login", { body: { email, password: pw } }); done(); });
+
+  return (
+    <div className="ap-card">
+      {mode === "phone" && <form onSubmit={sendCode}>
+        <h1>Sign in</h1>
+        <p className="ap-sub">Use the mobile number your host added you with. We&apos;ll text you a code.</p>
+        <label htmlFor="ap-ph">Mobile number</label>
+        <input id="ap-ph" type="tel" inputMode="tel" autoComplete="tel" placeholder="07700 900123" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        {err && <p className="ap-err" role="alert">{err}</p>}
+        <button className="ap-btn" disabled={busy || phone.replace(/\D/g, "").length < 9}>{busy ? "Sending…" : "Text me a code"}</button>
+        <button type="button" className="ap-link" onClick={() => { setErr(""); setMode("email"); }}>Sign in with email and password instead</button>
+      </form>}
+
+      {mode === "code" && <form onSubmit={verify}>
+        <h1>Enter your code</h1>
+        <p className="ap-sub">{note}</p>
+        <label htmlFor="ap-code">6-digit code</label>
+        <input id="ap-code" ref={codeBox} className="ap-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••"
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+        {err && <p className="ap-err" role="alert">{err}</p>}
+        <button className="ap-btn" disabled={busy || code.length !== 6}>{busy ? "Checking…" : "Sign in"}</button>
+        <div className="ap-row">
+          <button type="button" className="ap-link" onClick={() => { setErr(""); setMode("phone"); }}>Change number</button>
+          <button type="button" className="ap-link" disabled={busy} onClick={() => sendCode()}>Send a new code</button>
+        </div>
+      </form>}
+
+      {mode === "email" && <form onSubmit={login}>
+        <h1>Sign in</h1>
+        <p className="ap-sub">For hosts and anyone who was given a password.</p>
+        <label htmlFor="ap-em">Email</label>
+        <input id="ap-em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label htmlFor="ap-pw">Password</label>
+        <input id="ap-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {err && <p className="ap-err" role="alert">{err}</p>}
+        <button className="ap-btn" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button type="button" className="ap-link" onClick={() => { setErr(""); setMode("phone"); }}>Sign in with my mobile number instead</button>
+      </form>}
+      <p className="ap-foot">Not on a team yet? Ask your host to add you in TrustiHost and text you an invite.</p>
+    </div>
+  );
+}

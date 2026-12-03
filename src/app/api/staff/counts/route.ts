@@ -4,15 +4,17 @@ import { handle, json } from "@/lib/http";
 import { tenantDb } from "@/lib/tenant";
 import { requireInbox, inboxDb } from "@/lib/inbox";
 import { cdb } from "@/lib/connect";
+import { unreadFor } from "@/lib/crew-messages";
 
 export const dynamic = "force-dynamic";
 
 /** Small numbers for the sidebar: unread guest messages, open maintenance jobs and Host Connect offers to review. */
 export const GET = handle(async () => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { cleaning: true });
   const out: Record<string, number> = {};
   const safe = async (k: string, f: () => Promise<number>) => { try { const n = await f(); if (n > 0) out[k] = n; } catch { /* not set up for this account */ } };
   await Promise.all([
+    safe("crew", () => unreadFor(me)),
     safe("maintenance", async () => {
       if (me.cleaning_only) return 0;
       const s = await db();

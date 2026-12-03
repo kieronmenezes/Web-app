@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
@@ -13,13 +14,20 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
   const [adding, setAdding] = useState(false);
   const [made, setMade] = useState<{ name: string; email: string; password: string } | null>(null);
   const [reset, setReset] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [sent, setSent] = useState("");
+  const [mobile, setMobile] = useState<{ id: string; value: string } | null>(null);
+  async function invite(p: Person) {
+    setErr(""); setSent("");
+    try { await api("/api/cleaning/invite", { body: { cleanerId: p.id } }); setSent(`Invite texted to ${p.name}. They download the app and sign in with their mobile number.`); }
+    catch (e) { setErr((e as Error).message); }
+  }
   const load = useCallback(() => api<{ team: Person[] }>("/api/staff/team").then((d) => setTeam(d.team)).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const cleaners = (team ?? []).filter((t) => t.cleaning_only || t.is_cleaner);
 
   async function patch(p: Person, body: Record<string, unknown>) {
     setErr("");
-    try { await api(`/api/staff/team/${p.id}`, { method: "PATCH", body }); load(); } catch (e) { setErr((e as Error).message); }
+    try { await api(`/api/staff/team/${p.id}`, { method: "PATCH", body }); load(); return true; } catch (e) { setErr((e as Error).message); return false; }
   }
   async function newPassword(p: Person) {
     const password = makePassword();
@@ -35,6 +43,7 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
       </div>
       <p className="muted small">Cleaning companies and cleaners sign in with their own login and only see the Cleaning Portal: just the cleans you assign them. No guest messages, bookings, settings or billing.</p>
       {err && <p className="callout">{err}</p>}
+      {sent && <p className="callout ok" role="status">{sent}</p>}
       {made && <Credentials title={`${made.name} can sign in now`} {...made} onDone={() => setMade(null)} />}
       {reset && <Credentials title={`New password for ${reset.name}`} {...reset} onDone={() => setReset(null)} />}
       {team === null ? <p className="muted small">Loading…</p> : (
@@ -43,11 +52,21 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
           {cleaners.map((p) => (
             <div key={p.id} className="ios-cell cl-person" style={{ opacity: p.active ? 1 : 0.55 }}>
               <span className="cl-avatar" aria-hidden="true">{p.name.replace(/[^A-Za-z ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "C"}</span>
-              <span className="grow"><b>{p.name}</b><span className="muted small">{p.email} · {p.cleaning_only ? "Cleaning Portal only" : p.is_admin ? "Admin who also cleans" : "Team member who also cleans"}{p.active ? "" : " · switched off"}</span></span>
-              {me.is_admin && p.id !== me.id && <>
-                <button className="ios-act" onClick={() => newPassword(p)}>New password</button>
-                <button className="ios-act" onClick={() => patch(p, { active: !p.active })}>{p.active ? "Switch off" : "Switch on"}</button>
-              </>}
+              <span className="grow"><b>{p.name}</b><span className="muted small">{p.email}{p.phone ? ` · ${p.phone}` : ""} · {p.cleaning_only ? "Cleaning Portal only" : p.is_admin ? "Admin who also cleans" : "Team member who also cleans"}{p.active ? "" : " · switched off"}</span></span>
+              {p.id !== me.id && <div className="cl-person-acts">
+                {p.active && <Link className="ios-act" href={`/cleaning/messages?c=${p.id}`}>Message</Link>}
+                {me.is_admin && <>
+                  {p.active && (p.phone ? <button className="ios-act" onClick={() => invite(p)}>Text app invite</button>
+                    : <button className="ios-act" onClick={() => { setErr(""); setMobile({ id: p.id, value: "" }); }}>Add mobile for the app</button>)}
+                  {p.phone && <button className="ios-act" onClick={() => { setErr(""); setMobile({ id: p.id, value: p.phone }); }}>Change mobile</button>}
+                  <button className="ios-act" onClick={() => newPassword(p)}>New password</button>
+                  <button className="ios-act" onClick={() => patch(p, { active: !p.active })}>{p.active ? "Switch off" : "Switch on"}</button>
+                </>}
+              </div>}
+              {mobile?.id === p.id && <form className="cl-person-acts" onSubmit={async (e) => { e.preventDefault(); if (await patch(p, { phone: mobile.value })) setMobile(null); }}>
+                <input type="tel" autoFocus aria-label={`Mobile number for ${p.name}`} placeholder="+447700900123" value={mobile.value} onChange={(e) => setMobile({ id: p.id, value: e.target.value })} style={{ flex: "1 1 180px", minWidth: 0 }} />
+                <button className="ios-act">Save</button><button type="button" className="ios-act" onClick={() => setMobile(null)}>Cancel</button>
+              </form>}
             </div>
           ))}
         </div>
@@ -73,7 +92,7 @@ function AddCleaner({ onMade, onCancel }: { onMade: (c: { name: string; email: s
         <div className="field grow"><label htmlFor="cc-e">Email (their sign-in)</label><input id="cc-e" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="bookings@company.co.uk" /></div>
       </div>
       <div className="row">
-        <div className="field grow"><label htmlFor="cc-p">Mobile <span className="muted">(optional)</span></label><input id="cc-p" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+447700900123" /></div>
+        <div className="field grow"><label htmlFor="cc-p">Mobile <span className="muted">(they can sign in to the app with this)</span></label><input id="cc-p" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+447700900123" /></div>
         <div className="field grow"><label htmlFor="cc-w">Password</label>
           <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
             <input id="cc-w" type="text" className="mono" autoComplete="off" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
@@ -81,7 +100,7 @@ function AddCleaner({ onMade, onCancel }: { onMade: (c: { name: string; email: s
           </div>
         </div>
       </div>
-      <p className="muted small">They&apos;ll only have access to the Cleaning Portal. You can switch them off or reset the password at any time.</p>
+      <p className="muted small">Add their mobile so you can text them an app invite: they sign in with a code we text them, no password needed. They&apos;ll only have access to the Cleaning Portal. You can switch them off or reset the password at any time.</p>
       {err && <p className="callout">{err}</p>}
       <div className="row"><button className="ios-btn" disabled={busy || !f.name.trim() || !f.email.trim() || f.password.length < 10}>{busy ? "Creating…" : "Create login"}</button><button type="button" className="ios-btn ghost" onClick={onCancel}>Cancel</button></div>
     </form>

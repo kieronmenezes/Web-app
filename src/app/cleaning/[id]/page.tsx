@@ -69,7 +69,12 @@ function Clean({ id, me, services }: { id: string; me: Me; services: Services })
   const label = (s: string) => (s === SUPPLIES ? "Supplies" : s === FINISH ? "Guest ready" : s);
 
   return (<>
-    <Link className="cl-back" href="/cleaning">‹ {me.is_admin ? "Cleaning board" : "My cleans"}</Link>
+    <div className="cl-topline">
+      <Link className="cl-back" href="/cleaning">‹ {me.is_admin ? "Cleaning board" : "My cleans"}</Link>
+      {me.is_admin && !me.cleaning_only
+        ? c.cleaner_id && c.cleaner_id !== me.id && <Link className="cl-msg" href={`/cleaning/messages?c=${c.cleaner_id}&clean=${c.id}`}>💬 Message {c.cleaner?.split(" ")[0] ?? "cleaner"}</Link>
+        : <Link className="cl-msg" href={`/cleaning/messages?clean=${c.id}`}>💬 Message host</Link>}
+    </div>
 
     <section className={`cl-hero ${done ? "ready" : running ? "now" : ""}`}>
       <div className="grow">
