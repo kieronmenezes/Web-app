@@ -194,9 +194,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   .with-rail { padding-right: 88px }
 }
 @media (max-width: 760px) {
-  .rail { left: 0; right: 0; bottom: 0; justify-content: space-around; gap: 2px; border-top: 1px solid var(--line);
+  .rail { left: 0; right: 0; bottom: 0; justify-content: flex-start; gap: 2px; border-top: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain;
     padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) }
-  .rail-item { flex: 1; padding: 6px 2px; font-size: .66rem }
+  .rail::-webkit-scrollbar { display: none }
+  .rail-item { flex: 1 0 68px; padding: 6px 2px; font-size: .66rem }
   .rail-item em { position: absolute; top: 2px; right: 6px; font-size: .5rem }
   .with-rail { padding-bottom: calc(76px + env(safe-area-inset-bottom)) }
 }

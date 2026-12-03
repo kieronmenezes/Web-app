@@ -19,7 +19,9 @@ export default function ComingSoon({ portal }: { portal: PortalKey }) {
   if (signedIn) return <StaffGate>{(me, _s, account) => <main className="wrap"><div className="col"><Body p={p} />
     {!me.is_owner && (planIncludes(account.plan, p.key)
       ? <p className="callout ok">Included in your {PLANS.find((x) => x.key === account.plan)?.name} package. We&apos;ll switch it on for you as soon as it&apos;s released, at no extra cost.</p>
-      : <p className="callout">Not in your current package. It&apos;s included in {PLANS.filter((x) => x.portals.includes(p.key) && x.buyable).map((x) => x.name).join(" and ")}; you can switch on the Billing page.</p>)}
+      : PLANS.some((x) => x.portals.includes(p.key) && x.buyable)
+        ? <p className="callout">Not in your current package. It&apos;s included in {PLANS.filter((x) => x.portals.includes(p.key) && x.buyable).map((x) => x.name).join(" and ")}; you can switch on the Billing page.</p>
+        : <p className="callout ok">We&apos;ll let you know which packages include it as soon as it&apos;s released.</p>)}
     <Interest p={p} isOwner={me.is_owner} /></div></main>}</StaffGate>;
   return (<>
     <Header />
