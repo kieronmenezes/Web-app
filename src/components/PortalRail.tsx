@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PORTALS, portalForPath, type PortalKey } from "@/lib/portals";
 
-const ICONS: Record<PortalKey, React.ReactNode> = {
+export const ICONS: Record<PortalKey, React.ReactNode> = {
   inbox: <><path d="M3.5 13 6 5.5h12l2.5 7.5v5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M3.5 13H8l1.5 2.5h5L16 13h4.5" /></>,
   maintenance: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />,
   cleaning: <><path d="M9 3h6l-1 6h-4z" /><path d="M7 9h10l1 12H6z" /><path d="M10 13v4M14 13v4" /></>,

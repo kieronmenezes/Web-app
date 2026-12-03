@@ -1,0 +1,293 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PORTALS, type PortalKey } from "@/lib/portals";
+import { ICONS } from "./PortalRail";
+import { api } from "./client";
+import type { Me, Account, Services } from "./StaffGate";
+
+/* ---------- icons ---------- */
+const X: Record<string, React.ReactNode> = {
+  ...ICONS,
+  properties: <><path d="M4 21V5.5L12 3v18" /><path d="M12 8.5h8V21" /><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2M2.5 21h19" /></>,
+  owner: <path d="M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5" />,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
+  team: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5" /><path d="M16 5a3 3 0 0 1 0 6M18 14.5c1.6.6 2.7 2.4 3 5" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
+  billing: <><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h3" /></>,
+  signout: <><path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15" /><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15" /></>,
+  collapse: <><path d="M4 4v16" /><path d="m13 7-5 5 5 5M8 12h12" /></>,
+  expand: <><path d="M20 4v16" /><path d="m11 7 5 5-5 5M16 12H4" /></>,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  chev: <path d="m9 6 6 6-6 6" />,
+  grow: <><path d="m3 17 6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
+  find: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
+  swap: <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />,
+  send: <path d="M4 12 20 4l-6 16-3-7z" />,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
+  queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  phone: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
+  qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" /></>,
+};
+export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
+  <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{X[n]}</svg>
+);
+
+/* ---------- what's in the menu ---------- */
+type Item = { href: string; label: string; icon: string; badge?: string; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean };
+type Sub = { title: string; groups: { title?: string; items: Item[] }[] };
+
+const portal = (k: PortalKey) => PORTALS.find((p) => p.key === k)!;
+const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
+
+function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } {
+  if (me.cleaning_only) return { items: [
+    { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !p.startsWith("/cleaning/account")) },
+    { href: "/cleaning/account", label: "My account", icon: "user", match: starts("/cleaning/account") },
+  ], soon: [] };
+  const live = (k: PortalKey) => portal(k).live || (k === "inbox" && !!services.inbox);
+  const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
+  const items: Item[] = [
+    p("inbox", { badge: "inbox" }),
+    { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
+    p("channels"),
+    p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
+    p("cleaning"),
+    p("connect", { badge: "connect" }),
+    p("onboarding"),
+  ];
+  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "onboarding"];
+  // Other portals join the main list once they're live; until then they sit under "Coming soon".
+  const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
+  return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
+}
+
+function subPanel(path: string, me: Me): Sub | null {
+  if (me.cleaning_only) return null;
+  if (path === "/staff" || path === "/staff/guest" || path === "/staff/properties") return {
+    title: "Maintenance",
+    groups: [
+      { title: "Jobs", items: [{ href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" }] },
+      { title: "Set up", items: [{ href: "/staff/properties", label: "Properties & QR codes", icon: "qr" }] },
+    ],
+  };
+  if (starts("/staff/team", "/staff/settings", "/staff/billing")(path)) return {
+    title: "Account",
+    groups: [{ items: [
+      { href: "/staff/team", label: "Team", icon: "team" },
+      { href: "/staff/settings", label: "Settings", icon: "settings" },
+      ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
+    ] }],
+  };
+  if (path === "/connect" && me.is_admin) {
+    const tab = (t: string): Item["match"] => (_p, q) => (q.get("tab") ?? "find") === t;
+    return {
+      title: "Host Connect",
+      groups: [
+        { title: "Bookings", items: [
+          { href: "/connect?tab=find", label: "Find bookings", icon: "find", match: tab("find") },
+          { href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap", match: tab("pass"), badge: "connect" },
+          { href: "/connect?tab=offers", label: "My offers", icon: "send", match: tab("offers") },
+        ] },
+        { title: "You", items: [{ href: "/connect?tab=profile", label: "Profile", icon: "user", match: tab("profile") }] },
+      ],
+    };
+  }
+  return null;
+}
+
+/* ---------- the shell ---------- */
+export default function AppShell({ me, account, services, onSignOut, children }: { me: Me; account: Account; services: Services; onSignOut: () => void; children: React.ReactNode }) {
+  const path = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => { try { setCollapsed(localStorage.getItem("th_side") === "1"); } catch { /* private mode */ } }, []);
+  const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
+  useEffect(() => { setDrawer(false); }, [path]);
+  useEffect(() => {
+    if (me.cleaning_only) return;
+    const load = () => api<Record<string, number>>("/api/staff/counts").then(setCounts).catch(() => {});
+    load(); const t = setInterval(load, 60000); return () => clearInterval(t);
+  }, [path, me.cleaning_only]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch((s) => !s); }
+      if (e.key === "Escape") setDrawer(false);
+    };
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
+  }, []);
+  // There's no bar across the top on wide screens any more; tell sticky elements where the top is.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 899px)");
+    const set = () => document.documentElement.style.setProperty("--top-h", mq.matches ? "58px" : "0px");
+    set(); mq.addEventListener("change", set);
+    return () => { mq.removeEventListener("change", set); document.documentElement.style.removeProperty("--top-h"); };
+  }, []);
+  const { items, soon } = useMemo(() => mainItems(me, services), [me, services]);
+  const sub = subPanel(path, me);
+  const all = useMemo(() => {
+    const extra: Item[] = me.cleaning_only ? [] : [
+      ...(me.is_owner && me.is_admin ? [{ href: "/owner", label: "Owner Portal", icon: "owner" }] : []),
+      { href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" },
+      { href: "/staff/team", label: "Team", icon: "team" }, { href: "/staff/settings", label: "Settings", icon: "settings" },
+      ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
+      ...(me.is_admin ? [{ href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap" }, { href: "/connect?tab=find", label: "Find bookings", icon: "find" }] : []),
+    ];
+    const seen = new Set<string>();
+    return [...items, ...extra, ...soon].filter((i) => !seen.has(i.href) && seen.add(i.href));
+  }, [items, soon, me]);
+
+  return (
+    <div className={`as${collapsed ? " collapsed" : ""}${sub ? " has-sub" : ""}${drawer ? " drawer" : ""}`}>
+      <header className="as-mtop">
+        <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
+        <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
+        <button className="as-ibtn" onClick={() => setSearch(true)} aria-label="Search"><Ic n="search" s={20} /></button>
+      </header>
+      <div className="as-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
+      <aside className="as-side" aria-label="TrustiHost menu">
+        <div className="as-head">
+          <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-logo" title="TrustiHost">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
+          </Link>
+          <button className="as-ibtn as-collapse" onClick={toggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"}><Ic n={collapsed ? "expand" : "collapse"} /></button>
+          <button className="as-ibtn as-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Ic n="close" /></button>
+        </div>
+        <button className="as-search" onClick={() => setSearch(true)} title="Search (Ctrl K)"><Ic n="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
+        <Highlight me={me} account={account} path={path} />
+        <nav className="as-nav">
+          {items.map((i) => <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
+          {soon.length > 0 && <SoonGroup items={soon} path={path} />}
+        </nav>
+        <Foot me={me} account={account} path={path} onSignOut={onSignOut} />
+      </aside>
+      {sub && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
+      <div className="as-main">{children}</div>
+      {search && <Search items={all} close={() => setSearch(false)} />}
+    </div>
+  );
+}
+
+function NavLink({ i, path, count, q }: { i: Item; path: string; count?: number; q?: URLSearchParams }) {
+  const on = i.match ? i.match(path, q ?? new URLSearchParams()) : path === i.href;
+  return (
+    <Link href={i.href} className="as-link" aria-current={on ? "page" : undefined} title={i.label}>
+      <span className="as-ico"><Ic n={i.icon} />{count ? <b className="as-dot">{count > 99 ? "99+" : count}</b> : null}</span>
+      <span className="as-label">{i.label}</span>
+      {i.soon && <em className="as-pill">Soon</em>}
+      {count ? <b className="as-count">{count > 99 ? "99+" : count}</b> : null}
+    </Link>
+  );
+}
+
+function SoonGroup({ items, path }: { items: Item[]; path: string }) {
+  const inside = items.some((i) => i.match?.(path, new URLSearchParams()));
+  const [open, setOpen] = useState(inside);
+  return (
+    <div className={`as-group${open ? " open" : ""}`}>
+      <button className="as-link" onClick={() => setOpen(!open)} aria-expanded={open} title="Coming soon">
+        <span className="as-ico"><Ic n="trustiai" /></span><span className="as-label">Coming soon</span><span className="as-chev"><Ic n="chev" s={16} /></span>
+      </button>
+      {open && <div className="as-group-items">{items.map((i) => <NavLink key={i.href} i={{ ...i, soon: false }} path={path} />)}</div>}
+    </div>
+  );
+}
+
+function Highlight({ me, account, path }: { me: Me; account: Account; path: string }) {
+  if (me.cleaning_only) return null;
+  if (me.is_owner && me.is_admin) return (
+    <Link href="/owner" className="as-hl" aria-current={starts("/owner")(path) ? "page" : undefined} title="Owner Portal">
+      <span className="as-ico"><Ic n="owner" /></span><span className="as-label">Owner Portal<small>Revenue, customers and demos</small></span>
+    </Link>
+  );
+  if (!me.is_admin) return null;
+  const days = account.status === "trialing" && account.trialEndsAt ? Math.max(0, Math.ceil((Date.parse(account.trialEndsAt) - Date.now()) / 86400000)) : null;
+  return (
+    <Link href="/staff/billing" className="as-hl" aria-current={path === "/staff/billing" ? "page" : undefined} title="Plans and billing">
+      <span className="as-ico"><Ic n="grow" /></span>
+      <span className="as-label">{days !== null ? "Free trial" : "Plans and billing"}<small>{days !== null ? `${days} day${days === 1 ? "" : "s"} left` : account.plan ? `${account.plan[0].toUpperCase()}${account.plan.slice(1)} package` : "Choose a package"}</small></span>
+    </Link>
+  );
+}
+
+function Foot({ me, account, path, onSignOut }: { me: Me; account: Account; path: string; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const initials = (account.name || me.name).split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  const icon = (href: string, n: string, label: string) => <Link href={href} className="as-ibtn" aria-current={starts(href)(path) ? "page" : undefined} title={label} aria-label={label}><Ic n={n} /></Link>;
+  return (
+    <div className="as-foot" ref={ref}>
+      <button className="as-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account" title={account.name}>{initials}</button>
+      {!me.cleaning_only && <>
+        {icon("/staff/team", "team", "Team")}
+        {me.is_admin && !me.is_owner && icon("/staff/billing", "billing", "Billing")}
+        {icon("/staff/settings", "settings", "Settings")}
+      </>}
+      <button className="as-ibtn" onClick={onSignOut} title="Sign out" aria-label="Sign out"><Ic n="signout" /></button>
+      {open && (
+        <div className="as-menu" role="menu">
+          <div className="as-menu-who"><b>{me.name}</b><small>{me.email}</small><small>{account.name}</small></div>
+          {!me.cleaning_only && <><Link role="menuitem" href="/staff/team"><Ic n="team" s={17} />Team</Link><Link role="menuitem" href="/staff/settings"><Ic n="settings" s={17} />Settings</Link></>}
+          {me.cleaning_only && <Link role="menuitem" href="/cleaning/account"><Ic n="user" s={17} />My account</Link>}
+          {me.is_admin && !me.is_owner && !me.cleaning_only && <Link role="menuitem" href="/staff/billing"><Ic n="billing" s={17} />Billing</Link>}
+          <button role="menuitem" onClick={onSignOut}><Ic n="signout" s={17} />Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SubPanel({ sub, path, counts }: { sub: Sub; path: string; counts: Record<string, number> }) {
+  const q = useSearchParams();
+  const params = useMemo(() => new URLSearchParams(q?.toString() ?? ""), [q]);
+  return (
+    <aside className="as-sub" aria-label={sub.title}>
+      <h2>{sub.title}</h2>
+      {sub.groups.map((g, i) => (
+        <div key={i} className="as-sub-group">
+          {g.title && <h3>{g.title}</h3>}
+          {g.items.map((it) => <NavLink key={it.href} i={it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} />)}
+        </div>
+      ))}
+    </aside>
+  );
+}
+
+function Search({ items, close }: { items: Item[]; close: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState(""), [at, setAt] = useState(0);
+  const hits = items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase()));
+  useEffect(() => { setAt(0); }, [q]);
+  const go = useCallback((i?: Item) => { if (!i) return; close(); router.push(i.href); }, [close, router]);
+  return (
+    <div className="as-pal-wrap" onClick={close}>
+      <div className="as-pal" role="dialog" aria-modal="true" aria-label="Search TrustiHost" onClick={(e) => e.stopPropagation()}>
+        <label className="as-pal-in"><Ic n="search" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search TrustiHost: portals, pages and tools"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setAt((a) => Math.min(hits.length - 1, a + 1)); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setAt((a) => Math.max(0, a - 1)); }
+            else if (e.key === "Enter") go(hits[at]);
+            else if (e.key === "Escape") close();
+          }} /><kbd>Esc</kbd></label>
+        <div className="as-pal-list" role="listbox">
+          {hits.length === 0 && <p className="muted small">Nothing matches &quot;{q}&quot;.</p>}
+          {hits.map((i, n) => (
+            <button key={i.href} role="option" aria-selected={n === at} onMouseEnter={() => setAt(n)} onClick={() => go(i)}>
+              <Ic n={i.icon} /><span>{i.label}</span>{i.soon && <em className="as-pill">Soon</em>}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

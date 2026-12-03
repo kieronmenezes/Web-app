@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
-import PortalRail from "./PortalRail";
+import AppShell from "./AppShell";
 import { api } from "./client";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean };
@@ -42,9 +42,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
       {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
-    return <><Header staff={state.me} onSignOut={signOut} /><div className="with-rail">{blocked
+    return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>{blocked
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</div><PortalRail owner={state.me.is_owner && state.me.is_admin} only={state.me.cleaning_only ? "cleaning" : undefined} live={state.services.inbox ? ["inbox"] : []} /></>;
+      : children(state.me, { ...state.services, hostawayCheck: state.hostawayCheck }, state.account, refresh)}</AppShell>;
   }
   return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
 }

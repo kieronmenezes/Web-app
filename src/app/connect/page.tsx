@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
 import { api, ago } from "@/components/client";
 import { Icon, Sheet } from "@/app/onboarding/kit";
@@ -11,15 +12,17 @@ type Profile = { display_name: string; bio: string; cities: string[] } | null;
 type ProfileResp = { profile: Profile; public: HostCard; network: { hosts: number; open: number }; suggested: string };
 
 export default function ConnectPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Connect /> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Suspense fallback={<p className="muted">Loading…</p>}><Connect /></Suspense> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
 }
 
 function Connect() {
   const [p, setP] = useState<ProfileResp | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<Tab>("find");
+  const router = useRouter(), sp = useSearchParams();
+  const q = sp?.get("tab"); const tab: Tab = q && ["find", "pass", "offers", "profile"].includes(q) ? (q as Tab) : "find";
+  const setTab = (k: Tab) => router.replace(`/connect?tab=${k}`, { scroll: false });
   const load = useCallback(() => api<ProfileResp>("/api/connect/profile").then(setP).catch((e) => setErr(e.message)), []);
-  useEffect(() => { load(); const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["find", "pass", "offers", "profile"].includes(t)) setTab(t as Tab); }, [load]);
+  useEffect(() => { load(); }, [load]);
   if (err) return <p className="callout">{err}</p>;
   if (!p) return <p className="muted">Loading…</p>;
   if (!p.profile) return <Join suggested={p.suggested} network={p.network} onJoined={load} />;
@@ -31,7 +34,7 @@ function Connect() {
         <Host h={p.public} compact />
       </header>
       <nav className="hc-tabs" role="tablist">
-        {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u); }}><Icon name={ic} size={16} />{l}</button>)}
+        {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}><Icon name={ic} size={16} />{l}</button>)}
       </nav>
       {tab === "find" && <Find cities={p.profile.cities} />}
       {tab === "pass" && <Pass cities={p.profile.cities} />}
