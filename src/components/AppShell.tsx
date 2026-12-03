@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
 import { api } from "./client";
@@ -29,6 +29,11 @@ const X: Record<string, React.ReactNode> = {
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   phone: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
+  eyeoff: <><path d="M3 3l18 18" /><path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.7M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.3-1.1" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
+  note: <><path d="M6 3.5h8l4 4v13H6z" /><path d="M14 3.5v4h4M9 12h6M9 16h4" /></>,
+  link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
+  pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></>,
   qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" /></>,
 };
 export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
@@ -36,8 +41,17 @@ export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
 );
 
 /* ---------- what's in the menu ---------- */
-type Item = { href: string; label: string; icon: string; badge?: string; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean };
-type Sub = { title: string; groups: { title?: string; items: Item[] }[] };
+export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean };
+export type SubGroup = { title?: string; items: Item[] };
+type Sub = { title: string; action?: { href: string; icon: string; label: string }; groups: SubGroup[] };
+
+/** Lets a page add its own groups (e.g. a list of towns) to the section menu on the left. */
+const ExtraCtx = createContext<(g: SubGroup[]) => void>(() => {});
+export function useSubGroups(groups: SubGroup[], key: string) {
+  const set = useContext(ExtraCtx);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { set(groups); return () => set([]); }, [key, set]);
+}
 
 const portal = (k: PortalKey) => PORTALS.find((p) => p.key === k)!;
 const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
@@ -66,7 +80,23 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
 
 function subPanel(path: string, me: Me): Sub | null {
   if (me.cleaning_only) return null;
-  if (path === "/staff" || path === "/staff/guest" || path === "/staff/properties") return {
+  if (path === "/staff/properties") {
+    const show = (v: string): Item["match"] => (_p, q) => (q.get("show") ?? "all") === v && !q.get("town");
+    return {
+      title: "Properties",
+      action: { href: "/staff/settings", icon: "settings", label: "Settings" },
+      groups: [
+        { items: [
+          { href: "/staff/properties", label: "All properties", icon: "properties", match: show("all") },
+          { href: "/staff/properties?show=live", label: "Shown to guests", icon: "eye", match: show("live") },
+          { href: "/staff/properties?show=hidden", label: "Hidden from guests", icon: "eyeoff", match: show("hidden") },
+          { href: "/staff/properties?show=notes", label: "Needs notes", icon: "note", match: show("notes") },
+          { href: "/staff/properties?show=unlinked", label: "No booking sites linked", icon: "link", match: show("unlinked") },
+        ] },
+      ],
+    };
+  }
+  if (path === "/staff" || path === "/staff/guest") return {
     title: "Maintenance",
     groups: [
       { title: "Jobs", items: [{ href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" }] },
@@ -137,7 +167,9 @@ export default function AppShell({ me, account, services, onSignOut, children }:
     return () => { mq.removeEventListener("change", set); document.documentElement.style.removeProperty("--top-h"); };
   }, []);
   const { items, soon } = useMemo(() => mainItems(me, services), [me, services]);
-  const sub = subPanel(path, me);
+  const [extra, setExtra] = useState<SubGroup[]>([]);
+  const base = subPanel(path, me);
+  const sub = base && extra.length ? { ...base, groups: [...base.groups, ...extra] } : base;
   const all = useMemo(() => {
     const extra: Item[] = me.cleaning_only ? [] : [
       ...(me.is_owner && me.is_admin ? [{ href: "/owner", label: "Owner Portal", icon: "owner" }] : []),
@@ -177,20 +209,20 @@ export default function AppShell({ me, account, services, onSignOut, children }:
         <Foot me={me} account={account} path={path} mini={mini} onSignOut={onSignOut} />
       </aside>
       {sub && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
-      <div className="as-main">{children}</div>
+      <div className="as-main"><ExtraCtx.Provider value={setExtra}>{children}</ExtraCtx.Provider></div>
       {search && <Search items={all} close={() => setSearch(false)} />}
     </div>
   );
 }
 
-function NavLink({ i, path, count, q }: { i: Item; path: string; count?: number; q?: URLSearchParams }) {
+function NavLink({ i, path, count, q, n }: { i: Item; path: string; count?: number; q?: URLSearchParams; n?: number }) {
   const on = i.match ? i.match(path, q ?? new URLSearchParams()) : path === i.href;
   return (
     <Link href={i.href} className="as-link" aria-current={on ? "page" : undefined} title={i.label}>
       <span className="as-ico"><Ic n={i.icon} />{count ? <b className="as-dot">{count > 99 ? "99+" : count}</b> : null}</span>
       <span className="as-label">{i.label}</span>
       {i.soon && <em className="as-pill">Soon</em>}
-      {count ? <b className="as-count">{count > 99 ? "99+" : count}</b> : null}
+      {count ? <b className="as-count">{count > 99 ? "99+" : count}</b> : n !== undefined ? <span className="as-n">{n}</span> : null}
     </Link>
   );
 }
@@ -271,11 +303,11 @@ function SubPanel({ sub, path, counts }: { sub: Sub; path: string; counts: Recor
   const params = useMemo(() => new URLSearchParams(q?.toString() ?? ""), [q]);
   return (
     <aside className="as-sub" aria-label={sub.title}>
-      <h2>{sub.title}</h2>
+      <div className="as-sub-head"><h2>{sub.title}</h2>{sub.action && <Link href={sub.action.href} className="as-ibtn" title={sub.action.label} aria-label={sub.action.label}><Ic n={sub.action.icon} /></Link>}</div>
       {sub.groups.map((g, i) => (
         <div key={i} className="as-sub-group">
           {g.title && <h3>{g.title}</h3>}
-          {g.items.map((it) => <NavLink key={it.href} i={it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} />)}
+          {g.items.map((it) => <NavLink key={it.href} i={it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} n={it.n} />)}
         </div>
       ))}
     </aside>

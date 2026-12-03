@@ -1,22 +1,48 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import MaintenanceTabs from "@/components/MaintenanceTabs";
+import Link from "next/link";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me, type Services } from "@/components/StaffGate";
+import { Ic, useSubGroups } from "@/components/AppShell";
 import { api } from "@/components/client";
 
-type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null };
+type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null;
+  channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
 type Repeat = { property: string; category: string; n: number };
 
+/** The booking sites shown on each row: coloured when the home is linked, grey when it isn't. */
+const SITES = [
+  { key: "airbnb", name: "Airbnb", letter: "A", color: "#e0565b" },
+  { key: "booking", name: "Booking.com", letter: "B", color: "#2f5fb3" },
+  { key: "vrbo", name: "Vrbo", letter: "V", color: "#2b6cb0" },
+];
+const VIEWS: Record<string, { title: string; about: string; test: (p: Prop) => boolean }> = {
+  all: { title: "All properties", about: "Every home you manage on TrustiHost. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect.", test: () => true },
+  live: { title: "Shown to guests", about: "Homes guests can find with their QR code or stay code. These are the ones on your bill.", test: (p) => p.active },
+  hidden: { title: "Hidden from guests", about: "Homes guests can't find and you don't pay for. Show one again any time and its QR code starts working straight away.", test: (p) => !p.active },
+  notes: { title: "Needs notes", about: "The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These homes don't have any yet.", test: (p) => !p.notes.trim() },
+  unlinked: { title: "No booking sites linked", about: "These homes aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.", test: (p) => !p.channels.length && !p.hostaway_id },
+};
+const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
+const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
+const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
+const shortDate = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
 export default function PropertiesPage() {
-  return <StaffGate>{(me, services, account, refresh) => <main className="wrap"><div className="wide"><MaintenanceTabs /><Properties me={me} services={services} account={account} refresh={refresh} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, services, account, refresh) => <main className="wrap"><div className="wide pp"><Suspense fallback={<p className="muted">Loading…</p>}><Properties me={me} services={services} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
 }
 
 function Properties({ me, services, account, refresh }: { me: Me; services: Services; account: Account; refresh: () => void }) {
+  const sp = useSearchParams();
+  const view = VIEWS[sp.get("show") ?? ""] ? sp.get("show")! : "all";
+  const town = sp.get("town") ?? "";
   const [list, setList] = useState<Prop[] | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [bulkAdd, setBulkAdd] = useState(false);
+  const [filters, setFilters] = useState(false);
   const [syncMsg, setSyncMsg] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
@@ -24,11 +50,23 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const [del, setDel] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
-  const shown = (list ?? []).filter((p) => !q.trim() || `${p.name} ${p.city} ${p.address}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   const load = useCallback(() => api<{ properties: Prop[]; repeats: Repeat[] }>("/api/staff/properties")
     .then((d) => { setList(d.properties); setRepeats(d.repeats); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
+
+  const all = list ?? [];
+  const towns = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of all) if (p.city.trim()) m.set(p.city.trim(), (m.get(p.city.trim()) ?? 0) + 1);
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [all]);
+  useSubGroups(towns.length ? [{ title: "Towns", items: towns.map(([c, n]) => ({ href: `/staff/properties?town=${encodeURIComponent(c)}`, label: c, icon: "pin", n, match: (_p, sq) => sq.get("town") === c })) }] : [], JSON.stringify(towns));
+
+  const v = VIEWS[view];
+  const inView = all.filter((p) => (town ? p.city.trim() === town : v.test(p)));
+  const shown = inView.filter((p) => !q.trim() || `${p.name} ${p.city} ${p.address}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const noNotes = all.filter(VIEWS.notes.test).length, unlinked = all.filter(VIEWS.unlinked.test).length;
 
   async function sync() {
     setSyncing(true); setSyncMsg("");
@@ -37,15 +75,25 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     finally { setSyncing(false); }
   }
 
+  const chips: [string, string][] = [["/staff/properties", "All"], ["/staff/properties?show=live", "Shown to guests"], ["/staff/properties?show=hidden", "Hidden"], ["/staff/properties?show=notes", "Needs notes"], ["/staff/properties?show=unlinked", "No sites linked"], ...towns.map(([c]) => [`/staff/properties?town=${encodeURIComponent(c)}`, c] as [string, string])];
+  const current = town ? `/staff/properties?town=${encodeURIComponent(town)}` : view === "all" ? "/staff/properties" : `/staff/properties?show=${view}`;
+
   return (<>
-    <div className="row">
-      <div className="field grow" style={{ gap: 4 }}><span className="label">Properties</span><h1>Your properties</h1></div>
-      {me.is_admin && <>
-        <button className="btn" disabled={syncing || !services.hostaway} onClick={sync} title={services.hostaway ? "" : "Add HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY to connect"}>{syncing ? "Syncing…" : "Sync from Hostaway"}</button>
-      </>}
-    </div>
+    <header className="pp-head">
+      <div className="pp-title">
+        <h1>{town || v.title}</h1>
+        <p className="muted">{town ? `Your homes in ${town}.` : v.about}</p>
+        <p className="pp-links small"><Link href="/channels">Open the calendar</Link><Link href="/staff">Maintenance jobs</Link>{me.is_admin && <Link href="/connect?tab=pass">Pass on a booking</Link>}</p>
+      </div>
+    </header>
+
+    {list && list.length > 0 && view !== "notes" && noNotes > 0 ? (
+      <div className="pp-banner"><Ic n="note" /><div><b>Help the assistant answer your guests</b><p>{noNotes} home{noNotes === 1 ? " has" : "s have"} no notes yet, so guests can&apos;t get help with the Wi-Fi, boiler or bins.</p></div><Link href="/staff/properties?show=notes" className="pp-banner-btn">Review homes</Link></div>
+    ) : list && list.length > 0 && view !== "unlinked" && unlinked > 0 ? (
+      <div className="pp-banner"><Ic n="link" /><div><b>Prevent double bookings</b><p>{unlinked} home{unlinked === 1 ? " isn't" : "s aren't"} linked to a booking site yet. Link them so a booking on one site blocks the dates everywhere.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
+    ) : null}
+
     {me.is_admin && !account.isOwner && <HostawayConnect account={account} onChange={refresh} />}
-    {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each listing shown to guests on your package. Untick &quot;Show this property to guests&quot; on any you don&apos;t want to pay for.</p>}
     {!services.hostaway && me.is_admin && account.isOwner && (
       <div className="banner">
         <p><b>Hostaway isn&apos;t connected yet.</b> This version of the site is missing: {services.hostawayCheck?.missing.join(" and ") || "HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY"}.</p>
@@ -62,40 +110,66 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
         <ul style={{ margin: 0, paddingLeft: 18 }}>{repeats.map((r) => <li key={r.property + r.category}><b>{r.property}</b>: {r.n} {r.category.toLowerCase()} reports. Worth fixing the root cause.</li>)}</ul>
       </section>
     )}
-    {me.is_admin && <QuickAdd account={account} onAdded={(names) => { setToast(names.length === 1 ? `Added ${names[0]}. Its QR code is ready.` : `Added ${names.length} properties. Their QR codes are ready.`); load(); }} bulk={adding} setBulk={setAdding} />}
+
+    <div className="pp-bar">
+      <button className={`pp-filter${filters ? " on" : ""}`} onClick={() => setFilters(!filters)} aria-expanded={filters}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filter{(view !== "all" || town) && <b className="pp-dot" />}</button>
+      <span className="grow" />
+      {me.is_admin && services.hostaway && <button className="pp-ghost" disabled={syncing} onClick={sync}>{syncing ? "Syncing…" : "Sync from Hostaway"}</button>}
+      {me.is_admin && <button className="pp-add" onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Add property"}</button>}
+    </div>
+    {filters && <div className="pp-chips">{chips.map(([href, label]) => <Link key={href} href={href} className="chip" aria-pressed={href === current}>{label}</Link>)}</div>}
+    {me.is_admin && adding && <QuickAdd account={account} onAdded={(names) => { setToast(names.length === 1 ? `Added ${names[0]}. Its QR code is ready.` : `Added ${names.length} properties. Their QR codes are ready.`); load(); }} bulk={bulkAdd} setBulk={setBulkAdd} />}
     {toast && <p className="callout ok" role="status">{toast}</p>}
+
+    <label className="pp-search"><Ic n="search" s={22} /><input type="search" placeholder="Property name, town or address" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search properties" /></label>
+
     {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? (
-      <div className="empty">No properties yet. {me.is_admin ? "Type a name above and press Add, or sync from Hostaway. Each property gets its own QR code for guests." : "Ask an admin to add them."}</div>
+      <div className="empty">No properties yet. {me.is_admin ? "Press + Add property, or sync from Hostaway. Each property gets its own QR code for guests." : "Ask an admin to add them."}</div>
     ) : (<>
-      <div className="pl-tools">
-        {list.length > 5 && <input type="search" placeholder={`Search ${list.length} properties`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search properties" />}
-        {me.is_admin && <label className="check small"><input type="checkbox" checked={shown.length > 0 && shown.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((p) => p.id)) : new Set())} /> Select all</label>}
-        <span className="muted small">{list.filter((p) => p.active).length} shown to guests · {list.filter((p) => !p.active).length} hidden</span>
-      </div>
       {me.is_admin && picked.size > 0 && <BulkBar ids={[...picked]} list={list} onDone={(msg) => { setPicked(new Set()); setToast(msg); load(); }} onClear={() => setPicked(new Set())} />}
-      <div className="list">
+      <div className="pp-list">
+        <div className="pp-lhead">
+          {me.is_admin && <input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((p) => p.id)) : new Set())} />}
+          <span className="grow">{shown.length} propert{shown.length === 1 ? "y" : "ies"}</span>
+          <span className="muted small pp-hide-sm">{all.filter((p) => p.active).length} shown to guests · {all.filter((p) => !p.active).length} hidden</span>
+        </div>
         {shown.map((p) => (
-          <div key={p.id} className={`panel pl-row${p.active ? "" : " off"}${picked.has(p.id) ? " picked" : ""}`}>
-            <div className="pl-main">
-              {me.is_admin && <input type="checkbox" className="pl-pick" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(p.id); else n.delete(p.id); setPicked(n); }} />}
-              <div className="grow" style={{ minWidth: 0 }}>
-                <h3>{p.name}</h3>
-                <p className="muted small">{[p.city, p.address].filter(Boolean).join(" · ") || "No address"}{p.hostaway_id ? " · from Hostaway" : ""}</p>
-                <p className="muted small">{p.open_issues} open · {p.recent_issues} reports in 90 days{!p.notes.trim() ? " · no notes for the assistant yet" : ""}</p>
-              </div>
+          <div key={p.id} className={`pp-item${p.active ? "" : " off"}${picked.has(p.id) ? " picked" : ""}${open === p.id ? " open" : ""}`}>
+            <div className="pp-row">
+              {me.is_admin && <input type="checkbox" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(p.id); else n.delete(p.id); setPicked(n); }} />}
+              <button className="pp-open" onClick={() => { setOpen(open === p.id ? null : p.id); setDel(null); }} aria-expanded={open === p.id}>
+                <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
+                <span className="pp-name">
+                  <b>{p.name}</b>
+                  <span className="muted small">{[p.city, p.address].filter(Boolean).join(" · ") || "No address yet"}</span>
+                  <span className="pp-pills">
+                    {!p.active && <em className="pp-pill grey">Hidden</em>}
+                    {!p.notes.trim() && <em className="pp-pill amber">Needs notes</em>}
+                    {p.open_issues > 0 && <em className="pp-pill red">{p.open_issues} open job{p.open_issues === 1 ? "" : "s"}</em>}
+                    {p.next && <em className="pp-pill green">{p.next.check_in <= new Date().toISOString().slice(0, 10) ? "Guest staying now" : `Next guest ${shortDate(p.next.check_in)}`}</em>}
+                  </span>
+                </span>
+              </button>
+              <span className="pp-sites">
+                {SITES.map((x) => { const on = p.channels.includes(x.key); return <i key={x.key} className={on ? "on" : ""} style={on ? { background: x.color } : undefined} title={`${x.name}: ${on ? "linked" : "not linked"}`}>{x.letter}</i>; })}
+                {p.hostaway_id && <i className="on" style={{ background: "#f28c28" }} title="Imported from Hostaway">H</i>}
+              </span>
               {me.is_admin && <ShowToggle p={p} onChange={load} />}
-              <div className="pl-actions">
-                <button className="btn small" onClick={() => { setOpen(open === p.id ? null : p.id); setDel(null); }}>{open === p.id ? "Close" : me.is_admin ? "Edit & QR code" : "QR code & notes"}</button>
-                {me.is_admin && <button className="btn small pl-del" onClick={() => { setDel(del === p.id ? null : p.id); setOpen(null); }} aria-label={`Delete ${p.name}`}>
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg> Delete</button>}
-              </div>
+              <button className="pp-chev" onClick={() => { setOpen(open === p.id ? null : p.id); setDel(null); }} aria-label={open === p.id ? `Close ${p.name}` : `Open ${p.name}`}><Ic n="chev" s={18} /></button>
             </div>
-            {del === p.id && <DeleteProperty p={p} onDone={(msg) => { setDel(null); setToast(msg); load(); }} onCancel={() => setDel(null)} />}
-            {open === p.id && <PropDetail p={p} canEdit={me.is_admin} onSaved={load} />}
+            {open === p.id && (
+              <div className="pp-detail">
+                <PropDetail p={p} canEdit={me.is_admin} onSaved={load} />
+                {me.is_admin && (del === p.id
+                  ? <DeleteProperty p={p} onDone={(msg) => { setDel(null); setOpen(null); setToast(msg); load(); }} onCancel={() => setDel(null)} />
+                  : <button className="btn small pl-del" style={{ alignSelf: "flex-start" }} onClick={() => setDel(p.id)}>Delete this property…</button>)}
+              </div>
+            )}
           </div>
         ))}
-        {shown.length === 0 && <p className="muted small">No properties match &quot;{q}&quot;.</p>}
+        {shown.length === 0 && <p className="muted small pp-none">{q.trim() ? <>No properties match &quot;{q}&quot;.</> : "Nothing here right now."}</p>}
       </div>
+      {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each home shown to guests. Switch one to Hidden if you don&apos;t want to pay for it.</p>}
     </>)}
   </>);
 }

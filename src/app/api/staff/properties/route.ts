@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str, slugify } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
 import { tenantDb } from "@/lib/tenant";
+import { channelDb } from "@/lib/channels";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,23 @@ export const GET = handle(async () => {
       count(*) filter (where status not in ('fixed','resolved'))::int as open
     from issues where property_id = any(${ids}) group by property_id` : [];
   const byProp = new Map(counts.map((c) => [c.property_id, c]));
-  const rows = props.map((p) => ({ ...p, recent_issues: byProp.get(p.id as string)?.recent ?? 0, open_issues: byProp.get(p.id as string)?.open ?? 0 }));
+  // Which booking platforms each home is on: its calendar links, plus any platform it has had bookings from lately.
+  const chans = new Map<string, Set<string>>();
+  const next = new Map<string, { check_in: string; guest_name: string | null; channel: string }>();
+  if (ids.length) {
+    try {
+      const c = await channelDb(me.account_id);
+      const feeds = await c<{ property_id: string; channel: string }[]>`select distinct property_id, channel from calendar_feeds where property_id = any(${ids})`;
+      const used = await c<{ property_id: string; channel: string }[]>`select distinct property_id, channel from bookings where property_id = any(${ids}) and kind = 'booking' and check_out > current_date - 120`;
+      for (const r of [...feeds, ...used]) { if (!chans.has(r.property_id)) chans.set(r.property_id, new Set()); chans.get(r.property_id)!.add(r.channel); }
+      const up = await c<{ property_id: string; check_in: string; guest_name: string | null; channel: string }[]>`
+        select distinct on (property_id) property_id, to_char(check_in, 'YYYY-MM-DD') as check_in, guest_name, channel from bookings
+        where property_id = any(${ids}) and kind = 'booking' and check_out > current_date order by property_id, check_in`;
+      for (const r of up) next.set(r.property_id, r);
+    } catch { /* channel data is a nice-to-have here */ }
+  }
+  const rows = props.map((p) => ({ ...p, recent_issues: byProp.get(p.id as string)?.recent ?? 0, open_issues: byProp.get(p.id as string)?.open ?? 0,
+    channels: [...(chans.get(p.id as string) ?? [])], next: next.get(p.id as string) ?? null }));
   const names = new Map(props.map((p) => [p.id as string, p.name as string]));
   const rep = ids.length ? await t<{ property_id: string; category: string; n: number }[]>`
     select property_id, category, count(*)::int as n from issues
