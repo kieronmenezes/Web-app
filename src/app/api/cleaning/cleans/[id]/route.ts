@@ -3,6 +3,9 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { cleaningDb, finishProblems, loadClean, mediaUrl, requireCleaningPlan, ensureTemplates, roomRefs } from "@/lib/cleaning";
 import { techNames } from "@/lib/issues";
+import { after } from "next/server";
+import { cleanChanged, cleanRow } from "@/lib/clean-alerts";
+import { markRead } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +15,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
   await requireCleaningPlan(me.account_id);
   const { id } = await ctx.params;
   const { t, clean } = await loadClean(me, id);
+  await markRead([me.id], { urlPrefix: `/cleaning/${id}` }).catch(() => {});
   const s = await db();
   const [prop] = await s<{ name: string; city: string; address: string; notes: string }[]>`select name, city, address, notes from properties where id = ${clean.property_id}`;
   const [c] = await t<Record<string, unknown>[]>`select id, property_id, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(due_date, 'YYYY-MM-DD') as due_date,
@@ -55,6 +59,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const { id } = await ctx.params;
   const { t } = await loadClean(me, id);
   const body = await req.json().catch(() => ({}));
+  const before = await cleanRow(me.account_id, id);
   if (body.cleanerId !== undefined) {
     const cleaner = body.cleanerId || null;
     if (cleaner) { const s = await db(); const [ok] = await s`select 1 from technicians where id = ${cleaner} and account_id = ${me.account_id} and active`; if (!ok) bad("Choose someone on your team."); }
@@ -64,5 +69,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (body.date !== undefined) { const d = str(body.date, 10, "Date"); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) bad("Enter the date as YYYY-MM-DD."); await t`update cleans set scheduled_date = ${d} where id = ${id}`; }
   if (body.cancel === true) await t`update cleans set status = 'cancelled' where id = ${id} and status <> 'done'`;
   if (body.reopen === true) await t`update cleans set status = 'in_progress', finished_at = null, ready_alerted = false where id = ${id} and status = 'done'`;
+  // Tell the cleaners affected (new clean, taken off, moved or cancelled).
+  const now = await cleanRow(me.account_id, id);
+  after(() => cleanChanged(me.account_id, before, now).catch((e) => console.error("clean alert failed", e)));
   return json({ ok: true });
 });

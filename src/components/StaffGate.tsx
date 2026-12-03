@@ -23,7 +23,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
   useEffect(() => { refresh(); }, [refresh]);
   // Cleaning-only logins (e.g. a cleaning company) can only be in the Cleaning Portal.
-  const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/");
+  const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/") && path !== "/notifications";
   useEffect(() => { if (lockedOut) window.location.replace("/cleaning"); }, [lockedOut]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
   useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);

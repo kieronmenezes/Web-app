@@ -87,6 +87,7 @@ function clean(f: Field, v: unknown): unknown {
     case "toggle": return v === true;
     case "time": if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) bad(`${label} must be a time like 15:00.`); return v;
     case "select": if (!f.options?.some((o) => o.v === v)) bad(`Choose an option for ${label}.`); return v;
+    case "cleaner": if (typeof v !== "string" || !/^[0-9a-f-]{36}$/i.test(v)) bad(`Choose someone for ${label}.`); return v;
     case "checks": {
       if (!Array.isArray(v)) bad(`${label} must be a list.`);
       return (v as unknown[]).filter((x): x is string => typeof x === "string" && !!f.options?.some((o) => o.v === x));
@@ -111,6 +112,11 @@ export async function saveTab(propertyId: string, tabKey: string, values: Record
       continue;
     }
     const c = clean(f, v);
+    if (f.type === "cleaner" && c) {
+      const s = await pdb();
+      const [ok] = await s`select 1 from technicians t join properties p on p.account_id = t.account_id where p.id = ${propertyId} and t.id = ${c as string} and t.active and (t.cleaning_only or t.is_cleaner)`;
+      if (!ok) bad("Choose a cleaner from your Cleaning team.");
+    }
     if (f.column) { columns[f.column] = (c as string | null) ?? ""; continue; }
     cur[f.key] = c;
   }

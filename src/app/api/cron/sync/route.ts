@@ -4,6 +4,8 @@ import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
 import { USABLE, getAccount } from "@/lib/billing";
 import { inboxEnabled, syncHostawayInbox } from "@/lib/inbox";
+import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
+import { scheduledCleanAlerts } from "@/lib/clean-alerts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -21,10 +23,17 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 240_000) break; // leave time to finish; the rest go next run
     try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { console.error("calendar sync failed for", a.id, e); }
   }
+  // Cleans: pick up new and cancelled bookings, then morning summaries for cleaners and "still no cleaner" reminders for hosts.
+  let cleaning = 0;
+  for (const a of accounts) {
+    if (Date.now() - started > 270_000) break;
+    try { await requireCleaningPlan(a.id); } catch { continue; }
+    try { await generateCleans(a.id); await scheduledCleanAlerts(a.id); cleaning++; } catch (e) { console.error("cleaning alerts failed for", a.id, e); }
+  }
   // Keep the Unified Inbox fresh even when nobody has it open (TrustiHost's own Hostaway inbox for now).
   let inbox = 0;
   for (const a of await s<{ id: string }[]>`select id from accounts where is_owner`) {
     try { if (inboxEnabled(await getAccount(a.id))) inbox += (await syncHostawayInbox(a.id, 1)).messages; } catch (e) { console.error("inbox sync failed for", a.id, e); }
   }
-  return json({ accounts: accounts.length, synced, inbox });
+  return json({ accounts: accounts.length, synced, inbox, cleaning });
 });

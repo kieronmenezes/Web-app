@@ -2375,3 +2375,43 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .cl-hosts button.on { background: #0f3520; border-color: #0f3520; color: #fff }
 .cl-host { display: inline-block; align-self: flex-start; font: 700 .68rem var(--ios-font, system-ui); letter-spacing: .04em; text-transform: uppercase; color: #8a6d2b; background: rgb(201 168 92 / .16); border-radius: 6px; padding: 2px 7px; margin-bottom: 3px }
 .cl-person.cl-hostrow .grow { flex: 1 1 0 !important }
+
+/* ===== Notifications ===== */
+.cm { height: var(--cm-h) } .cm > .cm-split, .cm > .cm-solo { flex: 1; height: auto; min-height: 0 }
+.as-mtop-r { display: flex; align-items: center; gap: 2px }
+.as-bell { position: relative }
+.as-bell em { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #e5484d; color: #fff; font: 700 .64rem/17px system-ui; font-style: normal; text-align: center }
+.nt-head { display: flex; align-items: flex-end; gap: 12px } .nt-head h1 { margin: 0 }
+.nt-empty { align-items: center; text-align: center; gap: 6px; padding: 28px 18px } .nt-empty > span { font-size: 2rem }
+.nt-list { padding: 4px 0 }
+.nt-item { display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; text-decoration: none; color: inherit; position: relative }
+.nt-item + .nt-item { border-top: 1px solid var(--ios-sep) }
+.nt-item:hover { background: var(--ios-fill) }
+.nt-item.new { background: rgb(201 168 92 / .08) }
+.nt-ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); font-size: 1.1rem }
+.nt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+.nt-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline } .nt-top small { color: var(--muted); font-size: .76rem; flex: none }
+.nt-item.new .nt-top b { color: var(--ink) } .nt-item:not(.new) .nt-top b { font-weight: 600 }
+.nt-body { color: var(--muted); font-size: .9rem; line-height: 1.4 }
+.nt-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #c9a85c; margin-top: 6px }
+.nt-prompt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(135deg, #0f3520, #1d5a36); color: #fff; box-shadow: 0 10px 30px -18px rgb(0 0 0 / .5) }
+.nt-prompt > span { font-size: 1.4rem } .nt-prompt p { margin: 2px 0 0; color: rgb(255 255 255 / .78) }
+.nt-prompt .ios-btn { background: #c9a85c; color: #0b2a17; flex: none }
+.nt-later { border: 0; background: none; color: rgb(255 255 255 / .7); font-size: 1.4rem; cursor: pointer; padding: 0 4px; flex: none }
+.nt-set { gap: 12px }
+.nt-device { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--ios-fill) }
+.nt-device .ios-btn { margin-left: 6px; padding: 6px 14px }
+.nt-table { display: flex; flex-direction: column }
+.nt-row { display: grid; grid-template-columns: 1fr repeat(3, 76px); align-items: center; gap: 6px; padding: 10px 0; border-top: 1px solid var(--ios-sep); font-size: .92rem }
+.nt-row > span:not(:first-child) { justify-self: center }
+.nt-th { border-top: 0; color: var(--muted); font-size: .76rem; font-weight: 600; padding-bottom: 4px }
+.nt-tog { position: relative; display: inline-block; width: 44px; height: 26px; cursor: pointer }
+.nt-tog input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer }
+.nt-tog span { position: absolute; inset: 0; pointer-events: none; border-radius: 999px; background: rgb(120 120 128 / .3); transition: background .15s }
+.nt-tog span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .15s }
+.nt-tog input:checked + span { background: #2f9e55 } .nt-tog input:checked + span::after { transform: translateX(18px) }
+.nt-tog input:focus-visible + span { outline: 2px solid #c9a85c; outline-offset: 2px }
+@media (max-width: 520px) {
+  .nt-row { grid-template-columns: 1fr repeat(3, 50px); font-size: .86rem } .nt-th { font-size: .68rem }
+  .nt-prompt { flex-wrap: wrap } .nt-prompt .grow { flex-basis: calc(100% - 70px) }
+}

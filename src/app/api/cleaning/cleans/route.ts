@@ -4,6 +4,8 @@ import { handle, json, bad, str } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
 import { cleaningDb, generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { techNames } from "@/lib/issues";
+import { after } from "next/server";
+import { cleanChanged, cleanRow } from "@/lib/clean-alerts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -62,5 +64,6 @@ export const POST = handle(async (req: Request) => {
   const t = await cleaningDb(me.account_id);
   const [c] = await t<{ id: string }[]>`insert into cleans (property_id, scheduled_date, due_date, host_notes, cleaner_id)
     values (${propertyId}, ${date}, ${due || null}, ${str(body.notes, 2000, "Notes", false) || null}, ${cleaner}) returning id`;
+  if (cleaner) { const row = await cleanRow(me.account_id, c.id); after(() => cleanChanged(me.account_id, null, row).catch((e) => console.error("clean alert failed", e))); }
   return json({ id: c.id }, 201);
 });

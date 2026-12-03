@@ -1,6 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { withApp } from "@/lib/push";
+import { hostsOf, markRead as markNotes } from "@/lib/notifications";
 import { cleanerInbox, crewDb, crewOf, isHostSide, markRead, sendCrewMessage, threadOf } from "@/lib/crew-messages";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export const GET = handle(async (req: Request) => {
   const c = new URL(req.url).searchParams.get("c");
   if (!isHostSide(me)) {
     const messages = await threadOf(me.account_id, me.id);
-    if (new URL(req.url).searchParams.get("read") !== "0") await markRead(me.account_id, me.id, true);
+    if (new URL(req.url).searchParams.get("read") !== "0") { await markRead(me.account_id, me.id, true); await markNotes([me.id], { urlPrefix: "/cleaning/messages" }); }
     return json({ side: "cleaner", host: me.account_name, me: me.id, messages, hosts: me.links?.length ? await cleanerInbox(me) : [] });
   }
   const crew = (await crewOf(me.account_id)).filter((p) => p.id !== me.id);
@@ -34,6 +35,7 @@ export const GET = handle(async (req: Request) => {
     if (!crew.some((p) => p.id === c)) bad("That cleaner isn't on your team.", 404);
     messages = await threadOf(me.account_id, c);
     await markRead(me.account_id, c, false);
+    await markNotes(await hostsOf(me.account_id), { urlPrefix: `/cleaning/messages?c=${c}` });
   }
   return json({ side: "host", threads, messages });
 });

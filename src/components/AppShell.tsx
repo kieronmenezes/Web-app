@@ -6,6 +6,7 @@ import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
 import { SECTIONS } from "@/lib/property-profile";
 import { isAppMode, isNativeApp, startPush, stopPush } from "./app-mode";
+import { disableBrowserPush, refreshBrowserPush } from "./web-push";
 import { api } from "./client";
 import type { Me, Account, Services } from "./StaffGate";
 
@@ -30,6 +31,7 @@ const X: Record<string, React.ReactNode> = {
   send: <path d="M4 12 20 4l-6 16-3-7z" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   chat: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H10l-4.5 3.5V17H4.5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" />,
   phone: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
@@ -72,11 +74,13 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   if (me.cleaning_only) return { items: [
     { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !starts("/cleaning/account", "/cleaning/messages")(p)) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
+    { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     { href: "/cleaning/account", label: "My account", icon: "user", match: starts("/cleaning/account") },
   ], soon: [] };
   const live = (k: PortalKey) => portal(k).live || (k === "inbox" && !!services.inbox);
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
+    { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     p("inbox", { badge: "inbox" }),
     { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
     p("channels"),
@@ -186,7 +190,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
     const load = () => api<Record<string, number>>("/api/staff/counts").then(setCounts).catch(() => {});
-    load(); const t = setInterval(load, 60000);
+    load(); const t = setInterval(load, 30000);
     window.addEventListener("th:counts", load);
     return () => { clearInterval(t); window.removeEventListener("th:counts", load); };
   }, [path]);
@@ -195,7 +199,8 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const [app, setApp] = useState(false);
   useEffect(() => { setApp(isAppMode()); }, []);
   useEffect(() => { if (isNativeApp()) startPush((u) => router.push(u)); }, [router]);
-  const signOut = async () => { await stopPush(); onSignOut(); };
+  useEffect(() => { refreshBrowserPush(); }, []);
+  const signOut = async () => { await stopPush(); await disableBrowserPush(); onSignOut(); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch((s) => !s); }
@@ -232,7 +237,10 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       <header className="as-mtop">
         <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
         <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
-        <button className="as-ibtn" onClick={() => setSearch(true)} aria-label="Search"><Ic n="search" s={20} /></button>
+        <span className="as-mtop-r">
+          <Link className="as-ibtn as-bell" href="/notifications" aria-label={`Notifications${counts.alerts ? `, ${counts.alerts} new` : ""}`}><Ic n="bell" s={21} />{counts.alerts ? <em>{counts.alerts > 99 ? "99+" : counts.alerts}</em> : null}</Link>
+          <button className="as-ibtn" onClick={() => setSearch(true)} aria-label="Search"><Ic n="search" s={20} /></button>
+        </span>
       </header>
       <div className="as-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
       <aside className="as-side" aria-label="TrustiHost menu">
@@ -267,6 +275,7 @@ function AppTabs({ me, path, counts }: { me: Me; path: string; counts: Record<st
     { href: "/cleaning", label: host ? "Cleans" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
     ...(host ? [{ href: "/cleaning/team", label: "Team", icon: "team", match: starts("/cleaning/team") }] : []),
+    { href: "/notifications", label: "Alerts", icon: "bell", badge: "alerts", match: starts("/notifications") },
     { href: "/cleaning/account", label: "Account", icon: "user", match: starts("/cleaning/account") },
   ];
   return (

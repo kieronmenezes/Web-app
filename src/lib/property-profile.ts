@@ -4,7 +4,7 @@
  */
 
 export type Option = { v: string; l: string; d?: string };
-export type FieldType = "text" | "textarea" | "number" | "money" | "percent" | "select" | "toggle" | "time" | "checks";
+export type FieldType = "text" | "textarea" | "number" | "money" | "percent" | "select" | "toggle" | "time" | "checks" | "cleaner";
 export type Field = {
   key: string; label: string; type: FieldType; help?: string; placeholder?: string;
   options?: Option[]; min?: number; max?: number; suffix?: string; maxLen?: number;
@@ -142,6 +142,7 @@ export const SECTIONS: Section[] = [
   ] },
   { key: "operations", label: "Operations", icon: "check", about: "Cleaning, access and upkeep. Only your team sees this.", tabs: [
     { key: "cleaning", title: "Cleaning", about: "How turnovers run at this home.", fields: [
+      { key: "usual_cleaner", label: "Usual cleaner", type: "cleaner", help: "New cleans from bookings go to them automatically, and they get a notification. Leave empty to choose each time." },
       n("clean_minutes", "Usual cleaning time", undefined, { suffix: "minutes", max: 1440 }), money("clean_pay", "Paid to the cleaner per clean"),
       select("linen", "Linen", o("Our own linen", "Linen hire service", "Guests bring their own")),
       long("supplies", "Where supplies are kept"), long("cleaner_notes", "Notes for cleaners"),

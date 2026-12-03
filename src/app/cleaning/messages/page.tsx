@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api, poll, shrinkPhoto } from "@/components/client";
+import PushPrompt from "@/components/PushPrompt";
 
 type Msg = { id: string; sender: string; from_cleaner: boolean; body: string; clean_id: string | null; clean: string | null; photo: string | null; read_at: string | null; created_at: string };
 type Thread = { cleaner: { id: string; name: string; phone: string; app: boolean }; unread: number; last: { body: string; fromCleaner: boolean; at: string } | null };
@@ -91,7 +92,8 @@ function Messages({ me }: { me: Me }) {
   );
 
   const open = data.threads.find((t) => t.cleaner.id === c);
-  return (
+  return (<>
+    <PushPrompt text="Get a pop-up as soon as a cleaner replies, even when this tab isn't open." />
     <div className={`cm-split${c ? " has-open" : ""}`}>
       <aside className="cm-list">
         <div className="cm-list-head"><h1>Messages</h1><Link href="/cleaning/team" className="cm-link">Cleaning team</Link></div>
@@ -116,7 +118,7 @@ function Messages({ me }: { me: Me }) {
         )}
       </section>
     </div>
-  );
+  </>);
 }
 
 function Chat({ title, subtitle, messages, mineIsCleaner, quick, clean, cleanerId, onSent, back }: {

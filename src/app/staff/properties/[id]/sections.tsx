@@ -56,6 +56,19 @@ export function TabForm({ tab, home, data, canEdit, onSaved, top }: { tab: Tab; 
   );
 }
 
+/** Picks someone from the Cleaning team. */
+function CleanerPick({ id, v, set, disabled }: { id: string; v: unknown; set: (x: unknown) => void; disabled: boolean }) {
+  const [team, setTeam] = useState<{ id: string; name: string; active: boolean; is_cleaner: boolean; cleaning_only: boolean }[] | null>(null);
+  useEffect(() => { api<{ team: NonNullable<typeof team> }>("/api/staff/team").then((r) => setTeam(r.team.filter((t) => t.active && (t.cleaning_only || t.is_cleaner)))).catch(() => setTeam([])); }, []);
+  if (team && !team.length) return <p className="muted small">No cleaners yet. <a href="/cleaning/team">Add one in Cleaning team</a>, then choose them here.</p>;
+  return (<div className="pd-select">
+    <select id={id} value={String(v ?? "")} onChange={(e) => set(e.target.value || null)} disabled={disabled || !team}>
+      <option value="">{team ? "No usual cleaner: I'll choose each time" : "Loading…"}</option>
+      {team?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+    </select>
+  </div>);
+}
+
 function Control({ f, id, v, set, sym, disabled }: { f: Field; id: string; v: unknown; set: (x: unknown) => void; sym: string; disabled: boolean }) {
   const [editSecret, setEditSecret] = useState(false);
   switch (f.type) {
@@ -64,6 +77,7 @@ function Control({ f, id, v, set, sym, disabled }: { f: Field; id: string; v: un
       <label className="pd-switch"><input id={id} type="checkbox" role="switch" checked={v === true} disabled={disabled} onChange={(e) => set(e.target.checked)} /><span aria-hidden="true" /><b>{v === true ? "On" : "Off"}</b></label>
     );
     case "time": return <input id={id} type="time" value={String(v ?? "")} onChange={(e) => set(e.target.value)} disabled={disabled} className="pd-short" />;
+    case "cleaner": return <CleanerPick id={id} v={v} set={set} disabled={disabled} />;
     case "select": {
       const chosen = f.options?.find((o) => o.v === v);
       return (<div className="pd-select">

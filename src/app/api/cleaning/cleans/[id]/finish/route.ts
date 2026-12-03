@@ -2,7 +2,8 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { after } from "next/server";
 import { db } from "@/lib/db";
-import { alertGuestReady, finishProblems, loadClean, requireCleaningPlan } from "@/lib/cleaning";
+import { finishProblems, loadClean, requireCleaningPlan } from "@/lib/cleaning";
+import { guestReady } from "@/lib/clean-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     await t`update cleans set ready_alerted = true where id = ${id}`;
     const s = await db();
     const [prop] = await s<{ name: string }[]>`select name from properties where id = ${clean.property_id}`;
-    after(() => alertGuestReady(me.account_id, { id, property: prop?.name ?? "Your property", cleaner: me.name, minutes: r.minutes, score: r.score, restock: restock.length, damage: r.damage }));
+    after(() => guestReady(me.account_id, { id, property: prop?.name ?? "Your property", cleaner: me.name, minutes: r.minutes, score: r.score, restock: restock.length, damage: r.damage }));
   }
   return json({ ok: true, restock });
 });

@@ -5,6 +5,7 @@ import { tenantDb } from "@/lib/tenant";
 import { requireInbox, inboxDb } from "@/lib/inbox";
 import { cdb } from "@/lib/connect";
 import { unreadFor } from "@/lib/crew-messages";
+import { unreadCount } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export const GET = handle(async () => {
   const safe = async (k: string, f: () => Promise<number>) => { try { const n = await f(); if (n > 0) out[k] = n; } catch { /* not set up for this account */ } };
   await Promise.all([
     safe("crew", () => unreadFor(me)),
+    safe("alerts", () => unreadCount(me.links?.length ? me.links : [me.id])),
     safe("maintenance", async () => {
       if (me.cleaning_only) return 0;
       const s = await db();

@@ -1,9 +1,7 @@
 import { db } from "./db";
 import { cleaningDb } from "./cleaning";
-import { twilioReady, twilio, portalUrl } from "./alerts";
-import { e164 } from "./guest-sms";
 import { getAccount } from "./billing";
-import { notify } from "./push";
+import { hostsOf, send } from "./notifications";
 import type { Staff } from "./auth";
 import { bad } from "./http";
 import { hostLogins } from "./crew-hosts";
@@ -117,24 +115,9 @@ export async function sendCrewMessage(me: Staff, input: { cleanerId: string; bod
   const account = await getAccount(me.account_id);
   const preview = body || "Sent a photo";
   if (fromCleaner) {
-    const s = await db();
-    const hosts = (await s<{ id: string }[]>`select id from technicians where account_id = ${me.account_id} and active and is_admin and not cleaning_only`).map((h) => h.id);
-    await notify(hosts, { title: me.name, body: preview, url: `/cleaning/messages?c=${me.id}` });
+    await send(me.account_id, await hostsOf(me.account_id), { kind: "crew_message", title: `${me.name} (cleaner)`, body: preview, url: `/cleaning/messages?c=${me.id}` });
   } else {
-    const unread = (await t<{ n: number }[]>`select count(*)::int as n from crew_messages where cleaner_id = ${cleaner!.id} and not from_cleaner and read_at is null`)[0].n;
-    const reached = await notify([cleaner!.id], { title: account?.name ?? "Your host", body: preview, url: `/cleaning/messages?as=${cleaner!.id}&open=1`, badge: unread });
-    // No app on their phone: send a text, but only one until they've read their messages.
-    const phone = e164(cleaner!.phone);
-    if (!reached && phone && twilioReady()) {
-      const [already] = await t<{ id: string }[]>`select id from crew_messages where cleaner_id = ${cleaner!.id} and not from_cleaner and read_at is null and texted and id <> ${m.id} limit 1`;
-      if (!already) {
-        const link = portalUrl("/cleaning/messages", account?.subdomain ?? null);
-        try {
-          await twilio("Messages", { To: phone, Body: `${account?.name ?? "Your host"}: ${preview.slice(0, 140)}${preview.length > 140 ? "…" : ""}\nReply in the TrustiHost app or at ${link}` });
-          await t`update crew_messages set texted = true where id = ${m.id}`;
-        } catch (e) { console.error("crew text failed", e); }
-      }
-    }
+    await send(me.account_id, [cleaner!.id], { kind: "host_message", title: account?.name ?? "Your host", body: preview, url: `/cleaning/messages?as=${cleaner!.id}&open=1` }, { textLink: "main" });
   }
   return m.id;
 }

@@ -5,6 +5,7 @@ import StaffGate, { type Me } from "@/components/StaffGate";
 import { api, ago, poll } from "@/components/client";
 import CleaningTeam from "./CleaningTeam";
 import { Ring } from "./ui";
+import PushPrompt from "@/components/PushPrompt";
 
 type Clean = { id: string; property_id: string; property: string; scheduled_date: string; due_date: string | null; status: string; cleaner: string | null; cleaner_id: string | null;
   host_notes: string | null; guests: number | null; nights: number | null; guest_name: string | null; auto_key: string | null; finished_at: string | null; started_at: string | null;
@@ -62,6 +63,7 @@ function HostBoard({ me }: { me: Me }) {
   }
 
   return (<>
+    <PushPrompt text="Get a pop-up when a clean needs a cleaner, a cleaner messages you or a home is guest ready." />
     <div className="cl-head">
       <div className="grow">
         <span className="label">Cleaning Portal · {long(new Date())}</span>

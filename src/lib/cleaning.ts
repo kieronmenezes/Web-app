@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { rawProfile } from "./property-profile-server";
+import { autoCancelled, newAutoCleans } from "./clean-alerts";
 import { db } from "./db";
 import { HttpError } from "./errors";
 import { channelDb, accountProperties, dedupe } from "./channels";
@@ -185,7 +187,10 @@ export async function generateCleans(accountId: string) {
     from bookings where property_id = any(${ids}) and kind = 'booking' and check_out >= current_date - 1 and check_out <= current_date + 60 order by check_in`);
   const byProp = new Map<string, typeof rows>();
   for (const r of rows) byProp.set(r.property_id, [...(byProp.get(r.property_id) ?? []), r]);
+  const [{ before }] = await t<{ before: number }[]>`select count(*)::int as before from cleans where property_id = any(${ids})`;
   const wanted = new Set<string>();
+  const created: { id: string; property_id: string; scheduled_date: string; due_date: string | null; status: string; cleaner_id: string | null }[] = [];
+  const usual = new Map<string, string | null>();
   for (const [pid, list] of byProp) {
     list.sort((a, b) => a.check_in.localeCompare(b.check_in));
     const outs = new Map<string, (typeof list)[number]>();
@@ -194,17 +199,39 @@ export async function generateCleans(accountId: string) {
       const next = list.find((x) => x.check_in >= date);
       const nights = Math.round((Date.parse(b.check_out) - Date.parse(b.check_in)) / 86400000);
       wanted.add(`${pid}|auto:${date}`);
-      await t`insert into cleans (property_id, auto_key, scheduled_date, due_date, guests, nights, guest_name)
+      const [row] = await t<{ id: string; inserted: boolean }[]>`insert into cleans (property_id, auto_key, scheduled_date, due_date, guests, nights, guest_name)
         values (${pid}, ${"auto:" + date}, ${date}, ${next?.check_in ?? null}, ${b.guests}, ${nights}, ${b.guest_name})
         on conflict (property_id, auto_key) do update set due_date = excluded.due_date, guests = coalesce(excluded.guests, cleans.guests),
           nights = excluded.nights, guest_name = coalesce(excluded.guest_name, cleans.guest_name),
-          status = case when cleans.status = 'cancelled' then 'scheduled' else cleans.status end`;
+          status = case when cleans.status = 'cancelled' then 'scheduled' else cleans.status end
+        returning id, (xmax = 0) as inserted`;
+      if (row?.inserted && date >= new Date().toISOString().slice(0, 10)) {
+        // A brand-new clean: hand it to the home's usual cleaner, if it has one.
+        if (!usual.has(pid)) usual.set(pid, await usualCleaner(accountId, pid));
+        const who = usual.get(pid) ?? null;
+        if (who) await t`update cleans set cleaner_id = ${who} where id = ${row.id}`;
+        created.push({ id: row.id, property_id: pid, scheduled_date: date, due_date: next?.check_in ?? null, status: "scheduled", cleaner_id: who });
+      }
     }
   }
   // a booking that was cancelled no longer needs its clean (unless the cleaner already started)
-  const autos = await t<{ id: string; property_id: string; auto_key: string }[]>`
-    select id, property_id, auto_key from cleans where property_id = any(${ids}) and auto_key is not null and status = 'scheduled' and scheduled_date >= current_date`;
-  for (const c of autos) if (!wanted.has(`${c.property_id}|${c.auto_key}`)) await t`update cleans set status = 'cancelled' where id = ${c.id}`;
+  const autos = await t<{ id: string; property_id: string; auto_key: string; scheduled_date: string; due_date: string | null; cleaner_id: string | null }[]>`
+    select id, property_id, auto_key, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(due_date, 'YYYY-MM-DD') as due_date, cleaner_id
+    from cleans where property_id = any(${ids}) and auto_key is not null and status = 'scheduled' and scheduled_date >= current_date`;
+  for (const c of autos) if (!wanted.has(`${c.property_id}|${c.auto_key}`)) {
+    await t`update cleans set status = 'cancelled' where id = ${c.id}`;
+    await autoCancelled(accountId, { ...c, status: "cancelled" }).catch((e) => console.error("cancel alert failed", e));
+  }
+  await newAutoCleans(accountId, created, { firstRun: before === 0 }).catch((e) => console.error("new clean alerts failed", e));
+}
+
+/** The home's usual cleaner (set in the home's Operations → Cleaning settings), if they're still on the team. */
+async function usualCleaner(accountId: string, propertyId: string): Promise<string | null> {
+  const id = (await rawProfile(propertyId).catch(() => ({} as Record<string, never>)))?.cleaning?.usual_cleaner;
+  if (typeof id !== "string") return null;
+  const s = await db();
+  const [ok] = await s`select 1 from technicians where id = ${id} and account_id = ${accountId} and active`;
+  return ok ? id : null;
 }
 
 /* ---------- signed links for clean photos and videos ---------- */
@@ -263,22 +290,6 @@ export async function finishProblems(t: Sql, cleanId: string, propertyId: string
   const [{ counted }] = await t<{ counted: number }[]>`select count(*)::int as counted from inventory_counts where clean_id = ${cleanId}`;
   if (items && counted < items) problems.push(`Inventory: ${items - counted} item${items - counted === 1 ? "" : "s"} not counted yet`);
   return problems;
-}
-
-/** "Guest ready": text the host's admins (who get alerts) when a clean is finished. */
-export async function alertGuestReady(accountId: string, c: { id: string; property: string; cleaner: string; minutes: number | null; score: number | null; restock: number; damage: number }) {
-  if (!twilioReady()) return;
-  const s = await db();
-  const people = await s<{ phone: string }[]>`select phone from technicians where account_id = ${accountId} and active and is_admin and receive_alerts and not cleaning_only and phone <> ''`;
-  const [a] = await s<{ subdomain: string | null }[]>`select subdomain from accounts where id = ${accountId}`;
-  const bits = [
-    c.minutes ? `${c.minutes} min` : null,
-    c.score !== null ? `Ghost Frame match ${c.score}%` : null,
-    c.restock ? `${c.restock} to restock` : null,
-    c.damage ? `${c.damage} issue${c.damage === 1 ? "" : "s"} reported` : null,
-  ].filter(Boolean).join(" · ");
-  const body = `TrustiHost: ${c.property} is guest ready ✓ Cleaned by ${c.cleaner}${bits ? ` (${bits})` : ""}. ${portalUrl(`/cleaning/${c.id}`, a?.subdomain ?? null)}`;
-  for (const p of people) await twilio("Messages", { To: p.phone, Body: body }).catch((e) => console.error("guest-ready text failed", e));
 }
 
 export async function cleanerIds(accountId: string) {

@@ -10,6 +10,25 @@ What a cleaner sees:
 4. Tabs along the bottom: **My cleans**, **Messages**, **Account**. Hosts who sign in get **Cleans**, **Messages**, **Team**, **Account**.
 5. When you message them from the web portal, their phone buzzes. If they haven't installed the app yet, they get a text instead (one text until they read it, so they're not spammed).
 
+### Notifications
+
+Everything goes to the 🔔 **Notifications** page (in the menu, and the **Alerts** tab in the app), and is also sent:
+
+1. to the TrustiHost phone app, if they have it;
+2. as a pop-up on any computer where they clicked **Turn on** (Chrome, Edge, Firefox or Safari on a Mac);
+3. as a text, only if neither of those reached them. For messages, they get one text until they've read it.
+
+| Who | Gets told when |
+|---|---|
+| Hosts | A cleaner messages; a clean needs a cleaner (and a reminder that morning if one is still unassigned for today or tomorrow); a clean is finished |
+| Cleaners | Their host messages; they're given a clean, taken off one, or one is moved or cancelled (including when the booking is cancelled); a 7am summary of today's cleans |
+
+Each person can switch any of these on or off for the phone app, the browser, and texts on the Notifications page.
+
+To have new cleans handed out automatically, set a **Usual cleaner** in each home's settings (Properties → the home → Operations → Cleaning). New cleans from bookings go to that cleaner, and they're notified.
+
+Pop-up alerts need no setup: the site creates its own security keys the first time it's used.
+
 ### Cleaners who work for several hosts
 
 A cleaner uses **one login for every host**:

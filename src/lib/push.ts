@@ -44,7 +44,7 @@ export async function forgetDevice(staffId: string, token: string) {
 export async function withApp(staffIds: string[]): Promise<Set<string>> {
   if (!staffIds.length) return new Set();
   const s = await pushDb();
-  return new Set((await s<{ staff_id: string; also: string[] }[]>`select staff_id, also from push_devices where staff_id = any(${staffIds}) or also && ${staffIds}::uuid[]`).flatMap((r) => [r.staff_id, ...r.also]));
+  return new Set((await s<{ staff_id: string; also: string[] }[]>`select staff_id, also from push_devices where platform = 'ios' and (staff_id = any(${staffIds}) or also && ${staffIds}::uuid[])`).flatMap((r) => [r.staff_id, ...r.also]));
 }
 
 let jwt: { token: string; at: number } | null = null;
