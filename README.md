@@ -5,8 +5,10 @@ A web app where guests staying at TrustiHost properties report maintenance probl
 ## What it does
 
 **Guests** (no account or app needed)
-- Scan the QR code in the property, or pick the property from a list.
-- Report the issue in 4 short steps: name and language, type of issue, photos and videos (up to 4 photos and 2 videos of up to 3 minutes each), description.
+- Find the property: scan the QR code, type its 4-character **stay code** at `/report` (printed on the sign and shown next to each property in the Maintenance portal), search by a few letters of the name, street, town or postcode, or pick their town. On a host's own web address every property is shown as a card. The last property used on that phone is offered first ("Still staying here?").
+- Pick what's wrong from picture tiles (Wi-Fi, TV, heating & hot water, kitchen, bathroom, leaks, power, doors & keys, safety, furniture, cleaning, outdoors, something else), or type a word. Each tile lists the usual problems (e.g. Bathroom → toilet seat loose, won't flush, blocked, shower cold…). The list lives in `src/lib/guest-issues.ts` and each problem files under one of the team's categories.
+- Get quick fixes to try first; "That fixed it" ends without a report. Emergencies (gas, burst pipes, sparks, alarms) show safety steps and call buttons for 999, the gas emergency line and the host straight away.
+- Add photos and videos (up to 4 photos and 2 videos of up to 3 minutes each), then name, optional notes, phone and language, and send. "Speak to a person" calls the host's urgent number.
 - Chat with the AI assistant, which uses the photos and your notes about the property to suggest safe fixes.
 - If it's still broken, say whether a technician can come in while they're out and when suits them, then send it to the team.
 - Follow progress (In queue → Assigned → On the way → Fixed), chat with the technician, see the "after" photos, rate the fix, or reopen it.

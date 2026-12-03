@@ -258,6 +258,22 @@ alter table technicians add column if not exists is_cleaner boolean not null def
 -- Monthly (no commitment) or annual billing.
 alter table accounts add column if not exists billing_interval text not null default 'month';
 
+-- Short stay code guests can type instead of scanning the QR code (e.g. K7PM).
+create or replace function th_code() returns text language sql volatile as $f$
+  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 4)
+$f$;
+alter table properties add column if not exists code text;
+create unique index if not exists properties_code_idx on properties(code);
+do $$ declare r record; begin
+  for r in select id from properties where code is null loop
+    loop
+      begin update properties set code = th_code() where id = r.id; exit;
+      exception when unique_violation then null; end;
+    end loop;
+  end loop;
+end $$;
+alter table properties alter column code set default th_code();
+
 create table if not exists alerts (
   id uuid primary key default gen_random_uuid(),
   issue_id uuid references issues(id) on delete cascade,

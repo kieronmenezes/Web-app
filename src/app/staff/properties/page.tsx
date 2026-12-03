@@ -4,7 +4,7 @@ import MaintenanceTabs from "@/components/MaintenanceTabs";
 import StaffGate, { type Account, type Me, type Services } from "@/components/StaffGate";
 import { api } from "@/components/client";
 
-type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number };
+type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null };
 type Repeat = { property: string; category: string; n: number };
 
 export default function PropertiesPage() {
@@ -105,6 +105,7 @@ function PropDetail({ p, canEdit, onSaved }: { p: Prop; canEdit: boolean; onSave
     <div className="row" style={{ alignItems: "flex-start", gap: 18 }}>
       <div className="field" style={{ flex: "0 0 180px", alignItems: "center" }}>
         <img src={`/api/qr/${p.slug}`} alt={`QR code for ${p.name}`} width={180} height={180} style={{ borderRadius: 8, background: "#fff" }} />
+        {p.code && <div className="stay-code-mini" title="Guests can type this at /report instead of scanning">Stay code <b>{p.code}</b></div>}
         <a className="btn small" href={`/api/qr/${p.slug}?download`}>Download QR</a>
         <a className="btn small" href={`/sign/${p.slug}`} target="_blank" rel="noreferrer">Printable sign</a>
         <a className="small" href={`/p/${p.slug}`} target="_blank" rel="noreferrer">Open guest page</a>

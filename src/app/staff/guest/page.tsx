@@ -4,7 +4,7 @@ import StaffGate, { type Account } from "@/components/StaffGate";
 import MaintenanceTabs from "@/components/MaintenanceTabs";
 import { api } from "@/components/client";
 
-type Prop = { id: string; name: string; slug: string; city: string; active: boolean; open_issues: number };
+type Prop = { id: string; name: string; slug: string; city: string; active: boolean; open_issues: number; code?: string | null };
 
 export default function GuestViewPage() {
   return <StaffGate>{(me, _s, account) => <main className="wrap"><div className="wide"><MaintenanceTabs /><GuestView account={account} isAdmin={me.is_admin} /></div></main>}</StaffGate>;
@@ -59,7 +59,7 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
                   <img src={`/api/qr/${p.slug}`} alt={`QR code for ${p.name}`} width={64} height={64} loading="lazy" />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <b>{p.name}</b>
-                    <div className="muted small">{p.city}{p.open_issues ? ` · ${p.open_issues} open` : ""}</div>
+                    <div className="muted small">{p.city}{p.open_issues ? ` · ${p.open_issues} open` : ""}{p.code && <> · Stay code <b className="mono">{p.code}</b></>}</div>
                     <div className="row" style={{ gap: 6, marginTop: 6 }}>
                       <button className="btn small" aria-pressed={shown === `/p/${p.slug}`} onClick={() => show(`/p/${p.slug}`)}>Preview</button>
                       <a className="btn small" href={`/api/qr/${p.slug}?download`}>QR code</a>
@@ -74,8 +74,8 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
         </section>
 
         <section className="panel">
-          <h3>2. Or they search by property name</h3>
-          <p className="muted small">Guests without the QR code can go to this address and type the property&apos;s name or street. Put it in your check-in message or house manual.</p>
+          <h3>2. Or they type the stay code</h3>
+          <p className="muted small">Guests without the QR code go to this address and type the 4-letter stay code shown next to each property (it&apos;s also on the printed sign), or search by name, street or town. Put the code in your check-in message or house manual.</p>
           <div className="gv-link">
             <span className="mono">{searchLink.replace(/^https?:\/\//, "")}</span>
             <button className="btn small" onClick={() => copy(searchLink)}>{copied === searchLink ? "Copied ✓" : "Copy"}</button>
