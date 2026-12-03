@@ -1,4 +1,5 @@
 import { get } from "@vercel/blob";
+import "@/lib/videos"; // finds the Blob token whatever Vercel named it
 import { handle, bad } from "@/lib/http";
 import { cleaningDb, mediaSigOk } from "@/lib/cleaning";
 

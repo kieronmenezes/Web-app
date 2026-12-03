@@ -6,7 +6,19 @@ import { tenantDb } from "./tenant";
  * Private stores are served through /api/videos/[id] so only people holding a signed link can watch.
  * Set BLOB_ACCESS=public only if your Blob store was created as public.
  */
-export const videosConfigured = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+/**
+ * Vercel names the token BLOB_READ_WRITE_TOKEN, or <PREFIX>_READ_WRITE_TOKEN if a custom prefix was chosen when
+ * connecting the store. Accept either, and hand it to the Blob library under the name it looks for.
+ */
+function blobToken(): string | null {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k.endsWith("_READ_WRITE_TOKEN") && v?.startsWith("vercel_blob_rw_")) { process.env.BLOB_READ_WRITE_TOKEN = v; return v; }
+  }
+  return null;
+}
+blobToken();
+export const videosConfigured = () => !!blobToken();
 export const blobAccess = (): "public" | "private" => (process.env.BLOB_ACCESS === "public" ? "public" : "private");
 
 export const MAX_VIDEOS = 2;
