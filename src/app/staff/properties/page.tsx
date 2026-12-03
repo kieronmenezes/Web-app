@@ -7,7 +7,7 @@ import { Ic, useSubGroups } from "@/components/AppShell";
 import { api } from "@/components/client";
 
 type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null;
-  channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
+  cover: string | null; channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
 type Repeat = { property: string; category: string; n: number };
 
 /** The booking sites shown on each row: coloured when the home is linked, grey when it isn't. */
@@ -39,7 +39,6 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const [list, setList] = useState<Prop[] | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [bulkAdd, setBulkAdd] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -47,7 +46,6 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
   const [q, setQ] = useState("");
-  const [del, setDel] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
 
@@ -134,11 +132,12 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
           <span className="muted small pp-hide-sm">{all.filter((p) => p.active).length} shown to guests · {all.filter((p) => !p.active).length} hidden</span>
         </div>
         {shown.map((p) => (
-          <div key={p.id} className={`pp-item${p.active ? "" : " off"}${picked.has(p.id) ? " picked" : ""}${open === p.id ? " open" : ""}`}>
+          <div key={p.id} className={`pp-item${p.active ? "" : " off"}${picked.has(p.id) ? " picked" : ""}`}>
             <div className="pp-row">
               {me.is_admin && <input type="checkbox" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(p.id); else n.delete(p.id); setPicked(n); }} />}
-              <button className="pp-open" onClick={() => { setOpen(open === p.id ? null : p.id); setDel(null); }} aria-expanded={open === p.id}>
-                <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
+              <Link className="pp-open" href={`/staff/properties/${p.id}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {p.cover ? <img className="pp-thumb" src={p.cover} alt="" /> : <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
                 <span className="pp-name">
                   <b>{p.name}</b>
                   <span className="muted small">{[p.city, p.address].filter(Boolean).join(" · ") || "No address yet"}</span>
@@ -149,22 +148,14 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
                     {p.next && <em className="pp-pill green">{p.next.check_in <= new Date().toISOString().slice(0, 10) ? "Guest staying now" : `Next guest ${shortDate(p.next.check_in)}`}</em>}
                   </span>
                 </span>
-              </button>
+              </Link>
               <span className="pp-sites">
                 {SITES.map((x) => { const on = p.channels.includes(x.key); return <i key={x.key} className={on ? "on" : ""} style={on ? { background: x.color } : undefined} title={`${x.name}: ${on ? "linked" : "not linked"}`}>{x.letter}</i>; })}
                 {p.hostaway_id && <i className="on" style={{ background: "#f28c28" }} title="Imported from Hostaway">H</i>}
               </span>
               {me.is_admin && <ShowToggle p={p} onChange={load} />}
-              <button className="pp-chev" onClick={() => { setOpen(open === p.id ? null : p.id); setDel(null); }} aria-label={open === p.id ? `Close ${p.name}` : `Open ${p.name}`}><Ic n="chev" s={18} /></button>
+              <Link className="pp-chev" href={`/staff/properties/${p.id}`} aria-label={`Open ${p.name}`}><Ic n="chev" s={18} /></Link>
             </div>
-            {open === p.id && (
-              <div className="pp-detail">
-                <PropDetail p={p} canEdit={me.is_admin} onSaved={load} />
-                {me.is_admin && (del === p.id
-                  ? <DeleteProperty p={p} onDone={(msg) => { setDel(null); setOpen(null); setToast(msg); load(); }} onCancel={() => setDel(null)} />
-                  : <button className="btn small pl-del" style={{ alignSelf: "flex-start" }} onClick={() => setDel(p.id)}>Delete this property…</button>)}
-              </div>
-            )}
           </div>
         ))}
         {shown.length === 0 && <p className="muted small pp-none">{q.trim() ? <>No properties match &quot;{q}&quot;.</> : "Nothing here right now."}</p>}
@@ -172,79 +163,6 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
       {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each home shown to guests. Switch one to Hidden if you don&apos;t want to pay for it.</p>}
     </>)}
   </>);
-}
-
-function PropDetail({ p, canEdit, onSaved }: { p: Prop; canEdit: boolean; onSaved: () => void }) {
-  return (
-    <div className="row" style={{ alignItems: "flex-start", gap: 18 }}>
-      <div className="field" style={{ flex: "0 0 180px", alignItems: "center" }}>
-        <img src={`/api/qr/${p.slug}`} alt={`QR code for ${p.name}`} width={180} height={180} style={{ borderRadius: 8, background: "#fff" }} />
-        {p.code && <div className="stay-code-mini" title="Guests can type this at /report instead of scanning">Stay code <b>{p.code}</b></div>}
-        <a className="btn small" href={`/api/qr/${p.slug}?download`}>Download QR</a>
-        <a className="btn small" href={`/sign/${p.slug}`} target="_blank" rel="noreferrer">Printable sign</a>
-        <a className="small" href={`/p/${p.slug}`} target="_blank" rel="noreferrer">Open guest page</a>
-      </div>
-      <div className="grow" style={{ flex: "1 1 280px" }}>
-        {canEdit ? <PropForm p={p} onDone={onSaved} /> : <p style={{ whiteSpace: "pre-wrap" }}>{p.notes || "No notes."}</p>}
-      </div>
-    </div>
-  );
-}
-
-function PropForm({ p, onDone, onCancel }: { p?: Prop; onDone: () => void; onCancel?: () => void }) {
-  const [f, setF] = useState({ name: p?.name ?? "", city: p?.city ?? "", address: p?.address ?? "", notes: p?.notes ?? "", active: p?.active ?? true });
-  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
-  const id = p?.id ?? "new";
-  return (
-    <form className={p ? "field" : "panel"} style={{ gap: 12 }} onSubmit={async (e) => {
-      e.preventDefault(); setBusy(true); setMsg("");
-      try { await api(p ? `/api/staff/properties/${p.id}` : "/api/staff/properties", { method: p ? "PATCH" : "POST", body: f }); setMsg("Saved."); onDone(); }
-      catch (x) { setMsg((x as Error).message); } finally { setBusy(false); }
-    }}>
-      {!p && <h3>Add a property</h3>}
-      <div className="row">
-        <div className="field grow"><label htmlFor={`n-${id}`}>Name guests will recognise</label><input id={`n-${id}`} type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-        <div className="field" style={{ flex: "0 1 180px" }}><label htmlFor={`c-${id}`}>City</label><input id={`c-${id}`} type="text" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></div>
-      </div>
-      <div className="field"><label htmlFor={`a-${id}`}>Address</label><input id={`a-${id}`} type="text" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
-      <div className="field"><label htmlFor={`t-${id}`}>Notes for the assistant</label>
-        <textarea id={`t-${id}`} style={{ minHeight: 150 }} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })}
-          placeholder={"Fuse box: hallway cupboard, left of the front door.\nStopcock: under the kitchen sink.\nWi-Fi router: living room TV unit. Network TrustiHost-12, password on the router.\nBoiler: Worcester Greenstar 30i in the utility room. Hot water takes 60 seconds to come through.\nTV: Samsung, use the Source button to switch to HDMI 1 for Netflix."} />
-        <span className="muted small">The assistant reads these to guide guests. It won&apos;t reveal door, lockbox or alarm codes, but it&apos;s safest not to put them here.</span></div>
-      {p && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Show this property to guests</label>}
-      {msg && <p className="small muted">{msg}</p>}
-      <div className="row">
-        <button className="btn primary" disabled={busy || !f.name.trim()}>{p ? "Save changes" : "Add property"}</button>
-        {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
-      </div>
-    </form>
-  );
-}
-
-function DeleteProperty({ p, onDone, onCancel }: { p: Prop; onDone: (msg: string) => void; onCancel: () => void }) {
-  const [busy, setBusy] = useState("");
-  const [err, setErr] = useState("");
-  const run = async (what: "delete" | "hide") => {
-    setBusy(what); setErr("");
-    try {
-      if (what === "delete") await api(`/api/staff/properties/${p.id}`, { method: "DELETE" });
-      else await api(`/api/staff/properties/${p.id}`, { method: "PATCH", body: { active: false } });
-      onDone(what === "delete" ? `Deleted ${p.name}.` : `${p.name} is hidden from guests. You can show it again any time.`);
-    } catch (e) { setErr((e as Error).message); setBusy(""); }
-  };
-  return (
-    <div className="callout bad field" style={{ gap: 10 }}>
-      <p><b>Delete {p.name}?</b> This permanently removes the property{p.recent_issues || p.open_issues ? " and all its reports, chats and photos" : ""}, and its QR code stops working. This can&apos;t be undone.</p>
-      {p.hostaway_id && <p className="small">It came from Hostaway, so it will come back the next time you sync. To keep it away, hide it instead.</p>}
-      {p.active && <p className="small">Not sure? <b>Hide it</b> instead: guests can&apos;t find it, you stop paying for it, and you can bring it back later.</p>}
-      {err && <p className="small">{err}</p>}
-      <div className="row">
-        <button type="button" className="btn small pl-danger" disabled={!!busy} onClick={() => run("delete")}>{busy === "delete" ? "Deleting…" : "Yes, delete it"}</button>
-        {p.active && <button type="button" className="btn small" disabled={!!busy} onClick={() => run("hide")}>{busy === "hide" ? "Hiding…" : "Hide it instead"}</button>}
-        <button type="button" className="btn small" onClick={onCancel}>Cancel</button>
-      </div>
-    </div>
-  );
 }
 
 /** One-tap switch for whether guests can find a property (and whether it's billed). */

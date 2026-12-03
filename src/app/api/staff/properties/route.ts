@@ -4,6 +4,7 @@ import { handle, json, bad, str, slugify } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
 import { tenantDb } from "@/lib/tenant";
 import { channelDb } from "@/lib/channels";
+import { coverKeys, photoUrl } from "@/lib/property-profile-server";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,8 @@ export const GET = handle(async () => {
       for (const r of up) next.set(r.property_id, r);
     } catch { /* channel data is a nice-to-have here */ }
   }
-  const rows = props.map((p) => ({ ...p, recent_issues: byProp.get(p.id as string)?.recent ?? 0, open_issues: byProp.get(p.id as string)?.open ?? 0,
+  const covers = await coverKeys(ids).catch(() => new Map<string, string>());
+  const rows = props.map((p) => ({ cover: covers.has(p.id as string) ? photoUrl(covers.get(p.id as string)!) : null, ...p, recent_issues: byProp.get(p.id as string)?.recent ?? 0, open_issues: byProp.get(p.id as string)?.open ?? 0,
     channels: [...(chans.get(p.id as string) ?? [])], next: next.get(p.id as string) ?? null }));
   const names = new Map(props.map((p) => [p.id as string, p.name as string]));
   const rep = ids.length ? await t<{ property_id: string; category: string; n: number }[]>`

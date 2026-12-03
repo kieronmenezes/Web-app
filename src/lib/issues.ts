@@ -5,6 +5,7 @@ import { photoUrl, sameHash, sha256, HttpError } from "./auth";
 import { assistantReply, aiConfigured, translate, ESCALATE_MARK } from "./ai";
 import { videosOf, videoUrl } from "./videos";
 import { tenantDb, accountOfIssue } from "./tenant";
+import { assistantKnowledge } from "./property-profile-server";
 
 export const STATUSES = ["troubleshooting", "escalated", "assigned", "on_the_way", "fixed", "resolved"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -174,7 +175,7 @@ export async function runAssistant(issueId: string, accountId: string) {
     let reply: string;
     try {
       reply = await assistantReply({
-        propertyName: issue.property_name, propertyNotes: issue.property_notes, category: issue.category,
+        propertyName: issue.property_name, propertyNotes: [issue.property_notes, await assistantKnowledge(issue.property_id).catch(() => "")].filter((x) => x.trim()).join("\n\n"), category: issue.category,
         title: issue.title, description: issue.description, guestLang: issue.guest_lang, photos,
         hostEmergencyPhone: acct?.emergency_phone || null,
       }, turns);

@@ -8,10 +8,12 @@ import { api, ago } from "@/components/client";
 import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
 
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
-type Prop = { id: string; name: string; city: string; active: boolean; fromHostaway: boolean; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
+type Prop = { id: string; name: string; city: string; active: boolean; fromHostaway: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
 type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; note: string | null; conflict: boolean };
-type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; stats: { listings: number; connections: number; upcoming: number; conflicts: number; failing: number }; hostaway: boolean };
+type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; upcoming: number; conflicts: number; failing: number }; hostaway: boolean };
 
+type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
+const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
 const DAYS = 42, STEP = 14;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
@@ -158,9 +160,10 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
         const mine = byProp.get(p.id) ?? [];
         return [
           <div key={p.id + "n"} className="mc-name" title={p.name}>
-            <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {p.cover ? <img className="mc-thumb" src={p.cover} alt="" /> : <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
             <span className="mc-nm"><b>{p.name}</b><small>{p.feeds.length ? p.feeds.map((f) => channelName(f.channel)).join(", ") : p.fromHostaway ? "From Hostaway" : "No sites linked"}</small></span>
-            <Link href={`/channels?view=connections#p-${p.id}`} className="mc-go" aria-label={`Booking site links for ${p.name}`}><Ic n="chev" s={16} /></Link>
+            <Link href={`/staff/properties/${p.id}?s=calendar`} className="mc-go" aria-label={`Open ${p.name}`}><Ic n="chev" s={16} /></Link>
           </div>,
           <div key={p.id + "r"} className="mc-track" title="Click a free day to add a booking or block"
             onClick={(e) => {
@@ -169,6 +172,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
               const i = Math.floor(((e.clientX - r.left) / r.width) * DAYS);
               if (i >= 0 && i < DAYS) onAdd({ propertyId: p.id, checkIn: dates[i] });
             }}>
+            <FreeNights rates={data.rates?.[p.id]} bookings={mine} dates={dates} />
             {tIdx >= 0 && tIdx < DAYS && <span className="mc-today" style={{ left: `calc(var(--cell) * ${tIdx})` }} aria-hidden="true" />}
             {mine.map((b) => {
               const start = Math.max(diff(from, b.check_in) + 0.5, 0), stop = Math.min(diff(from, b.check_out) + 0.5, DAYS);
@@ -201,6 +205,25 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
     </div>
     {sel && <Sheet title={sel.kind === "blocked" ? "Blocked dates" : sel.guest_name || "Booking"} onClose={() => setSel(null)}><BookingDetail b={sel} prop={data.properties.find((p) => p.id === sel.property_id)} onDeleted={() => { setSel(null); reload(); }} /></Sheet>}
   </>);
+}
+
+/** Price and minimum stay shown on each free night, like a booking site's calendar. */
+function FreeNights({ rates, bookings, dates }: { rates?: Rates; bookings: Booking[]; dates: string[] }) {
+  if (!rates) return null;
+  const taken = new Set<string>();
+  for (const b of bookings) for (let d = b.check_in; d < b.check_out; d = addDays(d, 1)) { if (d > dates[dates.length - 1]) break; taken.add(d); }
+  const sym = SYM[rates.currency] ?? "";
+  return <>{dates.map((d, i) => {
+    if (taken.has(d)) return null;
+    const own = rates.days[d];
+    const wd = new Date(d + "T00:00:00Z").getUTCDay();
+    const price = own?.price ?? ((wd === 5 || wd === 6) && rates.weekend ? rates.weekend : rates.base);
+    const min = own?.min ?? rates.minStay;
+    if (price === null && min === null) return null;
+    return <span key={d} className={`mc-free${own ? " own" : ""}`} style={{ left: `calc(var(--cell) * ${i})` }} aria-hidden="true">
+      {price !== null && <b>{sym}{Math.round(price)}</b>}{min !== null && <small>☾ {min}</small>}
+    </span>;
+  })}</>;
 }
 
 function BookingDetail({ b, prop, onDeleted }: { b: Booking; prop?: Prop; onDeleted: () => void }) {

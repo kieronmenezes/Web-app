@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
+import { SECTIONS } from "@/lib/property-profile";
 import { api } from "./client";
 import type { Me, Account, Services } from "./StaffGate";
 
@@ -34,6 +35,15 @@ const X: Record<string, React.ReactNode> = {
   note: <><path d="M6 3.5h8l4 4v13H6z" /><path d="M14 3.5v4h4M9 12h6M9 16h4" /></>,
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
   pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></>,
+  home: <><path d="M3.5 11 12 4l8.5 7" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5.5h4V20" /></>,
+  back: <path d="M15 6l-6 6 6 6" />,
+  pound: <><circle cx="12" cy="12" r="9" /><path d="M14.5 8.3a2.6 2.6 0 0 0-4.6 1.7c0 2 .6 3 .6 4.3 0 1.2-.8 2-1.8 2.2h6.3M8.7 12.5h4.6" /></>,
+  calendar: <><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
+  percent: <><circle cx="12" cy="12" r="9" /><path d="m9 15 6-6" /><circle cx="9.3" cy="9.3" r=".9" /><circle cx="14.7" cy="14.7" r=".9" /></>,
+  book: <><path d="M3.5 5.5h6A2.5 2.5 0 0 1 12 8v12a2 2 0 0 0-2-2H3.5z" /><path d="M20.5 5.5h-6A2.5 2.5 0 0 0 12 8v12a2 2 0 0 1 2-2h6.5z" /></>,
+  shield: <><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" /></>,
+  heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />,
+  check: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>,
   qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" /></>,
 };
 export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
@@ -80,6 +90,17 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
 
 function subPanel(path: string, me: Me): Sub | null {
   if (me.cleaning_only) return null;
+  const home = path.match(/^\/staff\/properties\/([0-9a-f-]{36})$/i);
+  if (home) {
+    const sec = (k: string): Item["match"] => (_p, q) => (q.get("s") ?? "overview") === k;
+    return {
+      title: "This home",
+      groups: [
+        { items: [{ href: "/staff/properties", label: "All properties", icon: "back", match: () => false }] },
+        { items: SECTIONS.map((x) => ({ href: `${path}?s=${x.key}`, label: x.label, icon: x.icon, match: sec(x.key) })) },
+      ],
+    };
+  }
   if (path === "/staff/properties") {
     const show = (v: string): Item["match"] => (_p, q) => (q.get("show") ?? "all") === v && !q.get("town");
     return {
