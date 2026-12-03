@@ -1,5 +1,408 @@
-import ComingSoon from "@/components/ComingSoon";
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import StaffGate from "@/components/StaffGate";
+import { api, ago } from "@/components/client";
+import { Icon, Sheet } from "@/app/onboarding/kit";
+import { RULES, LISTING_TEXT, OFFER_TEXT, money, nights, type ListingStatus, type OfferStatus } from "@/lib/connect-shared";
+import { Dates, Host, Guests, NewListing, OfferForm, Thread, Review, Report, ReasonTag, type HostCard, type PubListing, type Home } from "./parts";
 
-export default function Page() {
-  return <ComingSoon portal="connect" />;
+type Tab = "find" | "pass" | "offers" | "profile";
+type Profile = { display_name: string; bio: string; cities: string[] } | null;
+type ProfileResp = { profile: Profile; public: HostCard; network: { hosts: number; open: number }; suggested: string };
+
+export default function ConnectPage() {
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Connect /> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
+}
+
+function Connect() {
+  const [p, setP] = useState<ProfileResp | null>(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<Tab>("find");
+  const load = useCallback(() => api<ProfileResp>("/api/connect/profile").then(setP).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["find", "pass", "offers", "profile"].includes(t)) setTab(t as Tab); }, [load]);
+  if (err) return <p className="callout">{err}</p>;
+  if (!p) return <p className="muted">Loading…</p>;
+  if (!p.profile) return <Join suggested={p.suggested} network={p.network} onJoined={load} />;
+  const TABS: [Tab, string, string][] = [["find", "Find bookings", "search"], ["pass", "Pass on a booking", "swap"], ["offers", "My offers", "send"], ["profile", "Profile", "user"]];
+  return (
+    <>
+      <header className="hc-head">
+        <div className="grow"><h1>Host Connect</h1><p className="muted">Pass on bookings you can&apos;t take, and fill your empty nights with bookings other hosts can&apos;t. Guests stay on TrustiHost the whole way.</p></div>
+        <Host h={p.public} compact />
+      </header>
+      <nav className="hc-tabs" role="tablist">
+        {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); const u = new URL(window.location.href); u.searchParams.set("tab", k); window.history.replaceState(null, "", u); }}><Icon name={ic} size={16} />{l}</button>)}
+      </nav>
+      {tab === "find" && <Find cities={p.profile.cities} />}
+      {tab === "pass" && <Pass cities={p.profile.cities} />}
+      {tab === "offers" && <Offers />}
+      {tab === "profile" && <ProfileTab p={p} onSaved={load} />}
+    </>
+  );
+}
+
+/* ---------------- join ---------------- */
+
+function Join({ suggested, network, onJoined }: { suggested: string; network: { hosts: number; open: number }; onJoined: () => void }) {
+  const [name, setName] = useState(suggested), [cities, setCities] = useState(""), [bio, setBio] = useState(""), [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  async function go() {
+    setBusy(true); setErr("");
+    try { await api("/api/connect/profile", { method: "PUT", body: { displayName: name, cities, bio, agree } }); onJoined(); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  return (
+    <div className="hc-join">
+      <section className="hc-hero">
+        <p className="ob-eyebrow">Host Connect</p>
+        <h1>Never turn a booking away again.</h1>
+        <p>Double booked across listings, or more demand than homes? Pass the booking to a trusted host with space. Got empty nights? Take bookings other hosts can&apos;t. Guests stay on TrustiHost, contact details stay private, and you earn a referral fee for every booking you pass on.</p>
+        <div className="hc-hero-stats"><span><b>{network.hosts}</b> host{network.hosts === 1 ? "" : "s"} already in</span><span><b>{network.open}</b> booking{network.open === 1 ? "" : "s"} looking for a home</span></div>
+      </section>
+      <div className="hc-how">
+        {[["swap", "Pass it on", "Post the dates, guests and area. Never the guest's name."], ["search", "Hosts offer homes", "Hosts whose homes are free send offers. You compare and choose."], ["check", "The guest confirms", "The guest sees the new home on TrustiHost and confirms. It goes straight into the new host's calendar."], ["star", "Everyone's covered", "Referral fees are recorded, hosts rate each other, and problems can be reported to us."]].map(([ic, t, d], i) => (
+          <div key={i} className="hc-how-step"><span className="ios-icon sm" style={{ background: ["#0a84ff", "#af52de", "#30a46c", "#ff9f0a"][i] }}><Icon name={ic} size={17} /></span><b>{t}</b><small className="muted">{d}</small></div>
+        ))}
+      </div>
+      <section className="ios-card">
+        <h2>Your Host Connect profile</h2>
+        <p className="muted small">Other hosts see your trading name, the places you host, your rating and how many transfers you&apos;ve done. Never your phone number, email or property addresses.</p>
+        <div className="ob-fields">
+          <label className="ob-field"><span>Trading name</span><input type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="ob-field"><span>Towns and cities you host in</span><input type="text" value={cities} onChange={(e) => setCities(e.target.value)} placeholder="London, Bath, Bristol" /></label>
+          <label className="ob-field wide"><span>About you (optional)</span><textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="12 serviced apartments across north London, 4.9 average guest rating." /></label>
+        </div>
+        <div className="hc-rules">
+          <b>The Host Connect rules</b>
+          <ol>{RULES.map((r) => <li key={r.title}><b>{r.title}.</b> {r.text}</li>)}</ol>
+          <label className="ob-skip"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span><b>I agree to the Host Connect rules</b><small className="muted">Hosts who break them can be removed from Host Connect.</small></span></label>
+        </div>
+        {err && <p className="callout small">{err}</p>}
+        <div className="ob-actions"><button className="ios-btn ob-big" disabled={!agree || !name.trim() || !cities.trim() || busy} onClick={go}>{busy && <span className="spin" />}Join Host Connect</button></div>
+      </section>
+    </div>
+  );
+}
+
+/* ---------------- find bookings ---------------- */
+
+type MarketRow = PubListing & { host: HostCard; myOffer: string | null; match: { id: string; name: string }[]; freeElsewhere: number };
+
+function Find({ cities }: { cities: string[] }) {
+  const [f, setF] = useState({ city: "", from: "", to: "", guests: "", match: false });
+  const [d, setD] = useState<{ listings: MarketRow[]; homes: number } | null>(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => {
+    const q = new URLSearchParams(); if (f.city) q.set("city", f.city); if (f.from) q.set("from", f.from); if (f.to) q.set("to", f.to); if (f.guests) q.set("guests", f.guests); if (f.match) q.set("match", "1");
+    return api<{ listings: MarketRow[]; homes: number }>(`/api/connect/market?${q}`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message));
+  }, [f]);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  const matches = d?.listings.filter((l) => l.match.length).length ?? 0;
+  return (
+    <>
+      <div className="hc-filters">
+        <label className="hc-f grow"><Icon name="search" size={16} /><input type="search" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder={cities.length ? `Town or area, e.g. ${cities[0]}` : "Town or area"} aria-label="Town or area" /></label>
+        <label className="hc-f"><span>From</span><input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        <label className="hc-f"><span>To</span><input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+        <label className="hc-f"><span>Guests</span><select value={f.guests} onChange={(e) => setF({ ...f, guests: e.target.value })}><option value="">Any</option>{[2, 4, 6, 8, 10, 12].map((n) => <option key={n} value={n}>Up to {n}</option>)}</select></label>
+        <button className={`hc-toggle${f.match ? " on" : ""}`} aria-pressed={f.match} onClick={() => setF({ ...f, match: !f.match })}><Icon name="calendar" size={16} />My homes are free</button>
+      </div>
+      {err && <p className="callout">{err}</p>}
+      {!d ? <p className="muted">Loading…</p> : (
+        <>
+          <p className="muted small hc-count">{d.listings.length} booking{d.listings.length === 1 ? "" : "s"} looking for a home{matches ? <> · <b className="hc-good">{matches} match your free homes</b></> : null}</p>
+          {d.listings.length === 0 ? (
+            <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "#af52de" }}><Icon name="search" size={30} /></span>
+              <h2>No bookings right now</h2><p className="muted">When a host in your area passes on a booking, it appears here and we&apos;ll text you. Try widening the search.</p></div>
+          ) : (
+            <div className="hc-grid">
+              {d.listings.map((l) => (
+                <button key={l.id} className={`hc-card${l.match.length ? " match" : ""}`} onClick={() => setOpen(l.id)}>
+                  <div className="hc-card-top"><span className="hc-city"><Icon name="home" size={14} />{l.city}{l.area ? ` · ${l.area}` : ""}</span><span className="hc-ref">{l.ref}</span></div>
+                  <Dates a={l.check_in} b={l.check_out} />
+                  <Guests l={l} />
+                  {l.needs.length > 0 && <div className="hc-needs">{l.needs.slice(0, 4).map((n) => <span key={n}>{n}</span>)}{l.needs.length > 4 && <span>+{l.needs.length - 4}</span>}</div>}
+                  <div className="hc-money">{l.budget_pence ? <span><b>{money(l.budget_pence)}</b> budget</span> : <span>Budget not given</span>}<span>{l.fee_pct}% referral fee</span></div>
+                  <div className="hc-card-foot">
+                    <Host h={l.host} compact />
+                    {l.myOffer ? <span className="ios-pill st-assigned">{OFFER_TEXT[l.myOffer as OfferStatus]}</span>
+                      : l.match.length ? <span className="ios-pill st-fixed"><Icon name="check" size={12} stroke={3} />{l.match.length === 1 ? `${l.match[0].name} is free` : `${l.match.length} homes free`}</span>
+                      : <span className="ios-pill plain">{l.offers} offer{l.offers === 1 ? "" : "s"}</span>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {open && <ListingSheet id={open} onClose={() => setOpen(null)} onChange={load} />}
+    </>
+  );
+}
+
+type Detail = { listing: PubListing; host: HostCard; myOffer: { id: string; status: string; headline: string; price_pence: number } | null; homes: Home[]; own: boolean };
+function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => void }) {
+  const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [report, setReport] = useState(false);
+  const load = useCallback(() => api<Detail>(`/api/connect/listings/${id}`).then(setD).catch((e) => setErr(e.message)), [id]);
+  useEffect(() => { load(); }, [load]);
+  async function withdraw() {
+    if (!d?.myOffer || !confirm("Withdraw your offer?")) return;
+    try { await api(`/api/connect/offers/${d.myOffer.id}`, { body: { action: "withdraw" } }); await load(); onChange(); } catch (e) { setErr((e as Error).message); }
+  }
+  const l = d?.listing;
+  return (
+    <Sheet title={l ? `${l.city}${l.area ? ` · ${l.area}` : ""}` : "Booking"} sub={l ? `${l.ref} · posted ${ago(l.created_at)}` : undefined} onClose={onClose} wide>
+      {err && <p className="callout small">{err}</p>}
+      {!d || !l ? <span className="spin" /> : <>
+        <div className="hc-detail">
+          <Dates a={l.check_in} b={l.check_out} big />
+          <Guests l={l} />
+          {l.needs.length > 0 && <div className="hc-needs">{l.needs.map((n) => <span key={n}>{n}</span>)}</div>}
+          <div className="hc-money big">{l.budget_pence ? <span>Guest&apos;s budget <b>{money(l.budget_pence)}</b> ({money(Math.round(l.budget_pence / nights(l.check_in, l.check_out)))}/night)</span> : <span>No budget given</span>}<span>Referral fee <b>{l.fee_pct}%</b></span></div>
+          <div className="row"><ReasonTag r={l.reason} />{l.offers > 0 && <span className="ios-pill plain">{l.offers} offer{l.offers === 1 ? "" : "s"} so far</span>}</div>
+          {l.notes && <p className="ob-quote small"><span>From the host</span>{l.notes}</p>}
+          <div className="hc-from"><small className="muted">Passed on by</small><Host h={d.host} /></div>
+        </div>
+        {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}
+        {d.own ? <p className="muted">This is your booking. Manage it under Pass on a booking.</p>
+          : d.myOffer && ["pending", "accepted", "confirmed", "completed"].includes(d.myOffer.status) ? (
+            <div className="hc-mine">
+              <div className="row" style={{ alignItems: "center" }}><b className="grow">Your offer: {d.myOffer.headline}</b><span className="ios-pill st-assigned">{OFFER_TEXT[d.myOffer.status as OfferStatus]}</span></div>
+              <p className="muted small">{money(d.myOffer.price_pence)} for the stay.{d.myOffer.status === "accepted" ? " The host chose your home. Keep the dates free while the guest confirms." : ""}</p>
+              <Thread offerId={d.myOffer.id} otherName={d.host?.name ?? "the host"} />
+              <div className="ob-row-btns">{["pending", "accepted"].includes(d.myOffer.status) && <button className="ios-btn ghost" onClick={withdraw}>Withdraw offer</button>}<button className="ios-btn ghost" onClick={() => setReport(true)}><Icon name="flag" size={14} />Report</button></div>
+            </div>
+          ) : l.status === "open" ? <OfferForm l={l} homes={d.homes} onDone={async () => { setMsg("Offer sent. We'll text you if it's chosen."); await load(); onChange(); }} />
+          : <p className="muted">This booking isn&apos;t taking offers any more.</p>}
+        {report && <Report listingId={l.id} offerId={d.myOffer?.id} onClose={() => setReport(false)} />}
+      </>}
+    </Sheet>
+  );
+}
+
+/* ---------------- pass on a booking ---------------- */
+
+type MyOffer = { id: string; listing_id: string; headline: string; location: string; description: string; prop_type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number; fee_pence: number | null; status: string; created_at: string; host: HostCard; messages: number };
+type MyListing = PubListing & { offers: MyOffer[]; guestLink: string | null; guest: { name: string } | null; guest_first: string; accepted_offer: string | null; guest_invited_at: string | null };
+
+function Pass({ cities }: { cities: string[] }) {
+  const [d, setD] = useState<MyListing[] | null>(null), [err, setErr] = useState(""), [creating, setCreating] = useState(false), [open, setOpen] = useState<string | null>(null), [msg, setMsg] = useState("");
+  const load = useCallback(() => api<{ listings: MyListing[] }>("/api/connect/listings").then((r) => { setD(r.listings); setErr(""); }).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const current = d?.find((l) => l.id === open);
+  return (
+    <>
+      <div className="hc-bar"><p className="muted grow">Bookings you&apos;ve passed on. Hosts with free homes send offers; you choose one and we ask the guest.</p>
+        <button className="ios-btn" onClick={() => setCreating(true)}><Icon name="plus" />Pass on a booking</button></div>
+      {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}
+      {err && <p className="callout">{err}</p>}
+      {!d ? <p className="muted">Loading…</p> : d.length === 0 ? (
+        <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "#0a84ff" }}><Icon name="swap" size={30} /></span>
+          <h2>Can&apos;t host a booking?</h2><p className="muted">Double booked, overbooked or out of homes? Pass it on here instead of cancelling. You keep the guest happy and earn a referral fee.</p>
+          <button className="ios-btn" onClick={() => setCreating(true)}><Icon name="plus" />Pass on a booking</button></div>
+      ) : (
+        <div className="hc-list">
+          {d.map((l) => {
+            const live = l.offers.filter((o) => ["pending", "accepted", "confirmed", "completed"].includes(o.status));
+            const best = live.length ? Math.min(...live.map((o) => o.price_pence)) : null;
+            return (
+              <button key={l.id} className="hc-row" onClick={() => setOpen(l.id)}>
+                <div className="grow">
+                  <div className="row" style={{ gap: 8 }}><b>{l.city}{l.area ? ` · ${l.area}` : ""}</b><span className="hc-ref">{l.ref}</span></div>
+                  <Dates a={l.check_in} b={l.check_out} />
+                  <small className="muted">{l.adults + l.children} guest{l.adults + l.children > 1 ? "s" : ""} · {l.bedrooms} bed · {l.fee_pct}% fee</small>
+                </div>
+                <div className="hc-row-side">
+                  <span className={`ios-pill ${l.status === "confirmed" || l.status === "completed" ? "st-fixed" : l.status === "open" ? (live.length ? "amber" : "") : l.status === "guest_invited" ? "st-assigned" : "plain"}`}>{l.status === "open" && live.length ? `${live.length} offer${live.length > 1 ? "s" : ""}` : LISTING_TEXT[l.status as ListingStatus]}</span>
+                  {best && l.status === "open" && <small className="muted">from {money(best)}</small>}
+                </div>
+                <Icon name="chev" size={16} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {creating && <NewListing cities={cities} onClose={() => setCreating(false)} onDone={(ref) => { setCreating(false); setMsg(`${ref} is live. Hosts in the area have been told.`); load(); }} />}
+      {current && <MyListingSheet l={current} onClose={() => setOpen(null)} onChange={load} />}
+    </>
+  );
+}
+
+function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () => void; onChange: () => Promise<unknown> }) {
+  const [choosing, setChoosing] = useState<string | null>(null), [chat, setChat] = useState<string | null>(null);
+  const [g, setG] = useState({ first: l.guest_first || "", phone: "", text: true });
+  const [link, setLink] = useState<string | null>(l.guestLink), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [report, setReport] = useState<string | null>(null);
+  const offers = l.offers.filter((o) => o.status !== "withdrawn");
+  const chosen = offers.find((o) => o.id === l.accepted_offer);
+  const done = ["confirmed", "completed"].includes(l.status);
+  const past = l.check_out <= new Date().toISOString().slice(0, 10);
+  async function act(offerId: string, body: Record<string, unknown>, note?: string) {
+    setBusy(true); setErr("");
+    try { const r = await api<{ link?: string; texted?: boolean }>(`/api/connect/offers/${offerId}`, { body }); if (r.link) setLink(r.link); setMsg(note ?? (r.texted ? "Texted the guest their link." : "Done.")); setChoosing(null); await onChange(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function cancel() {
+    if (!confirm("Cancel this transfer? Hosts who offered are told, and any confirmed stay is taken out of their calendar.")) return;
+    try { await api(`/api/connect/listings/${l.id}`, { method: "PATCH", body: { cancel: true } }); await onChange(); onClose(); } catch (e) { setErr((e as Error).message); }
+  }
+  const copy = async () => { if (link) { try { await navigator.clipboard.writeText(link); setMsg("Link copied. Send it to the guest in your booking site's messages."); } catch { setMsg("Select the link and copy it."); } } };
+  return (
+    <Sheet title={`${l.city}${l.area ? ` · ${l.area}` : ""}`} sub={`${l.ref} · ${LISTING_TEXT[l.status as ListingStatus]}`} onClose={onClose} wide>
+      <div className="hc-detail"><Dates a={l.check_in} b={l.check_out} big /><Guests l={l} /></div>
+      {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}
+      {err && <p className="callout small">{err}</p>}
+
+      {l.status === "guest_invited" && chosen && (
+        <div className="hc-step-card">
+          <span className="ios-icon sm" style={{ background: "#0a84ff" }}><Icon name="clock" size={16} /></span>
+          <div className="grow"><b>Waiting for {l.guest_first || "the guest"} to confirm</b><p className="muted small">They&apos;ll see {chosen.host?.name}&apos;s home and confirm on TrustiHost. Then the stay goes into that host&apos;s calendar and we tell you both.</p>
+            {link && <div className="ob-linkbox"><Icon name="link" /><input type="text" readOnly value={link} aria-label="Guest link" onFocus={(e) => e.target.select()} /><button className="ios-btn" onClick={copy}>Copy</button></div>}
+            <div className="ob-row-btns" style={{ marginTop: 8 }}>
+              <input className="hc-inline" type="tel" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} placeholder="Guest's mobile" aria-label="Guest's mobile" />
+              <button className="ios-btn ghost" disabled={busy} onClick={() => act(chosen.id, { action: "resend", guestPhone: g.phone, text: true })}>Text it to the guest</button>
+              <button className="ios-btn ghost" disabled={busy} onClick={() => act(chosen.id, { action: "decline" }, "Choice undone. You can pick another offer.")}>Choose a different offer</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {done && chosen && (
+        <div className="hc-step-card good">
+          <span className="ios-icon sm" style={{ background: "#30a46c" }}><Icon name="check" size={16} /></span>
+          <div className="grow"><b>{l.guest?.name || "The guest"} confirmed {chosen.host?.name}&apos;s home</b>
+            <p className="small">{money(chosen.price_pence)} for the stay. Your referral fee: <b>{money(chosen.fee_pence ?? 0)}</b>, due from {chosen.host?.name} within 7 days of check-out.</p>
+            <p className="muted small">Now cancel the original booking on the booking site, so the guest is refunded there.</p></div>
+        </div>
+      )}
+      {done && chosen && past && <ReviewOrDone offerId={chosen.id} who={chosen.host?.name ?? "the host"} status={chosen.status} onDone={onChange} />}
+
+      <h3 className="hc-h">{offers.length ? `Offers (${offers.length})` : "Offers"}</h3>
+      {offers.length === 0 && <p className="muted">No offers yet. Hosts in {l.city} have been told. You&apos;ll get a text when one comes in.</p>}
+      <div className="hc-offers">
+        {offers.map((o) => (
+          <div key={o.id} className={`hc-oc${o.id === l.accepted_offer ? " chosen" : ""}${["declined", "guest_declined"].includes(o.status) ? " faded" : ""}`}>
+            <div className="hc-oc-top"><Host h={o.host} /><div className="hc-oc-price"><b>{money(o.price_pence)}</b><small className="muted">{money(Math.round(o.price_pence / nights(l.check_in, l.check_out)))}/night</small></div></div>
+            <h4>{o.headline}</h4>
+            <div className="hc-facts"><span><Icon name="home" size={14} />{o.prop_type || "Home"}</span><span><Icon name="bed" size={14} />{o.bedrooms} bed</span><span><Icon name="users" size={14} />Sleeps {o.sleeps}</span>{o.location && <span><Icon name="search" size={14} />{o.location}</span>}</div>
+            {o.description && <p className="small">{o.description}</p>}
+            {o.amenities.length > 0 && <div className="hc-needs">{o.amenities.map((a) => <span key={a}>{a}</span>)}</div>}
+            <div className="hc-oc-foot">
+              <span className="ios-pill plain">{OFFER_TEXT[o.status as OfferStatus]}{l.budget_pence && o.price_pence > l.budget_pence ? " · over budget" : ""}</span>
+              <span className="grow" />
+              <button className="ios-btn ghost" onClick={() => setChat(chat === o.id ? null : o.id)}><Icon name="chat" size={15} />{o.messages ? `Messages (${o.messages})` : "Message"}</button>
+              {l.status === "open" && o.status === "pending" && <>
+                <button className="ios-btn ghost" disabled={busy} onClick={() => act(o.id, { action: "decline" }, "Offer declined.")}>Decline</button>
+                <button className="ios-btn" onClick={() => setChoosing(o.id)}>Choose</button>
+              </>}
+              <button className="ob-linkbtn" onClick={() => setReport(o.id)} aria-label="Report this host"><Icon name="flag" size={14} /></button>
+            </div>
+            {choosing === o.id && (
+              <div className="hc-choose">
+                <b>Send this home to your guest</b>
+                <p className="muted small">The guest gets a TrustiHost link showing {o.host?.name}&apos;s home and confirms there. Their details only go to {o.host?.name} once they confirm.</p>
+                <div className="ob-fields">
+                  <label className="ob-field"><span>Guest&apos;s first name</span><input type="text" value={g.first} onChange={(e) => setG({ ...g, first: e.target.value })} /></label>
+                  <label className="ob-field"><span>Guest&apos;s mobile (optional)</span><input type="tel" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} placeholder="To text them the link" /></label>
+                </div>
+                {g.phone && <label className="ob-skip"><input type="checkbox" checked={g.text} onChange={(e) => setG({ ...g, text: e.target.checked })} /><span><b>Text the guest the link</b><small className="muted">Or copy it and send it in your booking site&apos;s messages</small></span></label>}
+                <div className="ob-actions"><button className="ios-btn ghost" onClick={() => setChoosing(null)}>Cancel</button><button className="ios-btn" disabled={busy || !g.first.trim()} onClick={() => act(o.id, { action: "accept", guestFirst: g.first, guestPhone: g.phone, text: g.text && !!g.phone }, "Offer chosen. Send the guest their link.")}>{busy && <span className="spin" />}Choose this home</button></div>
+              </div>
+            )}
+            {chat === o.id && <Thread offerId={o.id} otherName={o.host?.name ?? "the host"} />}
+          </div>
+        ))}
+      </div>
+      {!["cancelled", "completed"].includes(l.status) && <div className="ob-row-btns"><button className="ios-btn ghost" onClick={cancel}>Cancel this transfer</button></div>}
+      {report && <Report offerId={report} onClose={() => setReport(null)} />}
+    </Sheet>
+  );
+}
+
+function ReviewOrDone({ offerId, who, status, onDone }: { offerId: string; who: string; status: string; onDone: () => Promise<unknown> | void }) {
+  const [shown, setShown] = useState(true), [err, setErr] = useState("");
+  return (
+    <>
+      {status === "confirmed" && <button className="ios-btn ghost" onClick={async () => { try { await api(`/api/connect/offers/${offerId}`, { body: { action: "complete" } }); await onDone(); } catch (e) { setErr((e as Error).message); } }}>Mark the stay as completed</button>}
+      {shown && <Review offerId={offerId} who={who} onDone={() => setShown(false)} />}
+      {!shown && <p className="ob-ok"><Icon name="check" size={16} />Thanks for your review.</p>}
+      {err && <p className="callout small">{err}</p>}
+    </>
+  );
+}
+
+/* ---------------- my offers ---------------- */
+
+type OfferRow = MyOffer & { home: string; listing: PubListing; guest: { name: string; email: string; phone: string } | null; reviewed: boolean };
+function Offers() {
+  const [d, setD] = useState<OfferRow[] | null>(null), [err, setErr] = useState(""), [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => api<{ offers: OfferRow[] }>("/api/connect/offers").then((r) => { setD(r.offers); setErr(""); }).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const today = new Date().toISOString().slice(0, 10);
+  if (err) return <p className="callout">{err}</p>;
+  if (!d) return <p className="muted">Loading…</p>;
+  if (!d.length) return <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "#30a46c" }}><Icon name="send" size={30} /></span><h2>No offers yet</h2><p className="muted">Find a booking your homes are free for and send an offer. When a guest confirms, it lands in your calendar.</p></div>;
+  return (
+    <div className="hc-list">
+      {d.map((o) => {
+        const won = o.guest;
+        return (
+          <div key={o.id} className={`hc-row static${won ? " won" : ""}`}>
+            <div className="grow">
+              <div className="row" style={{ gap: 8 }}><b>{o.home}</b><span className="muted small">for</span><b>{o.listing.city}</b><span className="hc-ref">{o.listing.ref}</span></div>
+              <Dates a={o.listing.check_in} b={o.listing.check_out} />
+              <small className="muted">{money(o.price_pence)} · {o.listing.fee_pct}% referral fee to {o.host?.name}</small>
+              {won && (
+                <div className="hc-guest">
+                  <b><Icon name="user" size={14} />{won.name}</b>
+                  {won.phone && <a href={`tel:${won.phone}`}>{won.phone}</a>}{won.email && <a href={`mailto:${won.email}`}>{won.email}</a>}
+                  <small className="muted">In your calendar. Send check-in details and take payment. Referral fee due: {money(o.fee_pence ?? 0)} within 7 days of check-out.</small>
+                </div>
+              )}
+              {open === o.id && <Thread offerId={o.id} otherName={o.host?.name ?? "the host"} />}
+              {won && o.listing.check_out <= today && !o.reviewed && <ReviewOrDone offerId={o.id} who={o.host?.name ?? "the host"} status={o.status} onDone={load} />}
+            </div>
+            <div className="hc-row-side">
+              <span className={`ios-pill ${won ? "st-fixed" : o.status === "accepted" ? "st-assigned" : o.status === "pending" ? "amber" : "plain"}`}>{OFFER_TEXT[o.status as OfferStatus]}</span>
+              <button className="ob-linkbtn" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? "Hide messages" : o.messages ? `Messages (${o.messages})` : "Message host"}</button>
+              {["pending", "accepted"].includes(o.status) && <button className="ob-linkbtn" onClick={async () => { if (confirm("Withdraw your offer?")) { await api(`/api/connect/offers/${o.id}`, { body: { action: "withdraw" } }).catch((e) => setErr(e.message)); load(); } }}>Withdraw</button>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- profile ---------------- */
+
+function ProfileTab({ p, onSaved }: { p: ProfileResp; onSaved: () => void }) {
+  const [name, setName] = useState(p.profile!.display_name), [cities, setCities] = useState(p.profile!.cities.join(", ")), [bio, setBio] = useState(p.profile!.bio);
+  const [msg, setMsg] = useState(""), [err, setErr] = useState("");
+  async function save() {
+    setErr(""); setMsg("");
+    try { await api("/api/connect/profile", { method: "PUT", body: { displayName: name, cities, bio } }); setMsg("Profile saved."); onSaved(); } catch (e) { setErr((e as Error).message); }
+  }
+  return (
+    <div className="hc-prof">
+      <section className="ios-card">
+        <h2>How other hosts see you</h2>
+        <Host h={p.public} />
+        {p.public?.bio && <p className="small">{p.public.bio}</p>}
+        <p className="muted small">Hosts never see your phone number, email, property names or addresses.</p>
+      </section>
+      <section className="ios-card">
+        <h2>Edit profile</h2>
+        <div className="ob-fields">
+          <label className="ob-field"><span>Trading name</span><input type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="ob-field"><span>Towns and cities</span><input type="text" value={cities} onChange={(e) => setCities(e.target.value)} /><small className="muted">We text you when a booking comes up in these places.</small></label>
+          <label className="ob-field wide"><span>About you</span><textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} /></label>
+        </div>
+        {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}{err && <p className="callout small">{err}</p>}
+        <div className="ob-actions"><button className="ios-btn" onClick={save}>Save</button></div>
+      </section>
+      <section className="ios-card">
+        <h2>The rules you agreed to</h2>
+        <ol className="hc-rules-list">{RULES.map((r) => <li key={r.title}><b>{r.title}.</b> {r.text}</li>)}</ol>
+      </section>
+    </div>
+  );
 }

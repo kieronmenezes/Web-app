@@ -31,13 +31,13 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "connect", name: "Host Connect", short: "Host Connect", href: "/connect", live: false,
-    blurb: "One inbox for guest messages, with AI-drafted replies and automatic check-in instructions.",
+    key: "connect", name: "Host Connect", short: "Host Connect", href: "/connect", live: true,
+    blurb: "Pass on bookings you can't host to trusted hosts with space, and fill your empty nights with theirs. Guests stay on TrustiHost.",
     features: [
-      "Every guest conversation from Airbnb, Booking.com and direct bookings in one inbox",
-      "AI-drafted replies in the guest's language, using each property's notes",
-      "Check-in details, Wi-Fi and house rules sent automatically at the right time",
-      "Review reminders after check-out",
+      "Pass on double bookings and overflow instead of cancelling, and earn a referral fee",
+      "Find bookings for dates your homes are free, and send offers in a tap",
+      "Host profiles with ratings, and contact details hidden so deals stay on the platform",
+      "The guest confirms the new home on TrustiHost and it lands straight in your calendar",
     ],
   },
   {
