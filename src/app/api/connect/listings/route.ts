@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, str, bad } from "@/lib/http";
-import { cdb, requireProfile, publicProfiles, stripProfile, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
-import { NEEDS, REASONS, TYPES, FEES, dayLabel } from "@/lib/connect-shared";
+import { award, cdb, requireProfile, publicProfiles, stripProfile, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
+import { NEEDS, REASONS, TYPES, FEES, dayLabel, LISTING_POINTS_PER_WEEK } from "@/lib/connect-shared";
 
 export const dynamic = "force-dynamic";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,9 +21,10 @@ export const GET = handle(async () => {
   const offers = ids.length ? await s<Offer[]>`select * from connect_offers where listing_id = any(${ids}) and status <> 'withdrawn' order by price_pence` : [];
   const msgs = offers.length ? await s<{ offer_id: string; n: number; last: Date }[]>`select offer_id, count(*)::int as n, max(created_at) as last from connect_messages where offer_id = any(${offers.map((o) => o.id)}) group by offer_id` : [];
   const profiles = await publicProfiles(s, [...new Set(offers.map((o) => o.account_id))]);
+  const reviewed = offers.length ? await s<{ offer_id: string }[]>`select offer_id from connect_reviews where from_account = ${me.account_id} and offer_id = any(${offers.map((o) => o.id)})` : [];
   const listings = await Promise.all(rows.map(async (l) => {
     const mine = offers.filter((o) => o.listing_id === l.id).map(({ property_id: _p, booking_id: _b, account_id, ...o }) => ({
-      ...o, host: stripProfile(profiles.get(account_id)), messages: msgs.find((m) => m.offer_id === o.id)?.n ?? 0,
+      ...o, host: stripProfile(profiles.get(account_id)), messages: msgs.find((m) => m.offer_id === o.id)?.n ?? 0, reviewed: reviewed.some((r) => r.offer_id === o.id),
     }));
     const { token_hash: _h, token_enc: _e, guest_phone_enc: _g, guest_name_enc: _n, guest_email_enc: _m, guest_contact_phone_enc: _c, ...safe } = l;
     return {
@@ -61,5 +62,8 @@ export const POST = handle(async (req: Request) => {
   for (const h of near.filter((h) => h.cities.some((c) => sameCity(c, city))).slice(0, 25)) {
     await textHost(h.account_id, `${p.display_name} is passing on a booking in ${city}: ${dayLabel(checkIn)} to ${dayLabel(checkOut)}, ${adults + children} guest${adults + children > 1 ? "s" : ""}. Make an offer if you have space.`);
   }
+  // Points for listing, capped each week so nobody can farm them with throwaway adverts.
+  const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from connect_points where account_id = ${me.account_id} and reason = 'listed' and created_at > now() - interval '7 days'`;
+  if (n < LISTING_POINTS_PER_WEEK) await award(s, me.account_id, "listed", l.id);
   return json({ id: l.id, ref }, 201);
 });

@@ -52,3 +52,43 @@ export const OFFER_TEXT: Record<OfferStatus, string> = {
 export const nights = (a: string, b: string) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 86400000));
 export const money = (pence: number | null | undefined) => pence == null ? "" : "£" + (pence / 100).toLocaleString("en-GB", { minimumFractionDigits: pence % 100 ? 2 : 0, maximumFractionDigits: 2 });
 export const dayLabel = (iso: string, withYear = false) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+
+/* ---------- host profiles, points and reviews ---------- */
+
+export const HOST_TYPES = ["Serviced accommodation operator", "Short-let property manager", "Holiday let host", "Rent-to-rent operator", "Aparthotel or boutique hotel", "Individual host"] as const;
+
+/** Points hosts earn in Host Connect. Listing points are capped so the leaderboard can't be gamed. */
+export const POINTS = {
+  listed: { points: 10, label: "Listed a booking to pass on" },
+  passed: { points: 50, label: "Passed on a booking (guest confirmed)" },
+  took: { points: 50, label: "Took a booking (guest confirmed)" },
+  reviewed: { points: 10, label: "Reviewed a host" },
+  five_star: { points: 15, label: "Received a 5-star review" },
+  cancelled: { points: 0, label: "Transfer cancelled (points returned)" },
+} as const;
+export type PointReason = keyof typeof POINTS;
+export const LISTING_POINTS_PER_WEEK = 10;
+
+export const LEVELS = [
+  { name: "Starter", min: 0, color: "#7d8a78" },
+  { name: "Bronze", min: 100, color: "#b07a45" },
+  { name: "Silver", min: 300, color: "#8e9aa6" },
+  { name: "Gold", min: 750, color: "#c9a85c" },
+  { name: "Platinum", min: 1500, color: "#5b6bd6" },
+] as const;
+export function levelFor(points: number) {
+  let i = 0;
+  LEVELS.forEach((l, n) => { if (points >= l.min) i = n; });
+  const next = LEVELS[i + 1];
+  return { ...LEVELS[i], index: i, next: next ? { name: next.name, min: next.min, toGo: next.min - points } : null, progress: next ? (points - LEVELS[i].min) / (next.min - LEVELS[i].min) : 1 };
+}
+
+/** What each host rates the other on, like guests and hosts on booking sites. */
+export const ASPECTS = [
+  { key: "communication", label: "Communication", hint: "Quick, clear and polite" },
+  { key: "accuracy", label: "As described", hint: "The booking or home was as described" },
+  { key: "reliability", label: "Reliability", hint: "Honoured the stay and paid fees on time" },
+] as const;
+export type AspectKey = (typeof ASPECTS)[number]["key"];
+/** Reviews stay hidden until both hosts have reviewed, or this many days pass, so neither can retaliate. */
+export const REVIEW_BLIND_DAYS = 14;

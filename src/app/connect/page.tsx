@@ -5,11 +5,12 @@ import StaffGate from "@/components/StaffGate";
 import { api, ago } from "@/components/client";
 import { Icon, Sheet } from "@/app/onboarding/kit";
 import { RULES, LISTING_TEXT, OFFER_TEXT, money, nights, type ListingStatus, type OfferStatus } from "@/lib/connect-shared";
-import { Dates, Host, Guests, NewListing, OfferForm, Thread, Review, Report, ReasonTag, type HostCard, type PubListing, type Home } from "./parts";
+import MyProfile from "./profile";
+import { HostProfileSheet, Dates, Host, Guests, NewListing, OfferForm, Thread, Review, Report, ReasonTag, type HostCard, type PubListing, type Home } from "./parts";
 
 type Tab = "find" | "pass" | "offers" | "profile";
-type Profile = { display_name: string; bio: string; cities: string[] } | null;
-type ProfileResp = { profile: Profile; public: HostCard; network: { hosts: number; open: number }; suggested: string };
+type Profile = { display_name: string; bio: string; cities: string[]; tagline: string; host_type: string } | null;
+type ProfileResp = { profile: Profile; joined: boolean; public: HostCard; network: { hosts: number; open: number }; suggested: string };
 
 export default function ConnectPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Suspense fallback={<p className="muted">Loading…</p>}><Connect /></Suspense> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
@@ -25,13 +26,13 @@ function Connect() {
   useEffect(() => { load(); }, [load]);
   if (err) return <p className="callout">{err}</p>;
   if (!p) return <p className="muted">Loading…</p>;
-  if (!p.profile) return <Join suggested={p.suggested} network={p.network} onJoined={load} />;
+  if (!p.profile || !p.joined) return <Join suggested={p.profile?.display_name || p.suggested} existing={p.profile} network={p.network} onJoined={load} />;
   const TABS: [Tab, string, string][] = [["find", "Find bookings", "search"], ["pass", "Pass on a booking", "swap"], ["offers", "My offers", "send"], ["profile", "Profile", "user"]];
   return (
     <>
       <header className="hc-head">
         <div className="grow"><h1>Host Connect</h1><p className="muted">Pass on bookings you can&apos;t take, and fill your empty nights with bookings other hosts can&apos;t. Guests stay on TrustiHost the whole way.</p></div>
-        <Host h={p.public} compact />
+        <Host h={p.public} compact onOpen={() => router.push("/staff/profile")} />
       </header>
       <nav className="hc-tabs" role="tablist">
         {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}><Icon name={ic} size={16} />{l}</button>)}
@@ -39,19 +40,19 @@ function Connect() {
       {tab === "find" && <Find cities={p.profile.cities} />}
       {tab === "pass" && <Pass cities={p.profile.cities} />}
       {tab === "offers" && <Offers />}
-      {tab === "profile" && <ProfileTab p={p} onSaved={load} />}
+      {tab === "profile" && <MyProfile onChange={load} />}
     </>
   );
 }
 
 /* ---------------- join ---------------- */
 
-function Join({ suggested, network, onJoined }: { suggested: string; network: { hosts: number; open: number }; onJoined: () => void }) {
-  const [name, setName] = useState(suggested), [cities, setCities] = useState(""), [bio, setBio] = useState(""), [agree, setAgree] = useState(false);
+function Join({ suggested, existing, network, onJoined }: { suggested: string; existing: Profile; network: { hosts: number; open: number }; onJoined: () => void }) {
+  const [name, setName] = useState(suggested), [cities, setCities] = useState(existing?.cities.join(", ") ?? ""), [bio, setBio] = useState(existing?.bio ?? ""), [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   async function go() {
     setBusy(true); setErr("");
-    try { await api("/api/connect/profile", { method: "PUT", body: { displayName: name, cities, bio, agree } }); onJoined(); } catch (e) { setErr((e as Error).message); setBusy(false); }
+    try { await api("/api/connect/profile", { method: "PUT", body: { displayName: name, cities, bio, agree, tagline: existing?.tagline ?? "", hostType: existing?.host_type ?? "" } }); onJoined(); } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
     <div className="hc-join">
@@ -145,6 +146,7 @@ function Find({ cities }: { cities: string[] }) {
 
 type Detail = { listing: PubListing; host: HostCard; myOffer: { id: string; status: string; headline: string; price_pence: number } | null; homes: Home[]; own: boolean };
 function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => void }) {
+  const [hostId, setHostId] = useState<string | null>(null);
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [report, setReport] = useState(false);
   const load = useCallback(() => api<Detail>(`/api/connect/listings/${id}`).then(setD).catch((e) => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
@@ -164,7 +166,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
           <div className="hc-money big">{l.budget_pence ? <span>Guest&apos;s budget <b>{money(l.budget_pence)}</b> ({money(Math.round(l.budget_pence / nights(l.check_in, l.check_out)))}/night)</span> : <span>No budget given</span>}<span>Referral fee <b>{l.fee_pct}%</b></span></div>
           <div className="row"><ReasonTag r={l.reason} />{l.offers > 0 && <span className="ios-pill plain">{l.offers} offer{l.offers === 1 ? "" : "s"} so far</span>}</div>
           {l.notes && <p className="ob-quote small"><span>From the host</span>{l.notes}</p>}
-          <div className="hc-from"><small className="muted">Passed on by</small><Host h={d.host} /></div>
+          <div className="hc-from"><small className="muted">Passed on by</small><Host h={d.host} onOpen={setHostId} /></div>
         </div>
         {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}
         {d.own ? <p className="muted">This is your booking. Manage it under Pass on a booking.</p>
@@ -178,6 +180,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
           ) : l.status === "open" ? <OfferForm l={l} homes={d.homes} onDone={async () => { setMsg("Offer sent. We'll text you if it's chosen."); await load(); onChange(); }} />
           : <p className="muted">This booking isn&apos;t taking offers any more.</p>}
         {report && <Report listingId={l.id} offerId={d.myOffer?.id} onClose={() => setReport(false)} />}
+        {hostId && <HostProfileSheet id={hostId} onClose={() => setHostId(null)} />}
       </>}
     </Sheet>
   );
@@ -185,7 +188,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
 
 /* ---------------- pass on a booking ---------------- */
 
-type MyOffer = { id: string; listing_id: string; headline: string; location: string; description: string; prop_type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number; fee_pence: number | null; status: string; created_at: string; host: HostCard; messages: number };
+type MyOffer = { id: string; listing_id: string; headline: string; location: string; description: string; prop_type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number; fee_pence: number | null; status: string; created_at: string; host: HostCard; messages: number; reviewed?: boolean };
 type MyListing = PubListing & { offers: MyOffer[]; guestLink: string | null; guest: { name: string } | null; guest_first: string; accepted_offer: string | null; guest_invited_at: string | null };
 
 function Pass({ cities }: { cities: string[] }) {
@@ -232,7 +235,7 @@ function Pass({ cities }: { cities: string[] }) {
 }
 
 function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () => void; onChange: () => Promise<unknown> }) {
-  const [choosing, setChoosing] = useState<string | null>(null), [chat, setChat] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState<string | null>(null), [chat, setChat] = useState<string | null>(null), [hostId, setHostId] = useState<string | null>(null);
   const [g, setG] = useState({ first: l.guest_first || "", phone: "", text: true });
   const [link, setLink] = useState<string | null>(l.guestLink), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [report, setReport] = useState<string | null>(null);
   const offers = l.offers.filter((o) => o.status !== "withdrawn");
@@ -276,14 +279,14 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
             <p className="muted small">Now cancel the original booking on the booking site, so the guest is refunded there.</p></div>
         </div>
       )}
-      {done && chosen && past && <ReviewOrDone offerId={chosen.id} who={chosen.host?.name ?? "the host"} status={chosen.status} onDone={onChange} />}
+      {done && chosen && <ReviewOrDone offerId={chosen.id} who={chosen.host?.name ?? "the host"} status={chosen.status} past={past} reviewed={!!chosen.reviewed} asLister onDone={onChange} />}
 
       <h3 className="hc-h">{offers.length ? `Offers (${offers.length})` : "Offers"}</h3>
       {offers.length === 0 && <p className="muted">No offers yet. Hosts in {l.city} have been told. You&apos;ll get a text when one comes in.</p>}
       <div className="hc-offers">
         {offers.map((o) => (
           <div key={o.id} className={`hc-oc${o.id === l.accepted_offer ? " chosen" : ""}${["declined", "guest_declined"].includes(o.status) ? " faded" : ""}`}>
-            <div className="hc-oc-top"><Host h={o.host} /><div className="hc-oc-price"><b>{money(o.price_pence)}</b><small className="muted">{money(Math.round(o.price_pence / nights(l.check_in, l.check_out)))}/night</small></div></div>
+            <div className="hc-oc-top"><Host h={o.host} onOpen={setHostId} /><div className="hc-oc-price"><b>{money(o.price_pence)}</b><small className="muted">{money(Math.round(o.price_pence / nights(l.check_in, l.check_out)))}/night</small></div></div>
             <h4>{o.headline}</h4>
             <div className="hc-facts"><span><Icon name="home" size={14} />{o.prop_type || "Home"}</span><span><Icon name="bed" size={14} />{o.bedrooms} bed</span><span><Icon name="users" size={14} />Sleeps {o.sleeps}</span>{o.location && <span><Icon name="search" size={14} />{o.location}</span>}</div>
             {o.description && <p className="small">{o.description}</p>}
@@ -316,17 +319,21 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
       </div>
       {!["cancelled", "completed"].includes(l.status) && <div className="ob-row-btns"><button className="ios-btn ghost" onClick={cancel}>Cancel this transfer</button></div>}
       {report && <Report offerId={report} onClose={() => setReport(null)} />}
+      {hostId && <HostProfileSheet id={hostId} onClose={() => setHostId(null)} />}
     </Sheet>
   );
 }
 
-function ReviewOrDone({ offerId, who, status, onDone }: { offerId: string; who: string; status: string; onDone: () => Promise<unknown> | void }) {
-  const [shown, setShown] = useState(true), [err, setErr] = useState("");
+function ReviewOrDone({ offerId, who, status, past, reviewed, asLister, onDone }: { offerId: string; who: string; status: string; past: boolean; reviewed: boolean; asLister?: boolean; onDone: () => Promise<unknown> | void }) {
+  const [state, setState] = useState<"form" | "posted" | "public" | "closed">("closed"), [err, setErr] = useState("");
   return (
     <>
-      {status === "confirmed" && <button className="ios-btn ghost" onClick={async () => { try { await api(`/api/connect/offers/${offerId}`, { body: { action: "complete" } }); await onDone(); } catch (e) { setErr((e as Error).message); } }}>Mark the stay as completed</button>}
-      {shown && <Review offerId={offerId} who={who} onDone={() => setShown(false)} />}
-      {!shown && <p className="ob-ok"><Icon name="check" size={16} />Thanks for your review.</p>}
+      {status === "confirmed" && past && <button className="ios-btn ghost" onClick={async () => { try { await api(`/api/connect/offers/${offerId}`, { body: { action: "complete" } }); await onDone(); } catch (e) { setErr((e as Error).message); } }}>Mark the stay as completed</button>}
+      {!reviewed && state === "closed" && <button className="ios-btn" onClick={() => setState("form")}><Icon name="star" size={15} />Review {who}</button>}
+      {state === "form" && <Review offerId={offerId} who={who} asLister={asLister} onDone={(pub) => setState(pub ? "public" : "posted")} />}
+      {state === "posted" && <p className="ob-ok"><Icon name="check" size={16} />Review posted. It&apos;ll appear once {who} reviews you too.</p>}
+      {state === "public" && <p className="ob-ok"><Icon name="check" size={16} />Review posted. Both reviews are now on your profiles.</p>}
+      {reviewed && <p className="muted small"><Icon name="check" size={13} /> You&apos;ve reviewed {who}.</p>}
       {err && <p className="callout small">{err}</p>}
     </>
   );
@@ -361,7 +368,7 @@ function Offers() {
                 </div>
               )}
               {open === o.id && <Thread offerId={o.id} otherName={o.host?.name ?? "the host"} />}
-              {won && o.listing.check_out <= today && !o.reviewed && <ReviewOrDone offerId={o.id} who={o.host?.name ?? "the host"} status={o.status} onDone={load} />}
+              {won && <ReviewOrDone offerId={o.id} who={o.host?.name ?? "the host"} status={o.status} past={o.listing.check_out <= today} reviewed={o.reviewed} onDone={load} />}
             </div>
             <div className="hc-row-side">
               <span className={`ios-pill ${won ? "st-fixed" : o.status === "accepted" ? "st-assigned" : o.status === "pending" ? "amber" : "plain"}`}>{OFFER_TEXT[o.status as OfferStatus]}</span>
@@ -371,41 +378,6 @@ function Offers() {
           </div>
         );
       })}
-    </div>
-  );
-}
-
-/* ---------------- profile ---------------- */
-
-function ProfileTab({ p, onSaved }: { p: ProfileResp; onSaved: () => void }) {
-  const [name, setName] = useState(p.profile!.display_name), [cities, setCities] = useState(p.profile!.cities.join(", ")), [bio, setBio] = useState(p.profile!.bio);
-  const [msg, setMsg] = useState(""), [err, setErr] = useState("");
-  async function save() {
-    setErr(""); setMsg("");
-    try { await api("/api/connect/profile", { method: "PUT", body: { displayName: name, cities, bio } }); setMsg("Profile saved."); onSaved(); } catch (e) { setErr((e as Error).message); }
-  }
-  return (
-    <div className="hc-prof">
-      <section className="ios-card">
-        <h2>How other hosts see you</h2>
-        <Host h={p.public} />
-        {p.public?.bio && <p className="small">{p.public.bio}</p>}
-        <p className="muted small">Hosts never see your phone number, email, property names or addresses.</p>
-      </section>
-      <section className="ios-card">
-        <h2>Edit profile</h2>
-        <div className="ob-fields">
-          <label className="ob-field"><span>Trading name</span><input type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="ob-field"><span>Towns and cities</span><input type="text" value={cities} onChange={(e) => setCities(e.target.value)} /><small className="muted">We text you when a booking comes up in these places.</small></label>
-          <label className="ob-field wide"><span>About you</span><textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} /></label>
-        </div>
-        {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}{err && <p className="callout small">{err}</p>}
-        <div className="ob-actions"><button className="ios-btn" onClick={save}>Save</button></div>
-      </section>
-      <section className="ios-card">
-        <h2>The rules you agreed to</h2>
-        <ol className="hc-rules-list">{RULES.map((r) => <li key={r.title}><b>{r.title}.</b> {r.text}</li>)}</ol>
-      </section>
     </div>
   );
 }

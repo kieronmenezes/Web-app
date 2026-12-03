@@ -73,9 +73,10 @@ function subPanel(path: string, me: Me): Sub | null {
       { title: "Set up", items: [{ href: "/staff/properties", label: "Properties & QR codes", icon: "qr" }] },
     ],
   };
-  if (starts("/staff/team", "/staff/settings", "/staff/billing")(path)) return {
+  if (starts("/staff/profile", "/staff/team", "/staff/settings", "/staff/billing")(path)) return {
     title: "Account",
     groups: [{ items: [
+      ...(me.is_admin ? [{ href: "/staff/profile", label: "Your profile", icon: "user" }] : []),
       { href: "/staff/team", label: "Team", icon: "team" },
       { href: "/staff/settings", label: "Settings", icon: "settings" },
       ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
@@ -98,6 +99,8 @@ function subPanel(path: string, me: Me): Sub | null {
   return null;
 }
 
+type Mini = { name: string; photo: string | null; points: number; level: string } | null;
+
 /* ---------- the shell ---------- */
 export default function AppShell({ me, account, services, onSignOut, children }: { me: Me; account: Account; services: Services; onSignOut: () => void; children: React.ReactNode }) {
   const path = usePathname();
@@ -105,6 +108,12 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [mini, setMini] = useState<Mini>(null);
+  useEffect(() => {
+    if (me.cleaning_only) return;
+    const load = () => api<{ profile: Mini }>("/api/connect/profile/mini").then((r) => setMini(r.profile)).catch(() => {});
+    load(); window.addEventListener("th:profile", load); return () => window.removeEventListener("th:profile", load);
+  }, [me.cleaning_only]);
   useEffect(() => { try { setCollapsed(localStorage.getItem("th_side") === "1"); } catch { /* private mode */ } }, []);
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
   useEffect(() => { setDrawer(false); }, [path]);
@@ -132,6 +141,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const all = useMemo(() => {
     const extra: Item[] = me.cleaning_only ? [] : [
       ...(me.is_owner && me.is_admin ? [{ href: "/owner", label: "Owner Portal", icon: "owner" }] : []),
+      ...(me.is_admin ? [{ href: "/staff/profile", label: "Your profile, points and reviews", icon: "user" }] : []),
       { href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" },
       { href: "/staff/team", label: "Team", icon: "team" }, { href: "/staff/settings", label: "Settings", icon: "settings" },
       ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
@@ -164,7 +174,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
           {items.map((i) => <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
           {soon.length > 0 && <SoonGroup items={soon} path={path} />}
         </nav>
-        <Foot me={me} account={account} path={path} onSignOut={onSignOut} />
+        <Foot me={me} account={account} path={path} mini={mini} onSignOut={onSignOut} />
       </aside>
       {sub && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
       <div className="as-main">{children}</div>
@@ -215,7 +225,7 @@ function Highlight({ me, account, path }: { me: Me; account: Account; path: stri
   );
 }
 
-function Foot({ me, account, path, onSignOut }: { me: Me; account: Account; path: string; onSignOut: () => void }) {
+function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account; path: string; mini: Mini; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -227,16 +237,25 @@ function Foot({ me, account, path, onSignOut }: { me: Me; account: Account; path
   const icon = (href: string, n: string, label: string) => <Link href={href} className="as-ibtn" aria-current={starts(href)(path) ? "page" : undefined} title={label} aria-label={label}><Ic n={n} /></Link>;
   return (
     <div className="as-foot" ref={ref}>
-      <button className="as-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account" title={account.name}>{initials}</button>
+      {me.is_admin && !me.cleaning_only ? (
+        <Link href="/staff/profile" className="as-me" aria-current={path === "/staff/profile" ? "page" : undefined} title="Your profile: photo, business details, points and reviews">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {mini?.photo ? <img className="as-avatar" src={mini.photo} alt="" /> : <span className="as-avatar">{initials}</span>}
+          <span className="as-label"><b>{mini?.name || account.name}</b><small>{mini ? `${mini.level} · ${mini.points} points` : "Set up your profile"}</small></span>
+        </Link>
+      ) : <button className="as-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account" title={account.name}>{initials}</button>}
+      <span className="as-foot-icons">
       {!me.cleaning_only && <>
         {icon("/staff/team", "team", "Team")}
         {me.is_admin && !me.is_owner && icon("/staff/billing", "billing", "Billing")}
         {icon("/staff/settings", "settings", "Settings")}
       </>}
       <button className="as-ibtn" onClick={onSignOut} title="Sign out" aria-label="Sign out"><Ic n="signout" /></button>
+      </span>
       {open && (
         <div className="as-menu" role="menu">
           <div className="as-menu-who"><b>{me.name}</b><small>{me.email}</small><small>{account.name}</small></div>
+          {me.is_admin && !me.cleaning_only && <Link role="menuitem" href="/staff/profile"><Ic n="user" s={17} />Your profile</Link>}
           {!me.cleaning_only && <><Link role="menuitem" href="/staff/team"><Ic n="team" s={17} />Team</Link><Link role="menuitem" href="/staff/settings"><Ic n="settings" s={17} />Settings</Link></>}
           {me.cleaning_only && <Link role="menuitem" href="/cleaning/account"><Ic n="user" s={17} />My account</Link>}
           {me.is_admin && !me.is_owner && !me.cleaning_only && <Link role="menuitem" href="/staff/billing"><Ic n="billing" s={17} />Billing</Link>}

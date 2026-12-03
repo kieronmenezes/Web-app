@@ -1,7 +1,7 @@
 import { dayLabel } from "@/lib/connect-shared";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { cdb, requireProfile, publicProfiles, stripProfile, publicListing, freeHomes, sameCity, LISTING_COLS, removeFromCalendar, textHost, type Listing, type Offer } from "@/lib/connect";
+import { clawBack, cdb, requireProfile, publicProfiles, stripProfile, publicListing, freeHomes, sameCity, LISTING_COLS, removeFromCalendar, textHost, type Listing, type Offer } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -39,7 +39,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   if (["completed", "cancelled"].includes(l.status)) bad("This is already closed.");
   const offers = await s<Offer[]>`select * from connect_offers where listing_id = ${l.id} and status in ('pending','accepted','confirmed')`;
   for (const o of offers) {
-    if (o.status === "confirmed") await removeFromCalendar(o, l).catch(() => {});
+    if (o.status === "confirmed") { await removeFromCalendar(o, l).catch(() => {}); await clawBack(s, l.id, o.id); }
     await textHost(o.account_id, `the booking ${l.ref} in ${l.city} (${dayLabel(l.check_in)}) was cancelled by the host passing it on.${o.status === "confirmed" ? " It's been taken out of your calendar." : ""}`);
   }
   await s`update connect_offers set status = 'declined', updated_at = now() where listing_id = ${l.id} and status in ('pending','accepted','confirmed')`;

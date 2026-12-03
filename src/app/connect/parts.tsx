@@ -2,9 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ago, poll } from "@/components/client";
 import { Icon, Sheet } from "@/app/onboarding/kit";
-import { AMENITIES, FEES, NEEDS, REASONS, TYPES, HIDDEN, dayLabel, money, nights, reasonLabel, redact } from "@/lib/connect-shared";
+import { AMENITIES, FEES, NEEDS, REASONS, TYPES, HIDDEN, ASPECTS, LEVELS, POINTS, REVIEW_BLIND_DAYS, dayLabel, money, nights, reasonLabel, redact } from "@/lib/connect-shared";
 
-export type HostCard = { name: string; bio: string; cities: string[]; since: string; rating: number | null; reviews: number; transfers: number; homes: number; verified: boolean } | null;
+export type HostCard = {
+  id: string; name: string; tagline?: string; type?: string; bio: string; cities: string[]; since: string; photo?: string | null;
+  rating: number | null; reviews: number; transfers: number; passed?: number; received?: number; listed?: number; points?: number; level?: string; homes: number; verified: boolean;
+} | null;
 export type PubListing = {
   id: string; ref: string; city: string; area: string; check_in: string; check_out: string; adults: number; children: number; bedrooms: number; prop_type: string;
   needs: string[]; budget_pence: number | null; fee_pct: number; reason: string; notes: string; status: string; created_at: string; offers: number;
@@ -15,18 +18,32 @@ export function Dates({ a, b, big }: { a: string; b: string; big?: boolean }) {
   return <div className={`hc-dates${big ? " big" : ""}`}><span>{dayLabel(a)}</span><Icon name="chev" size={big ? 18 : 14} /><span>{dayLabel(b)}</span><em>{n} night{n === 1 ? "" : "s"}</em></div>;
 }
 
-export function Host({ h, compact }: { h: HostCard; compact?: boolean }) {
+export function Avatar({ name, photo, size = 40 }: { name: string; photo?: string | null; size?: number }) {
+  const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  // eslint-disable-next-line @next/next/no-img-element
+  return photo ? <img className="hc-av" src={photo} alt="" width={size} height={size} style={{ width: size, height: size }} />
+    : <span className="hc-av" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials}</span>;
+}
+
+export function LevelBadge({ level }: { level?: string }) {
+  if (!level) return null;
+  const l = LEVELS.find((x) => x.name === level) ?? LEVELS[0];
+  return <span className="hc-level" style={{ "--lv": l.color } as React.CSSProperties}><Icon name="star" size={10} />{l.name}</span>;
+}
+
+export function Host({ h, compact, onOpen }: { h: HostCard; compact?: boolean; onOpen?: (id: string) => void }) {
   if (!h) return null;
-  const initials = h.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-  return (
-    <div className={`hc-host${compact ? " compact" : ""}`}>
-      <span className="hc-av" aria-hidden="true">{initials}</span>
+  const body = (
+    <>
+      <Avatar name={h.name} photo={h.photo} size={compact ? 30 : 40} />
       <div className="grow">
-        <b>{h.name}{h.verified && <span className="hc-ver" title="Verified TrustiHost host"><Icon name="check" size={11} stroke={3.4} /></span>}</b>
-        <small className="muted">{h.rating ? <><span className="hc-star"><Icon name="star" size={12} /></span>{h.rating.toFixed(1)} ({h.reviews}) · </> : "New to Host Connect · "}{h.transfers} transfer{h.transfers === 1 ? "" : "s"}{!compact && ` · ${h.homes} home${h.homes === 1 ? "" : "s"}`}</small>
+        <b>{h.name}{h.verified && <span className="hc-ver" title="Verified TrustiHost host"><Icon name="check" size={11} stroke={3.4} /></span>}{!compact && <LevelBadge level={h.level} />}</b>
+        <small className="muted">{h.rating ? <><span className="hc-star"><Icon name="star" size={12} /></span>{h.rating.toFixed(1)} ({h.reviews}) · </> : "No reviews yet · "}{h.transfers} transfer{h.transfers === 1 ? "" : "s"}{!compact && ` · ${h.homes} home${h.homes === 1 ? "" : "s"}`}</small>
       </div>
-    </div>
+      {onOpen && <span className="hc-host-more">Profile<Icon name="chev" size={13} /></span>}
+    </>
   );
+  return onOpen ? <button type="button" className={`hc-host link${compact ? " compact" : ""}`} onClick={() => onOpen(h.id)}>{body}</button> : <div className={`hc-host${compact ? " compact" : ""}`}>{body}</div>;
 }
 
 export function Guests({ l }: { l: Pick<PubListing, "adults" | "children" | "bedrooms" | "prop_type"> }) {
@@ -186,18 +203,90 @@ export function Thread({ offerId, otherName }: { offerId: string; otherName: str
   );
 }
 
-export function Review({ offerId, who, onDone }: { offerId: string; who: string; onDone: () => void }) {
-  const [stars, setStars] = useState(0), [comment, setComment] = useState(""), [err, setErr] = useState("");
+function Stars({ value, set, size = 24, label }: { value: number; set: (n: number) => void; size?: number; label: string }) {
+  return <div className="hc-stars" role="radiogroup" aria-label={label}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} role="radio" aria-checked={value === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= value ? "on" : ""} onClick={() => set(n)}><Icon name="star" size={size} /></button>)}</div>;
+}
+
+/** Each host reviews the other once the guest has confirmed, like guests and hosts do on booking sites. */
+export function Review({ offerId, who, asLister, onDone }: { offerId: string; who: string; asLister?: boolean; onDone: (published: boolean) => void }) {
+  const [stars, setStars] = useState(0), [comment, setComment] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [asp, setAsp] = useState<Record<string, number>>({}), [again, setAgain] = useState<boolean | null>(null);
   async function go() {
-    try { await api(`/api/connect/offers/${offerId}/review`, { body: { stars, comment } }); onDone(); } catch (e) { setErr((e as Error).message); }
+    setBusy(true); setErr("");
+    try { const r = await api<{ published: boolean }>(`/api/connect/offers/${offerId}/review`, { body: { stars, comment, again, ...asp } }); onDone(r.published); }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
     <div className="hc-review">
-      <b>How was working with {who}?</b>
-      <div className="hc-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={stars === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}><Icon name="star" size={24} /></button>)}</div>
-      <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Optional: what went well?" aria-label="Comment" />
+      <b>How was {asLister ? "handing your guest to" : "taking a booking from"} {who}?</b>
+      <small className="muted">Your review stays hidden until {who} reviews you too, or {REVIEW_BLIND_DAYS} days pass. You can&apos;t change it after posting.</small>
+      <div className="hc-rate-row main"><span>Overall</span><Stars value={stars} set={setStars} size={26} label="Overall rating" /></div>
+      {ASPECTS.map((a) => <div key={a.key} className="hc-rate-row"><span>{a.label}<small className="muted">{a.hint}</small></span><Stars value={asp[a.key] ?? 0} set={(n) => setAsp({ ...asp, [a.key]: n })} size={20} label={a.label} /></div>)}
+      <div className="hc-rate-row"><span>Would you transfer with them again?</span>
+        <div className="ios-seg" role="radiogroup"><button type="button" aria-pressed={again === true} onClick={() => setAgain(true)}>Yes</button><button type="button" aria-pressed={again === false} onClick={() => setAgain(false)}>No</button></div></div>
+      <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={`What was it like working with ${who}? Other hosts will read this.`} aria-label="Your review" />
+      <HiddenHint text={comment} />
       {err && <p className="callout small">{err}</p>}
-      <button className="ios-btn" disabled={!stars} onClick={go}>Post review</button>
+      <button className="ios-btn" disabled={!stars || busy} onClick={go}>{busy && <span className="spin" />}Post review · +{POINTS.reviewed.points} points</button>
+    </div>
+  );
+}
+
+type HostReviews = { aspects: Record<string, number | null>; again: number | null; list: { stars: number; comment: string; again: boolean | null; date: string; city: string; role: string; from: { name: string; photo: string | null; id: string | null } }[] };
+export function ReviewList({ r }: { r: HostReviews }) {
+  if (!r.list.length) return <p className="muted small">No reviews yet. Reviews appear after a transfer, once both hosts have reviewed each other.</p>;
+  return (
+    <div className="hc-revs">
+      <div className="hc-aspects">
+        {ASPECTS.map((a) => r.aspects[a.key] != null && <div key={a.key}><span>{a.label}</span><i><em style={{ width: `${(r.aspects[a.key]! / 5) * 100}%` }} /></i><b>{r.aspects[a.key]!.toFixed(1)}</b></div>)}
+        {r.again != null && <div><span>Would transfer again</span><i><em style={{ width: `${r.again}%` }} /></i><b>{r.again}%</b></div>}
+      </div>
+      {r.list.map((x, i) => (
+        <div key={i} className="hc-rev">
+          <div className="hc-rev-head"><Avatar name={x.from.name} photo={x.from.photo} size={34} /><div className="grow"><b>{x.from.name}</b><small className="muted">{x.role} · {x.city} · {new Date(x.date).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</small></div>
+            <span className="hc-rev-stars" aria-label={`${x.stars} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Icon key={n} name="star" size={13} />).slice(0, x.stars)}</span></div>
+          {x.comment && <p>{x.comment}</p>}
+          {x.again != null && <small className={x.again ? "hc-good" : "muted"}>{x.again ? "Would transfer with them again" : "Wouldn't transfer with them again"}</small>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Another host's profile, with their reviews from other hosts. */
+export function HostProfileSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const [d, setD] = useState<{ host: HostCard; reviews: HostReviews } | null>(null), [err, setErr] = useState("");
+  useEffect(() => { api<{ host: HostCard; reviews: HostReviews }>(`/api/connect/hosts/${id}`).then(setD).catch((e) => setErr(e.message)); }, [id]);
+  const h = d?.host;
+  return (
+    <Sheet title={h?.name ?? "Host profile"} sub={h?.type || "TrustiHost host"} onClose={onClose} wide>
+      {err && <p className="callout small">{err}</p>}
+      {!h ? <span className="spin" /> : <HostSummary h={h} reviews={d!.reviews} />}
+    </Sheet>
+  );
+}
+
+export function HostSummary({ h, reviews }: { h: NonNullable<HostCard>; reviews: HostReviews }) {
+  return (
+    <div className="hc-prof-view">
+      <div className="hc-prof-top">
+        <Avatar name={h.name} photo={h.photo} size={84} />
+        <div className="grow">
+          <h2>{h.name}{h.verified && <span className="hc-ver" title="Verified TrustiHost host"><Icon name="check" size={12} stroke={3.4} /></span>}</h2>
+          {h.tagline && <p className="hc-tagline">{h.tagline}</p>}
+          <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}><LevelBadge level={h.level} />{h.type && <span className="ios-pill plain">{h.type}</span>}<small className="muted">On Host Connect since {new Date(h.since).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</small></div>
+        </div>
+      </div>
+      <div className="hc-stats">
+        <div><b>{h.rating ? h.rating.toFixed(1) : "–"}</b><small>Rating ({h.reviews})</small></div>
+        <div><b>{h.passed ?? 0}</b><small>Passed on</small></div>
+        <div><b>{h.received ?? 0}</b><small>Taken</small></div>
+        <div><b>{h.points ?? 0}</b><small>Points</small></div>
+      </div>
+      {h.bio && <div><h3 className="hc-h">About the business</h3><p className="hc-bio">{h.bio}</p></div>}
+      {h.cities.length > 0 && <div className="hc-needs">{h.cities.map((c) => <span key={c}>{c}</span>)}</div>}
+      <h3 className="hc-h">Reviews from hosts</h3>
+      <ReviewList r={reviews} />
     </div>
   );
 }

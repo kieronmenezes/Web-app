@@ -1,7 +1,7 @@
 import { dayLabel } from "@/lib/connect-shared";
 import { handle, json, str, bad } from "@/lib/http";
 import { encrypt } from "@/lib/crypto";
-import { guestAccess, publicProfiles, stripProfile, addToCalendar, textHost, type Offer } from "@/lib/connect";
+import { award, guestAccess, publicProfiles, stripProfile, addToCalendar, textHost, type Offer } from "@/lib/connect";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +64,8 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   await s`update connect_offers set status = 'declined', updated_at = now() where listing_id = ${l.id} and id <> ${o.id} and status = 'pending'`;
   await s`update connect_listings set status = 'confirmed', guest_name_enc = ${encrypt(name)}, guest_email_enc = ${encrypt(email)}, guest_contact_phone_enc = ${encrypt(phone)},
     guest_answered_at = now(), updated_at = now() where id = ${l.id}`;
+  await award(s, l.account_id, "passed", l.id);
+  await award(s, o.account_id, "took", o.id);
   const m = await db();
   const [prop] = await m<{ name: string }[]>`select name from properties where id = ${o.property_id}`;
   await textHost(o.account_id, `confirmed! ${name} is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Send them check-in details and payment from Host Connect.`);

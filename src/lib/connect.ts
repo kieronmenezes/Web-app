@@ -6,7 +6,7 @@ import { siteOrigin } from "./domains";
 import { channelDb } from "./channels";
 import { twilio, twilioReady, portalUrl } from "./alerts";
 import { e164 } from "./guest-sms";
-import { redact } from "./connect-shared";
+import { redact, levelFor, POINTS, REVIEW_BLIND_DAYS, type PointReason } from "./connect-shared";
 
 /**
  * Host Connect lives in the shared database (not each host's own), because it is between hosts.
@@ -106,6 +106,31 @@ create table if not exists connect_reports (
   text text not null,
   created_at timestamptz not null default now()
 );
+alter table connect_profiles alter column agreed_at drop not null;
+alter table connect_profiles alter column agreed_at drop default;
+alter table connect_profiles add column if not exists handle text;
+alter table connect_profiles add column if not exists tagline text not null default '';
+alter table connect_profiles add column if not exists host_type text not null default '';
+alter table connect_profiles add column if not exists photo bytea;
+alter table connect_profiles add column if not exists photo_type text;
+alter table connect_profiles add column if not exists photo_key text;
+update connect_profiles set handle = substr(md5(random()::text || account_id::text), 1, 12) where handle is null;
+create unique index if not exists connect_profiles_handle on connect_profiles(handle);
+create unique index if not exists connect_profiles_photo on connect_profiles(photo_key);
+alter table connect_reviews add column if not exists communication int;
+alter table connect_reviews add column if not exists accuracy int;
+alter table connect_reviews add column if not exists reliability int;
+alter table connect_reviews add column if not exists again boolean;
+create table if not exists connect_points (
+  id bigserial primary key,
+  account_id uuid not null,
+  points int not null,
+  reason text not null,
+  ref text not null,
+  created_at timestamptz not null default now(),
+  unique (account_id, reason, ref)
+);
+create index if not exists connect_points_account_idx on connect_points(account_id, created_at desc);
 `;
 
 let ready: Promise<unknown> | null = null;
@@ -117,34 +142,55 @@ export async function cdb() {
 }
 type Sql = Awaited<ReturnType<typeof cdb>>;
 
-export type Profile = { account_id: string; display_name: string; bio: string; cities: string[]; agreed_at: Date; suspended: boolean; created_at: Date };
+export type Profile = { account_id: string; handle: string; display_name: string; tagline: string; host_type: string; bio: string; cities: string[]; agreed_at: Date | null; suspended: boolean; created_at: Date; photo_key: string | null };
+
+/** A review can be seen once both hosts have reviewed each other, or after the blind period. */
+export const VISIBLE = `(exists (select 1 from connect_reviews r2 where r2.offer_id = r.offer_id and r2.from_account <> r.from_account) or r.created_at < now() - interval '${REVIEW_BLIND_DAYS} days')`;
 
 /** A host's public face: no contact details. */
 export async function publicProfiles(s: Sql, ids: string[]) {
   if (!ids.length) return new Map<string, PublicProfile>();
   const rows = await s<PublicProfile[]>`
-    select p.account_id, p.display_name, p.bio, p.cities, p.created_at,
-      (select round(avg(stars)::numeric, 1)::float from connect_reviews r where r.to_account = p.account_id) as rating,
-      (select count(*)::int from connect_reviews r where r.to_account = p.account_id) as reviews,
+    select p.account_id, p.handle, p.display_name, p.tagline, p.host_type, p.bio, p.cities, p.created_at, p.photo_key,
+      (select round(avg(stars)::numeric, 2)::float from connect_reviews r where r.to_account = p.account_id and ${s.unsafe(VISIBLE)}) as rating,
+      (select count(*)::int from connect_reviews r where r.to_account = p.account_id and ${s.unsafe(VISIBLE)}) as reviews,
       (select count(*)::int from connect_offers o where o.account_id = p.account_id and o.status in ('confirmed','completed')) as received,
       (select count(*)::int from connect_listings l where l.account_id = p.account_id and l.status in ('confirmed','completed')) as passed,
+      (select count(*)::int from connect_listings l where l.account_id = p.account_id) as listed,
+      (select coalesce(sum(points), 0)::int from connect_points x where x.account_id = p.account_id) as points,
       (select count(*)::int from properties x where x.account_id = p.account_id and x.active) as homes,
       (a.is_owner or a.plan_status = any(${["trialing", "active", "past_due"]})) as verified
     from connect_profiles p join accounts a on a.id = p.account_id where p.account_id = any(${ids})`;
   return new Map(rows.map((r) => [r.account_id, r]));
 }
-export type PublicProfile = { account_id: string; display_name: string; bio: string; cities: string[]; created_at: Date; rating: number | null; reviews: number; received: number; passed: number; homes: number; verified: boolean };
-export const stripProfile = (p: PublicProfile | undefined) => p ? { name: p.display_name, bio: p.bio, cities: p.cities, since: p.created_at, rating: p.rating, reviews: p.reviews, transfers: p.received + p.passed, homes: p.homes, verified: p.verified } : null;
+export type PublicProfile = { account_id: string; handle: string; display_name: string; tagline: string; host_type: string; bio: string; cities: string[]; created_at: Date; photo_key: string | null;
+  rating: number | null; reviews: number; received: number; passed: number; listed: number; points: number; homes: number; verified: boolean };
+export const photoUrl = (key: string | null | undefined) => key ? `/api/connect/photo/${key}` : null;
+export const stripProfile = (p: PublicProfile | undefined) => p ? {
+  id: p.handle, name: p.display_name, tagline: p.tagline, type: p.host_type, bio: p.bio, cities: p.cities, since: p.created_at, photo: photoUrl(p.photo_key),
+  rating: p.rating, reviews: p.reviews, transfers: p.received + p.passed, passed: p.passed, received: p.received, listed: p.listed, points: p.points, level: levelFor(p.points).name,
+  homes: p.homes, verified: p.verified,
+} : null;
+
+/** Give a host points once per thing they did (the same listing or transfer never counts twice). */
+export async function award(s: Sql, accountId: string, reason: PointReason, ref: string, points: number = POINTS[reason].points) {
+  await s`insert into connect_points (account_id, points, reason, ref) values (${accountId}, ${points}, ${reason}, ${ref}) on conflict do nothing`;
+}
+/** When a confirmed transfer is cancelled, both hosts lose the points it earned them. */
+export async function clawBack(s: Sql, listingId: string, offerId: string) {
+  const rows = await s<{ account_id: string; points: number; ref: string }[]>`select account_id, points, ref from connect_points where (reason = 'passed' and ref = ${listingId}) or (reason = 'took' and ref = ${offerId})`;
+  for (const r of rows) await award(s, r.account_id, "cancelled", r.ref, -r.points);
+}
 
 export async function myProfile(accountId: string) {
   const s = await cdb();
-  const [p] = await s<Profile[]>`select * from connect_profiles where account_id = ${accountId}`;
+  const [p] = await s<Profile[]>`select account_id, handle, display_name, tagline, host_type, bio, cities, agreed_at, suspended, created_at, photo_key from connect_profiles where account_id = ${accountId}`;
   return p ?? null;
 }
 /** Every Host Connect action needs a profile (which means the host agreed to the rules). */
 export async function requireProfile(accountId: string) {
   const p = await myProfile(accountId);
-  if (!p) throw new HttpError(403, "Join Host Connect first: set up your profile and agree to the rules.");
+  if (!p || !p.agreed_at) throw new HttpError(403, "Join Host Connect first: set up your profile and agree to the rules.");
   if (p.suspended) throw new HttpError(403, "Your Host Connect access is paused. Contact TrustiHost.");
   return p;
 }
@@ -256,4 +302,33 @@ export async function addToCalendar(o: Offer, l: Listing, guestName: string) {
 export async function removeFromCalendar(o: Offer, l: Listing) {
   const t = await channelDb(o.account_id);
   await t`delete from bookings where property_id = ${o.property_id} and source = 'manual' and external_id = ${"connect:" + l.ref}`;
+}
+
+/** Give 5-star bonus points for reviews that have just become visible (both hosts reviewed, or the blind period ended). */
+export async function settleStars(s: Sql) {
+  const rows = await s<{ to_account: string; offer_id: string }[]>`
+    select r.to_account, r.offer_id::text from connect_reviews r where r.stars = 5 and ${s.unsafe(VISIBLE)}
+      and not exists (select 1 from connect_points p where p.account_id = r.to_account and p.reason = 'five_star' and p.ref = r.offer_id::text)`;
+  for (const r of rows) await award(s, r.to_account, "five_star", r.offer_id);
+}
+
+/** Reviews a host has received that are visible, newest first, with who wrote them. */
+export async function reviewsAbout(s: Sql, accountId: string, limit = 30) {
+  const rows = await s<{ offer_id: string; from_account: string; stars: number; communication: number | null; accuracy: number | null; reliability: number | null; again: boolean | null; comment: string; created_at: Date; lister: string; city: string }[]>`
+    select r.offer_id, r.from_account, r.stars, r.communication, r.accuracy, r.reliability, r.again, r.comment, r.created_at, l.account_id as lister, l.city
+    from connect_reviews r join connect_offers o on o.id = r.offer_id join connect_listings l on l.id = o.listing_id
+    where r.to_account = ${accountId} and ${s.unsafe(VISIBLE)} order by r.created_at desc limit ${limit}`;
+  const who = await publicProfiles(s, [...new Set(rows.map((r) => r.from_account))]);
+  const avg = (k: "communication" | "accuracy" | "reliability") => { const v = rows.map((r) => r[k]).filter((x): x is number => x != null); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null; };
+  const againVotes = rows.filter((r) => r.again != null);
+  return {
+    aspects: { communication: avg("communication"), accuracy: avg("accuracy"), reliability: avg("reliability") },
+    again: againVotes.length ? Math.round((againVotes.filter((r) => r.again).length / againVotes.length) * 100) : null,
+    list: rows.map((r) => {
+      const f = who.get(r.from_account);
+      return { stars: r.stars, comment: r.comment, again: r.again, date: r.created_at, city: r.city,
+        role: r.lister === accountId ? "took a booking from them" : "passed a booking to them",
+        from: f ? { name: f.display_name, photo: photoUrl(f.photo_key), id: f.handle } : { name: "A TrustiHost host", photo: null, id: null } };
+    }),
+  };
 }
