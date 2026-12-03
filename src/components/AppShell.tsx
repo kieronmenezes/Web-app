@@ -72,8 +72,9 @@ const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p 
 
 function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } {
   if (me.cleaning_only) return { items: [
-    { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !starts("/cleaning/account", "/cleaning/messages")(p)) },
+    { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !starts("/cleaning/account", "/cleaning/messages", "/cleaning/invoices")(p)) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
+    { href: "/cleaning/invoices", label: "Invoices", icon: "note", match: starts("/cleaning/invoices") },
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     { href: "/cleaning/account", label: "My account", icon: "user", match: starts("/cleaning/account") },
   ], soon: [] };
@@ -130,6 +131,7 @@ function subPanel(path: string, me: Me): Sub | null {
       { items: [
         { href: "/cleaning", label: me.is_admin ? "Cleaning board" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
         { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
+        ...(me.is_admin ? [{ href: "/cleaning/invoices", label: "Invoices", icon: "note", badge: "invoices", match: starts("/cleaning/invoices") }] : []),
       ] },
       ...(me.is_admin ? [{ title: "Set up", items: [
         { href: "/cleaning/team", label: "Cleaning team", icon: "team" },
@@ -274,7 +276,7 @@ function AppTabs({ me, path, counts }: { me: Me; path: string; counts: Record<st
   const tabs: Item[] = [
     { href: "/cleaning", label: host ? "Cleans" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
-    ...(host ? [{ href: "/cleaning/team", label: "Team", icon: "team", match: starts("/cleaning/team") }] : []),
+    ...(host ? [{ href: "/cleaning/team", label: "Team", icon: "team", match: starts("/cleaning/team") }] : [{ href: "/cleaning/invoices", label: "Invoices", icon: "note", match: starts("/cleaning/invoices") }]),
     { href: "/notifications", label: "Alerts", icon: "bell", badge: "alerts", match: starts("/notifications") },
     { href: "/cleaning/account", label: "Account", icon: "user", match: starts("/cleaning/account") },
   ];

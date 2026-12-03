@@ -15,10 +15,12 @@ export const KINDS = {
   crew_message: { label: "A cleaner messages you", side: "host", text: true },
   clean_needed: { label: "A clean needs a cleaner", side: "host", text: true },
   clean_done: { label: "A clean is finished (guest ready)", side: "host", text: true },
+  invoice_received: { label: "A cleaner sends you an invoice", side: "host", text: true },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },
   daily_summary: { label: "Morning summary of today's cleans", side: "cleaner", text: true },
+  invoice_paid: { label: "Your invoice is marked as paid", side: "cleaner", text: true },
 } as const;
 export type Kind = keyof typeof KINDS;
 export type Channel = "app" | "browser" | "text";

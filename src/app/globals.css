@@ -2415,3 +2415,111 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
   .nt-row { grid-template-columns: 1fr repeat(3, 50px); font-size: .86rem } .nt-th { font-size: .68rem }
   .nt-prompt { flex-wrap: wrap } .nt-prompt .grow { flex-basis: calc(100% - 70px) }
 }
+
+/* ---------- Cleaner invoices ---------- */
+.inv-wide { max-width: 1120px }
+.inv-setup { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 20px; text-decoration: none; color: inherit; background: linear-gradient(135deg, #eef7f1, #fff); border: 1px solid #cfe6d7; box-shadow: var(--ios-shadow) }
+.inv-setup .grow { display: flex; flex-direction: column; gap: 2px }
+.inv-setup-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #1f5c3a; color: #fff; font-size: 1.2rem; flex: none }
+.inv-setup.small-setup { padding: 12px 14px; border-radius: 16px }
+.inv-stats { grid-template-columns: repeat(3, 1fr) }
+.inv-stats .cl-stat b { font-size: 1.45rem }
+@media (max-width: 640px) { .inv-stats { grid-template-columns: repeat(3, 1fr); gap: 8px } .inv-stats .cl-stat { padding: 12px 10px 12px 14px } .inv-stats .cl-stat b { font-size: 1.1rem } .inv-stats .cl-stat span { font-size: .76rem } }
+.inv-seg { align-self: flex-start }
+.cl-hosts a { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 600 .9rem var(--ios-font, system-ui); text-decoration: none }
+.cl-hosts a:hover { border-color: #0f3520 }
+.inv-row { flex-wrap: wrap; gap: 8px }
+.inv-row-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 220px; text-decoration: none; color: inherit }
+.inv-row-main .grow { display: flex; flex-direction: column; min-width: 0 }
+.inv-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-variant-numeric: tabular-nums }
+.inv-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #aeaeb2 }
+.inv-dot.sent { background: #ff9f0a } .inv-dot.paid { background: var(--cl-ready, #30b158) } .inv-dot.late { background: #ff3b30 } .inv-dot.cancelled { background: #d1d1d6 }
+.inv-pill.sent { background: #fff4e0; color: #8a4b00 } .inv-pill.paid { background: #e3f6e8; color: #0f5b27 } .inv-pill.late { background: #ffe5e3; color: #a1150d } .inv-pill.cancelled { text-decoration: line-through }
+.inv-actions { display: flex; flex-wrap: wrap; gap: 8px }
+
+.inv-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px; align-items: start }
+.inv-form { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.inv-preview { position: sticky; top: calc(var(--top-h, 56px) + 12px); display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.inv-preview .inv-paper { font-size: .82rem; padding: 26px }
+.inv-phone-only { display: none }
+@media (max-width: 900px) {
+  .inv-edit { grid-template-columns: 1fr }
+  .inv-phone-only { display: flex }
+  .inv-edit:not(.show-preview) .inv-preview, .inv-edit.show-preview .inv-form { display: none }
+  .inv-preview { position: static }
+  .inv-edit.stack .inv-preview, .inv-edit.stack .inv-form { display: flex } /* details page: preview under the form */
+}
+.inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+.inv-picks { display: flex; flex-direction: column; background: var(--ios-fill); border-radius: 14px; max-height: 300px; overflow-y: auto }
+.inv-pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-size: .94rem }
+.inv-pick + .inv-pick { border-top: 1px solid var(--ios-sep) }
+.inv-pick input { width: 20px; height: 20px; accent-color: #1f5c3a; flex: none }
+.inv-addrow { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap }
+.inv-price { width: 150px }
+.inv-rows { display: flex; flex-direction: column; gap: 8px }
+.inv-line { display: grid; grid-template-columns: minmax(0, 1fr) 56px 14px 92px 32px; gap: 6px; align-items: center }
+.inv-line input { min-width: 0 } .inv-line .q, .inv-line .p { text-align: right }
+.inv-line .x { color: var(--muted); text-align: center }
+.inv-del { border: 0; background: var(--ios-fill); border-radius: 50%; width: 30px; height: 30px; cursor: pointer; color: var(--muted) }
+.inv-del:hover { color: #c0271d }
+@media (max-width: 520px) { .inv-line { grid-template-columns: 1fr 50px 12px 80px 30px } .inv-line .d { grid-column: 1 / -1 } }
+.inv-sum { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--ios-sep); padding-top: 10px; font-size: 1.05rem }
+.inv-sum b { font: 700 1.4rem var(--ios-font); font-variant-numeric: tabular-nums }
+.inv-send { display: flex; flex-direction: column; gap: 10px }
+
+.inv-logo-row { display: flex; gap: 14px; align-items: center }
+.inv-logo-box { width: 112px; height: 80px; border-radius: 14px; border: 2px dashed var(--line); background: var(--ios-fill); display: grid; place-items: center; cursor: pointer; flex: none; padding: 6px; color: var(--accent); font-weight: 700 }
+.inv-logo-box img { max-width: 100%; max-height: 100%; object-fit: contain }
+.inv-colours { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.inv-colours button { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer }
+.inv-colours button.on { box-shadow: 0 0 0 2px var(--ink) }
+.inv-colour-own { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; font-weight: 600; color: var(--muted); cursor: pointer }
+.inv-colour-own input { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer }
+
+/* The invoice itself */
+.inv-paper { --inv: #1f5c3a; position: relative; background: #fff; color: #1c1c1e; border-radius: 6px; box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px rgb(0 0 0 / .08);
+  padding: 40px; display: flex; flex-direction: column; gap: 26px; overflow: hidden; font: 400 .92rem/1.45 var(--ios-font, system-ui); border-top: 8px solid var(--inv) }
+.inv-top { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; flex-wrap: wrap }
+.inv-brand { display: flex; flex-direction: column; gap: 10px; max-width: 60% }
+.inv-brand > div { display: flex; flex-direction: column; color: #48484a; font-size: .9em }
+.inv-brand b { color: #1c1c1e; font-size: 1.15em }
+.inv-logo { max-width: 190px; max-height: 80px; object-fit: contain; object-position: left center }
+.inv-mono { width: 56px; height: 56px; border-radius: 14px; background: var(--inv); color: #fff; display: grid; place-items: center; font: 800 1.2rem var(--ios-font, system-ui) }
+.inv-title { text-align: right }
+.inv-title h2 { margin: 0; font: 800 2.1em/1 var(--ios-font, system-ui); letter-spacing: .02em; text-transform: uppercase; color: var(--inv) }
+.inv-title span { color: #636366; font-weight: 600 }
+.inv-meta { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap }
+.inv-meta > div:first-child { display: flex; flex-direction: column }
+.inv-dates { display: flex; gap: 22px; flex-wrap: wrap }
+.inv-dates > div { display: flex; flex-direction: column }
+.inv-k { display: block; font-size: .72em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--inv); margin-bottom: 2px }
+.inv-pre { white-space: pre-line }
+.inv-lines { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.inv-lines th { text-align: left; font-size: .72em; letter-spacing: .08em; text-transform: uppercase; color: #636366; padding: 8px 6px; border-bottom: 2px solid var(--inv) }
+.inv-lines td { padding: 10px 6px; border-bottom: 1px solid #e5e5ea; vertical-align: top }
+.inv-lines .n { text-align: right; white-space: nowrap }
+.inv-totals { align-self: flex-end; min-width: 240px; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums }
+.inv-totals > div { display: flex; justify-content: space-between; gap: 20px; color: #48484a }
+.inv-total { margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: var(--inv); color: #fff !important; font-weight: 800; font-size: 1.1em }
+.inv-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; background: #f5f5f7; border-radius: 10px; padding: 14px 16px }
+.inv-foot > div { display: flex; flex-direction: column; gap: 2px }
+.inv-thanks { text-align: center; color: #636366; margin: 0; font-style: italic }
+.inv-stamp { position: absolute; top: 34px; right: -46px; transform: rotate(35deg); background: #30b158; color: #fff; font: 800 .95rem var(--ios-font, system-ui); letter-spacing: .14em; text-transform: uppercase; padding: 6px 60px; box-shadow: 0 4px 10px rgb(0 0 0 / .12) }
+.inv-stamp.void { background: #8e8e93 }
+.inv-stamp ~ .inv-top .inv-title { padding-right: 40px }
+@media (max-width: 560px) {
+  .inv-paper { padding: 22px 18px; gap: 18px; font-size: .84rem }
+  .inv-brand { max-width: 100% } .inv-title { text-align: left }
+  .inv-totals { min-width: 0; width: 100% }
+}
+
+.inv-share { max-width: 860px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; gap: 16px; background: var(--bg, #f2f2f7); min-height: 100vh }
+.inv-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+
+@media print {
+  .as-tabs, .noprint, .cl-back { display: none !important }
+  .inv-paper { box-shadow: none; border-radius: 0; padding: 10mm 6mm; font-size: 11pt }
+  .inv-share { padding: 0; background: #fff; min-height: 0 }
+  .inv-paper, .inv-total, .inv-stamp, .inv-mono, .inv-foot { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  .cl, .wrap, .col { padding: 0 !important; margin: 0 !important; max-width: none !important; gap: 0 !important }
+}

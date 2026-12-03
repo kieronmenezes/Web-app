@@ -70,6 +70,7 @@ function HostBoard({ me }: { me: Me }) {
         <h1>Today&apos;s turnovers</h1>
       </div>
       <div className="cl-actions">
+        <Link className="ios-btn ghost" href="/cleaning/invoices">Invoices</Link>
         <button className="ios-btn ghost" onClick={() => setSheet(sheet === "team" ? "" : "team")}>Cleaning team</button>
         <Link className="ios-btn ghost" href="/cleaning/setup">Rooms &amp; checklists</Link>
         <button className="ios-btn" onClick={() => setSheet(sheet === "add" ? "" : "add")}>+ Add a clean</button>
@@ -262,6 +263,6 @@ function CleanerToday({ me }: { me: Me }) {
         ))}</div>
       </section>
     )}
-    {me.cleaning_only && <p className="muted small" style={{ textAlign: "center" }}>Signed in as {me.name} · <Link href="/cleaning/account">My account</Link></p>}
+    {me.cleaning_only && <p className="muted small" style={{ textAlign: "center" }}>Signed in as {me.name} · <Link href="/cleaning/invoices">Invoices</Link> · <Link href="/cleaning/account">My account</Link></p>}
   </>);
 }
