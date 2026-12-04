@@ -197,7 +197,7 @@ export default function Home() {
                         {p.extras.map((e) => <li key={e}>{e}</li>)}
                       </ul>
                       {p.buyable
-                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
+                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Sign up free</Link>
                         : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
                       {!p.buyable && <p className="plan-note">Opening soon.</p>}
                     </div>
@@ -250,9 +250,9 @@ export default function Home() {
         <section className="ax-sec ax-final">
           <div className="ax-in center" data-reveal="0">
             <h2>Your guests deserve the best.<br /><span className="ax-grad gold">So do you.</span></h2>
-            <p>Start your {TRIAL_DAYS}-day free trial today. No charge until it ends, and no commitment after.</p>
+            <p>Sign up free today. No card needed.</p>
             <div className="ax-ctas">
-              <a className="ax-btn" href="#pricing">Start free trial</a>
+              <a className="ax-btn" href="/signup">Sign up free</a>
               <a className="ax-link" href="#demo">Book a demo ›</a>
             </div>
           </div>
@@ -273,7 +273,7 @@ function Hero() {
         <h1>Hosting.<br /><span className="ax-grad gold">Perfected.</span></h1>
         <p>The premium channel manager and operations platform for short-let hosts. Every booking, clean and repair, beautifully in one place.</p>
         <div className="ax-ctas">
-          <a className="ax-btn" href="#pricing">Start {TRIAL_DAYS}-day free trial</a>
+          <a className="ax-btn" href="/signup">Sign up free</a>
           <a className="ax-link" href="#demo">Book a demo ›</a>
         </div>
       </div>

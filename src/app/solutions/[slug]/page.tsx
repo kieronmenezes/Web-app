@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Header from "@/components/Header";
 import { AUDIENCES, AUDIENCE_GROUPS, audienceBySlug, solutionByKey } from "@/lib/site-menu";
-import { PLANS, TRIAL_DAYS, gbp } from "@/lib/plans";
+import { PLANS, gbp } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 
 export const generateStaticParams = () => AUDIENCES.map((a) => ({ slug: a.slug }));
@@ -34,7 +34,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
             <h1>{a.title}</h1>
             <p>{a.intro}</p>
             <div className="row" style={{ gap: 12 }}>
-              <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Start your {TRIAL_DAYS}-day free trial</Link>
+              <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Sign up free</Link>
               <Link className="btn lux-ghost" href="/#demo">Book a free demo</Link>
             </div>
           </section>

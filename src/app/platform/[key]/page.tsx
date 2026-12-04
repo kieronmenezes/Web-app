@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import { SOLUTIONS } from "@/lib/solutions";
 import { AUDIENCES, PLATFORM_GROUPS, SOLUTION_PLAN, SOLUTION_POINTS, solutionByKey } from "@/lib/site-menu";
-import { PLANS, TRIAL_DAYS, gbp } from "@/lib/plans";
+import { PLANS, gbp } from "@/lib/plans";
 
 export const generateStaticParams = () => SOLUTIONS.map((s) => ({ key: s.key }));
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
@@ -36,7 +36,7 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
             <h1>{s.name}</h1>
             <p>{s.text}</p>
             <div className="row" style={{ gap: 12 }}>
-              <Link className="btn lux-cta" href="/#pricing">{s.live ? `Start your ${TRIAL_DAYS}-day free trial` : "See packages"}</Link>
+              <Link className="btn lux-cta" href="/#pricing">{s.live ? "Sign up free" : "See packages"}</Link>
               <Link className="btn lux-ghost" href="/#demo">Book a free demo</Link>
             </div>
           </section>
