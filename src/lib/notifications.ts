@@ -181,8 +181,9 @@ export async function send(accountId: string, staffIds: string[], n: Note, opts:
 /** Other logins of the same cleaner at other hosts (matched by email), so the app badge counts everything. */
 async function siblingsOf(staffId: string): Promise<string[]> {
   const s = await db();
-  const rows = await s<{ id: string }[]>`select o.id from technicians t join technicians o on lower(o.email) = lower(t.email) and o.id <> t.id and o.active and o.cleaning_only
-    where t.id = ${staffId} and t.cleaning_only`;
+  const rows = await s<{ id: string }[]>`select o.id from technicians t join technicians o on lower(o.email) = lower(t.email) and o.id <> t.id and o.active
+      and ((o.cleaning_only and t.cleaning_only) or (o.maintenance_only and t.maintenance_only))
+    where t.id = ${staffId} and (t.cleaning_only or t.maintenance_only)`;
   return rows.map((r) => r.id);
 }
 

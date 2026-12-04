@@ -14,6 +14,8 @@ type Row = {
   created_at: string; updated_at: string; escalated_at: string | null; closed_at: string | null; assigned_tech_id: string | null;
   rating: number | null; property: string; assigned_name: string | null; photo_count: number;
   guest_lang: string; last_role: string | null; last_text: string | null; last_at: string | null; needs_reply: boolean;
+  /** For a maintenance company that works for several hosts: their login at this job's host, and the host's name. */
+  as?: string; host?: string | null;
 };
 type Stats = { fixed_by_ai: number; fixed: number; avg_rating: number | null };
 type Detail = {
@@ -46,6 +48,8 @@ function CatIcon({ category, size = 40 }: { category: string; size?: number }) {
   const a = categoryLook(category);
   return <span className="ios-icon" style={{ background: a.tint, width: size, height: size }}><Glyph d={a.icon} size={Math.round(size * 0.55)} /></span>;
 }
+/** Is this job given to the signed-in person (at whichever host it belongs to)? */
+const isMine = (r: Row, me: Me) => !!r.assigned_tech_id && r.assigned_tech_id === (r.as ?? me.id);
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
 export default function StaffPage() {
@@ -76,7 +80,7 @@ function Queue({ me }: { me: Me }) {
     reply: open.filter((r) => r.needs_reply).length,
     waiting: open.filter((r) => r.status === "escalated").length,
     active: open.filter((r) => r.status === "assigned" || r.status === "on_the_way").length,
-    mine: open.filter((r) => r.assigned_tech_id === me.id).length,
+    mine: open.filter((r) => isMine(r, me)).length,
     ai: open.filter((r) => r.status === "troubleshooting").length,
     all: open.length,
   };
@@ -86,18 +90,21 @@ function Queue({ me }: { me: Me }) {
       if (filter === "reply") list = list.filter((r) => r.needs_reply);
       if (filter === "waiting") list = list.filter((r) => r.status === "escalated");
       if (filter === "active") list = list.filter((r) => r.status === "assigned" || r.status === "on_the_way");
-      if (filter === "mine") list = list.filter((r) => r.assigned_tech_id === me.id);
+      if (filter === "mine") list = list.filter((r) => isMine(r, me));
       if (filter === "ai") list = list.filter((r) => r.status === "troubleshooting");
     }
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (words.length) list = list.filter((r) => { const h = `${r.title} ${r.property} ${r.guest_name} ${ticket(r.ref)} ${r.category}`.toLowerCase(); return words.every((w) => h.includes(w)); });
+    if (words.length) list = list.filter((r) => { const h = `${r.host ?? ""} ${r.title} ${r.property} ${r.guest_name} ${ticket(r.ref)} ${r.category}`.toLowerCase(); return words.every((w) => h.includes(w)); });
     return list;
-  }, [open, view, filter, q, me.id]);
+  }, [open, view, filter, q, me]);
 
   const select = useCallback((id: string | null) => {
+    // A job at another host this person works for: move to their login there first (the page reloads on that host).
+    const row = id ? rows?.find((r) => r.id === id) : null;
+    if (id && row?.as && row.as !== me.id) { window.location.href = `/staff?issue=${id}&as=${row.as}`; return; }
     router.replace(id ? `/staff?issue=${id}` : "/staff", { scroll: false });
     if (id && window.innerWidth < 900) window.scrollTo(0, 0);
-  }, [router]);
+  }, [router, rows, me.id]);
 
   // j / k to move through the list, Esc to close the job.
   useEffect(() => {
@@ -171,13 +178,13 @@ function Item({ r, me, current, onClick }: { r: Row; me: Me; current: boolean; o
       <span className="ib-av"><CatIcon category={r.category} />{r.severity !== "routine" && r.status !== "fixed" && r.status !== "resolved" && <span className={`ib-sev ${r.severity}`} title={r.severity} />}</span>
       <span className="ib-main">
         <span className="ib-l1"><b>{r.title}</b><time>{when}</time></span>
-        <span className="ib-l2">{r.property} · {r.guest_name}{r.guest_lang && r.guest_lang !== "en" ? ` · ${langName(r.guest_lang)}` : ""}</span>
+        <span className="ib-l2">{r.host && <b>{r.host} · </b>}{r.property} · {r.guest_name}{r.guest_lang && r.guest_lang !== "en" ? ` · ${langName(r.guest_lang)}` : ""}</span>
         <span className="ib-l3">{preview}</span>
         <span className="ib-l4">
           <span className={`ios-pill st-${r.status}`}>{SHORT_STATUS[r.status] ?? r.status}</span>
           {r.severity === "emergency" && <span className="ios-pill red">Emergency</span>}
           {r.severity === "urgent" && <span className="ios-pill amber">Urgent</span>}
-          {r.assigned_name && <span className="ios-pill plain">{r.assigned_tech_id === me.id ? "You" : r.assigned_name.split(" ")[0]}</span>}
+          {r.assigned_name && <span className="ios-pill plain">{isMine(r, me) ? "You" : r.assigned_name.split(" ")[0]}</span>}
           {r.photo_count > 0 && <span className="ios-pill plain">{r.photo_count} photo{r.photo_count > 1 ? "s" : ""}</span>}
           {r.rating && <span className="ios-pill plain">{"★".repeat(r.rating)}</span>}
         </span>
@@ -293,7 +300,7 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
         <CatIcon category={d.category} size={36} />
         <div className="grow" style={{ minWidth: 0 }}>
           <h2>{d.title}</h2>
-          <span className="muted small">{d.property} · {d.guestName}</span>
+          <span className="muted small">{(me.links?.length ?? 0) > 1 ? `${me.account_name} · ` : ""}{d.property} · {d.guestName}</span>
         </div>
         <span className={`ios-pill st-${d.status}`}>{STATUS_LABEL[d.status]}</span>
         {d.severity !== "routine" && !closed && <span className={`ios-pill ${d.severity === "emergency" ? "red" : "amber"}`}>{d.severity === "emergency" ? "Emergency" : "Urgent"}</span>}

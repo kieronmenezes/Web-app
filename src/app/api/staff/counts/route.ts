@@ -22,11 +22,19 @@ export const GET = handle(async () => {
     safe("maintenance", async () => {
       if (me.cleaning_only) return 0;
       const s = await db();
-      const props = await s<{ id: string }[]>`select id from properties where account_id = ${me.account_id}`;
-      if (!props.length) return 0;
-      const t = await tenantDb(me.account_id);
-      const [r] = await t<{ n: number }[]>`select count(*)::int as n from issues where property_id = any(${props.map((p) => p.id)}) and status not in ('fixed', 'resolved') and ${me.own_jobs_only ? t`assigned_tech_id = ${me.id}` : t`true`}`;
-      return r.n;
+      // A maintenance company that works for several hosts: count open jobs at every one of them.
+      const logins = me.maintenance_only && me.links?.length
+        ? await s<{ id: string; account_id: string; own_jobs_only: boolean }[]>`select id, account_id, own_jobs_only from technicians where id = any(${me.links}) and active`
+        : [{ id: me.id, account_id: me.account_id, own_jobs_only: me.own_jobs_only }];
+      let n = 0;
+      for (const l of logins) {
+        const props = await s<{ id: string }[]>`select id from properties where account_id = ${l.account_id}`;
+        if (!props.length) continue;
+        const t = await tenantDb(l.account_id);
+        const [r] = await t<{ n: number }[]>`select count(*)::int as n from issues where property_id = any(${props.map((p) => p.id)}) and status not in ('fixed', 'resolved') and ${l.own_jobs_only ? t`assigned_tech_id = ${l.id}` : t`true`}`;
+        n += r.n;
+      }
+      return n;
     }),
     safe("inbox", async () => {
       if (me.cleaning_only || me.maintenance_only) return 0;

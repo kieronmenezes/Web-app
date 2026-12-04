@@ -73,8 +73,8 @@ export async function currentStaff(): Promise<Staff | null> {
       select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.maintenance_only, t.own_jobs_only, t.account_id, a.name as account_name, a.is_owner
       from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
     const me = rows[0] ?? null;
-    if (me?.cleaning_only && payload.proof) {
-      const links = await linkedLogins(payload.proof as Proof);
+    if ((me?.cleaning_only || me?.maintenance_only) && payload.proof) {
+      const links = await linkedLogins(payload.proof as Proof, me.maintenance_only ? "maintenance" : "cleaning");
       if (links.includes(me.id) && links.length > 1) me.links = links;
     }
     return me;
@@ -83,13 +83,17 @@ export async function currentStaff(): Promise<Staff | null> {
   }
 }
 
-/** Every active cleaning-only login the sign-in proof covers, most recently used first. */
-export async function linkedLogins(proof: Proof): Promise<string[]> {
+/**
+ * Every active login of the same kind the sign-in proof covers, most recently used first: cleaning-only logins for a cleaner,
+ * maintenance-only logins for a maintenance company.
+ */
+export async function linkedLogins(proof: Proof, kind: "cleaning" | "maintenance" = "cleaning"): Promise<string[]> {
   const s = await db();
+  const sameKind = kind === "maintenance" ? s`maintenance_only` : s`cleaning_only`;
   if (proof?.via === "phone" && typeof proof.phone === "string") {
     const tail = proof.phone.replace(/\D/g, "").slice(-9);
     const rows = await s<{ id: string; phone: string }[]>`select id, phone from technicians
-      where active and cleaning_only and phone <> '' and regexp_replace(phone, '[^0-9]', '', 'g') like ${"%" + tail} order by last_login_at desc nulls last`;
+      where active and ${sameKind} and phone <> '' and regexp_replace(phone, '[^0-9]', '', 'g') like ${"%" + tail} order by last_login_at desc nulls last`;
     return rows.filter((r) => e164(r.phone) === proof.phone).map((r) => r.id);
   }
   if (proof?.via === "password" && typeof proof.email === "string" && Array.isArray(proof.ids) && proof.ids.length) {
@@ -97,7 +101,7 @@ export async function linkedLogins(proof: Proof): Promise<string[]> {
     // Bound to the password as it was at sign-in: if it changes, an older sign-in doesn't stretch to new logins.
     const fps = Array.isArray(proof.fps) ? proof.fps : [];
     const rows = await s<{ id: string; password_hash: string }[]>`select id, password_hash from technicians
-      where active and cleaning_only and lower(email) = ${proof.email} order by last_login_at desc nulls last`;
+      where active and ${sameKind} and lower(email) = ${proof.email} order by last_login_at desc nulls last`;
     return rows.filter((r) => proof.ids.includes(r.id) || fps.includes(hashPrint(r.password_hash))).map((r) => r.id);
   }
   return [];

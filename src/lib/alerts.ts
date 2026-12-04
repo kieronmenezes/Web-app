@@ -33,6 +33,9 @@ export function portalUrl(path = "/staff", subdomain: string | null = null) {
 }
 
 type Recipient = { id: string; name: string; phone: string };
+/** Stands in for the recipient's login id in a text's job link. */
+const AS = "__as__";
+const jobPath = (id: string) => `/staff?issue=${id}&as=${AS}`;
 
 async function record(accountId: string, issueId: string, techId: string | null, channel: "sms" | "call", status: string, detail?: string) {
   const s = await tenantDb(accountId);
@@ -45,7 +48,8 @@ async function send(accountId: string, issueId: string, people: Recipient[], sms
       if (!content) continue;
       if (!twilioReady()) { await record(accountId, issueId, p.id, channel, "skipped", "Twilio is not set up"); continue; }
       try {
-        if (channel === "sms") await twilio("Messages", { To: p.phone, Body: content });
+        // Job links carry ?as=<this person's login>, so someone who works for several hosts lands on the right one.
+        if (channel === "sms") await twilio("Messages", { To: p.phone, Body: content.replaceAll(AS, p.id) });
         else await twilio("Calls", { To: p.phone, Twiml: `<Response><Say voice="Polly.Amy">${xml(content)}</Say><Pause length="1"/><Say voice="Polly.Amy">${xml(content)}</Say></Response>` });
         await record(accountId, issueId, p.id, channel, "sent");
       } catch (e) {
@@ -70,7 +74,7 @@ const severityWord = (sev: string) => (sev === "emergency" ? "EMERGENCY" : sev =
 export async function alertNewReport(i: { id: string; ref: number; property: string; title: string; severity: string; category: string; accountId: string }) {
   const team = await alertTeam(i.accountId);
   if (!team.newReports && i.severity !== "emergency") return; // this host only wants alerts when the assistant hands over (emergencies always alert)
-  const url = portalUrl(`/staff?issue=${i.id}`, team.subdomain);
+  const url = portalUrl(jobPath(i.id), team.subdomain);
   const sms = `TrustiHost ${severityWord(i.severity)} report MX-${i.ref} at ${i.property}: ${i.title}. Check the TrustiHost Maintenance Portal: ${url}`;
   const speech = `Hello, this is the TrustiHost maintenance bot. ${i.severity === "emergency" ? "This is an emergency. " : ""}A guest at ${i.property} has reported a ${i.category} issue: ${i.title}. You need to check the TrustiHost Maintenance Portal.`;
   await send(i.accountId, i.id, team.people, sms, team.calls ? speech : null);
@@ -79,7 +83,7 @@ export async function alertNewReport(i: { id: string; ref: number; property: str
 /** The assistant could not fix it: text the whole team. */
 export async function alertEscalated(i: { id: string; ref: number; property: string; title: string; entry: string | null; availability: string | null; accountId: string }) {
   const team = await alertTeam(i.accountId);
-  const sms = `TrustiHost: MX-${i.ref} at ${i.property} needs a technician (the assistant couldn't fix it). ${i.title}.${i.entry ? " Entry: " + i.entry + "." : ""}${i.availability ? " Guest availability: " + i.availability + "." : ""} ${portalUrl(`/staff?issue=${i.id}`, team.subdomain)}`;
+  const sms = `TrustiHost: MX-${i.ref} at ${i.property} needs a technician (the assistant couldn't fix it). ${i.title}.${i.entry ? " Entry: " + i.entry + "." : ""}${i.availability ? " Guest availability: " + i.availability + "." : ""} ${portalUrl(jobPath(i.id), team.subdomain)}`;
   await send(i.accountId, i.id, team.people, sms, null);
 }
 
@@ -87,7 +91,7 @@ export async function alertEscalated(i: { id: string; ref: number; property: str
 export async function alertAssigned(i: { id: string; ref: number; property: string; title: string; accountId: string }, tech: Recipient) {
   if (!tech.phone) return;
   const team = await alertTeam(i.accountId);
-  const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(`/staff?issue=${i.id}`, team.subdomain)}`;
+  const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(jobPath(i.id), team.subdomain)}`;
   const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check the TrustiHost Maintenance Portal.`;
   await send(i.accountId, i.id, [tech], sms, team.calls ? speech : null);
 }

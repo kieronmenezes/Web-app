@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
+import HostsCard from "@/components/HostsCard";
 
 /** Name, mobile, alerts and password for a team member, used by maintenance-only logins (handymen and maintenance companies). */
 export default function StaffAccount() {
@@ -16,15 +17,17 @@ function Account({ me, refresh }: { me: Me; refresh: () => void }) {
   const [msg, setMsg] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function save(body: Record<string, unknown>, ok: string) {
     setBusy(true); setErr(""); setMsg("");
-    try { await api(`/api/staff/team/${me.id}`, { method: "PATCH", body }); setMsg(ok); setPw(""); setPw2(""); refresh(); }
+    // Maintenance logins change their details at every host they work for, so it stays one login.
+    try { await api(me.maintenance_only ? "/api/cleaning/hosts" : `/api/staff/team/${me.id}`, { method: "PATCH", body }); setMsg(ok); setPw(""); setPw2(""); refresh(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   return (<>
     <Link className="cl-back" href="/staff">‹ {me.own_jobs_only ? "My jobs" : "Jobs"}</Link>
-    <div className="field" style={{ gap: 4 }}><span className="label">{me.account_name}</span><h1>My account</h1></div>
+    <div className="field" style={{ gap: 4 }}><span className="label">{me.links?.length ? "TrustiHost Maintenance" : me.account_name}</span><h1>My account</h1></div>
     <p className="muted small">{me.own_jobs_only
       ? "You see the maintenance jobs this host gives you. You get a text when a new one is given to you."
-      : "You see this host's maintenance jobs. Take a job to see the door and lockbox codes for that home."}</p>
+      : `You see ${(me.links?.length ?? 0) > 1 ? "the maintenance jobs of every host you work for" : "this host's maintenance jobs"}. Take a job to see the door and lockbox codes for that home.`}</p>
+    {me.maintenance_only && <HostsCard kind="maintenance" />}
     <form className="ios-card" onSubmit={(e) => { e.preventDefault(); save({ name, phone }, "Saved."); }}>
       <h3>Details</h3>
       <div className="field"><label htmlFor="ac-n">Name</label><input id="ac-n" type="text" value={name} onChange={(e) => setName(e.target.value)} /></div>

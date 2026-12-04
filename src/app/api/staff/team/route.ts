@@ -36,11 +36,14 @@ export const POST = handle(async (req: Request) => {
   if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
   if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
   const s = await db();
-  const same = await s<{ account_id: string; cleaning_only: boolean; password_hash: string }[]>`
-    select account_id, cleaning_only, password_hash from technicians where lower(email) = ${email} order by active desc, last_login_at desc nulls last`;
-  if (!cleaningOnly && same.length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
-  if (same.some((t) => t.account_id === me.account_id)) bad("That cleaner is already on your team.", 409);
-  if (same.some((t) => !t.cleaning_only)) bad("That email belongs to a host's own TrustiHost login. Ask the cleaner for the email they use for cleaning work.", 409);
+  const same = await s<{ account_id: string; cleaning_only: boolean; maintenance_only: boolean; password_hash: string }[]>`
+    select account_id, cleaning_only, maintenance_only, password_hash from technicians where lower(email) = ${email} order by active desc, last_login_at desc nulls last`;
+  // Cleaners and maintenance companies can work for several hosts under one email; everyone else needs their own.
+  if (!cleaningOnly && !maintenanceOnly && same.length) bad("That email is already used by a TrustiHost account. Each person needs their own email.", 409);
+  if (same.some((t) => t.account_id === me.account_id)) bad(`That ${maintenanceOnly ? "person" : "cleaner"} is already on your team.`, 409);
+  if (same.some((t) => !t.cleaning_only && !t.maintenance_only)) bad(`That email belongs to a host's own TrustiHost login. Ask them for the email they use for ${maintenanceOnly ? "maintenance" : "cleaning"} work.`, 409);
+  if (maintenanceOnly && same.some((t) => t.cleaning_only)) bad("That email is used for a cleaning login. Use a different email for maintenance work.", 409);
+  if (cleaningOnly && same.some((t) => t.maintenance_only)) bad("That email is used for a maintenance login. Use a different email for cleaning work.", 409);
   const existing = same[0];
   let hash: string;
   if (existing) hash = existing.password_hash;

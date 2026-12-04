@@ -308,6 +308,16 @@ do $$ begin
   end if;
 exception when others then raise notice 'technicians email index: %', sqlerrm;
 end $$;
+
+-- Maintenance companies can work for several hosts too: one maintenance-only login per host, sharing one email.
+do $$ begin
+  if not exists (select 1 from pg_indexes where indexname = 'technicians_email_host_idx') then
+    create unique index technicians_email_host_idx on technicians (lower(email)) where not cleaning_only and not maintenance_only;
+    create unique index if not exists technicians_email_maint_idx on technicians (account_id, lower(email)) where maintenance_only;
+    drop index if exists technicians_email_main_idx;
+  end if;
+exception when others then raise notice 'technicians maintenance email index: %', sqlerrm;
+end $$;
 create index if not exists technicians_email_idx on technicians (lower(email));
 `;
 
