@@ -1,4 +1,5 @@
 "use client";
+import BookingEdit, { PaidField, money } from "@/components/BookingEdit";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -92,7 +93,7 @@ function ChannelManager({ me }: { me: Me }) {
     ) : (
       <Connections data={data} me={me} reload={load} />
     )}
-    {adding && <Sheet title="Add a booking or block" onClose={() => setAdding(null)}><AddBooking props={data.properties} init={adding} onDone={() => { setAdding(null); load(); }} /></Sheet>}
+    {adding && <Sheet title="Add a booking or block" onClose={() => setAdding(null)}><AddBooking props={data.properties} rates={data.rates} init={adding} onDone={() => { setAdding(null); load(); }} /></Sheet>}
   </div>);
 }
 
@@ -135,7 +136,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
     <div className={`mc-grid${narrow ? " narrow" : ""}`} style={{ ["--days" as string]: DAYS }}>
       <div className="mc-corner">
         <div className="mc-corner-top">
-          <b>{data.properties.length} propert{data.properties.length === 1 ? "y" : "ies"}</b>
+          <b>{data.properties.length} listing{data.properties.length === 1 ? "" : "s"}</b>
           <button className="mc-ib sm" onClick={() => setNarrow(!narrow)} aria-label={narrow ? "Show home names" : "Hide home names"} title={narrow ? "Show home names" : "Hide home names"}><Ic n={narrow ? "expand" : "collapse"} s={17} /></button>
         </div>
         <div className="mc-corner-tools">
@@ -203,7 +204,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
       <span><i className="clash" />Double booking</span>
       <span className="muted">Click a free day to add a booking or block it.</span>
     </div>
-    {sel && <Sheet title={sel.kind === "blocked" ? "Blocked dates" : sel.guest_name || "Booking"} onClose={() => setSel(null)}><BookingDetail b={sel} prop={data.properties.find((p) => p.id === sel.property_id)} onDeleted={() => { setSel(null); reload(); }} /></Sheet>}
+    {sel && <Sheet title={sel.kind === "blocked" ? "Blocked dates" : sel.guest_name || "Booking"} onClose={() => setSel(null)}><BookingDetail key={sel.id} b={sel} prop={data.properties.find((p) => p.id === sel.property_id)} currency={data.rates?.[sel.property_id]?.currency} onDeleted={() => { setSel(null); reload(); }} onChanged={reload} /></Sheet>}
   </>);
 }
 
@@ -226,23 +227,27 @@ function FreeNights({ rates, bookings, dates }: { rates?: Rates; bookings: Booki
   })}</>;
 }
 
-function BookingDetail({ b, prop, onDeleted }: { b: Booking; prop?: Prop; onDeleted: () => void }) {
+function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b: Booking; prop?: Prop; currency?: string; onDeleted: () => void; onChanged: () => void }) {
   const [err, setErr] = useState("");
+  const [b, setB] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  if (editing) return <BookingEdit b={b} defaultCurrency={currency} onCancel={() => setEditing(false)} onSaved={(v) => { setB({ ...b, ...v }); setEditing(false); onChanged(); }} />;
   const nights = diff(b.check_in, b.check_out);
   return (
     <div className="field" style={{ gap: 12 }}>
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
       <dl className="facts">
-        <dt>Home</dt><dd>{prop?.name}</dd>
+        <dt>Listing</dt><dd>{prop?.name}</dd>
         <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "hostaway" ? " (via Hostaway)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
         <dt>Check-in</dt><dd>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</dd>
         <dt>Check-out</dt><dd>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {nights} night{nights === 1 ? "" : "s"}</dd>
         {b.guests ? <><dt>Guests</dt><dd>{b.guests}</dd></> : null}
-        {b.total ? <><dt>Total</dt><dd>{Number(b.total).toFixed(2)} {b.currency ?? ""}</dd></> : null}
+        {b.total ? <><dt>{b.source === "manual" ? "Amount paid" : "Total"}</dt><dd>{money(b.total, b.currency)}</dd></> : null}
         {b.note ? <><dt>Notes</dt><dd style={{ whiteSpace: "pre-wrap" }}>{b.note.slice(0, 300)}</dd></> : null}
       </dl>
       {b.source === "ical" && <p className="muted small">Booking sites only share dates through calendar links, so guest names and prices aren&apos;t available here. Connect Hostaway to see them.</p>}
       {err && <p className="callout">{err}</p>}
+      {b.source === "manual" && b.kind === "booking" && <button className="btn small primary" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>{b.total ? "Edit booking" : "Add amount paid"}</button>}
       {b.source === "manual" && <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={async () => {
         try { await api(`/api/channels/bookings/${b.id}`, { method: "DELETE" }); onDeleted(); } catch (e) { setErr((e as Error).message); }
       }}>Remove this {b.kind === "blocked" ? "block" : "booking"}</button>}
@@ -250,9 +255,10 @@ function BookingDetail({ b, prop, onDeleted }: { b: Booking; prop?: Prop; onDele
   );
 }
 
-function AddBooking({ props, init, onDone }: { props: Prop[]; init: { propertyId?: string; checkIn?: string }; onDone: () => void }) {
+function AddBooking({ props, rates, init, onDone }: { props: Prop[]; rates?: Record<string, Rates>; init: { propertyId?: string; checkIn?: string }; onDone: () => void }) {
   const t = init.checkIn ?? todayIso();
-  const [f, setF] = useState({ propertyId: init.propertyId ?? props[0]?.id ?? "", kind: "booking", checkIn: t, checkOut: addDays(t, 2), guestName: "", note: "" });
+  const pid = init.propertyId ?? props[0]?.id ?? "";
+  const [f, setF] = useState({ propertyId: pid, kind: "booking", checkIn: t, checkOut: addDays(t, 2), guestName: "", guests: "", total: "", currency: rates?.[pid]?.currency || "GBP", note: "" });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
     <form className="field" style={{ gap: 12 }} onSubmit={async (e) => {
@@ -260,12 +266,18 @@ function AddBooking({ props, init, onDone }: { props: Prop[]; init: { propertyId
       try { await api("/api/channels/bookings", { body: f }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); }
     }}>
       <div className="seg" role="group" aria-label="Type" style={{ alignSelf: "flex-start" }}><button type="button" aria-pressed={f.kind === "booking"} onClick={() => setF({ ...f, kind: "booking" })}>Direct booking</button><button type="button" aria-pressed={f.kind === "blocked"} onClick={() => setF({ ...f, kind: "blocked" })}>Block dates</button></div>
-      <div className="field"><label htmlFor="ab-p">Home</label><select id="ab-p" value={f.propertyId} onChange={(e) => setF({ ...f, propertyId: e.target.value })}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+      <div className="field"><label htmlFor="ab-p">Listing</label><select id="ab-p" value={f.propertyId} onChange={(e) => setF({ ...f, propertyId: e.target.value, currency: f.total ? f.currency : rates?.[e.target.value]?.currency || f.currency })}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div className="row">
         <div className="field" style={{ flex: "1 1 140px" }}><label htmlFor="ab-in">Check-in</label><input id="ab-in" type="date" value={f.checkIn} onChange={(e) => setF({ ...f, checkIn: e.target.value, checkOut: f.checkOut <= e.target.value ? addDays(e.target.value, 1) : f.checkOut })} /></div>
         <div className="field" style={{ flex: "1 1 140px" }}><label htmlFor="ab-out">Check-out</label><input id="ab-out" type="date" value={f.checkOut} min={addDays(f.checkIn, 1)} onChange={(e) => setF({ ...f, checkOut: e.target.value })} /></div>
       </div>
-      {f.kind === "booking" && <div className="field"><label htmlFor="ab-g">Guest name</label><input id="ab-g" type="text" value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></div>}
+      {f.kind === "booking" && <>
+        <div className="row">
+          <div className="field" style={{ flex: "2 1 180px" }}><label htmlFor="ab-g">Guest name</label><input id="ab-g" type="text" value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></div>
+          <div className="field" style={{ flex: "1 1 90px" }}><label htmlFor="ab-gn">Guests <span className="muted">(optional)</span></label><input id="ab-gn" type="number" min={1} max={100} inputMode="numeric" value={f.guests} onChange={(e) => setF({ ...f, guests: e.target.value })} /></div>
+        </div>
+        <PaidField id="ab-t" total={f.total} currency={f.currency} onChange={(v) => setF({ ...f, ...v })} />
+      </>}
       <div className="field"><label htmlFor="ab-n">Note <span className="muted">(optional)</span></label><input id="ab-n" type="text" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={f.kind === "blocked" ? "e.g. Owner stay, repairs" : "e.g. Booked by phone"} /></div>
       <p className="muted small">These dates are sent to every linked booking site through your TrustiHost calendar links, so they can&apos;t be booked twice. Sites usually pick changes up within a few hours.</p>
       {err && <p className="callout">{err}</p>}

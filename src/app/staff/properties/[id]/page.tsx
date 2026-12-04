@@ -1,4 +1,5 @@
 "use client";
+import BookingEdit, { money } from "@/components/BookingEdit";
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,7 +12,7 @@ import { KnowledgeHub, Photos, TabForm, type Home, type Photo } from "./sections
 
 type Feed = { id: string; channel: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type OvProp = { id: string; feeds: Feed[]; exportLinks: { channel: string; url: string }[] };
-type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; note: string | null; conflict: boolean };
+type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; note: string | null; conflict: boolean };
 type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
 type Overview = { properties: OvProp[]; bookings: Booking[]; rates: Record<string, Rates> };
 type ListItem = { id: string; name: string; city: string; cover: string | null };
@@ -234,6 +235,7 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
   const [rates, setRates] = useState<Rates | null>(null);
   const [sel, setSel] = useState<{ a: string; b: string | null } | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
+  const [editBooking, setEditBooking] = useState(false);
   const [f, setF] = useState({ price: "", min: "" });
   const [busy, setBusy] = useState(""), [msg, setMsg] = useState(""), [err, setErr] = useState("");
 
@@ -252,7 +254,7 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
 
   function pick(d: string) {
     const b = bookingOn(d);
-    if (b) { setBooking(b); setSel(null); return; }
+    if (b) { setBooking(b); setEditBooking(false); setSel(null); return; }
     setBooking(null); setMsg(""); setErr("");
     if (!sel || sel.b) { setSel({ a: d, b: null }); setF({ price: rates?.days[d]?.price?.toString() ?? "", min: rates?.days[d]?.min?.toString() ?? "" }); }
     else setSel({ ...sel, b: d });
@@ -294,12 +296,17 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
       </section>
 
       <aside className="pd-card pd-cal-side">
-        {booking ? (<>
+        {booking && editBooking ? (<>
+          <h3>{booking.guest_name || "Booking"}</h3>
+          <BookingEdit key={booking.id} b={booking} defaultCurrency={rates?.currency} onCancel={() => setEditBooking(false)} onSaved={(v) => { const nb = { ...booking, ...v }; setBooking(nb); setBookings((all) => all.map((x) => (x.id === nb.id ? nb : x))); setEditBooking(false); }} />
+        </>) : booking ? (<>
           <h3>{booking.kind === "blocked" ? "Blocked dates" : booking.guest_name || "Booking"}</h3>
           <p className="muted">{nice(booking.check_in, { weekday: "short", day: "numeric", month: "short" })} – {nice(booking.check_out, { weekday: "short", day: "numeric", month: "short" })} · {diff(booking.check_in, booking.check_out)} nights</p>
           <p className="small"><span className="legend-dot" style={{ background: colorOf(booking.channel), marginRight: 6 }} />{channelName(booking.channel)}{booking.guests ? ` · ${booking.guests} guests` : ""}</p>
+          {booking.total && <p className="small"><b>{booking.source === "manual" ? "Amount paid" : "Total"}: {money(booking.total, booking.currency)}</b></p>}
           {booking.note && <p className="small">{booking.note}</p>}
           {booking.conflict && <p className="callout bad small">This overlaps another booking.</p>}
+          {canEdit && booking.source === "manual" && booking.kind === "booking" && <button className="pd-btn primary" onClick={() => setEditBooking(true)}>{booking.total ? "Edit booking" : "Add amount paid"}</button>}
           {canEdit && booking.source === "manual" && <button className="pd-btn danger" disabled={!!busy} onClick={() => run("rm", () => api(`/api/channels/bookings/${booking.id}`, { method: "DELETE" }), booking.kind === "blocked" ? "Dates unblocked." : "Booking removed.").then(() => setBooking(null))}>{booking.kind === "blocked" ? "Unblock these dates" : "Remove this booking"}</button>}
           <button className="pd-btn" onClick={() => setBooking(null)}>Close</button>
         </>) : range ? (<>

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { accountProperties, channelDb } from "@/lib/channels";
+import { money } from "@/lib/booking-money";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +18,12 @@ export const POST = handle(async (req: Request) => {
   if (checkOut <= checkIn) bad("Check-out must be after check-in.");
   const kind = body.kind === "blocked" ? "blocked" : "booking";
   const guest = str(body.guestName, 120, "Guest name", false);
+  const { total, currency, guests } = money(body);
   const props = await accountProperties(me.account_id);
   if (!props.some((p) => p.id === propertyId)) bad("Choose one of your listings.", 404);
   const t = await channelDb(me.account_id);
-  const [b] = await t<{ id: string }[]>`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, note)
-    values (${propertyId}, 'direct', 'manual', ${randomUUID()}, ${checkIn}, ${checkOut}, ${kind}, ${guest || null}, ${str(body.note, 500, "Note", false) || null}) returning id`;
+  const [b] = await t<{ id: string }[]>`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, note, total, currency, guests)
+    values (${propertyId}, 'direct', 'manual', ${randomUUID()}, ${checkIn}, ${checkOut}, ${kind}, ${guest || null}, ${str(body.note, 500, "Note", false) || null},
+      ${kind === "booking" ? total : null}, ${kind === "booking" && total !== null ? currency : null}, ${kind === "booking" ? guests : null}) returning id`;
   return json({ id: b.id }, 201);
 });
