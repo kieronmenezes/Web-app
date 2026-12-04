@@ -4,6 +4,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TrustiHost Maintenance Portal",
   description: "Report a maintenance issue at your TrustiHost stay and get help fast.",
+  // When added to an iPhone Home Screen, open full screen like an app (needed for notifications on iPhone).
+  appleWebApp: { capable: true, title: "TrustiHost", statusBarStyle: "default" },
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0b2a17" };
 

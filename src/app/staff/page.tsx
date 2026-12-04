@@ -2,6 +2,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import MaintenanceTabs from "@/components/MaintenanceTabs";
+import PushPrompt from "@/components/PushPrompt";
 import StaffGate, { ServiceWarnings, type Me } from "@/components/StaffGate";
 import { api, ago, poll, shrinkPhoto, ticket, waited, STATUS_LABEL, type VideoItem } from "@/components/client";
 import Videos from "@/components/Videos";
@@ -54,7 +55,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} /></>}<Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} /></>}<PushPrompt text="Know the moment a cleaner or guest messages you, even when TrustiHost isn't open." /><Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 

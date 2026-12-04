@@ -19,8 +19,8 @@ export const POST = handle(async (req: Request) => {
 });
 
 export const DELETE = handle(async (req: Request) => {
-  await requireStaff(false, { cleaning: true, maintenance: true, allowInactive: true });
+  const me = await requireStaff(false, { cleaning: true, maintenance: true, allowInactive: true });
   const b = await req.json().catch(() => ({}));
-  if (typeof b.endpoint === "string") await removeBrowser(b.endpoint);
+  if (typeof b.endpoint === "string") await removeBrowser(b.endpoint, [me.id, ...(me.links ?? [])]);
   return json({ ok: true });
 });

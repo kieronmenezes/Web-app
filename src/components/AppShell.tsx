@@ -5,8 +5,8 @@ import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, u
 import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
 import { SECTIONS } from "@/lib/property-profile";
-import { isAppMode, isNativeApp, startPush, stopPush } from "./app-mode";
-import { disableBrowserPush, refreshBrowserPush } from "./web-push";
+import { isAppMode, isInstalledWebApp, isNativeApp, startPush, stopPush } from "./app-mode";
+import { disableBrowserPush, refreshBrowserPush, setIconBadge } from "./web-push";
 import { api } from "./client";
 import type { Me, Account, Services } from "./StaffGate";
 
@@ -197,7 +197,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
-    const load = () => api<Record<string, number>>("/api/staff/counts").then(setCounts).catch(() => {});
+    const load = () => api<Record<string, number>>("/api/staff/counts").then((c) => { setCounts(c); if (isInstalledWebApp()) setIconBadge(c.alerts ?? 0); }).catch(() => {});
     load(); const t = setInterval(load, 30000);
     window.addEventListener("th:counts", load);
     return () => { clearInterval(t); window.removeEventListener("th:counts", load); };

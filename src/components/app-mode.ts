@@ -8,9 +8,19 @@ import { api } from "./client";
 export function isNativeApp() {
   return typeof navigator !== "undefined" && /TrustiHostApp/.test(navigator.userAgent);
 }
+/** Opened from the Home Screen icon (installed web app), rather than in a browser tab. */
+export function isInstalledWebApp() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+/** An iPhone or iPad browser (iPads report themselves as Macs, but have touch). */
+export function isIOS() {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
 export function isAppMode() {
   if (typeof window === "undefined") return false;
-  if (isNativeApp()) return true;
+  if (isNativeApp() || isInstalledWebApp()) return true;
   try { return localStorage.getItem("th_app") === "1"; } catch { return false; }
 }
 export function markAppMode() { try { localStorage.setItem("th_app", "1"); } catch { /* private mode */ } }

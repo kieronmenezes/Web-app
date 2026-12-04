@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { db } from "./db";
 import { cleaningDb } from "./cleaning";
 import { getAccount } from "./billing";
@@ -94,6 +95,22 @@ export async function cleanerInbox(me: Staff) {
   return out.sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "") || a.host.localeCompare(b.host));
 }
 
+/**
+ * The home a cleaner's message is about: the clean it was sent from, else the one they're cleaning now,
+ * else their clean today. Null if none, so the alert just shows their name.
+ */
+async function propertyFor(accountId: string, cleanerId: string, cleanId: string | null): Promise<string | null> {
+  const t = await crewDb(accountId);
+  const [c] = cleanId
+    ? await t<{ property_id: string }[]>`select property_id::text from cleans where id = ${cleanId}`
+    : await t<{ property_id: string }[]>`select property_id::text from cleans where cleaner_id = ${cleanerId} and status <> 'cancelled'
+        and (status = 'in_progress' or scheduled_date = current_date) order by (status = 'in_progress') desc, scheduled_date limit 1`;
+  if (!c) return null;
+  const s = await db();
+  const [p] = await s<{ name: string }[]>`select name from properties where id = ${c.property_id} and account_id = ${accountId}`;
+  return p?.name ?? null;
+}
+
 /** Saves a message and lets the other side know. */
 export async function sendCrewMessage(me: Staff, input: { cleanerId: string; body: string; cleanId?: string | null; photo?: { data: Buffer; type: string } | null }) {
   const fromCleaner = !isHostSide(me);
@@ -112,12 +129,20 @@ export async function sendCrewMessage(me: Staff, input: { cleanerId: string; bod
   }
   const [m] = await t<{ id: string }[]>`insert into crew_messages (cleaner_id, sender_id, from_cleaner, body, clean_id, photo, photo_type)
     values (${input.cleanerId}, ${me.id}, ${fromCleaner}, ${body}, ${cleanId}, ${input.photo?.data ?? null}, ${input.photo?.type ?? null}) returning id`;
-  const account = await getAccount(me.account_id);
   const preview = body || "Sent a photo";
-  if (fromCleaner) {
-    await send(me.account_id, await hostsOf(me.account_id), { kind: "crew_message", title: `${me.name} (cleaner)`, body: preview, url: `/cleaning/messages?c=${me.id}` });
-  } else {
-    await send(me.account_id, [cleaner!.id], { kind: "host_message", title: account?.name ?? "Your host", body: preview, url: `/cleaning/messages?as=${cleaner!.id}&open=1` }, { textLink: "main" });
-  }
+  // Alerts go out after the reply is sent back, so sending a message never waits on Apple's or Google's servers.
+  const alert = async () => {
+    if (fromCleaner) {
+      const home = await propertyFor(me.account_id, me.id, cleanId);
+      await send(me.account_id, await hostsOf(me.account_id), {
+        kind: "crew_message", title: `${me.name} (cleaner)${home ? ` · ${home}` : ""}`, body: preview, url: `/cleaning/messages?c=${me.id}`,
+      });
+    } else {
+      const account = await getAccount(me.account_id);
+      await send(me.account_id, [cleaner!.id], { kind: "host_message", title: account?.name ?? "Your host", body: preview, url: `/cleaning/messages?as=${cleaner!.id}&open=1` }, { textLink: "main" });
+    }
+  };
+  try { after(() => alert().catch((e) => console.error("message alert failed", e))); }
+  catch { await alert().catch((e) => console.error("message alert failed", e)); } // not inside a web request
   return m.id;
 }

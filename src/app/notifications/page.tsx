@@ -5,7 +5,7 @@ import StaffGate, { type Me } from "@/components/StaffGate";
 import { api, poll } from "@/components/client";
 import { browserPushState, enableBrowserPush, disableBrowserPush, type BrowserPush } from "@/components/web-push";
 import { isNativeApp } from "@/components/app-mode";
-import PushPrompt from "@/components/PushPrompt";
+import PushPrompt, { IPhoneSteps } from "@/components/PushPrompt";
 
 type Item = { id: string; kind: string; title: string; body: string; url: string; read: boolean; at: string; host: string | null };
 type Pref = { key: string; label: string; app: boolean; browser: boolean; text: boolean };
@@ -84,8 +84,9 @@ function Settings({ me }: { me: Me }) {
         <b>This device</b>
         {native ? <span className="small">Phone notifications are handled by the TrustiHost app. Check they&apos;re allowed in your iPhone&apos;s Settings → Notifications → TrustiHost Cleaning.</span>
           : st === "on" ? <span className="small">Pop-up alerts are on. <button className="ap-link" onClick={async () => { await disableBrowserPush(); setSt("off"); }}>Turn off</button></span>
-          : st === "denied" ? <span className="small">Pop-ups are blocked for TrustiHost in this browser. Allow them in the browser&apos;s site settings (click the padlock next to the address), then reload.</span>
-          : st === "unsupported" ? <span className="small">This browser can&apos;t show pop-up alerts. On an iPhone, use the TrustiHost app.</span>
+          : st === "denied" ? <span className="small">Alerts are blocked for TrustiHost on this device. On a computer, allow them in the browser&apos;s site settings (click the padlock next to the address), then reload. On an iPhone, go to Settings → Notifications → TrustiHost.</span>
+          : st === "install" ? <><span className="small">To get alerts on this iPhone, add TrustiHost to your Home Screen:</span><IPhoneSteps /></>
+          : st === "unsupported" ? <span className="small">This browser can&apos;t show pop-up alerts. On an iPhone, update to iOS 16.4 or later, then add TrustiHost to your Home Screen.</span>
           : st === "off" ? <span className="small">Pop-up alerts are off. <button className="ios-btn" onClick={async () => setSt(await enableBrowserPush().catch(() => "off" as const))}>Turn on</button></span> : null}
       </div>
       <div className="nt-table" role="table" aria-label="Notification choices">

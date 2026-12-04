@@ -1,9 +1,12 @@
 "use client";
 import { api } from "./client";
-import { isNativeApp } from "./app-mode";
+import { isInstalledWebApp, isIOS, isNativeApp } from "./app-mode";
 
-/** Pop-up notifications in this browser (Chrome, Edge, Firefox, Safari on Mac; on iPhone the TrustiHost app does this instead). */
-export type BrowserPush = "unsupported" | "app" | "denied" | "off" | "on";
+/**
+ * Pop-up notifications on this device: computers, Android, and iPhones (iOS 16.4+) once TrustiHost has been added to
+ * the Home Screen and opened from there. "install" means an iPhone in Safari, which first needs Add to Home Screen.
+ */
+export type BrowserPush = "unsupported" | "install" | "app" | "denied" | "off" | "on";
 
 const supported = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
@@ -13,7 +16,7 @@ async function reg() {
 
 export async function browserPushState(): Promise<BrowserPush> {
   if (isNativeApp()) return "app";
-  if (!supported()) return "unsupported";
+  if (!supported()) return isIOS() && !isInstalledWebApp() ? "install" : "unsupported";
   if (Notification.permission === "denied") return "denied";
   if (Notification.permission !== "granted") return "off";
   const r = await navigator.serviceWorker.getRegistration("/");
@@ -56,4 +59,10 @@ export async function refreshBrowserPush() {
     if (sub) await api("/api/push/web", { body: { subscription: sub.toJSON() } });
     navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "th:notification") window.dispatchEvent(new Event("th:counts")); });
   } catch { /* ignore */ }
+}
+
+/** Shows the number of unread alerts on the Home Screen icon (installed app only), and clears it when all are read. */
+export function setIconBadge(n: number) {
+  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  try { if (n > 0) nav.setAppBadge?.(n)?.catch(() => {}); else nav.clearAppBadge?.()?.catch(() => {}); } catch { /* not supported */ }
 }

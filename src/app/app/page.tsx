@@ -1,16 +1,21 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/client";
-import { markAppMode } from "@/components/app-mode";
+import { isNativeApp, markAppMode } from "@/components/app-mode";
+
+/** Where to go after opening: the page asked for, else cleaners to their cleans and hosts (Home Screen app) to their portal. */
+function landing(me?: { cleaning_only?: boolean } | null) {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  return me && !me.cleaning_only && !isNativeApp() ? "/staff" : "/cleaning";
+}
 
 /** Where the TrustiHost iPhone app opens. Signed-in people go straight to their cleans; everyone else signs in here. */
 export default function AppHome() {
   const [state, setState] = useState<"loading" | "signin">("loading");
   useEffect(() => {
     markAppMode();
-    const next = new URLSearchParams(window.location.search).get("next");
-    const go = () => window.location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/cleaning");
-    api<{ me: unknown }>("/api/staff/me").then((r) => (r.me ? go() : setState("signin"))).catch(() => setState("signin"));
+    api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : setState("signin"))).catch(() => setState("signin"));
   }, []);
   return (
     <main className="ap">
@@ -30,14 +35,14 @@ function SignIn() {
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const codeBox = useRef<HTMLInputElement>(null);
   useEffect(() => { if (mode === "code") codeBox.current?.focus(); }, [mode]);
-  const done = () => { const next = new URLSearchParams(window.location.search).get("next"); window.location.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/cleaning"); };
+  const done = async () => { const r = await api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").catch(() => ({ me: null })); window.location.replace(landing(r.me)); };
   const run = (f: () => Promise<void>) => async (e?: React.FormEvent) => {
     e?.preventDefault(); setBusy(true); setErr("");
     try { await f(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   const sendCode = run(async () => { await api("/api/staff/code", { body: { phone } }); setCode(""); setMode("code"); setNote(`We've texted a 6-digit code to ${phone}.`); });
-  const verify = run(async () => { await api("/api/staff/code/verify", { body: { phone, code } }); done(); });
-  const login = run(async () => { await api("/api/staff/login", { body: { email, password: pw } }); done(); });
+  const verify = run(async () => { await api("/api/staff/code/verify", { body: { phone, code } }); await done(); });
+  const login = run(async () => { await api("/api/staff/login", { body: { email, password: pw } }); await done(); });
 
   return (
     <div className="ap-card">

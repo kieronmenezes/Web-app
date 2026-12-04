@@ -113,12 +113,13 @@ export async function addBrowser(staffId: string, also: string[], sub: WebSub) {
   await s`insert into push_devices (token, staff_id, platform, also, web) values (${sub.endpoint}, ${staffId}, 'web', ${also}, ${s.json(sub)})
     on conflict (token) do update set staff_id = excluded.staff_id, also = excluded.also, web = excluded.web, last_seen = now()`;
 }
-export async function removeBrowser(endpoint: string) {
+/** Turns pop-ups off for a browser, but only one signed up by this person (so nobody can switch off someone else's). */
+export async function removeBrowser(endpoint: string, staffIds: string[]) {
   const s = await ndb();
-  await s`delete from push_devices where token = ${endpoint} and platform = 'web'`;
+  await s`delete from push_devices where token = ${endpoint} and platform = 'web' and staff_id = any(${staffIds})`;
 }
 
-async function pushToBrowsers(staffIds: string[], msg: { title: string; body: string; url: string; tag: string }) {
+async function pushToBrowsers(staffIds: string[], msg: { title: string; body: string; url: string; tag: string; badge?: number }) {
   const s = await ndb();
   const subs = await s<{ token: string; web: WebSub }[]>`select token, web from push_devices where platform = 'web' and web is not null
     and (staff_id = any(${staffIds}) or also && ${staffIds}::uuid[])`;
@@ -160,7 +161,7 @@ export async function send(accountId: string, staffIds: string[], n: Note, opts:
       const badge = await unreadCount([p.id, ...(await siblingsOf(p.id))]);
       let reached = 0;
       if (prefs.app) reached += await pushToApp([p.id], { title: n.title, body: n.body, url: n.url, badge }).catch(() => 0);
-      if (prefs.browser) reached += await pushToBrowsers([p.id], { title: n.title, body: n.body, url: n.url, tag: n.dedupe ?? row.id }).catch(() => 0);
+      if (prefs.browser) reached += await pushToBrowsers([p.id], { title: n.title, body: n.body.slice(0, 180), url: n.url, tag: n.dedupe ?? row.id, badge }).catch(() => 0);
       if (reached || !prefs.text || !twilioReady()) continue;
       const phone = e164(p.phone);
       if (!phone) continue;
@@ -190,7 +191,7 @@ async function siblingsOf(staffId: string): Promise<string[]> {
 /** Admins who run the host side of an account. */
 export async function hostsOf(accountId: string): Promise<string[]> {
   const s = await db();
-  return (await s<{ id: string }[]>`select id from technicians where account_id = ${accountId} and active and is_admin and not cleaning_only`).map((r) => r.id);
+  return (await s<{ id: string }[]>`select id from technicians where account_id = ${accountId} and active and is_admin and not cleaning_only and not maintenance_only`).map((r) => r.id);
 }
 
 /* ---------- reading ---------- */
