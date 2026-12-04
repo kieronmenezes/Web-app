@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { upload } from "@vercel/blob/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
 import Header from "@/components/Header";
 import { api, saveReport, shrinkPhoto, videoInfo } from "@/components/client";
 import { AREAS, areaByKey, categoryFor, type Area, type Problem } from "@/lib/guest-issues";
@@ -36,7 +36,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
   const { slug } = use(params);
   const router = useRouter();
   const [prop, setProp] = useState<Prop | null>(null);
-  const [videos, setVideos] = useState<{ access: "public" | "private" } | null>(null);
+  const [videos, setVideos] = useState<{ access: "public" | "private"; mode?: "token" | "presigned" } | null>(null);
   const [contact, setContact] = useState<{ phone: string | null; emergency: string | null }>({ phone: null, emergency: null });
   const [loadErr, setLoadErr] = useState("");
   const [screen, setScreen] = useState<Screen>("pick");
@@ -58,7 +58,7 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
   useEffect(() => {
     try { setName(localStorage.getItem("th_name") || ""); setPhone(localStorage.getItem("th_phone") || ""); } catch {}
     setLang((() => { try { return localStorage.getItem("th_lang") || guessLang(); } catch { return guessLang(); } })());
-    api<{ property: Prop; videos: { access: "public" | "private" } | null; contact: { phone: string | null; emergency: string | null } }>(`/api/properties/${encodeURIComponent(slug)}`)
+    api<{ property: Prop; videos: { access: "public" | "private"; mode?: "token" | "presigned" } | null; contact: { phone: string | null; emergency: string | null } }>(`/api/properties/${encodeURIComponent(slug)}`)
       .then((d) => {
         setProp(d.property); setVideos(d.videos); if (d.contact) setContact(d.contact);
         try { localStorage.setItem("th_last_prop", JSON.stringify({ slug: d.property.slug, name: d.property.name, city: d.property.city })); } catch {}
@@ -99,13 +99,16 @@ export default function Report({ params }: { params: Promise<{ slug: string }> }
       const ext = (v.file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
       const label = vids.length > 1 ? `Uploading video ${i + 1} of ${vids.length}` : "Uploading video";
       setSending(`${label}…`);
-      const blob = await upload(`issues/${issue.id}/video-${i + 1}.${ext}`, v.file, {
+      const opts = {
         access: videos!.access,
         handleUploadUrl: "/api/uploads/video",
         clientPayload: JSON.stringify({ issueId: issue.id, token: issue.token }),
-        multipart: v.file.size > 20 * 1024 * 1024,
-        onUploadProgress: ({ percentage }) => setSending(`${label}… ${Math.round(percentage)}%`),
-      });
+        onUploadProgress: ({ percentage }: { percentage: number }) => setSending(`${label}… ${Math.round(percentage)}%`),
+      };
+      const path = `issues/${issue.id}/video-${i + 1}.${ext}`;
+      const blob = videos!.mode === "presigned"
+        ? await uploadPresigned(path, v.file, opts)
+        : await upload(path, v.file, { ...opts, multipart: v.file.size > 20 * 1024 * 1024 });
       await api(`/api/issues/${issue.id}/videos`, {
         token: issue.token,
         body: { url: blob.url, pathname: blob.pathname, posterPhotoId: v.poster ? issue.frameIds[frameIndex(i)] ?? null : null },

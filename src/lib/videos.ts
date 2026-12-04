@@ -18,7 +18,23 @@ function blobToken(): string | null {
   return null;
 }
 blobToken();
-export const videosConfigured = () => !!blobToken();
+/**
+ * Newer Blob stores sign in with Vercel's built-in project key (OIDC) instead of a read-write token. Vercel then
+ * sets BLOB_STORE_ID (or <PREFIX>_STORE_ID) and the key arrives on its own, so uploads use presigned links.
+ */
+function blobStoreId(): string | null {
+  if (process.env.BLOB_STORE_ID) return process.env.BLOB_STORE_ID;
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k.endsWith("_STORE_ID") && v?.startsWith("store_")) { process.env.BLOB_STORE_ID = v; return v; }
+  }
+  return null;
+}
+blobStoreId();
+export const videosConfigured = () => !!blobToken() || !!blobStoreId();
+/** "token": the older read-write token. "presigned": the newer project key. */
+export const blobMode = (): "token" | "presigned" => (blobToken() ? "token" : "presigned");
+/** What the browser needs to upload a video, or null when videos are off. */
+export const videoSetup = () => (videosConfigured() ? { access: blobAccess(), mode: blobMode() } : null);
 export const blobAccess = (): "public" | "private" => (process.env.BLOB_ACCESS === "public" ? "public" : "private");
 
 export const MAX_VIDEOS = 2;
@@ -43,6 +59,35 @@ export async function videosOf(issueId: string, accountId: string) {
   const s = await tenantDb(accountId);
   return s<{ id: string; kind: string; content_type: string; size: string; poster_photo_id: string | null }[]>`
     select id, kind, content_type, size, poster_photo_id from videos where issue_id = ${issueId} order by created_at, id`;
+}
+
+type UploadRules = { allowedContentTypes: string[]; maximumSizeInBytes: number; tokenPayload: string };
+/**
+ * Answers a browser's video upload request using whichever kind of Blob key the store has.
+ * `check` runs the same permission checks either way and returns the upload rules.
+ */
+export async function videoUploadResponse(req: Request, body: unknown, check: (pathname: string, clientPayload: string | null) => Promise<UploadRules>) {
+  const client = await import("@vercel/blob/client");
+  if (blobMode() === "token") {
+    return client.handleUpload({
+      body: body as import("@vercel/blob/client").HandleUploadBody, request: req,
+      onBeforeGenerateToken: async (pathname, clientPayload) => ({ ...(await check(pathname, clientPayload)), addRandomSuffix: true }),
+    });
+  }
+  const { issueSignedToken } = await import("@vercel/blob");
+  return client.handleUploadPresigned({
+    body: body as import("@vercel/blob/client").HandleUploadPresignedBody, request: req,
+    // We don't ask Blob to call us back after an upload, so no real key is needed to check its signature.
+    webhookPublicKey: process.env.BLOB_WEBHOOK_PUBLIC_KEY || "unused",
+    getSignedToken: async (pathname, clientPayload) => {
+      const rules = await check(pathname, clientPayload);
+      const token = await issueSignedToken({
+        pathname, operations: ["put"], validUntil: Date.now() + 60 * 60 * 1000,
+        allowedContentTypes: rules.allowedContentTypes, maximumSizeInBytes: rules.maximumSizeInBytes,
+      });
+      return { token, urlOptions: { allowedContentTypes: rules.allowedContentTypes, maximumSizeInBytes: rules.maximumSizeInBytes, addRandomSuffix: true } };
+    },
+  });
 }
 
 /** Best-effort removal of stored video files (used when a property is deleted). */

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
 import StaffGate, { type Me, type Services } from "@/components/StaffGate";
 import { api, ago, shrinkPhoto } from "@/components/client";
 import { CATEGORIES } from "@/lib/categories";
@@ -221,12 +221,17 @@ function TaskRow({ t, cleanId, running, videos, reload }: { t: Task; cleanId: st
     try {
       if (file.type.startsWith("video/")) {
         const ext = (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
-        const access = (await api<{ videos?: { access: "public" | "private" } }>(`/api/cleaning/video-access`).catch(() => ({ videos: { access: "private" as const } }))).videos?.access ?? "private";
+        const setup = (await api<{ videos?: { access: "public" | "private"; mode?: "token" | "presigned" } | null }>(`/api/cleaning/video-access`).catch(() => ({ videos: null }))).videos;
+        const access = setup?.access ?? "private";
         setBusy("Uploading video…");
-        const blob = await upload(`cleans/${cleanId}/${t.id}.${ext}`, file, {
-          access, handleUploadUrl: "/api/uploads/clean-video", clientPayload: JSON.stringify({ cleanId }), multipart: file.size > 20 * 1024 * 1024,
-          onUploadProgress: ({ percentage }) => setBusy(`Uploading video… ${Math.round(percentage)}%`),
-        });
+        const opts = {
+          access, handleUploadUrl: "/api/uploads/clean-video", clientPayload: JSON.stringify({ cleanId }),
+          onUploadProgress: ({ percentage }: { percentage: number }) => setBusy(`Uploading video… ${Math.round(percentage)}%`),
+        };
+        const path = `cleans/${cleanId}/${t.id}.${ext}`;
+        const blob = setup?.mode === "presigned"
+          ? await uploadPresigned(path, file, opts)
+          : await upload(path, file, { ...opts, multipart: file.size > 20 * 1024 * 1024 });
         await api(`/api/cleaning/cleans/${cleanId}/media`, { body: { url: blob.url, pathname: blob.pathname, taskId: t.id, stage } });
       } else {
         setBusy("Uploading photo…");

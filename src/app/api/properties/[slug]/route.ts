@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { handle, json, bad } from "@/lib/http";
-import { blobAccess, videosConfigured } from "@/lib/videos";
+import { videoSetup } from "@/lib/videos";
 import { requireReportingOpen } from "@/lib/billing";
 import { accountForRequest } from "@/lib/domains";
 
@@ -16,5 +16,5 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
   await requireReportingOpen(rows[0].account_id);
   const [acct] = await s<{ contact_phone: string | null; emergency_phone: string | null }[]>`select contact_phone, emergency_phone from accounts where id = ${rows[0].account_id}`;
   const { account_id: _a, ...property } = rows[0];
-  return json({ property, contact: { phone: acct?.contact_phone || null, emergency: acct?.emergency_phone || null }, videos: videosConfigured() ? { access: blobAccess() } : null });
+  return json({ property, contact: { phone: acct?.contact_phone || null, emergency: acct?.emergency_phone || null }, videos: videoSetup() });
 });
