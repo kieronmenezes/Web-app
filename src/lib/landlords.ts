@@ -363,3 +363,39 @@ export async function monthlyStatements(accountId: string) {
     } catch (e) { console.error("statement failed", l.id, e); }
   }
 }
+
+/* ---------- insights ---------- */
+
+export type InsightMonth = { month: string; gross: number; fee: number; net: number; stays: number; nights: number; missing: number; final: boolean };
+
+/**
+ * A landlord's earnings by month for one calendar year: sent statements where there is one (what they were told),
+ * otherwise worked out live from the bookings, the same way a statement is. Months after this one are left out.
+ */
+export async function landlordInsights(l: Landlord, year: number) {
+  const homes = await homesOf(l.id);
+  const cur = thisMonth();
+  const sent = new Map((await issuedStatements(l.id)).map((x) => [x.month, x.data]));
+  const stays = (await staysAt(l.account_id, homes, `${year}-01-01`, `${year + 1}-01-01`, l.currency)).filter((x) => x.kind === "booking");
+  const pct = Number(l.fee_percent);
+  const months: InsightMonth[] = [];
+  for (let m = 1; m <= 12; m++) {
+    const month = `${year}-${String(m).padStart(2, "0")}`;
+    if (month > cur) break;
+    const st = sent.get(month);
+    if (st) { months.push({ month, gross: st.gross, fee: st.fee, net: st.net, stays: st.lines.length, nights: st.nights, missing: st.missing, final: true }); continue; }
+    const mine = stays.filter((x) => x.check_in.startsWith(month));
+    const fees = mine.map((x) => (x.amount === null ? 0 : Math.round((x.amount * pct) / 100)));
+    const gross = mine.reduce((n, x) => n + (x.amount ?? 0), 0), fee = fees.reduce((a, b) => a + b, 0);
+    months.push({ month, gross, fee, net: gross - fee, stays: mine.length, nights: mine.reduce((n, x) => n + x.nights, 0), missing: mine.filter((x) => x.amount === null).length, final: false });
+  }
+  // Years they can look back on: from their first stay (or when they joined) to now, at most 6.
+  const t = await moneyDb(l.account_id);
+  const [first] = homes.length ? await t<{ y: number | null }[]>`select extract(year from min(check_in))::int as y from bookings where property_id::text = any(${homes.map((h) => h.id)}) and kind = 'booking'` : [{ y: null }];
+  const nowY = Number(cur.slice(0, 4));
+  const startY = Math.max(nowY - 5, Math.min(first?.y ?? nowY, new Date(l.created_at).getUTCFullYear(), nowY));
+  const years = Array.from({ length: nowY - startY + 1 }, (_, i) => nowY - i);
+  const sum = (k: "gross" | "fee" | "net" | "stays" | "nights") => months.reduce((n, x) => n + x[k], 0);
+  return { year, years, currency: l.currency, fee_percent: pct, current: cur, months,
+    totals: { gross: sum("gross"), fee: sum("fee"), net: sum("net"), stays: sum("stays"), nights: sum("nights") } };
+}

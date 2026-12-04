@@ -40,7 +40,11 @@ function SignIn({ onDone }: { onDone: () => void }) {
 function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: string }[]; stays: Stay[] } }) {
   const [sts, setSts] = useState<Sts | null>(null);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
-  useEffect(() => { api<Sts>("/api/landlord/statements").then(setSts).catch(() => {}); }, []);
+  const [ins, setIns] = useState<{ year: number; totals: { net: number; stays: number }; previous: { months: { net: number }[] }; months: unknown[] } | null>(null);
+  useEffect(() => {
+    api<Sts>("/api/landlord/statements").then(setSts).catch(() => {});
+    api<NonNullable<typeof ins>>("/api/landlord/insights").then(setIns).catch(() => {});
+  }, []);
   const now = d.stays.filter((s) => s.when === "now");
   const list = tab === "upcoming" ? d.stays.filter((s) => s.when === "upcoming") : d.stays.filter((s) => s.when === "past").reverse();
   const c = d.me.currency;
@@ -54,6 +58,13 @@ function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: str
         <div className="cl-stat warn"><b>{cash(sts.current.fee, c)}</b><span>Our fee ({d.me.fee_percent}%)</span></div>
         <div className="cl-stat ready"><b>{cash(sts.current.net, c)}</b><span>Your share</span></div>
       </div>}
+
+      {ins && <Link href="/landlord/insights" className="ios-card ll-ins-card">
+        <span className="grow"><span className="label">Insights</span>
+          <b className="big">{cash(ins.totals.net, c)}</b>
+          <span className="muted small">Your share in {ins.year} so far, from {ins.totals.stays} stay{ins.totals.stays === 1 ? "" : "s"}. See every month and compare with last year.</span></span>
+        <span aria-hidden="true">›</span>
+      </Link>}
 
       <section className="ios-card">
         <h3>Staying now</h3>

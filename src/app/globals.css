@@ -2597,3 +2597,41 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .wa-hook ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px }
 .wa-url { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .wa-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: .82rem }
 .ib-info select.v { border: 0; background: none; font: inherit; text-align: right; max-width: 60%; color: var(--accent) }
+
+/* Landlord insights: one series (your share), brand green, recessive grid. */
+.ll-years { align-self: flex-start }
+.ll-ins-stats .cl-stat small { font-size: .8rem; font-weight: 600 }
+.ll-chart { --bar: #1f5c3a; --bar-hi: #0f3d25; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ll-chart { --bar: #8fb87a; --bar-hi: #b5d6a3 } }
+:root[data-theme="dark"] .ll-chart { --bar: #8fb87a; --bar-hi: #b5d6a3 }
+.ll-chart-plot { position: relative; height: 220px; margin: 18px 0 0 52px }
+.ll-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); height: 0 }
+.ll-grid span { position: absolute; right: calc(100% + 8px); top: -9px; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.ll-bars { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(12, 1fr) }
+.ll-bar { all: unset; position: relative; display: flex; align-items: flex-end; justify-content: center; height: 100%; cursor: pointer }
+.ll-bar:disabled { cursor: default }
+.ll-bar-fill { width: min(60%, 34px); background: var(--bar); border-radius: 4px 4px 0 0; transition: background .15s }
+.ll-bar.on .ll-bar-fill, .ll-bar:focus-visible .ll-bar-fill { background: var(--bar-hi) }
+.ll-bar:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; border-radius: 6px }
+.ll-bar.future::after { content: ""; position: absolute; bottom: 0; width: min(60%, 34px); height: 3px; border-radius: 2px; background: var(--line) }
+.ll-bar-lbl { font-style: normal; font-size: .74rem; font-weight: 700; color: var(--ink); white-space: nowrap; pointer-events: none }
+.ll-bar:has(.ll-bar-lbl) { flex-direction: column; justify-content: flex-end; gap: 4px }
+.ll-tip { position: absolute; top: -10px; transform: translateX(-50%); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.14); padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; font-size: .8rem; white-space: nowrap; pointer-events: none; z-index: 2 }
+.ll-tip > b { font-size: .84rem }
+.ll-months { display: grid; grid-template-columns: repeat(12, 1fr); margin-left: 52px; text-align: center; font-size: .76rem; color: var(--muted) }
+.ll-months .now { color: var(--ink); font-weight: 700 }
+.ll-months i { font-style: normal }
+@media (max-width: 560px) { .ll-months i { display: none } .ll-chart-plot { margin-left: 44px } .ll-months { margin-left: 44px } }
+.ios-card.ll-ins-card { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; text-decoration: none; color: inherit; text-align: left }
+.ll-ins-card > span[aria-hidden] { font-size: 1.6rem; color: var(--muted) }
+.ll-ins-card .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1 }
+.ll-ins-card b.big { font-size: 1.7rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums }
+.ll-ins-card:hover { box-shadow: 0 0 0 2px var(--line), var(--ios-shadow) }
+.ll-ins-table { display: flex; flex-direction: column }
+.ll-ins-row { display: grid; grid-template-columns: 1.6fr .6fr 1fr 1fr 1fr; gap: 8px; padding: 10px 4px; border-top: 1px solid var(--line); text-decoration: none; color: inherit; font-variant-numeric: tabular-nums; align-items: baseline }
+.ll-ins-row > span:not(:first-child) { text-align: right }
+.ll-ins-row.head { border-top: 0; font-size: .78rem; color: var(--muted); font-weight: 700 }
+a.ll-ins-row:hover { background: var(--sunk) }
+.ll-ins-row.total { border-top: 2px solid var(--line) }
+@media (max-width: 560px) { .ll-ins-row { grid-template-columns: 1.3fr .5fr 1fr 1fr; font-size: .88rem } .ll-ins-row > span:nth-child(4) { display: none } }
+@media (max-width: 560px) { .ll-ins-stats { grid-template-columns: 1fr } .ll-ins-stats .cl-stat b { font-size: 1.6rem } .ll-nost { display: none } }
