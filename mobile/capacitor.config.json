@@ -4,7 +4,12 @@
   "webDir": "www",
   "server": {
     "url": "https://trustihost.com/app",
-    "allowNavigation": ["trustihost.com", "*.trustihost.com"]
+    "allowNavigation": [
+      "trustihost.com",
+      "*.trustihost.com",
+      "checkout.stripe.com",
+      "connect.stripe.com"
+    ]
   },
   "ios": {
     "appendUserAgent": "TrustiHostApp",
@@ -12,6 +17,12 @@
     "backgroundColor": "#0f3520"
   },
   "plugins": {
-    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
   }
 }

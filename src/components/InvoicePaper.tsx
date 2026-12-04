@@ -5,6 +5,7 @@ export type PaperSender = { business: string; address: string; email: string; ph
 export type PaperInvoice = {
   number: string; status: string; issue_date: string; due_date: string | null; bill_to: string; items?: PaperLine[]; notes: string;
   currency: string; tax_rate: number; subtotal: number; tax: number; total: number; paid_at: string | null; sender: PaperSender | null;
+  card?: boolean; paid_by_card?: boolean;
 };
 
 export const money = (pence: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(pence / 100);
@@ -46,8 +47,10 @@ export default function InvoicePaper({ inv }: { inv: PaperInvoice }) {
         </> : null}
         <div className="inv-total"><span>Total {inv.status === "paid" ? "paid" : "due"}</span><span>{money(inv.total, inv.currency)}</span></div>
       </div>
-      {(s?.payment || inv.notes) && <section className="inv-foot">
-        {s?.payment && <div><span className="inv-k">How to pay</span><span className="inv-pre">{s.payment}</span>{inv.number && <span className="muted small">Please use {inv.number} as the reference.</span>}</div>}
+      {inv.status === "paid" && inv.paid_by_card && inv.paid_at && <p className="inv-card-paid">✓ Paid by card on {dateText(inv.paid_at)}</p>}
+      {(s?.payment || inv.notes || (inv.card && inv.status === "sent")) && <section className="inv-foot">
+        {inv.card && inv.status === "sent" && !s?.payment && <div><span className="inv-k">How to pay</span><span>By card in TrustiHost.</span></div>}
+        {s?.payment && <div><span className="inv-k">How to pay</span>{inv.card && inv.status === "sent" && <span>By card in TrustiHost, or by bank transfer:</span>}<span className="inv-pre">{s.payment}</span>{inv.number && <span className="muted small">Please use {inv.number} as the reference.</span>}</div>}
         {inv.notes && <div><span className="inv-k">Notes</span><span className="inv-pre">{inv.notes}</span></div>}
       </section>}
       {s?.footer && <p className="inv-thanks">{s.footer}</p>}

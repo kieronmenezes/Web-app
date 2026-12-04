@@ -89,6 +89,8 @@ function Details() {
           </div>
         </section>
 
+        <CardPayments />
+
         <section className="ios-card">
           <h3>Tax and numbering</h3>
           <div className="inv-grid">
@@ -111,4 +113,39 @@ function Details() {
       </div>
     </div>
   </>);
+}
+
+type Card = { available: boolean; connected: boolean; ready: boolean; needsMore: boolean };
+
+/** Lets hosts pay this cleaner's invoices by card. The cleaner connects their own Stripe account, so money goes straight to them. */
+function CardPayments() {
+  const [c, setC] = useState<Card | null>(null);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const back = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("card");
+  useEffect(() => { api<Card>("/api/cleaning/invoices/card").then(setC).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { if (back) document.getElementById("card")?.scrollIntoView({ block: "center" }); }, [back, c]);
+  async function start() {
+    setBusy(true); setErr("");
+    try { const r = await api<{ url: string }>("/api/cleaning/invoices/card", { method: "POST" }); window.location.assign(r.url); }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  if (c && !c.available) return null;
+  return (
+    <section className="ios-card" id="card">
+      <h3>Card payments</h3>
+      {!c ? <p className="muted small">{err || "Checking…"}</p> : c.ready ? <>
+        <p className="inv-card-on">✓ Hosts can pay your invoices by card</p>
+        <p className="muted small">Payments go straight into your own Stripe account and on to your bank. Stripe takes its standard card fee from each payment. TrustiHost takes nothing.</p>
+        <a className="ios-act" href="https://dashboard.stripe.com/payments" target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start" }}>Open my Stripe account ↗</a>
+      </> : <>
+        <p className="muted small">{c.connected
+          ? "Stripe needs a few more details before hosts can pay you by card. It usually takes a couple of minutes."
+          : "Let hosts pay your invoices by card in one tap. You get your own free Stripe account, and the money goes straight to your bank. Stripe takes its standard card fee from each payment. TrustiHost takes nothing."}</p>
+        {back && !c.connected && <p className="muted small">Setup wasn&apos;t finished. You can carry on where you left off.</p>}
+        <button type="button" className="ios-btn" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={start}>{busy ? "Opening Stripe…" : c.connected ? "Finish setting up" : "Set up card payments"}</button>
+        <p className="muted small">You&apos;ll add your bank details and confirm who you are on Stripe&apos;s secure page, then come straight back here.</p>
+      </>}
+      {err && c && <p className="callout" role="alert">{err}</p>}
+    </section>
+  );
 }

@@ -3,7 +3,7 @@ import type { PaperInvoice, PaperSender } from "@/components/InvoicePaper";
 
 export type Status = "draft" | "sent" | "paid" | "cancelled";
 export type Line = { d: string; q: number; p: number; clean_id?: string | null };
-export type Invoice = PaperInvoice & { id: string; as: string; status: Status; host: string; cleaner: string; business?: string | null; overdue: boolean; sent_at: string | null; paid_note: string | null; items?: Line[] };
+export type Invoice = PaperInvoice & { id: string; as: string; status: Status; host: string; cleaner: string; business?: string | null; overdue: boolean; sent_at: string | null; paid_note: string | null; items?: Line[]; card?: boolean; paid_by_card?: boolean };
 export type Profile = PaperSender & { tax_rate: number; rate: number; terms: number; prefix: string; currency: string; next_no: number };
 export type Unbilled = { id: string; property: string; day: string };
 

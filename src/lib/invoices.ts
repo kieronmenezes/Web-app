@@ -49,9 +49,15 @@ create table if not exists crew_invoices (
 );
 create index if not exists crew_invoices_account_idx on crew_invoices(account_id, status, created_at desc);
 create index if not exists crew_invoices_cleaner_idx on crew_invoices(cleaner_id, created_at desc);
+-- Card payments: the cleaner's own Stripe account, and the host's card payment for an invoice.
+alter table invoice_profiles add column if not exists stripe_account text;
+alter table invoice_profiles add column if not exists card_ready boolean not null default false;
+alter table crew_invoices add column if not exists pay_session text;
+alter table crew_invoices add column if not exists pay_account text;
+alter table crew_invoices add column if not exists paid_by_card boolean not null default false;
 `;
 let ready: Promise<unknown> | null = null;
-async function idb() {
+export async function idb() {
   const s = await db();
   ready ??= s.unsafe(SCHEMA).catch((e) => { ready = null; throw e; });
   await ready;
@@ -138,9 +144,11 @@ type Row = {
   issue_date: string; due_date: string | null; bill_to: string; sender: Sender | null; items: Line[]; clean_ids: string[]; notes: string;
   currency: Currency; tax_rate: string; subtotal: string; tax: string; total: string;
   sent_at: Date | null; paid_at: Date | null; paid_note: string | null; created_at: Date;
+  pay_session: string | null; pay_account: string | null; paid_by_card: boolean;
 };
-const COLS = (s: Awaited<ReturnType<typeof idb>>) => s`id, account_id, cleaner_id, number, status, to_char(issue_date, 'YYYY-MM-DD') as issue_date, to_char(due_date, 'YYYY-MM-DD') as due_date,
-  bill_to, sender, items, clean_ids, notes, currency, tax_rate, subtotal, tax, total, sent_at, paid_at, paid_note, created_at`;
+export type InvoiceRow = Row;
+export const COLS = (s: Awaited<ReturnType<typeof idb>>) => s`id, account_id, cleaner_id, number, status, to_char(issue_date, 'YYYY-MM-DD') as issue_date, to_char(due_date, 'YYYY-MM-DD') as due_date,
+  bill_to, sender, items, clean_ids, notes, currency, tax_rate, subtotal, tax, total, sent_at, paid_at, paid_note, created_at, pay_session, pay_account, paid_by_card`;
 
 function shape(r: Row, names: { host: Map<string, string>; cleaner: Map<string, string> }, sender?: Sender) {
   return {
@@ -151,6 +159,8 @@ function shape(r: Row, names: { host: Map<string, string>; cleaner: Map<string, 
     host: names.host.get(r.account_id) ?? "", cleaner: names.cleaner.get(r.cleaner_id) ?? "",
     overdue: r.status === "sent" && !!r.due_date && r.due_date < new Date().toISOString().slice(0, 10),
     sender: r.sender ?? sender ?? null,
+    paid_by_card: r.paid_by_card,
+    card: false, // filled in for the host: can this invoice be paid by card?
   };
 }
 export type Invoice = ReturnType<typeof shape>;
@@ -170,6 +180,10 @@ export async function listInvoices(me: Staff) {
     ? await s<Row[]>`select ${COLS(s)} from crew_invoices where cleaner_id = any(${loginsOf(me)}) order by created_at desc limit 300`
     : isHostSide(me) ? await s<Row[]>`select ${COLS(s)} from crew_invoices where account_id = ${me.account_id} and status <> 'draft' order by coalesce(sent_at, created_at) desc limit 300`
     : bad("Only cleaners and hosts can see invoices.", 403);
+  if (rows.some((r) => r.status === "sent" && r.pay_session)) {
+    const { confirmPending } = await import("./invoice-card");
+    if (await confirmPending(rows)) return listInvoices(me);
+  }
   const n = await names(rows);
   // The list doesn't need the logos.
   return rows.map((r) => { const x = shape(r, n); return { ...x, sender: null, items: undefined, business: r.sender?.business ?? null }; });
@@ -308,12 +322,14 @@ export async function cleanerAction(me: Staff, id: string, b: Fields & { action?
   }
   if (action === "unsend") {
     if (row.status !== "sent") bad("Only a sent, unpaid invoice can be taken back.", 409);
-    await s`update crew_invoices set status = 'draft', sender = null, sent_at = null, updated_at = now() where id = ${id}`;
+    await stopCardPayment(row);
+    await s`update crew_invoices set status = 'draft', sender = null, sent_at = null, pay_session = null, pay_account = null, updated_at = now() where id = ${id} and status = 'sent'`;
     return;
   }
   if (action === "cancel") {
     if (row.status !== "sent") bad("Only a sent, unpaid invoice can be cancelled.", 409);
-    await s`update crew_invoices set status = 'cancelled', clean_ids = '{}', updated_at = now() where id = ${id}`;
+    await stopCardPayment(row);
+    await s`update crew_invoices set status = 'cancelled', clean_ids = '{}', pay_session = null, pay_account = null, updated_at = now() where id = ${id} and status = 'sent'`;
     return;
   }
   bad("Unknown action.");
@@ -355,6 +371,7 @@ export async function hostAction(me: Staff, id: string, b: { action?: unknown; n
     if (row.status !== "sent") bad(row.status === "paid" ? "This invoice is already marked as paid." : "This invoice can't be marked as paid.", 409);
     const date = typeof b.date === "string" && ISO.test(b.date) ? b.date : null;
     const note = str(b.note, 200, "Note", false) || null;
+    await stopCardPayment(row); // paid another way, so close any card payment page that's still open
     await s`update crew_invoices set status = 'paid', paid_at = ${date ? s`(${date}::date + time '12:00') at time zone 'Europe/London'` : s`now()`}, paid_note = ${note}, paid_by = ${me.id}, updated_at = now()
       where id = ${id} and status = 'sent'`;
     const host = (await getAccount(row.account_id))?.name ?? "Your host";
@@ -367,10 +384,21 @@ export async function hostAction(me: Staff, id: string, b: { action?: unknown; n
   }
   if (b.action === "unpaid") {
     if (row.status !== "paid") bad("This invoice isn't marked as paid.", 409);
+    if (row.paid_by_card) bad("This invoice was paid by card, so it stays paid. If it needs a refund, ask the cleaner to refund it from their Stripe account.", 409);
     await s`update crew_invoices set status = 'sent', paid_at = null, paid_note = null, paid_by = null, updated_at = now() where id = ${id}`;
     return;
   }
   bad("Unknown action.");
+}
+
+/**
+ * Closes a card payment page that's still open for this invoice, so it can't be paid twice.
+ * If the card payment already went through, the invoice is marked paid and the change is refused.
+ */
+async function stopCardPayment(row: Row) {
+  if (!row.pay_session) return;
+  const { closeCardPayment } = await import("./invoice-card");
+  if (await closeCardPayment(row)) bad("This invoice has just been paid by card. Refresh the page.", 409);
 }
 
 /** Invoices waiting for this host to pay (for the menu badge). */

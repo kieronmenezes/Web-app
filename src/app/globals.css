@@ -2476,6 +2476,9 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .inv-colour-own { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; font-weight: 600; color: var(--muted); cursor: pointer }
 .inv-colour-own input { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer }
 
+.inv-card-on { margin: 0; font-weight: 700; color: #0f5b27 }
+.inv-card-paid { margin: -8px 0 0; align-self: flex-end; font-weight: 700; color: #0f5b27 }
+
 /* The invoice itself */
 .inv-paper { --inv: #1f5c3a; position: relative; background: #fff; color: #1c1c1e; border-radius: 6px; box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px rgb(0 0 0 / .08);
   padding: 40px; display: flex; flex-direction: column; gap: 26px; overflow: hidden; font: 400 .92rem/1.45 var(--ios-font, system-ui); border-top: 8px solid var(--inv) }
