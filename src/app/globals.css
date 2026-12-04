@@ -964,18 +964,20 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .ax-hero .ax-link, .ax-final .ax-link, .ax-dark .ax-link { color: var(--ax-gold) }
 
 /* Hero */
-.ax-hero { position: relative; overflow: hidden; color: #f5f5f7; padding: clamp(64px, 10vw, 120px) 0 0;
-  background: radial-gradient(80% 60% at 50% 0%, #1f5634 0%, #0b2a17 42%, #030a06 100%) }
-.ax-hero::before { content: ""; position: absolute; left: 50%; top: 36%; width: min(1100px, 140vw); aspect-ratio: 2; transform: translateX(-50%); background: radial-gradient(closest-side, rgb(212 180 106 / .22), transparent 70%); pointer-events: none; filter: blur(10px) }
+.ax-hero { position: relative; overflow: hidden; color: var(--ax-ink); padding: clamp(64px, 10vw, 120px) 0 0; background: #fff }
+.ax-hero::before { content: ""; position: absolute; left: 50%; top: 36%; width: min(1100px, 140vw); aspect-ratio: 2; transform: translateX(-50%); background: radial-gradient(closest-side, rgb(212 180 106 / .12), transparent 70%); pointer-events: none; filter: blur(10px) }
 .ax-hero .ax-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px }
-.ax-hero-eye { font-size: 1.15rem; font-weight: 600; color: rgb(245 245 247 / .85); animation: ax-rise 1s var(--ax-ease) both }
-.ax-hero h1 { font-size: clamp(3.4rem, 12vw, 8.5rem); line-height: .95; font-weight: 700; letter-spacing: -.045em; color: #fff; animation: ax-rise 1.1s var(--ax-ease) .08s both }
-.ax-hero p { font-size: clamp(1.1rem, 2.4vw, 1.45rem); line-height: 1.45; color: rgb(245 245 247 / .72); max-width: 680px; animation: ax-rise 1.1s var(--ax-ease) .16s both }
+.ax-hero-eye { font-size: 1.15rem; font-weight: 600; color: var(--ax-muted); animation: ax-rise 1s var(--ax-ease) both }
+.ax-hero h1 { font-size: clamp(3.4rem, 12vw, 8.5rem); line-height: .95; font-weight: 700; letter-spacing: -.045em; color: var(--ax-ink); animation: ax-rise 1.1s var(--ax-ease) .08s both }
+.ax-hero p { font-size: clamp(1.1rem, 2.4vw, 1.45rem); line-height: 1.45; color: var(--ax-muted); max-width: 680px; animation: ax-rise 1.1s var(--ax-ease) .16s both }
 .ax-hero .ax-ctas { animation: ax-rise 1.1s var(--ax-ease) .24s both }
 .ax-hero-stage { position: relative; width: min(1060px, 100% - 40px); margin: clamp(48px, 7vw, 80px) auto 0; padding-bottom: 40px;
   transform: perspective(1600px) rotateX(calc((1 - var(--p, 1)) * 14deg)) scale(calc(.9 + var(--p, 1) * .1)); transform-origin: 50% 0; transition: transform .1s linear; animation: ax-rise 1.3s var(--ax-ease) .3s both }
 .sx-phone.ax-hero-phone { position: absolute; right: -28px; bottom: -6px; width: clamp(150px, 19vw, 220px); z-index: 2 }
-.ax-works { position: relative; display: flex; align-items: center; gap: 18px; width: min(900px, 100% - 40px); margin: 0 auto; padding: 26px 0 34px; color: rgb(245 245 247 / .5); font-size: .9rem }
+.ax-works { position: relative; display: flex; align-items: center; gap: 18px; width: min(900px, 100% - 40px); margin: 0 auto; padding: 26px 0 34px; color: var(--ax-muted); font-size: .9rem }
+.ax-hero .ax-grad.gold { background-image: linear-gradient(100deg, #d9b45c 0%, #b8923e 45%, #8a6623 100%) }
+.ax-hero .ax-link { color: #8a6623 }
+.ax-hero .marquee-item { color: var(--ax-ink) }
 @keyframes ax-rise { from { opacity: 0; transform: translateY(28px) } to { opacity: 1; transform: none } }
 
 /* Mac window */
