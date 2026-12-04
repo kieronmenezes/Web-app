@@ -11,7 +11,7 @@ export default function InvoicesPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="col ios cl"><Invoices me={me} /></div></main>}</StaffGate>;
 }
 
-type Data = { side: "cleaner" | "host"; invoices: Invoice[]; hosts?: { as: string; host: string }[]; ready?: boolean };
+type Data = { side: "cleaner" | "host"; invoices: Invoice[]; hosts?: { as: string; host: string }[]; ready?: boolean; card?: boolean };
 type Filter = "all" | Status;
 
 function Invoices({ me }: { me: Me }) {
@@ -67,6 +67,11 @@ function Invoices({ me }: { me: Me }) {
     {!host && !data.ready && <Link href="/cleaning/invoices/details" className="inv-setup">
       <span className="inv-setup-ic" aria-hidden="true">✦</span>
       <span className="grow"><b>Make your invoices look like yours</b><span className="muted small">Add your logo, colour and bank details once. Every invoice uses them.</span></span>
+      <span className="cl-go">Set up</span>
+    </Link>}
+    {!host && data.ready && !data.card && <Link href="/cleaning/invoices/details#card" className="inv-setup">
+      <span className="inv-setup-ic" aria-hidden="true">£</span>
+      <span className="grow"><b>Let hosts pay you by card</b><span className="muted small">Connect your own Stripe account. Hosts pay in one tap and the money goes straight to your bank.</span></span>
       <span className="cl-go">Set up</span>
     </Link>}
     {err && <p className="callout">{err}</p>}
