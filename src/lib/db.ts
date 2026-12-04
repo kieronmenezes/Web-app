@@ -261,6 +261,11 @@ alter table technicians add column if not exists own_jobs_only boolean not null 
 
 -- Monthly (no commitment) or annual billing.
 alter table accounts add column if not exists billing_interval text not null default 'month';
+-- Each host's own Twilio WhatsApp connection (the auth token is stored encrypted).
+alter table accounts add column if not exists wa_sid text;
+alter table accounts add column if not exists wa_token_enc text;
+alter table accounts add column if not exists wa_number text;
+create unique index if not exists accounts_wa_number_idx on accounts(wa_number) where wa_number is not null;
 
 -- Short stay code guests can type instead of scanning the QR code (e.g. K7PM).
 create or replace function th_code() returns text language sql volatile as $f$

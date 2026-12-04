@@ -10,7 +10,7 @@ import PushPrompt, { IPhoneSteps } from "@/components/PushPrompt";
 type Item = { id: string; kind: string; title: string; body: string; url: string; read: boolean; at: string; host: string | null };
 type Pref = { key: string; label: string; app: boolean; browser: boolean; text: boolean };
 
-const ICON: Record<string, string> = { crew_message: "💬", host_message: "💬", clean_needed: "🧹", clean_update: "🧹", clean_done: "✅", daily_summary: "☀️" };
+const ICON: Record<string, string> = { whatsapp_message: "🟢", crew_message: "💬", host_message: "💬", clean_needed: "🧹", clean_update: "🧹", clean_done: "✅", daily_summary: "☀️" };
 const when = (t: string) => {
   const d = new Date(t), mins = Math.round((Date.now() - d.getTime()) / 60000);
   if (mins < 1) return "Just now"; if (mins < 60) return `${mins} min ago`;

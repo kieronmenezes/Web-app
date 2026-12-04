@@ -12,7 +12,7 @@ export type Account = {
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
   hostawayConnected: boolean; hostawayAccountId: string | null; textAlertsOnly: boolean; address: string | null;
 };
-export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; inbox?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
+export type Services = { ai: boolean; alerts: boolean; hostaway: boolean; videos?: boolean; inbox?: boolean; whatsapp?: boolean; hostawayCheck?: { found: string[]; missing: string[] } };
 type MeResp = { me: Me | null; needsSetup: boolean; setupNeedsCode: boolean; account?: Account; wrongAddress?: string | null; services?: Services; hostawayCheck?: { found: string[]; missing: string[] } };
 
 /** Shows sign-in (or first-run setup) until a team member is signed in, then renders the page. */

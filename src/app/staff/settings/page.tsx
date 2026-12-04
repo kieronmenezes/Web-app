@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
+import WhatsAppConnect from "@/components/WhatsAppConnect";
 
 type Settings = {
   name: string; subdomain: string | null; contactPhone: string; emergencyPhone: string; alertMode: "all" | "escalated";
@@ -9,7 +10,7 @@ type Settings = {
 };
 
 export default function SettingsPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="col"><SettingsForm me={me} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, _s, _a, refresh) => <main className="wrap"><div className="col" style={{ gap: 18 }}><SettingsForm me={me} />{me.is_admin && <div id="whatsapp"><WhatsAppConnect onChange={refresh} /></div>}</div></main>}</StaffGate>;
 }
 
 function SettingsForm({ me }: { me: Me }) {

@@ -2565,3 +2565,26 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .ll-edit.missing input.amt { border-color: #ff9f0a; background: #fff8ec }
 @media (max-width: 600px) { .ll-edit { grid-template-columns: 1fr 110px } .ll-edit .gname { grid-column: 1 / -1 } }
 @media print { .ll-top, .ll-page > :not(.st-paper):not(.st-print) { display: none !important } .ll-page { padding: 0 } }
+
+/* ---------- WhatsApp Inbox ---------- */
+.wa-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #25d366; margin-right: 6px; vertical-align: middle }
+.wa .ib-head h1 { flex: 1 }
+.wa-new { padding: 7px 14px; font-size: .88rem }
+.wa-av { background: linear-gradient(160deg, #3ddc84, #128c7e) !important; color: #fff !important }
+.wa-big { background: linear-gradient(160deg, #3ddc84, #128c7e); width: 64px; height: 64px; display: inline-grid; place-items: center; color: #fff; font-size: 2rem; border-radius: 18px }
+.wa-tag { color: #128c7e; font-weight: 700 }
+.wa .bub.me { background: #0b6b5d }
+.wa .bub.me.wa-failed { background: #8a2b2b }
+.wa-send { background: #128c7e !important }
+.wa-tick { letter-spacing: -3px; margin-left: 3px } .wa-tick.read { color: #8fd3ff }
+.wa-err { display: block; margin-top: 6px; font-size: .78rem; color: #ffd9d9 }
+.wa-video, .wa-audio { max-width: 260px; border-radius: 12px; display: block; margin-bottom: 6px }
+.wa-tpl { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 }
+.wa-tpl select, .wa-newchat select { width: 100% }
+.wa-preview { align-self: flex-start; max-width: 100%; white-space: pre-wrap; background: #0b6b5d; color: #fff }
+.wa-newchat { display: flex; flex-direction: column; gap: 14px; padding: 18px; overflow-y: auto }
+.wa-connect h3 { display: flex; align-items: center }
+.wa-hook { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 14px; border-radius: 14px; background: #eefbf3; border: 1px solid #c4ecd3 }
+.wa-hook ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px }
+.wa-url { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .wa-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: .82rem }
+.ib-info select.v { border: 0; background: none; font: inherit; text-align: right; max-width: 60%; color: var(--accent) }

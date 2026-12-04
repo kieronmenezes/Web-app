@@ -13,6 +13,7 @@ import { e164 } from "./phone";
 export const KINDS = {
   // hosts
   crew_message: { label: "A cleaner messages you", side: "host", text: true },
+  whatsapp_message: { label: "A guest messages you on WhatsApp", side: "host", text: false },
   clean_needed: { label: "A clean needs a cleaner", side: "host", text: true },
   clean_done: { label: "A clean is finished (guest ready)", side: "host", text: true },
   invoice_received: { label: "A cleaner sends you an invoice", side: "host", text: true },
@@ -27,7 +28,7 @@ export type Kind = keyof typeof KINDS;
 export type Channel = "app" | "browser" | "text";
 export type Prefs = Record<Kind, Record<Channel, boolean>>;
 /** Messages only get one text until the person catches up, so a chatty conversation doesn't flood their phone. */
-const ONE_TEXT_UNTIL_READ: Kind[] = ["crew_message", "host_message"];
+const ONE_TEXT_UNTIL_READ: Kind[] = ["crew_message", "host_message", "whatsapp_message"];
 
 const SCHEMA = `
 create table if not exists notifications (

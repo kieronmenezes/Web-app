@@ -32,6 +32,7 @@ const X: Record<string, React.ReactNode> = {
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
+  whatsapp: <><path d="M4.2 19.8 5.3 16A8.5 8.5 0 1 1 8.4 19z" /><path d="M9.2 8.6c0 3.3 2.9 6.2 6.2 6.2l.9-1.6-1.9-.9-.8.9a4.4 4.4 0 0 1-2.8-2.8l.9-.8-.9-1.9z" /></>,
   chat: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H10l-4.5 3.5V17H4.5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" />,
   phone: <><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
@@ -88,6 +89,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   const items: Item[] = [
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     p("inbox", { badge: "inbox" }),
+    ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
     { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),

@@ -6,6 +6,7 @@ import { requireInbox, inboxDb } from "@/lib/inbox";
 import { cdb } from "@/lib/connect";
 import { unreadFor } from "@/lib/crew-messages";
 import { unreadCount } from "@/lib/notifications";
+import { unreadWhatsApp } from "@/lib/whatsapp";
 import { unpaidFor } from "@/lib/invoices";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export const GET = handle(async () => {
   await Promise.all([
     safe("crew", async () => (me.maintenance_only ? 0 : unreadFor(me))),
     safe("invoices", async () => (me.maintenance_only ? 0 : unpaidFor(me))),
+    safe("whatsapp", async () => (me.cleaning_only || me.maintenance_only ? 0 : unreadWhatsApp(me.account_id))),
     safe("alerts", () => unreadCount(me.links?.length ? me.links : [me.id])),
     safe("maintenance", async () => {
       if (me.cleaning_only) return 0;

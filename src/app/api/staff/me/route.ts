@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { currentStaff } from "@/lib/auth";
+import { waConnected } from "@/lib/whatsapp";
 import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
 import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
@@ -35,6 +36,7 @@ export const GET = handle(async (req: Request) => {
       hostaway: hostawayConfigured(a),
       videos: videosConfigured(),
       inbox: !me.cleaning_only && inboxEnabled(a),
+      whatsapp: !me.cleaning_only && !me.maintenance_only && waConnected(a),
     } : undefined,
     wrongAddress: me && raw ? await (async () => { const here = await accountForRequest(req); return here && here.id !== raw.id ? here.name : null; })() : null,
     hostawayCheck: me?.is_admin && a?.is_owner && !hostawayConfigured(a) ? hostawayDiagnosis() : undefined,

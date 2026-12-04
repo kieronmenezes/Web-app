@@ -12,7 +12,7 @@ export const SOLUTIONS: Solution[] = [
     icon: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" /> },
   { key: "telephone", name: "AI Telephone", live: false, text: "An AI receptionist that answers guest calls day and night.",
     icon: <path d="M5 3.5h3l1.5 4-2 1.3a11 11 0 0 0 5.7 5.7l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 3 5.7a2 2 0 0 1 2-2.2z" /> },
-  { key: "whatsapp", name: "WhatsApp", live: false, text: "Message guests and your team on WhatsApp, straight from TrustiHost.",
+  { key: "whatsapp", name: "WhatsApp", live: true, text: "Message guests and your team on WhatsApp, straight from TrustiHost.",
     icon: <path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z" /> },
   { key: "pricing", name: "Dynamic Pricing", live: false, href: "/dynamic-pricing", text: "Nightly prices that follow demand, seasons and local events.",
     icon: <><path d="M4 20v-3M8 20v-6M12 20v-5M16 20v-8M20 20V9" /><path d="m4 12 5-4 4 3 7-6M16 5h4v4" /></> },
