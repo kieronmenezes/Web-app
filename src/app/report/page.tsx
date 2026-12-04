@@ -91,7 +91,8 @@ export default function ReportHome() {
   async function tryCode(code: string) {
     setCodeBusy(true); setCodeMsg("");
     try {
-      const d = await api<{ properties: Prop[] }>(`/api/properties?code=${code}`);
+      const d = await api<{ properties: Prop[]; building?: { name: string; slug: string } | null }>(`/api/properties?code=${code}`);
+      if (d.building) { setCodeMsg(`Found it: ${d.building.name}`); router.push(`/b/${d.building.slug}`); return; }
       if (d.properties[0]) { setCodeMsg(`Found it: ${d.properties[0].name}`); router.push(`/p/${d.properties[0].slug}`); return; }
       setCodeMsg("That code doesn't match a property. Check it on the sign or in your check-in message.");
       setCodeKey((k) => k + 1);

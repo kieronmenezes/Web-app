@@ -289,6 +289,16 @@ alter table properties alter column code set default th_code();
 -- Rooms carry the building they're in, so they can be grouped and added in bulk (Room 101-110).
 alter table properties add column if not exists kind text not null default 'property';
 alter table properties add column if not exists building text not null default '';
+-- One QR code and stay code per building, for hosts who let rooms: guests scan it, then tap their room.
+create table if not exists buildings (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  name text not null,
+  slug text not null unique,
+  code text not null unique default th_code(),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists buildings_account_name_idx on buildings(account_id, lower(name));
 
 -- Guests who gave a mobile number: their texts in reply go to their latest report.
 create table if not exists guest_threads (

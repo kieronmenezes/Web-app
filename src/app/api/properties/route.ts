@@ -26,7 +26,11 @@ export const GET = handle(async (req: Request) => {
     const code = (params.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!CODE.test(code)) return json({ properties: [] });
     const rows = await s`select p.name, p.slug, p.city from properties p join accounts a on a.id = p.account_id where ${scope} and p.code = ${code} limit 1`;
-    return json({ properties: rows });
+    if (rows.length) return json({ properties: rows });
+    // A building's code: the guest then picks their room.
+    const [b] = await s<{ name: string; slug: string }[]>`select b.name, b.slug from buildings b join accounts a on a.id = b.account_id
+      where b.code = ${code} and (a.is_owner or a.plan_status = any(${USABLE})) and ${here ? s`b.account_id = ${here.id}` : s`true`} limit 1`;
+    return json({ properties: [], building: b ?? null });
   }
 
   if (params.get("cities")) {

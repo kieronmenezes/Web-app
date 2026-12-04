@@ -55,6 +55,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const [syncMsg, setSyncMsg] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
+  const [bqr, setBqr] = useState<{ name: string; slug: string; code: string; rooms: number }[]>([]);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
@@ -62,6 +63,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const load = useCallback(() => api<{ properties: Prop[]; repeats: Repeat[] }>("/api/staff/properties")
     .then((d) => { setList(d.properties); setRepeats(d.repeats); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (kind === "room") api<{ buildings: { name: string; slug: string; code: string; rooms: number }[] }>("/api/staff/buildings").then((d) => setBqr(d.buildings)).catch(() => {}); }, [kind, list]);
 
   const everything = useMemo(() => list ?? [], [list]);
   const all = useMemo(() => everything.filter((p) => kind === "all" || (p.kind ?? "property") === kind), [everything, kind]);
@@ -123,6 +125,19 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
           : <>It can&apos;t see any Hostaway settings. In Vercel, check they&apos;re saved for <b>Production</b>, then go to Deployments → ⋯ → Redeploy.</>}</p>
       </div>
     )}
+    {kind === "room" && (() => {
+      const bs = building ? bqr.filter((b) => b.name.toLowerCase() === building.toLowerCase()) : bqr;
+      return bs.length > 0 && <section className="panel pp-bqr"><h3>{building ? "One QR code for every room" : "Building QR codes"}</h3>
+        <p className="muted small">Print one sign per building. Guests scan it, tap their room, and report the problem for that room. The Guest maintenance view has them too.</p>
+        {bs.map((b) => <div key={b.slug} className="pp-bqr-row">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/qr/building/${b.slug}`} alt={`QR code for ${b.name}`} width={56} height={56} loading="lazy" />
+          <span className="grow"><b>{b.name}</b><span className="muted small">{b.rooms} room{b.rooms === 1 ? "" : "s"} · Stay code <b className="mono">{b.code}</b></span></span>
+          <a className="btn small" href={`/api/qr/building/${b.slug}?download`}>QR code</a>
+          <a className="btn small" href={`/sign/building/${b.slug}`} target="_blank" rel="noopener">Print sign</a>
+        </div>)}
+      </section>;
+    })()}
     {syncMsg && <p className="callout">{syncMsg}</p>}
     {err && <p className="callout">{err}</p>}
     {repeats.length > 0 && (
