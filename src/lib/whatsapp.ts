@@ -121,7 +121,11 @@ export async function verifiedHook(req: Request, accountId: string, path: string
   };
   if (![...candidates].some((url) => twilioSignatureOk(c.token, url, params, sig))) await fail("signature");
   if (params.AccountSid && params.AccountSid !== c.sid) await fail("wrong_account");
-  await noteHook(accountId, "ok");
+  const to = e164((params.To || "").replace(/^whatsapp:/, ""));
+  if (to && to !== c.number) {
+    console.warn(`WhatsApp number mismatch for account ${accountId}: messages arrive at ${to} but replies are sent from ${c.number}`);
+    await noteHook(accountId, `number:${to}`);
+  } else await noteHook(accountId, "ok");
   return { account: a, creds: c, params };
 }
 
@@ -254,6 +258,7 @@ export function errorText(code: string | number) {
   const c = String(code);
   if (c === "63016") return "Not delivered: it's been more than 24 hours since the guest last wrote, so WhatsApp only allows an approved template.";
   if (c === "63003" || c === "63024") return "Not delivered: this number isn't on WhatsApp.";
+  if (c === "63007") return "Not delivered: Twilio has no WhatsApp sender for the number saved in Settings.";
   if (c === "63018") return "Not delivered: too many messages too fast. Try again shortly.";
   if (c === "63032") return "Not delivered: the guest has blocked messages from this business.";
   return `Not delivered (WhatsApp error ${c}).`;
@@ -274,9 +279,15 @@ async function twilioSend(accountId: string, c: WaCreds, to: string, fields: Rec
   if (!res) throw new HttpError(502, "Couldn't reach Twilio. Your message wasn't sent; try again.");
   const d = await res.json().catch(() => ({})) as { sid?: string; status?: string; code?: number; message?: string };
   if (!res.ok || !d.sid) {
+    console.warn(`WhatsApp send failed for account ${accountId}: Twilio ${res.status} code ${d.code ?? "-"} ${d.message ?? ""}`.trim());
     if (d.code === 63016) throw new HttpError(409, errorText(63016));
-    if (res.status === 401) throw new HttpError(400, "Twilio rejected your WhatsApp settings. Check them in Settings.");
-    throw new HttpError(502, `WhatsApp didn't accept the message${d.message ? `: ${d.message}` : "."}`);
+    if (res.status === 401 || d.code === 20003) throw new HttpError(400, "Twilio didn't accept the Account SID and Auth Token saved in Settings. Re-enter them in Settings → WhatsApp.");
+    if (d.code === 63007 || d.code === 21606 || d.code === 21212 || d.code === 21660)
+      throw new HttpError(400, `Twilio can't send WhatsApp messages from ${c.number}, the number saved in Settings. Make sure it's exactly your WhatsApp sender's number in Twilio (Messaging → Senders → WhatsApp senders). (Twilio error ${d.code})`);
+    if (d.code === 21211 || d.code === 21614) throw new HttpError(400, `That guest's number isn't a valid WhatsApp number. (Twilio error ${d.code})`);
+    if (d.code === 21610) throw new HttpError(400, "This guest has opted out of your messages (they replied STOP).");
+    if (d.code === 63030 || d.code === 63051 || d.code === 63049) throw new HttpError(400, `Meta paused or limited your WhatsApp business account. Check Twilio → Messaging → Senders → WhatsApp senders. (Twilio error ${d.code})`);
+    throw new HttpError(502, `WhatsApp didn't accept the message${d.message ? `: ${d.message}` : "."}${d.code ? ` (Twilio error ${d.code})` : ""}`);
   }
   return { sid: d.sid, status: d.status || "queued" };
 }

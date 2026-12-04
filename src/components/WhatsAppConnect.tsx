@@ -8,6 +8,7 @@ type Link = { ok: boolean; done: string[]; problem?: string };
 function LastContact({ h }: { h: Status["lastHook"] }) {
   if (!h) return <p className="wa-status warn">⚪ Twilio hasn&apos;t sent TrustiHost any messages yet. Tap <b>Set up Twilio for me</b>, then send your number a WhatsApp message.</p>;
   const at = new Date(h.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (h.result?.startsWith("number:")) return <p className="wa-status bad">🟠 Messages are arriving at <b>{h.result.slice(7)}</b>, but TrustiHost sends replies from the number saved here. Tap <b>Change</b> and enter {h.result.slice(7)} as your WhatsApp business number, or replies won&apos;t send.</p>;
   if (h.result === "ok") return <p className="wa-status ok">🟢 Working. Last message from Twilio: {at}.</p>;
   return <p className="wa-status bad">🔴 Twilio tried to send a message at {at}, but TrustiHost turned it away: {h.result === "wrong_account"
     ? "it came from a different Twilio account than the Account SID saved here. Enter the Account SID and Auth Token of the account your WhatsApp number is in."
