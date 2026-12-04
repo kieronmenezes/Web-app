@@ -1757,7 +1757,8 @@ button.ios-act, label.ios-act { border: 0; cursor: pointer; font-family: inherit
 .as-dot { display: none; position: absolute; top: -8px; left: 9px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #d93b3b; color: #fff; font-size: .62rem; font-weight: 800; place-items: center; box-shadow: 0 0 0 2px var(--side-bg) }
 .as-chev { display: inline-grid; transition: transform .15s; opacity: .7 } .as-group.open .as-chev { transform: rotate(90deg) }
 .as-group-items { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; margin-left: 22px; border-left: 1px solid rgb(255 255 255 / .1) }
-.as-group-items .as-link { font-size: .9rem; padding: 8px 10px; color: var(--side-muted) }
+.as-group-items .as-link { font-size: .9rem; padding: 8px 10px; color: var(--side-muted); white-space: normal; line-height: 1.25 }
+.as-group-items .as-label { overflow: visible }
 .as-group-items .as-link:hover, .as-group-items .as-link[aria-current="page"] { color: #fff }
 .as-foot { position: relative; display: flex; align-items: center; gap: 2px; padding-top: 12px; margin-top: 8px; border-top: 1px solid rgb(255 255 255 / .1); flex-wrap: wrap }
 .as-avatar { width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgb(201 168 92 / .6); background: #f3efe2; color: #0b2a17; font-weight: 800; font-size: .82rem; cursor: pointer; margin-right: 6px; flex: none }

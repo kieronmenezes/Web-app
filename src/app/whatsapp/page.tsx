@@ -64,7 +64,7 @@ function Inbox({ me }: { me: Me }) {
       <aside className="ib-list">
         <div className="ib-head">
           <div className="row" style={{ alignItems: "center" }}>
-            <h1>WhatsApp</h1>
+            <h1>WhatsApp Messages</h1>
             <button className="ios-btn wa-new" onClick={() => { setSelected(null); setStarting(true); }}>+ New chat</button>
           </div>
           <p className="ux-src"><span className="wa-dot" aria-hidden="true" />{data ? data.number : "Connecting…"}</p>

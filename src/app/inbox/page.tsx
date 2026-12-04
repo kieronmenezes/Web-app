@@ -71,7 +71,7 @@ function Inbox({ meName }: { meName: string }) {
       <aside className="ib-list">
         <div className="ib-head">
           <div className="row" style={{ alignItems: "center" }}>
-            <h1>Inbox</h1>
+            <h1>Channel Manager Inbox</h1>
             <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages from Hostaway" title="Get new messages from Hostaway">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
             </button>

@@ -56,7 +56,7 @@ export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
 );
 
 /* ---------- what's in the menu ---------- */
-export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean };
+export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[] };
 export type SubGroup = { title?: string; items: Item[] };
 type Sub = { title: string; action?: { href: string; icon: string; label: string }; groups: SubGroup[] };
 
@@ -88,8 +88,8 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
-    p("inbox", { badge: "inbox" }),
-    ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
+    // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, ... via Hostaway).
+    { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp"), children: inboxItems(me, services) },
     { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
@@ -104,7 +104,14 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
 }
 
-function subPanel(path: string, me: Me): Sub | null {
+function inboxItems(me: Me, services: Services): Item[] {
+  return [
+    ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp Messages", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
+    { href: "/inbox", label: "Channel Manager Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox") },
+  ];
+}
+
+function subPanel(path: string, me: Me, services: Services): Sub | null {
   if (me.cleaning_only || me.maintenance_only) return null;
   const home = path.match(/^\/staff\/properties\/([0-9a-f-]{36})$/i);
   if (home) {
@@ -133,6 +140,7 @@ function subPanel(path: string, me: Me): Sub | null {
       ],
     };
   }
+  if (starts("/inbox", "/whatsapp")(path)) return { title: "Inbox", groups: [{ items: inboxItems(me, services) }] };
   if (starts("/cleaning")(path)) return {
     title: "Cleaning",
     groups: [
@@ -227,7 +235,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   }, []);
   const { items, soon } = useMemo(() => mainItems(me, services), [me, services]);
   const [extra, setExtra] = useState<SubGroup[]>([]);
-  const base = subPanel(path, me);
+  const base = subPanel(path, me, services);
   const sub = base && extra.length ? { ...base, groups: [...base.groups, ...extra] } : base;
   const all = useMemo(() => {
     const extra: Item[] = me.cleaning_only || me.maintenance_only ? [] : [
@@ -239,7 +247,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       ...(me.is_admin ? [{ href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap" }, { href: "/connect?tab=find", label: "Find bookings", icon: "find" }] : []),
     ];
     const seen = new Set<string>();
-    return [...items, ...extra, ...soon].filter((i) => !seen.has(i.href) && seen.add(i.href));
+    return [...items.flatMap((i) => i.children ?? [i]), ...extra, ...soon].filter((i) => !seen.has(i.href) && seen.add(i.href));
   }, [items, soon, me]);
 
   return (
@@ -265,7 +273,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
         <button className="as-search" onClick={() => setSearch(true)} title="Search (Ctrl K)"><Ic n="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
         <Highlight me={me} account={account} path={path} />
         <nav className="as-nav">
-          {items.map((i) => <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
+          {items.map((i) => i.children ? <NavGroup key={i.href} i={i} path={path} counts={counts} /> : <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
           {soon.length > 0 && <SoonGroup items={soon} path={path} />}
         </nav>
         <Foot me={me} account={account} path={path} mini={mini} onSignOut={signOut} />
@@ -313,6 +321,28 @@ function NavLink({ i, path, count, q, n }: { i: Item; path: string; count?: numb
       {i.soon && <em className="as-pill">Soon</em>}
       {count ? <b className="as-count">{count > 99 ? "99+" : count}</b> : n !== undefined ? <span className="as-n">{n}</span> : null}
     </Link>
+  );
+}
+
+/** A menu item that opens into a short list (e.g. Inbox → WhatsApp Messages, Channel Manager Inbox). */
+function NavGroup({ i, path, counts }: { i: Item; path: string; counts: Record<string, number> }) {
+  const kids = i.children ?? [];
+  const inside = kids.some((k) => k.match?.(path, new URLSearchParams()));
+  const key = `th_menu_${i.label.toLowerCase()}`;
+  const [open, setOpen] = useState(inside);
+  useEffect(() => { if (inside) setOpen(true); else try { if (localStorage.getItem(key) === "1") setOpen(true); } catch { /* private mode */ } }, [inside, key]);
+  const flip = () => setOpen((o) => { try { localStorage.setItem(key, o ? "0" : "1"); } catch { /* ignore */ } return !o; });
+  const total = kids.reduce((n, k) => n + (k.badge && !k.soon ? counts[k.badge] ?? 0 : 0), 0);
+  return (
+    <div className={`as-group${open ? " open" : ""}`}>
+      <button className="as-link" onClick={flip} aria-expanded={open} title={i.label} aria-current={inside && !open ? "page" : undefined}>
+        <span className="as-ico"><Ic n={i.icon} />{total && !open ? <b className="as-dot">{total > 99 ? "99+" : total}</b> : null}</span>
+        <span className="as-label">{i.label}</span>
+        {total && !open ? <b className="as-count">{total > 99 ? "99+" : total}</b> : null}
+        <span className="as-chev"><Ic n="chev" s={16} /></span>
+      </button>
+      {open && <div className="as-group-items">{kids.map((k) => <NavLink key={k.href} i={k} path={path} count={k.badge && !k.soon ? counts[k.badge] : undefined} />)}</div>}
+    </div>
   );
 }
 
