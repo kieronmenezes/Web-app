@@ -1,6 +1,8 @@
 /**
  * TrustiHost packages. Change prices or contents here; everything else (website, sign-up, billing, owner dashboard) follows.
- * Prices are per listing shown to guests, per month, in pence.
+ * Prices are per listing shown to guests, per month, in pence. Set in line with similar tools
+ * (Hostfully, Guesty Lite, Hospitable, Hostaway: roughly £10–£40 per listing a month).
+ * Hosts keep the price they signed up at (accounts.price_pence), so changes here only affect new sign-ups.
  */
 import type { PortalKey } from "./portals";
 
@@ -8,15 +10,15 @@ export type PlanKey = "starter" | "pro" | "complete";
 
 export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string; portals: PortalKey[]; extras: string[]; buyable: boolean }[] = [
   {
-    key: "starter", name: "Starter", pence: 250, tagline: "Keep every calendar in sync.",
+    key: "starter", name: "Starter", pence: 1200, tagline: "Keep every calendar in sync.",
     portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: false, // waitlist until Channel Manager is built
   },
   {
-    key: "pro", name: "Pro", pence: 500, tagline: "Run your turnovers and maintenance in one place.",
+    key: "pro", name: "Pro", pence: 1900, tagline: "Run your turnovers and maintenance in one place.",
     portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Hostaway sync", "Unlimited team members"], buyable: true,
   },
   {
-    key: "complete", name: "Complete", pence: 900, tagline: "Everything, including guest messaging.",
+    key: "complete", name: "Complete", pence: 2900, tagline: "Everything, including guest messaging.",
     portals: ["channels", "maintenance", "cleaning", "connect"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Hostaway sync", "AI-drafted guest replies", "Priority support"], buyable: true,
   },
 ];

@@ -279,7 +279,6 @@ function Hero() {
       </div>
       <div className="ax-hero-stage">
         <MacWindow title="TrustiHost · Channels"><ChannelBoard /></MacWindow>
-        <Phone className="ax-hero-phone"><GuestTiles count={9} /></Phone>
       </div>
       <div className="ax-works">
         <span>Works with</span>

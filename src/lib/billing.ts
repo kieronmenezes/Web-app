@@ -3,7 +3,7 @@ import { db } from "./db";
 import { HttpError } from "./errors";
 
 /**
- * Host subscriptions through Stripe: £2.50 per listing per month, 30-day free trial, card taken at sign-up.
+ * Host subscriptions through Stripe: a price per listing per month (see plans.ts), 30-day free trial, card taken at sign-up.
  * Needs STRIPE_SECRET_KEY. Status is refreshed from Stripe when a host's pages or guests use the account
  * (at most every 15 minutes), so no webhook setup is needed.
  */
