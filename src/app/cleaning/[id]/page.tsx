@@ -139,7 +139,7 @@ function Clean({ id, me, services }: { id: string; me: Me; services: Services })
               const target = x.startsWith("Inventory") ? SUPPLIES : room;
               return <button key={x} className="ios-cell link" onClick={() => target && go(target)}>{x}<span className="find-go">›</span></button>;
             })}</div>)
-            : <p className="callout ok">Everything&apos;s done. Mark the property guest ready.</p>}
+            : <p className="callout ok">Everything&apos;s done. Mark the listing guest ready.</p>}
           <FinishForm disabled={!!busy || d.problems.length > 0} busy={busy === "finish"} onFinish={(note) => act("finish", async () => { const r = await api<{ restock: { name: string; count: number; par: number; unit: string }[] }>(`/api/cleaning/cleans/${id}/finish`, { body: { note } }); setRestock(r.restock); })} />
           <ReportProblem cleanId={id} room="" />
         </section>
@@ -162,9 +162,9 @@ function Briefing({ d, open }: { d: Detail; open: boolean }) {
   if (!items.length && !d.property.notes) return null;
   return (
     <details className="ios-card cl-briefing" open={open}>
-      <summary><b>Briefing</b><span className="muted small">{items.length ? `${items.length} thing${items.length === 1 ? "" : "s"} to know` : "Property notes"}</span></summary>
+      <summary><b>Briefing</b><span className="muted small">{items.length ? `${items.length} thing${items.length === 1 ? "" : "s"} to know` : "Listing notes"}</span></summary>
       {items}
-      {d.property.notes && <details><summary className="small">Property notes</summary><p className="small" style={{ whiteSpace: "pre-wrap" }}>{d.property.notes}</p></details>}
+      {d.property.notes && <details><summary className="small">Listing notes</summary><p className="small" style={{ whiteSpace: "pre-wrap" }}>{d.property.notes}</p></details>}
     </details>
   );
 }

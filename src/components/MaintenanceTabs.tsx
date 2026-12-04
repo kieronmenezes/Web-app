@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 export const MAINTENANCE_TABS: [string, string][] = [
   ["/staff", "Team queue"],
   ["/staff/guest", "Guest maintenance view"],
-  ["/staff/properties", "Properties & QR codes"],
+  ["/staff/properties", "Listings & QR codes"],
 ];
 
 export default function MaintenanceTabs() {

@@ -37,11 +37,11 @@ export async function pdb() {
 
 /** The property, checked to belong to this account. */
 export async function ownProperty(accountId: string, id: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That property doesn't exist.", 404);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That listing doesn't exist.", 404);
   const s = await pdb();
-  const [p] = await s<{ id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; code: string | null }[]>`
+  const [p] = await s<{ id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; code: string | null; kind: string; building: string }[]>`
     select * from properties where id = ${id} and account_id = ${accountId}`;
-  if (!p) bad("That property doesn't exist.", 404);
+  if (!p) bad("That listing doesn't exist.", 404);
   return p;
 }
 

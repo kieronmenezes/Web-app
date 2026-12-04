@@ -60,7 +60,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   if (state.me && state.services && state.account) {
     if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">
       <h1>This is {state.wrongAddress}&apos;s portal</h1>
-      <p className="muted">You&apos;re signed in to {state.me.account_name}. Go to your own address to see your properties and jobs.</p>
+      <p className="muted">You&apos;re signed in to {state.me.account_name}. Go to your own address to see your listings and jobs.</p>
       {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
     const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
@@ -79,7 +79,7 @@ function Paused({ me, account }: { me: Me; account: Account }) {
       <h1>{neverStarted ? "Start your free trial" : "Your subscription has ended"}</h1>
       <p className="muted">{neverStarted
         ? "Add a card to start your 30-day free trial. You won't be charged until the trial ends, and you can cancel any time before then."
-        : "Your properties' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
+        : "Your listings' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
       {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href="/staff/billing">{neverStarted ? "Start free trial" : "Go to billing"}</a>
         : <p className="callout">Ask an admin on your team to sort out billing.</p>}
     </section>
@@ -116,7 +116,7 @@ function Setup({ needsCode, done }: { needsCode: boolean; done: () => void }) {
     }}>
       <span className="label">First-time setup</span>
       <h1>Create the admin account</h1>
-      <p className="muted">This is the first sign-in for your portal. The account you create here can add properties and team members.</p>
+      <p className="muted">This is the first sign-in for your portal. The account you create here can add listings and team members.</p>
       {needsCode && <div className="field"><label htmlFor="sc">Setup code</label><input id="sc" type="password" value={f.setupCode} onChange={set("setupCode")} /><span className="muted small">The SETUP_CODE value from the app&apos;s settings.</span></div>}
       <div className="field"><label htmlFor="nm">Your name</label><input id="nm" type="text" autoComplete="name" value={f.name} onChange={set("name")} /></div>
       <div className="field"><label htmlFor="em2">Email</label><input id="em2" type="email" autoComplete="username" value={f.email} onChange={set("email")} /></div>

@@ -47,7 +47,7 @@ function Body({ p }: { p: P }) {
     <section className="panel">
       <h3>What it will do</h3>
       <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
-      <p className="muted small">It will use the same properties, team and sign-in as the Maintenance Portal, so there&apos;s nothing extra to set up.</p>
+      <p className="muted small">It will use the same listings, team and sign-in as the Maintenance Portal, so there&apos;s nothing extra to set up.</p>
     </section>
   </>);
 }

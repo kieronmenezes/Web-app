@@ -13,6 +13,7 @@ import type { Me, Account, Services } from "./StaffGate";
 /* ---------- icons ---------- */
 const X: Record<string, React.ReactNode> = {
   ...ICONS,
+  bed: <><path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11.5" r="1.8" /></>,
   properties: <><path d="M4 21V5.5L12 3v18" /><path d="M12 8.5h8V21" /><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2M2.5 21h19" /></>,
   owner: <path d="M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5" />,
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
@@ -56,7 +57,7 @@ export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
 );
 
 /* ---------- what's in the menu ---------- */
-export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[] };
+export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[]; keepType?: boolean };
 export type SubGroup = { title?: string; items: Item[] };
 type Sub = { title: string; action?: { href: string; icon: string; label: string }; groups: SubGroup[] };
 
@@ -90,7 +91,8 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, ... via Hostaway).
     { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp"), children: inboxItems(me, services) },
-    { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
+    // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
+    { href: "/staff/properties", label: "Listings", icon: "properties", match: starts("/staff/properties"), children: listingItems() },
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
@@ -102,6 +104,14 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
+}
+
+function listingItems(): Item[] {
+  const isRooms = (p: string, q: URLSearchParams) => p === "/staff/properties" && q.get("type") === "rooms";
+  return [
+    { href: "/staff/properties", label: "Properties", icon: "home", match: (p, q) => p === "/staff/properties" && !isRooms(p, q) && q.get("type") !== "all" },
+    { href: "/staff/properties?type=rooms", label: "Rooms", icon: "bed", match: isRooms },
+  ];
 }
 
 function inboxItems(me: Me, services: Services): Item[] {
@@ -117,25 +127,31 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
   if (home) {
     const sec = (k: string): Item["match"] => (_p, q) => (q.get("s") ?? "overview") === k;
     return {
-      title: "This home",
+      title: "This listing",
       groups: [
-        { items: [{ href: "/staff/properties", label: "All properties", icon: "back", match: () => false }] },
+        { items: [{ href: "/staff/properties?type=all", label: "All listings", icon: "back", match: () => false }] },
         { items: SECTIONS.map((x) => ({ href: `${path}?s=${x.key}`, label: x.label, icon: x.icon, match: sec(x.key) })) },
       ],
     };
   }
   if (path === "/staff/properties") {
-    const show = (v: string): Item["match"] => (_p, q) => (q.get("show") ?? "all") === v && !q.get("town");
+    const show = (v: string): Item["match"] => (_p, q) => (q.get("show") ?? "all") === v && !q.get("town") && !q.get("building");
+    const type = (t: string): Item["match"] => (_p, q) => (q.get("type") ?? "") === t;
     return {
-      title: "Properties",
+      title: "Listings",
       action: { href: "/staff/settings", icon: "settings", label: "Settings" },
       groups: [
         { items: [
-          { href: "/staff/properties", label: "All properties", icon: "properties", match: show("all") },
-          { href: "/staff/properties?show=live", label: "Shown to guests", icon: "eye", match: show("live") },
-          { href: "/staff/properties?show=hidden", label: "Hidden from guests", icon: "eyeoff", match: show("hidden") },
-          { href: "/staff/properties?show=notes", label: "Needs notes", icon: "note", match: show("notes") },
-          { href: "/staff/properties?show=unlinked", label: "No booking sites linked", icon: "link", match: show("unlinked") },
+          { href: "/staff/properties", label: "Properties", icon: "home", match: type("") },
+          { href: "/staff/properties?type=rooms", label: "Rooms", icon: "bed", match: type("rooms") },
+          { href: "/staff/properties?type=all", label: "All listings", icon: "properties", match: type("all") },
+        ] },
+        { title: "Show", items: [
+          { href: "/staff/properties", label: "Everything", icon: "properties", match: show("all"), keepType: true },
+          { href: "/staff/properties?show=live", label: "Shown to guests", icon: "eye", match: show("live"), keepType: true },
+          { href: "/staff/properties?show=hidden", label: "Hidden from guests", icon: "eyeoff", match: show("hidden"), keepType: true },
+          { href: "/staff/properties?show=notes", label: "Needs notes", icon: "note", match: show("notes"), keepType: true },
+          { href: "/staff/properties?show=unlinked", label: "No booking sites linked", icon: "link", match: show("unlinked"), keepType: true },
         ] },
       ],
     };
@@ -159,7 +175,7 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
     title: "Maintenance",
     groups: [
       { title: "Jobs", items: [{ href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" }] },
-      { title: "Set up", items: [{ href: "/staff/properties", label: "Properties & QR codes", icon: "qr" }] },
+      { title: "Set up", items: [{ href: "/staff/properties", label: "Listings & QR codes", icon: "qr" }] },
     ],
   };
   if (starts("/staff/profile", "/staff/team", "/staff/settings", "/staff/billing")(path)) return {
@@ -325,9 +341,18 @@ function NavLink({ i, path, count, q, n }: { i: Item; path: string; count?: numb
 }
 
 /** A menu item that opens into a short list (e.g. Inbox → WhatsApp Messages, Channel Manager Inbox). */
-function NavGroup({ i, path, counts }: { i: Item; path: string; counts: Record<string, number> }) {
+function NavGroup(props: { i: Item; path: string; counts: Record<string, number> }) {
+  return <Suspense fallback={<NavGroupIn {...props} q={EMPTY_Q} />}><NavGroupQ {...props} /></Suspense>;
+}
+const EMPTY_Q = new URLSearchParams();
+function NavGroupQ(props: { i: Item; path: string; counts: Record<string, number> }) {
+  const sq = useSearchParams();
+  const q = useMemo(() => new URLSearchParams(sq?.toString() ?? ""), [sq]);
+  return <NavGroupIn {...props} q={q} />;
+}
+function NavGroupIn({ i, path, counts, q }: { i: Item; path: string; counts: Record<string, number>; q: URLSearchParams }) {
   const kids = i.children ?? [];
-  const inside = kids.some((k) => k.match?.(path, new URLSearchParams()));
+  const inside = kids.some((k) => k.match?.(path, q)) || !!i.match?.(path, q);
   const key = `th_menu_${i.label.toLowerCase()}`;
   const [open, setOpen] = useState(inside);
   useEffect(() => { if (inside) setOpen(true); else try { if (localStorage.getItem(key) === "1") setOpen(true); } catch { /* private mode */ } }, [inside, key]);
@@ -335,13 +360,13 @@ function NavGroup({ i, path, counts }: { i: Item; path: string; counts: Record<s
   const total = kids.reduce((n, k) => n + (k.badge && !k.soon ? counts[k.badge] ?? 0 : 0), 0);
   return (
     <div className={`as-group${open ? " open" : ""}`}>
-      <button className="as-link" onClick={flip} aria-expanded={open} title={i.label} aria-current={inside && !open ? "page" : undefined}>
+      <button className="as-link" onClick={flip} aria-expanded={open} title={i.label} aria-current={inside && (!open || !kids.some((k) => k.match?.(path, q))) ? "page" : undefined}>
         <span className="as-ico"><Ic n={i.icon} />{total && !open ? <b className="as-dot">{total > 99 ? "99+" : total}</b> : null}</span>
         <span className="as-label">{i.label}</span>
         {total && !open ? <b className="as-count">{total > 99 ? "99+" : total}</b> : null}
         <span className="as-chev"><Ic n="chev" s={16} /></span>
       </button>
-      {open && <div className="as-group-items">{kids.map((k) => <NavLink key={k.href} i={k} path={path} count={k.badge && !k.soon ? counts[k.badge] : undefined} />)}</div>}
+      {open && <div className="as-group-items">{kids.map((k) => <NavLink key={k.href} i={k} path={path} q={q} count={k.badge && !k.soon ? counts[k.badge] : undefined} />)}</div>}
     </div>
   );
 }
@@ -427,7 +452,7 @@ function SubPanel({ sub, path, counts }: { sub: Sub; path: string; counts: Recor
       {sub.groups.map((g, i) => (
         <div key={i} className="as-sub-group">
           {g.title && <h3>{g.title}</h3>}
-          {g.items.map((it) => <NavLink key={it.href} i={it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} n={it.n} />)}
+          {g.items.map((it) => <NavLink key={it.href} i={it.keepType && params.get("type") ? { ...it, href: `${it.href}${it.href.includes("?") ? "&" : "?"}type=${encodeURIComponent(params.get("type")!)}` } : it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} n={it.n} />)}
         </div>
       ))}
     </aside>

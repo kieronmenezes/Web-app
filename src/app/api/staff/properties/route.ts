@@ -48,15 +48,17 @@ export const GET = handle(async () => {
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const body = await req.json().catch(() => ({}));
-  const name = str(body.name, 120, "Property name");
+  const name = str(body.name, 120, "Listing name");
+  const kind = body.kind === "room" ? "room" : "property";
+  const building = kind === "room" ? str(body.building, 120, "Building", false) : "";
   const city = str(body.city, 80, "City", false);
   const address = str(body.address, 200, "Address", false);
   const notes = str(body.notes, 8000, "Notes", false);
   const s = await db();
   let slug = slugify(name);
   if ((await s`select 1 from properties where slug = ${slug}`).length) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
-  const [p] = await s`insert into properties (account_id, name, slug, city, address, notes) values (${me.account_id}, ${name}, ${slug}, ${city}, ${address}, ${notes}) returning *`;
-  if (!p) bad("Couldn't add the property.");
+  const [p] = await s`insert into properties (account_id, name, slug, city, address, notes, kind, building) values (${me.account_id}, ${name}, ${slug}, ${city}, ${address}, ${notes}, ${kind}, ${building}) returning *`;
+  if (!p) bad("Couldn't add the listing.");
   await syncQuantity(me.account_id);
   return json({ property: p }, 201);
 });

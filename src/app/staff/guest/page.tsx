@@ -28,7 +28,7 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
     <div className="field" style={{ gap: 4 }}>
       <span className="label">Maintenance portal</span>
       <h1>Guest maintenance view</h1>
-      <p className="muted">This is exactly what your guests see. They scan the QR code in the property, or search for the property by name, then report the problem with photos or videos. The AI assistant helps first, and anything it can&apos;t fix lands in your Team queue.</p>
+      <p className="muted">This is exactly what your guests see. They scan the QR code in the property, or search for the listing by name, then report the problem with photos or videos. The AI assistant helps first, and anything it can&apos;t fix lands in your Team queue.</p>
     </div>
 
     <div className="gv">
@@ -47,10 +47,10 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
       <div className="gv-side">
         <section className="panel">
           <h3>1. Guests scan the QR code</h3>
-          <p className="muted small">Each property has its own QR code. Print it on a sign in the property (by the fuse box, on the fridge or in the welcome book). Scanning it skips the search and opens that property&apos;s report page.</p>
+          <p className="muted small">Each listing has its own QR code. Print it on a sign in the property (by the fuse box, on the fridge or in the welcome book). Scanning it skips the search and opens that property&apos;s report page.</p>
           {err && <p className="callout">{err}</p>}
-          {!props ? <p className="muted small">Loading properties…</p> : props.length === 0 ? (
-            <div className="empty">No properties shown to guests yet. {isAdmin ? <a href="/staff/properties">Add a property</a> : "Ask an admin to add them."}</div>
+          {!props ? <p className="muted small">Loading listings…</p> : props.length === 0 ? (
+            <div className="empty">No listings shown to guests yet. {isAdmin ? <a href="/staff/properties">Add a listing</a> : "Ask an admin to add them."}</div>
           ) : (
             <div className="gv-props">
               {props.map((p) => (
@@ -75,7 +75,7 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
 
         <section className="panel">
           <h3>2. Or they type the stay code</h3>
-          <p className="muted small">Guests without the QR code go to this address and type the 4-letter stay code shown next to each property (it&apos;s also on the printed sign), or search by name, street or town. Put the code in your check-in message or house manual.</p>
+          <p className="muted small">Guests without the QR code go to this address and type the 4-letter stay code shown next to each listing (it&apos;s also on the printed sign), or search by name, street or town. Put the code in your check-in message or house manual.</p>
           <div className="gv-link">
             <span className="mono">{searchLink.replace(/^https?:\/\//, "")}</span>
             <button className="btn small" onClick={() => copy(searchLink)}>{copied === searchLink ? "Copied ✓" : "Copy"}</button>
@@ -86,7 +86,7 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
           <h3>3. What happens next</h3>
           <ol className="gv-steps">
             <li><b>Guest reports it</b><span>Name and language, type of problem, photos or videos, and a description.</span></li>
-            <li><b>AI helps first</b><span>Safe step-by-step fixes in the guest&apos;s language, using your property notes.</span></li>
+            <li><b>AI helps first</b><span>Safe step-by-step fixes in the guest&apos;s language, using your listing notes.</span></li>
             <li><b>Your team takes over</b><span>If it&apos;s still broken, it goes to the Team queue and your team gets a text alert.</span></li>
             <li><b>Guest follows progress</b><span>Live status, chat with the technician, &quot;after&quot; photos and a rating.</span></li>
           </ol>

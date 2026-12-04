@@ -41,7 +41,7 @@ function SettingsForm({ me }: { me: Me }) {
       <section className="panel">
         <h3>Your business</h3>
         <div className="field"><label htmlFor="st-name">Business name</label><input id="st-name" type="text" disabled={!can} value={f.name} onChange={set("name")} /></div>
-        {!s.isOwner && <p className="muted small">Guest data for your properties is stored in {s.ownDatabase ? "your own separate database" : "a shared database, kept separate by your account"}.</p>}
+        {!s.isOwner && <p className="muted small">Guest data for your listings is stored in {s.ownDatabase ? "your own separate database" : "a shared database, kept separate by your account"}.</p>}
       </section>
 
       {!s.isOwner && (
@@ -56,7 +56,7 @@ function SettingsForm({ me }: { me: Me }) {
           </div>
           {s.address ? <p className="small">Your team signs in at <a href={`${s.address}/staff`}>{s.address}/staff</a>, and your QR codes open {s.address}.</p>
             : <p className="muted small">Personal web addresses are coming soon. Your address is reserved, and your QR codes will switch over automatically once they&apos;re live.</p>}
-          {s.address && f.subdomain !== s.subdomain && <p className="callout">Changing your address means QR codes you&apos;ve already printed will stop working. Print new ones from the Properties page.</p>}
+          {s.address && f.subdomain !== s.subdomain && <p className="callout">Changing your address means QR codes you&apos;ve already printed will stop working. Print new ones from the Listings page.</p>}
         </section>
       )}
 

@@ -4,7 +4,7 @@ import { api, shrinkPhoto } from "@/components/client";
 import { Ic } from "@/components/AppShell";
 import { TOPICS, type Field, type Knowledge, type ProfileData, type Tab } from "@/lib/property-profile";
 
-export type Home = { id: string; name: string; slug: string; city: string; address: string; notes: string; active: boolean; hostaway: boolean; code: string | null };
+export type Home = { id: string; name: string; slug: string; city: string; address: string; notes: string; active: boolean; hostaway: boolean; code: string | null; kind: "property" | "room"; building: string };
 export type Photo = { key: string; url: string; caption: string };
 type Secret = { set: true; hint: string };
 const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
@@ -139,11 +139,11 @@ export function Photos({ home, photos, setPhotos, canEdit }: { home: Home; photo
   return (
     <div className="pd-photos">
       <div className="pd-photos-head">
-        <div><h3>Photos <em className="pd-count">{photos.length}</em></h3><p className="muted small">The first photo is the cover. It shows on your property list, calendar and Host Connect listings.</p></div>
+        <div><h3>Photos <em className="pd-count">{photos.length}</em></h3><p className="muted small">The first photo is the cover. It shows on your listings, calendar and Host Connect listings.</p></div>
         {canEdit && <label className="pd-link pd-upload">{busy || "Add photos"}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={!!busy} onChange={(e) => { upload(e.target.files); e.target.value = ""; }} /></label>}
       </div>
       {photos.length === 0 ? (
-        canEdit ? <label className="pd-drop"><Ic n="properties" s={28} /><b>Add photos of this home</b><span className="muted small">JPG, PNG or WebP. Up to 40.</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ""; }} /></label>
+        canEdit ? <label className="pd-drop"><Ic n="properties" s={28} /><b>Add photos of this listing</b><span className="muted small">JPG, PNG or WebP. Up to 40.</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ""; }} /></label>
           : <p className="muted small">No photos yet.</p>
       ) : (
         <div className="pd-grid">
@@ -194,7 +194,7 @@ export function KnowledgeHub({ home, data, canEdit, onSaved, onNotes, go }: { ho
       <div className="pd-kh-main">
         <p className="pd-banner"><Ic n="book" s={20} /><span><b>The guest assistant answers from this</b><br />When a guest reports a problem or asks a question, the assistant uses what you add here, plus your Details, Guidebook and Upkeep settings. It never sees door, lockbox or alarm codes.</span></p>
         <div className="pd-kh-head">
-          <div><h2>Knowledge</h2><p className="muted">What the guest assistant knows about this home, by topic.</p></div>
+          <div><h2>Knowledge</h2><p className="muted">What the guest assistant knows about this listing, by topic.</p></div>
           {canEdit && <button className="pd-btn primary" onClick={() => { setAdding(!adding); setDraft({ id: "", topic: TOPICS[0], title: "", body: "" }); }}>{adding ? "Close" : "+ Add item"}</button>}
         </div>
         {adding && <KForm k={draft} setK={setDraft} busy={busy} onCancel={() => setAdding(false)} onSave={async () => { if (await store([...items, draft])) { setAdding(false); setOpen(draft.topic); } }} />}

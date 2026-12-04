@@ -15,13 +15,15 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const body = await req.json().catch(() => ({}));
   const s = await db();
   const [cur] = await s`select * from properties where id = ${id} and account_id = ${me.account_id}`;
-  if (!cur) bad("That property doesn't exist.", 404);
-  const name = body.name !== undefined ? str(body.name, 120, "Property name") : cur.name;
+  if (!cur) bad("That listing doesn't exist.", 404);
+  const name = body.name !== undefined ? str(body.name, 120, "Listing name") : cur.name;
   const city = body.city !== undefined ? str(body.city, 80, "City", false) : cur.city;
   const address = body.address !== undefined ? str(body.address, 200, "Address", false) : cur.address;
   const notes = body.notes !== undefined ? str(body.notes, 8000, "Notes", false) : cur.notes;
+  const kind = body.kind === "room" || body.kind === "property" ? body.kind : cur.kind;
+  const building = kind === "room" ? (body.building !== undefined ? str(body.building, 120, "Building", false) : cur.building) : "";
   const active = typeof body.active === "boolean" ? body.active : cur.active;
-  const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active} where id = ${id} returning *`;
+  const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active}, kind = ${kind}, building = ${building} where id = ${id} returning *`;
   if (active !== cur.active) await syncQuantity(me.account_id);
   return json({ property: p });
 });
@@ -30,10 +32,10 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
 export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireStaff(true);
   const { id } = await ctx.params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That property doesn't exist.", 404);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That listing doesn't exist.", 404);
   const s = await db();
   const [own] = await s`select 1 from properties where id = ${id} and account_id = ${me.account_id}`;
-  if (!own) bad("That property doesn't exist.", 404);
+  if (!own) bad("That listing doesn't exist.", 404);
   const t = await tenantDb(me.account_id);
   const videoUrls = (await t<{ url: string }[]>`select v.url from videos v join issues i on i.id = v.issue_id where i.property_id = ${id}`).map((v) => v.url);
   const reports = await t<{ id: string }[]>`delete from issues where property_id = ${id} returning id`; // messages, photos, videos, alerts cascade
@@ -50,7 +52,7 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
     const [p] = await tx`delete from properties where id = ${id} and account_id = ${me.account_id} returning name`;
     return p ? { name: p.name as string, reports: reports.length } : null;
   });
-  if (!deleted) bad("That property doesn't exist.", 404);
+  if (!deleted) bad("That listing doesn't exist.", 404);
   await deleteVideoFiles(videoUrls);
   await syncQuantity(me.account_id);
   return json(deleted);

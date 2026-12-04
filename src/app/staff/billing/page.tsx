@@ -89,7 +89,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
       </dl>
       {me.is_admin && account.billingReady && <PlanSwitch current={account.plan} onDone={refresh} />}
-      <p className="muted small">The bill follows the number of listings shown to guests. Hide a listing on the Properties page to stop paying for it; adding listings raises the bill from the next payment, part-month adjusted.</p>
+      <p className="muted small">The bill follows the number of listings shown to guests. Hide a listing on the Listings page to stop paying for it; adding listings raises the bill from the next payment, part-month adjusted.</p>
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>

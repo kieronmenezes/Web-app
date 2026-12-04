@@ -79,7 +79,7 @@ function Detail({ id, hostName }: { id: string; hostName: string }) {
         </div>
         <div className="ob-dhead-acts">
           {o.source !== "self" && o.status !== "archived" && <button className="ios-btn" onClick={() => setShare(true)}><Icon name="send" />{o.sent_at ? "Share link" : `Send to ${who}`}</button>}
-          {isLive ? <Link className="ios-btn ghost" href="/staff/properties">View property</Link>
+          {isLive ? <Link className="ios-btn ghost" href="/staff/properties">View listing</Link>
             : o.status !== "archived" && <button className={`ios-btn ${s.stage === "Ready to go live" ? "" : "ghost"}`} onClick={() => setLive(true)}><Icon name="home" />Go live</button>}
         </div>
       </section>
@@ -186,7 +186,7 @@ function Detail({ id, hostName }: { id: string; hostName: string }) {
       {share && <ShareSheet o={o} link={d.link} hostName={hostName} onChange={load} onClose={() => setShare(false)} />}
       {edit === "details" && <EditDetails o={o} onClose={() => setEdit(null)} onSave={async (b) => { await patch(b, "Details saved."); setEdit(null); }} />}
       {edit === "checklist" && <EditChecklist items={o.items} onClose={() => setEdit(null)} onSave={async (items) => { await patch({ items }, "Checklist updated."); setEdit(null); }} />}
-      {live && <GoLive o={o} properties={d.properties} onClose={() => setLive(false)} onDone={async (created) => { setLive(false); await load(); setMsg(created ? `${o.name} is now one of your properties.` : `${o.name} is linked and live.`); }} ready={s.stage === "Ready to go live"} />}
+      {live && <GoLive o={o} properties={d.properties} onClose={() => setLive(false)} onDone={async (created) => { setLive(false); await load(); setMsg(created ? `${o.name} is now one of your listings.` : `${o.name} is linked and live.`); }} ready={s.stage === "Ready to go live"} />}
     </>
   );
 }
@@ -269,11 +269,11 @@ function GoLive({ o, properties, ready, onClose, onDone }: { o: O; properties: {
     <Sheet title={`Make ${o.name} live`} onClose={onClose}>
       <div className="ob-form">
         {!ready && <div className="ob-note"><Icon name="warn" /><div><b>Not everything is approved yet</b><p>You can still go live and keep collecting. Missing items stay on the checklist.</p></div></div>}
-        <label className="ob-field wide"><span>Property</span>
+        <label className="ob-field wide"><span>Listing</span>
           <select value={pid} onChange={(e) => setPid(e.target.value)}>
-            <option value="">Add it as a new property</option>{properties.map((p) => <option key={p.id} value={p.id}>Link to {p.name}</option>)}
+            <option value="">Add it as a new listing</option>{properties.map((p) => <option key={p.id} value={p.id}>Link to {p.name}</option>)}
           </select>
-          <small className="muted">{pid ? "Links this onboarding to a property you already have." : "Adds it to your properties, with its own guest page and stay code. It counts towards your plan."}</small>
+          <small className="muted">{pid ? "Links this onboarding to a listing you already have." : "Adds it to your listings, with its own guest page and stay code. It counts towards your plan."}</small>
         </label>
         {err && <p className="callout small">{err}</p>}
         <div className="ob-actions"><button className="ios-btn ghost" onClick={onClose}>Cancel</button><button className="ios-btn" onClick={go} disabled={busy}>{busy && <span className="spin" />}Go live</button></div>

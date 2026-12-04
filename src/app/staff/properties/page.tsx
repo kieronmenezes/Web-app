@@ -6,7 +6,7 @@ import StaffGate, { type Account, type Me, type Services } from "@/components/St
 import { Ic, useSubGroups } from "@/components/AppShell";
 import { api } from "@/components/client";
 
-type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null;
+type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null; kind: "property" | "room"; building: string;
   cover: string | null; channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
 type Repeat = { property: string; category: string; n: number };
 
@@ -16,12 +16,17 @@ const SITES = [
   { key: "booking", name: "Booking.com", letter: "B", color: "#2f5fb3" },
   { key: "vrbo", name: "Vrbo", letter: "V", color: "#2b6cb0" },
 ];
-const VIEWS: Record<string, { title: string; about: string; test: (p: Prop) => boolean }> = {
-  all: { title: "All properties", about: "Every home you manage on TrustiHost. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect.", test: () => true },
-  live: { title: "Shown to guests", about: "Homes guests can find with their QR code or stay code. These are the ones on your bill.", test: (p) => p.active },
-  hidden: { title: "Hidden from guests", about: "Homes guests can't find and you don't pay for. Show one again any time and its QR code starts working straight away.", test: (p) => !p.active },
-  notes: { title: "Needs notes", about: "The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These homes don't have any yet.", test: (p) => !p.notes.trim() },
-  unlinked: { title: "No booking sites linked", about: "These homes aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.", test: (p) => !p.channels.length && !p.hostaway_id },
+/** Listings are whole homes ("properties") or hotel-style rooms. ?type=rooms shows rooms, ?type=all shows both. */
+type Kind = "property" | "room" | "all";
+const NOUN: Record<Kind, [string, string, string]> = { property: ["property", "properties", "Properties"], room: ["room", "rooms", "Rooms"], all: ["listing", "listings", "Listings"] };
+const kindOf = (t: string | null): Kind => (t === "rooms" ? "room" : t === "all" ? "all" : "property");
+const typeParam = (k: Kind) => (k === "room" ? "type=rooms" : k === "all" ? "type=all" : "");
+const VIEWS: Record<string, { title: (n: string) => string; about: (n: string) => string; test: (p: Prop) => boolean }> = {
+  all: { title: (n) => `All ${n}`, about: (n) => `Every ${n === "rooms" ? "room" : n === "listings" ? "listing" : "property"} you manage on TrustiHost. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect.`, test: () => true },
+  live: { title: () => "Shown to guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can find with their QR code or stay code. These are the ones on your bill.`, test: (p) => p.active },
+  hidden: { title: () => "Hidden from guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can't find and you don't pay for. Show one again any time and its QR code starts working straight away.`, test: (p) => !p.active },
+  notes: { title: () => "Needs notes", about: (n) => `The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These ${n} don't have any yet.`, test: (p) => !p.notes.trim() },
+  unlinked: { title: () => "No booking sites linked", about: (n) => `These ${n} aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.`, test: (p) => !p.channels.length && !p.hostaway_id },
 };
 const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
@@ -36,6 +41,11 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const sp = useSearchParams();
   const view = VIEWS[sp.get("show") ?? ""] ? sp.get("show")! : "all";
   const town = sp.get("town") ?? "";
+  const building = sp.get("building") ?? "";
+  const kind = kindOf(sp.get("type"));
+  const [one, many, Title] = NOUN[kind];
+  const tp = typeParam(kind);
+  const withType = (base: string, extra = "") => { const q = [tp, extra].filter(Boolean).join("&"); return q ? `${base}?${q}` : base; };
   const [list, setList] = useState<Prop[] | null>(null);
   const [repeats, setRepeats] = useState<Repeat[]>([]);
   const [err, setErr] = useState("");
@@ -53,17 +63,26 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     .then((d) => { setList(d.properties); setRepeats(d.repeats); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
-  const all = list ?? [];
+  const everything = useMemo(() => list ?? [], [list]);
+  const all = useMemo(() => everything.filter((p) => kind === "all" || (p.kind ?? "property") === kind), [everything, kind]);
   const towns = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of all) if (p.city.trim()) m.set(p.city.trim(), (m.get(p.city.trim()) ?? 0) + 1);
     return [...m].sort((a, b) => a[0].localeCompare(b[0]));
   }, [all]);
-  useSubGroups(towns.length ? [{ title: "Towns", items: towns.map(([c, n]) => ({ href: `/staff/properties?town=${encodeURIComponent(c)}`, label: c, icon: "pin", n, match: (_p, sq) => sq.get("town") === c })) }] : [], JSON.stringify(towns));
+  const buildings = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of all) if (p.kind === "room" && p.building.trim()) m.set(p.building.trim(), (m.get(p.building.trim()) ?? 0) + 1);
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [all]);
+  useSubGroups([
+    ...(buildings.length ? [{ title: "Buildings", items: buildings.map(([c, n]) => ({ href: withType("/staff/properties", `building=${encodeURIComponent(c)}`), label: c, icon: "properties", n, match: (_p: string, sq: URLSearchParams) => sq.get("building") === c })) }] : []),
+    ...(towns.length ? [{ title: "Towns", items: towns.map(([c, n]) => ({ href: withType("/staff/properties", `town=${encodeURIComponent(c)}`), label: c, icon: "pin", n, match: (_p: string, sq: URLSearchParams) => sq.get("town") === c })) }] : []),
+  ], JSON.stringify([towns, buildings, kind]));
 
   const v = VIEWS[view];
-  const inView = all.filter((p) => (town ? p.city.trim() === town : v.test(p)));
-  const shown = inView.filter((p) => !q.trim() || `${p.name} ${p.city} ${p.address}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const inView = all.filter((p) => (building ? p.building.trim() === building : town ? p.city.trim() === town : v.test(p)));
+  const shown = inView.filter((p) => !q.trim() || `${p.name} ${p.building} ${p.city} ${p.address}`.toLowerCase().includes(q.trim().toLowerCase()));
   const noNotes = all.filter(VIEWS.notes.test).length, unlinked = all.filter(VIEWS.unlinked.test).length;
 
   async function sync() {
@@ -73,22 +92,26 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     finally { setSyncing(false); }
   }
 
-  const chips: [string, string][] = [["/staff/properties", "All"], ["/staff/properties?show=live", "Shown to guests"], ["/staff/properties?show=hidden", "Hidden"], ["/staff/properties?show=notes", "Needs notes"], ["/staff/properties?show=unlinked", "No sites linked"], ...towns.map(([c]) => [`/staff/properties?town=${encodeURIComponent(c)}`, c] as [string, string])];
-  const current = town ? `/staff/properties?town=${encodeURIComponent(town)}` : view === "all" ? "/staff/properties" : `/staff/properties?show=${view}`;
+  const chips: [string, string][] = [[withType("/staff/properties"), "All"], [withType("/staff/properties", "show=live"), "Shown to guests"], [withType("/staff/properties", "show=hidden"), "Hidden"], [withType("/staff/properties", "show=notes"), "Needs notes"], [withType("/staff/properties", "show=unlinked"), "No sites linked"],
+    ...buildings.map(([c]) => [withType("/staff/properties", `building=${encodeURIComponent(c)}`), c] as [string, string]),
+    ...towns.map(([c]) => [withType("/staff/properties", `town=${encodeURIComponent(c)}`), c] as [string, string])];
+  const current = building ? withType("/staff/properties", `building=${encodeURIComponent(building)}`) : town ? withType("/staff/properties", `town=${encodeURIComponent(town)}`) : view === "all" ? withType("/staff/properties") : withType("/staff/properties", `show=${view}`);
+  const kinds: [Kind, string, number][] = [["property", "Properties", everything.filter((p) => p.kind !== "room").length], ["room", "Rooms", everything.filter((p) => p.kind === "room").length], ["all", "All listings", everything.length]];
 
   return (<>
+    <nav className="pp-kinds" aria-label="Type of listing">{kinds.map(([k, label, n]) => <Link key={k} href={k === "property" ? "/staff/properties" : `/staff/properties?${typeParam(k)}`} aria-current={k === kind ? "page" : undefined}>{label}<span>{n}</span></Link>)}</nav>
     <header className="pp-head">
       <div className="pp-title">
-        <h1>{town || v.title}</h1>
-        <p className="muted">{town ? `Your homes in ${town}.` : v.about}</p>
+        <h1>{building || town || (view === "all" ? (kind === "all" ? "All listings" : Title) : v.title(many))}</h1>
+        <p className="muted">{building ? `Your rooms at ${building}.` : town ? `Your ${many} in ${town}.` : kind === "room" && view === "all" ? "Rooms you let out one at a time, like in a hotel, B&B or guest house. Each room has its own guest page and QR code, and appears in your Channel Manager calendar." : kind === "property" && view === "all" ? "Whole apartments and houses you let out. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect." : v.about(many)}</p>
         <p className="pp-links small"><Link href="/channels">Open the calendar</Link><Link href="/staff">Maintenance jobs</Link>{me.is_admin && <Link href="/connect?tab=pass">Pass on a booking</Link>}</p>
       </div>
     </header>
 
     {list && list.length > 0 && view !== "notes" && noNotes > 0 ? (
-      <div className="pp-banner"><Ic n="note" /><div><b>Help the assistant answer your guests</b><p>{noNotes} home{noNotes === 1 ? " has" : "s have"} no notes yet, so guests can&apos;t get help with the Wi-Fi, boiler or bins.</p></div><Link href="/staff/properties?show=notes" className="pp-banner-btn">Review homes</Link></div>
+      <div className="pp-banner"><Ic n="note" /><div><b>Help the assistant answer your guests</b><p>{noNotes} {noNotes === 1 ? `${one} has` : `${many} have`} no notes yet, so guests can&apos;t get help with the Wi-Fi, boiler or bins.</p></div><Link href={withType("/staff/properties", "show=notes")} className="pp-banner-btn">Review {many}</Link></div>
     ) : list && list.length > 0 && view !== "unlinked" && unlinked > 0 ? (
-      <div className="pp-banner"><Ic n="link" /><div><b>Prevent double bookings</b><p>{unlinked} home{unlinked === 1 ? " isn't" : "s aren't"} linked to a booking site yet. Link them so a booking on one site blocks the dates everywhere.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
+      <div className="pp-banner"><Ic n="link" /><div><b>Prevent double bookings</b><p>{unlinked} {unlinked === 1 ? `${one} isn't` : `${many} aren't`} linked to a booking site yet. Link them so a booking on one site blocks the dates everywhere.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
     ) : null}
 
     {me.is_admin && !account.isOwner && <HostawayConnect account={account} onChange={refresh} />}
@@ -110,25 +133,27 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     )}
 
     <div className="pp-bar">
-      <button className={`pp-filter${filters ? " on" : ""}`} onClick={() => setFilters(!filters)} aria-expanded={filters}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filter{(view !== "all" || town) && <b className="pp-dot" />}</button>
+      <button className={`pp-filter${filters ? " on" : ""}`} onClick={() => setFilters(!filters)} aria-expanded={filters}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filter{(view !== "all" || town || building) && <b className="pp-dot" />}</button>
       <span className="grow" />
       {me.is_admin && services.hostaway && <button className="pp-ghost" disabled={syncing} onClick={sync}>{syncing ? "Syncing…" : "Sync from Hostaway"}</button>}
-      {me.is_admin && <button className="pp-add" onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Add property"}</button>}
+      {me.is_admin && <button className="pp-add" onClick={() => setAdding(!adding)}>{adding ? "Close" : kind === "room" ? "+ Add rooms" : kind === "all" ? "+ Add listing" : "+ Add property"}</button>}
     </div>
     {filters && <div className="pp-chips">{chips.map(([href, label]) => <Link key={href} href={href} className="chip" aria-pressed={href === current}>{label}</Link>)}</div>}
-    {me.is_admin && adding && <QuickAdd account={account} onAdded={(names) => { setToast(names.length === 1 ? `Added ${names[0]}. Its QR code is ready.` : `Added ${names.length} properties. Their QR codes are ready.`); load(); }} bulk={bulkAdd} setBulk={setBulkAdd} />}
+    {me.is_admin && adding && (kind === "room"
+      ? <AddRooms account={account} buildings={buildings.map(([b]) => b)} defaultBuilding={building} onAdded={(names) => { setToast(names.length === 1 ? `Added ${names[0]}. Its QR code is ready.` : `Added ${names.length} rooms. Their QR codes are ready.`); load(); }} />
+      : <QuickAdd account={account} onAdded={(names) => { setToast(names.length === 1 ? `Added ${names[0]}. Its QR code is ready.` : `Added ${names.length} properties. Their QR codes are ready.`); load(); }} bulk={bulkAdd} setBulk={setBulkAdd} />)}
     {toast && <p className="callout ok" role="status">{toast}</p>}
 
-    <label className="pp-search"><Ic n="search" s={22} /><input type="search" placeholder="Property name, town or address" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search properties" /></label>
+    <label className="pp-search"><Ic n="search" s={22} /><input type="search" placeholder={kind === "room" ? "Room, building or town" : "Name, town or address"} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search ${many}`} /></label>
 
-    {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? (
-      <div className="empty">No properties yet. {me.is_admin ? "Press + Add property, or sync from Hostaway. Each property gets its own QR code for guests." : "Ask an admin to add them."}</div>
+    {list === null ? <p className="muted">Loading…</p> : all.length === 0 ? (
+      <div className="empty">No {many} yet. {me.is_admin ? (kind === "room" ? "Press + Add rooms to add the rooms in your hotel, B&B or guest house. Add a whole building at once, e.g. rooms 101 to 110. Each room gets its own QR code for guests." : "Press + Add property, or sync from Hostaway. Each property gets its own QR code for guests.") : "Ask an admin to add them."}</div>
     ) : (<>
-      {me.is_admin && picked.size > 0 && <BulkBar ids={[...picked]} list={list} onDone={(msg) => { setPicked(new Set()); setToast(msg); load(); }} onClear={() => setPicked(new Set())} />}
+      {me.is_admin && picked.size > 0 && <BulkBar ids={[...picked]} list={all} onDone={(msg) => { setPicked(new Set()); setToast(msg); load(); }} onClear={() => setPicked(new Set())} />}
       <div className="pp-list">
         <div className="pp-lhead">
           {me.is_admin && <input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((p) => p.id)) : new Set())} />}
-          <span className="grow">{shown.length} propert{shown.length === 1 ? "y" : "ies"}</span>
+          <span className="grow">{shown.length} {shown.length === 1 ? one : many}</span>
           <span className="muted small pp-hide-sm">{all.filter((p) => p.active).length} shown to guests · {all.filter((p) => !p.active).length} hidden</span>
         </div>
         {shown.map((p) => (
@@ -140,7 +165,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
                 {p.cover ? <img className="pp-thumb" src={p.cover} alt="" /> : <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
                 <span className="pp-name">
                   <b>{p.name}</b>
-                  <span className="muted small">{[p.city, p.address].filter(Boolean).join(" · ") || "No address yet"}</span>
+                  <span className="muted small">{[p.kind === "room" && kind !== "room" ? "Room" : "", p.kind === "room" && !building && !p.name.startsWith(p.building) ? p.building : "", p.city, p.address].filter(Boolean).join(" · ") || "No address yet"}</span>
                   <span className="pp-pills">
                     {!p.active && <em className="pp-pill grey">Hidden</em>}
                     {!p.notes.trim() && <em className="pp-pill amber">Needs notes</em>}
@@ -158,18 +183,18 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
             </div>
           </div>
         ))}
-        {shown.length === 0 && <p className="muted small pp-none">{q.trim() ? <>No properties match &quot;{q}&quot;.</> : "Nothing here right now."}</p>}
+        {shown.length === 0 && <p className="muted small pp-none">{q.trim() ? <>No {many} match &quot;{q}&quot;.</> : "Nothing here right now."}</p>}
       </div>
-      {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each home shown to guests. Switch one to Hidden if you don&apos;t want to pay for it.</p>}
+      {!account.isOwner && <p className="muted small">You pay £{(account.pricePence / 100).toFixed(2)} a {account.billingInterval === "year" ? "year" : "month"} for each listing shown to guests. Switch one to Hidden if you don&apos;t want to pay for it.</p>}
     </>)}
   </>);
 }
 
-/** One-tap switch for whether guests can find a property (and whether it's billed). */
+/** One-tap switch for whether guests can find a listing (and whether it's billed). */
 function ShowToggle({ p, onChange }: { p: Prop; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
-    <label className="pl-toggle" title={p.active ? "Guests can find this property" : "Hidden from guests"}>
+    <label className="pl-toggle" title={p.active ? "Guests can find this listing" : "Hidden from guests"}>
       <input type="checkbox" role="switch" checked={p.active} disabled={busy} onChange={async (e) => {
         setBusy(true);
         try { await api(`/api/staff/properties/${p.id}`, { method: "PATCH", body: { active: e.target.checked } }); onChange(); } finally { setBusy(false); }
@@ -227,7 +252,54 @@ function QuickAdd({ account, onAdded, bulk, setBulk }: { account: Account; onAdd
   );
 }
 
-/** Actions for the properties ticked in the list. */
+/** Turns "101-110, 201, Garden Suite" into room names. Plain numbers become "Room 101". */
+function roomLabels(text: string): string[] {
+  const out: string[] = [];
+  for (const part of text.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const r = part.match(/^(?:room\s*)?(\d{1,5})\s*(?:-|–|to)\s*(\d{1,5})$/i);
+    if (r) { const [a, b] = [Number(r[1]), Number(r[2])]; if (b >= a && b - a < 200) for (let i = a; i <= b; i++) out.push(`Room ${String(i).padStart(r[1].length, "0")}`); continue; }
+    out.push(/^\d+[a-z]?$/i.test(part) ? `Room ${part}` : part);
+  }
+  return [...new Set(out)].slice(0, 200);
+}
+
+/** Add one room or a whole building's worth (e.g. rooms 101 to 110) in one go. */
+function AddRooms({ account, buildings, defaultBuilding, onAdded }: { account: Account; buildings: string[]; defaultBuilding: string; onAdded: (names: string[]) => void }) {
+  const [building, setBuilding] = useState(defaultBuilding || buildings[0] || ""); const [city, setCity] = useState("");
+  const [rooms, setRooms] = useState("");
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const labels = roomLabels(rooms);
+  const names = labels.map((l) => (building.trim() ? `${building.trim()} · ${l}` : l));
+  const price = !account.isOwner ? ` Each room shown to guests is £${(account.pricePence / 100).toFixed(2)} a ${account.billingInterval === "year" ? "year" : "month"}.` : "";
+  async function add(e: React.FormEvent) {
+    e.preventDefault(); if (!names.length) return;
+    setBusy(true); setErr(""); const done: string[] = [];
+    for (const name of names) {
+      try { await api("/api/staff/properties", { body: { name, city: city.trim(), kind: "room", building: building.trim() } }); done.push(name); }
+      catch (x) { setErr(`Added ${done.length}. Stopped at "${name}": ${(x as Error).message}`); break; }
+    }
+    if (done.length) onAdded(done);
+    if (done.length === names.length) setRooms("");
+    setBusy(false);
+  }
+  return (
+    <form className="panel pl-add" onSubmit={add}>
+      <div className="pl-add-row">
+        <div className="field grow" style={{ minWidth: 180 }}><label htmlFor="ar-building">Building</label><input id="ar-building" type="text" list="ar-buildings" placeholder="Hotel, B&B or house name, e.g. Harbour Hotel" value={building} onChange={(e) => setBuilding(e.target.value)} />
+          <datalist id="ar-buildings">{buildings.map((b) => <option key={b} value={b} />)}</datalist></div>
+        <div className="field" style={{ flex: "0 1 170px" }}><label htmlFor="ar-city">City <span className="muted">(optional)</span></label><input id="ar-city" type="text" value={city} onChange={(e) => setCity(e.target.value)} /></div>
+      </div>
+      <div className="field"><label htmlFor="ar-rooms">Rooms</label><input id="ar-rooms" type="text" placeholder="e.g. 101-110, 201, Garden Suite" value={rooms} onChange={(e) => setRooms(e.target.value)} />
+        <span className="muted small">Type a range like 101-110 to add several at once, separated by commas.</span></div>
+      {names.length > 0 && <p className="small">Adds: {names.slice(0, 4).join(", ")}{names.length > 4 ? ` and ${names.length - 4} more` : ""}</p>}
+      <div className="row" style={{ gap: 8 }}><button className="btn primary" disabled={busy || !names.length}>{busy ? "Adding…" : names.length > 1 ? `Add ${names.length} rooms` : "+ Add room"}</button></div>
+      {err && <p className="callout">{err}</p>}
+      <p className="muted small">Each room gets its own guest page and QR code. Add notes for the assistant afterwards with <b>Edit &amp; QR code</b>.{price}</p>
+    </form>
+  );
+}
+
+/** Actions for the listings ticked in the list. */
 function BulkBar({ ids, list, onDone, onClear }: { ids: string[]; list: Prop[]; onDone: (msg: string) => void; onClear: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
@@ -242,10 +314,10 @@ function BulkBar({ ids, list, onDone, onClear }: { ids: string[]; list: Prop[]; 
       } catch (e) { setErr((e as Error).message); break; }
     }
     setBusy("");
-    if (n) onDone(what === "delete" ? `Deleted ${n} propert${n === 1 ? "y" : "ies"}.` : what === "hide" ? `Hid ${n} propert${n === 1 ? "y" : "ies"} from guests.` : `${n} propert${n === 1 ? "y is" : "ies are"} shown to guests again.`);
+    if (n) onDone(what === "delete" ? `Deleted ${n} listing${n === 1 ? "" : "s"}.` : what === "hide" ? `Hid ${n} listing${n === 1 ? "" : "s"} from guests.` : `${n} listing${n === 1 ? " is" : "s are"} shown to guests again.`);
   };
   return (
-    <div className="pl-bulk" role="region" aria-label="Selected properties">
+    <div className="pl-bulk" role="region" aria-label="Selected listings">
       <b>{ids.length} selected</b>
       {!confirm ? <div className="row" style={{ gap: 6 }}>
         <button className="btn small" disabled={!!busy} onClick={() => run("show")}>Show to guests</button>
@@ -253,7 +325,7 @@ function BulkBar({ ids, list, onDone, onClear }: { ids: string[]; list: Prop[]; 
         <button className="btn small pl-danger" disabled={!!busy} onClick={() => setConfirm(true)}>Delete…</button>
         <button className="btn small" onClick={onClear}>Clear</button>
       </div> : <div className="field" style={{ gap: 8 }}>
-        <p className="small"><b>Delete {ids.length} propert{ids.length === 1 ? "y" : "ies"}?</b> {names.slice(0, 5).join(", ")}{names.length > 5 ? ` and ${names.length - 5} more` : ""}. Their reports, chats and photos are removed too, and their QR codes stop working. This can&apos;t be undone.</p>
+        <p className="small"><b>Delete {ids.length} listing{ids.length === 1 ? "" : "s"}?</b> {names.slice(0, 5).join(", ")}{names.length > 5 ? ` and ${names.length - 5} more` : ""}. Their reports, chats and photos are removed too, and their QR codes stop working. This can&apos;t be undone.</p>
         <div className="row" style={{ gap: 6 }}>
           <button className="btn small pl-danger" disabled={!!busy} onClick={() => run("delete")}>{busy === "delete" ? "Deleting…" : `Yes, delete ${ids.length}`}</button>
           <button className="btn small" onClick={() => setConfirm(false)}>Cancel</button>

@@ -32,7 +32,7 @@ export function LandlordForm({ properties, existing, onCancel, onSaved }: { prop
         <label className="field"><span className="label">Currency</span><select value={f.currency} onChange={(e) => up("currency", e.target.value)}><option value="GBP">£ Pound</option><option value="EUR">€ Euro</option><option value="USD">$ Dollar</option></select></label>
       </div>
       <span className="label">Their homes</span>
-      {properties.length === 0 ? <p className="muted small">Add your properties first.</p> : <div className="ll-homes">
+      {properties.length === 0 ? <p className="muted small">Add your listings first.</p> : <div className="ll-homes">
         {properties.map((p) => {
           const other = p.landlord_id && p.landlord_id !== existing?.id;
           return <label key={p.id}><input type="checkbox" checked={homes.has(p.id)} onChange={(e) => { const n = new Set(homes); if (e.target.checked) n.add(p.id); else n.delete(p.id); setHomes(n); }} />{p.name}{other && <span className="muted small">(another landlord: ticking moves it)</span>}</label>;

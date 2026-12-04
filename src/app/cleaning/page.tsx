@@ -177,7 +177,7 @@ function AddClean({ props, team, onDone }: { props: { id: string; name: string }
       <h3>Add a clean</h3>
       <p className="muted small">For deep cleans, mid-stay cleans or bookings the Channel Manager doesn&apos;t know about.</p>
       <div className="row">
-        <div className="field grow"><label htmlFor="ac-p">Property</label><select id="ac-p" value={f.propertyId} onChange={(e) => setF({ ...f, propertyId: e.target.value })}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        <div className="field grow"><label htmlFor="ac-p">Listing</label><select id="ac-p" value={f.propertyId} onChange={(e) => setF({ ...f, propertyId: e.target.value })}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div className="field grow"><label htmlFor="ac-c">Cleaner</label><select id="ac-c" value={f.cleanerId} onChange={(e) => setF({ ...f, cleanerId: e.target.value })}><option value="">Assign later</option>{team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       </div>
       <div className="row">
@@ -224,7 +224,7 @@ function CleanerToday({ me }: { me: Me }) {
       <div className="grow">
         <span className="label">{long(new Date())}</span>
         <h1>{hello}, {me.cleaning_only ? me.name : me.name.split(" ")[0]}</h1>
-        <p className="muted">{!today ? "Loading your day…" : jobs.length === 0 ? "No cleans today. Enjoy the break." : left === 0 ? "All done for today. Every property is guest ready ✓" : `${left} clean${left === 1 ? "" : "s"} to do today`}{many && !only ? ` for ${hosts.length} hosts` : ""}</p>
+        <p className="muted">{!today ? "Loading your day…" : jobs.length === 0 ? "No cleans today. Enjoy the break." : left === 0 ? "All done for today. Every listing is guest ready ✓" : `${left} clean${left === 1 ? "" : "s"} to do today`}{many && !only ? ` for ${hosts.length} hosts` : ""}</p>
       </div>
     </div>
     {many && <div className="cl-hosts" role="group" aria-label="Show cleans for">

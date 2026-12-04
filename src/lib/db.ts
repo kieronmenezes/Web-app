@@ -285,6 +285,11 @@ do $$ declare r record; begin
 end $$;
 alter table properties alter column code set default th_code();
 
+-- Listings are whole homes ('property') or rooms in a hotel, B&B or shared house ('room').
+-- Rooms carry the building they're in, so they can be grouped and added in bulk (Room 101-110).
+alter table properties add column if not exists kind text not null default 'property';
+alter table properties add column if not exists building text not null default '';
+
 -- Guests who gave a mobile number: their texts in reply go to their latest report.
 create table if not exists guest_threads (
   issue_id uuid primary key,

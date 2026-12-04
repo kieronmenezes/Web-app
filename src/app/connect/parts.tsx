@@ -134,7 +134,7 @@ export function OfferForm({ l, homes, onDone }: { l: PubListing; homes: Home[]; 
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const n = nights(l.check_in, l.check_out), price = Number(f.price) || 0, fee = Math.round(price * l.fee_pct) / 100;
-  if (!homes.length) return <div className="ob-note"><Icon name="info" /><div><b>Add a home first</b><p>Offers are made from your properties, so add one under Properties.</p></div></div>;
+  if (!homes.length) return <div className="ob-note"><Icon name="info" /><div><b>Add a home first</b><p>Offers are made from your listings, so add one under Listings.</p></div></div>;
   if (!free.length) return <div className="ob-note"><Icon name="calendar" /><div><b>None of your homes are free</b><p>Every home has a booking or block on these dates.</p></div></div>;
   async function go() {
     setBusy(true); setErr("");

@@ -66,7 +66,7 @@ function Board({ hostName }: { hostName: string }) {
         <header>
           <span className="ios-icon sm" style={{ background: expired.length ? "#ff3b30" : d.alerts.length ? "#ff9f0a" : "#30a46c" }}><Icon name="shield" size={17} /></span>
           <div className="grow"><h2>Compliance watch</h2>
-            <p className="muted small">{d.alerts.length ? `${d.alerts.length} thing${d.alerts.length > 1 ? "s" : ""} to sort across your properties` : "Every certificate we hold is in date. We'll flag anything 60 days before it runs out."}</p></div>
+            <p className="muted small">{d.alerts.length ? `${d.alerts.length} thing${d.alerts.length > 1 ? "s" : ""} to sort across your listings` : "Every certificate we hold is in date. We'll flag anything 60 days before it runs out."}</p></div>
           <button className="ob-linkbtn" onClick={() => setRules(!rules)} aria-expanded={rules}>What&apos;s changing in the UK</button>
         </header>
         {rules && (

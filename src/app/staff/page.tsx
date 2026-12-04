@@ -141,7 +141,7 @@ function Queue({ me }: { me: Me }) {
           </div>}
           <div className="ios-search">
             <Glyph d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" size={16} />
-            <input type="search" aria-label="Search jobs" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs, guests, properties" />
+            <input type="search" aria-label="Search jobs" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs, guests, listings" />
           </div>
           {view === "open" && <div className="ib-filters" role="group" aria-label="Filter">
             {FILTERS.map(([k, l]) => (
@@ -266,7 +266,7 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
         </div>}
       </div>
       <div className="ios-group">
-        <div className="ios-cell"><span className="k">Property</span><span className="v">{d.property}{d.city ? `, ${d.city}` : ""}</span></div>
+        <div className="ios-cell"><span className="k">Listing</span><span className="v">{d.property}{d.city ? `, ${d.city}` : ""}</span></div>
         <div className="ios-cell"><span className="k">Reported</span><span className="v">{ago(d.createdAt)}{d.status === "escalated" && d.escalatedAt ? ` · waiting ${waited(d.escalatedAt)}` : ""}</span></div>
         {d.entryPermission && <div className="ios-cell"><span className="k">Entry</span><span className="v"><b>{d.entryPermission}</b></span></div>}
         {d.availability && <div className="ios-cell"><span className="k">When suits</span><span className="v">{d.availability}</span></div>}

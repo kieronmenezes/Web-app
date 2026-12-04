@@ -27,11 +27,11 @@ function Setup({ me }: { me: Me }) {
   const move = <T,>(list: T[], i: number, by: number) => { const c = [...list]; const [x] = c.splice(i, 1); c.splice(Math.max(0, Math.min(c.length, i + by)), 0, x); return c; };
   if (!me.is_admin) return <p className="callout">Only an admin can change checklists and supplies.</p>;
   if (err && !props.length) return <p className="callout">{err}</p>;
-  if (!props.length) return <div className="empty">Add properties first (Properties page), then set their cleaning checklists here.</div>;
+  if (!props.length) return <div className="empty">Add listings first (Listings page), then set their cleaning checklists here.</div>;
   return (<>
     <a className="cl-back" href="/cleaning">‹ Cleaning board</a>
     <div className="field" style={{ gap: 4 }}><span className="label">Cleaning Portal</span><h1>Rooms &amp; checklists</h1></div>
-    <div className="field"><label htmlFor="su-p">Property</label><select id="su-p" value={pid} onChange={(e) => setPid(e.target.value)}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+    <div className="field"><label htmlFor="su-p">Listing</label><select id="su-p" value={pid} onChange={(e) => setPid(e.target.value)}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
     {!tasks ? <p className="muted">Loading…</p> : (<>
       <section className="panel" style={{ gap: 10 }}>
         <h3>Cleaning checklist</h3>
@@ -63,14 +63,14 @@ function Setup({ me }: { me: Me }) {
         ))}
         <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setItems([...items, { name: "", par: 1, unit: "" }])}>+ Add item</button>
       </section>
-      {props.length > 1 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Use this checklist and supplies list for all {props.length} properties</label>}
+      {props.length > 1 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Use this checklist and supplies list for all {props.length} listings</label>}
       {err && <p className="callout">{err}</p>}
       {msg && <p className="callout ok">{msg}</p>}
       <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={async () => {
         setBusy(true); setErr(""); setMsg("");
         try {
           await api("/api/cleaning/setup", { method: "PUT", body: { propertyIds: all ? props.map((p) => p.id) : [pid], checklist: tasks.filter((t) => t.label.trim()), inventory: items.filter((i) => i.name.trim()) } });
-          setMsg(all ? `Saved for all ${props.length} properties. New cleans use it from now on.` : "Saved. New cleans at this property use it from now on.");
+          setMsg(all ? `Saved for all ${props.length} listings. New cleans use it from now on.` : "Saved. New cleans at this listing use it from now on.");
         } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
       }}>{busy ? "Saving…" : "Save"}</button>
     </>)}

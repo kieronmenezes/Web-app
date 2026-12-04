@@ -79,7 +79,7 @@ function Inbox({ meName }: { meName: string }) {
           <p className="ux-src"><span className="ux-ha">Hostaway</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
-            <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, properties, messages" />
+            <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />
           </div>
           <div className="ib-filters" role="group" aria-label="Filter">
             {FILTERS.map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={k === "unread" && data?.unread ? "hot" : ""}>{l}{k === "unread" && data?.unread ? <span className="n">{data.unread}</span> : null}</button>)}
@@ -99,7 +99,7 @@ function Inbox({ meName }: { meName: string }) {
                   <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /></span>
                   <span className="ib-main">
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
-                    <span className="ib-l2">{r.property ?? "Property not matched"}{st ? ` · ${st.dates}` : ""}</span>
+                    <span className="ib-l2">{r.property ?? "Listing not matched"}{st ? ` · ${st.dates}` : ""}</span>
                     <span className="ib-l3">{r.last_incoming === false ? "You: " : ""}{r.last_preview ?? ""}</span>
                     <span className="ib-l4"><span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{st?.now && <span className="ios-pill st-fixed">{st.label}</span>}</span>
                   </span>
@@ -168,7 +168,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
         <Avatar name={t.guest_name} pic={t.guest_picture} />
         <div className="grow" style={{ minWidth: 0 }}>
           <h2>{t.guest_name}</h2>
-          <span className="muted small">{d.property?.name ?? "Property not matched"} · <span style={{ color: cc, fontWeight: 600 }}>{cn}</span>{st ? ` · ${st.label}` : ""}</span>
+          <span className="muted small">{d.property?.name ?? "Listing not matched"} · <span style={{ color: cc, fontWeight: 600 }}>{cn}</span>{st ? ` · ${st.label}` : ""}</span>
         </div>
         <button className="ib-info-btn" aria-pressed={info} onClick={() => setInfo(!info)}>Details</button>
       </header>
@@ -211,7 +211,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
         <aside className="ib-info">
           <div className="ios-group"><div className="ios-cell guest"><Avatar name={t.guest_name} pic={t.guest_picture} big /><span className="grow"><b>{t.guest_name}</b><span className="muted small">{cn} guest</span></span></div></div>
           <div className="ios-group">
-            {d.property && <div className="ios-cell"><span className="k">Property</span><span className="v">{d.property.name}{d.property.city ? `, ${d.property.city}` : ""}</span></div>}
+            {d.property && <div className="ios-cell"><span className="k">Listing</span><span className="v">{d.property.name}{d.property.city ? `, ${d.property.city}` : ""}</span></div>}
             {st && <div className="ios-cell"><span className="k">Stay</span><span className="v">{st.dates} <span className="muted small">({st.label.toLowerCase()})</span></span></div>}
             {t.guests ? <div className="ios-cell"><span className="k">Guests</span><span className="v">{t.guests}</span></div> : null}
             {t.reservation_status && <div className="ios-cell"><span className="k">Status</span><span className="v" style={{ textTransform: "capitalize" }}>{t.reservation_status.replace(/_/g, " ")}</span></div>}
@@ -221,7 +221,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {d.property?.code && <div className="ios-cell"><span className="k">Stay code</span><span className="v mono">{d.property.code}</span></div>}
           </div>
           {d.issues.length > 0 && <div className="ios-group">
-            <div className="ios-cell"><b>Open maintenance at this property</b></div>
+            <div className="ios-cell"><b>Open maintenance at this listing</b></div>
             {d.issues.map((i) => <Link key={i.id} className="ios-cell link" href={`/staff?issue=${i.id}`}>MX-{String(i.ref).padStart(4, "0")} · {i.title}</Link>)}
           </div>}
           <div className="ios-group">

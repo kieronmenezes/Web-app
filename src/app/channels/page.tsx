@@ -86,7 +86,7 @@ function ChannelManager({ me }: { me: Me }) {
     {err && <p className="callout">{err}</p>}
 
     {data.properties.length === 0 ? (
-      <div className="empty">No homes yet. Add them, or sync them from Hostaway, on the <Link href="/staff/properties">Properties page</Link>, then link each one to its booking sites here.</div>
+      <div className="empty">No listings yet. Add them, or sync them from Hostaway, on the <Link href="/staff/properties">Listings page</Link>, then link each one to its booking sites here.</div>
     ) : view === "calendar" ? (
       <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
     ) : (

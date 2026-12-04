@@ -14,7 +14,7 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
   const photos = await s<{ key: string; caption: string }[]>`select key, caption from property_photos where property_id = ${id} order by position, created_at`;
   const data = maskProfile(await rawProfile(id));
   return json({
-    property: { id: p.id, name: p.name, slug: p.slug, city: p.city, address: p.address, notes: p.notes, active: p.active, hostaway: !!p.hostaway_id, code: p.code ?? null },
+    property: { id: p.id, name: p.name, slug: p.slug, city: p.city, address: p.address, notes: p.notes, active: p.active, hostaway: !!p.hostaway_id, code: p.code ?? null, kind: p.kind === "room" ? "room" : "property", building: p.building ?? "" },
     data, photos: photos.map((x) => ({ key: x.key, url: photoUrl(x.key), caption: x.caption })),
   });
 });

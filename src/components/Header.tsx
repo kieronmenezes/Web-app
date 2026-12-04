@@ -81,7 +81,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
   );
   const nav = staff?.cleaning_only ? [["/cleaning", "My cleans"], ["/cleaning/account", "My account"]] : staff ? [
     ...(portal.key === "maintenance" ? [["/staff", "Queue"], ["/staff/guest", "Guest view"]] : []),
-    ["/staff/properties", "Properties"], ["/staff/team", "Team"],
+    ["/staff/properties", "Listings"], ["/staff/team", "Team"],
     ["/staff/settings", "Settings"],
     ...(staff.is_admin && !staff.is_owner ? [["/staff/billing", "Billing"]] : []),
     ...(staff.is_admin && staff.is_owner ? [["/owner", "Owner"]] : []),

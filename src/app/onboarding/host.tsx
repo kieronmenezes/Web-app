@@ -120,7 +120,7 @@ export function NewOnboarding({ properties, onClose, onCreated }: { properties: 
       {step === 1 && (
         <div className="ob-form">
           {properties.length > 0 && (
-            <label className="ob-field wide"><span>Is it already one of your properties?</span>
+            <label className="ob-field wide"><span>Is it already one of your listings?</span>
               <select value={existing} onChange={(e) => setExisting(e.target.value)}>
                 <option value="">No, it&apos;s new</option>{properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>

@@ -49,12 +49,12 @@ function HomeSettings({ id, me }: { id: string; me: Me }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (home) document.title = `${home.name} · ${section.label}`; }, [home, section]);
 
-  if (err && !home) return <><p className="callout">{err}</p><Link href="/staff/properties" className="pd-link">Back to your properties</Link></>;
+  if (err && !home) return <><p className="callout">{err}</p><Link href="/staff/properties" className="pd-link">Back to your listings</Link></>;
   if (!home) return <p className="muted">Loading…</p>;
 
   return (<>
     <header className="pd-head">
-      <div className="pd-crumb"><Link href="/staff/properties" className="pd-link"><Ic n="back" s={16} />Properties</Link></div>
+      <div className="pd-crumb"><Link href={home.kind === "room" ? "/staff/properties?type=rooms" : "/staff/properties"} className="pd-link"><Ic n="back" s={16} />{home.kind === "room" ? "Rooms" : "Properties"}</Link></div>
       <h1>{section.label}</h1>
       <Switcher id={id} home={home} cover={photos[0]?.url ?? null} onPick={(x) => router.push(`/staff/properties/${x}?s=${section.key}${tab ? `&t=${tab.key}` : ""}`)} />
     </header>
@@ -97,7 +97,7 @@ function Switcher({ id, home, cover, onPick }: { id: string; home: Home; cover: 
         <Thumb name={home.name} cover={cover} /><span>{home.name}</span><Ic n="chev" s={18} />
       </button>
       {open && <div className="pd-switch-menu" role="listbox">
-        <label className="pd-search sm"><Ic n="search" s={16} /><input autoFocus type="search" placeholder="Find a home" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="pd-search sm"><Ic n="search" s={16} /><input autoFocus type="search" placeholder="Find a listing" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         {list === null ? <p className="muted small" style={{ padding: 10 }}>Loading…</p> : shown.map((p) => (
           <button key={p.id} role="option" aria-selected={p.id === id} onClick={() => { setOpen(false); if (p.id !== id) onPick(p.id); }}>
             <Thumb name={p.name} cover={p.cover} /><span><b>{p.name}</b>{p.city && <small className="muted">{p.city}</small>}</span>
@@ -119,6 +119,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
   const router = useRouter();
   const [ov, setOv] = useState<OvProp | null>(null);
   const [name, setName] = useState(home.name);
+  const [building, setBuilding] = useState(home.building);
   const [msg, setMsg] = useState(""), [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [del, setDel] = useState(false), [delBusy, setDelBusy] = useState(false);
@@ -144,7 +145,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
   return (
     <div className="pd-ov">
       <section className="pd-card pd-progress">
-        <div className="pd-card-head"><div><h2>Setup</h2><p className="muted">{done === steps.length ? "Everything's set up for this home." : `${done} of ${steps.length} done. Finish these so guests and your team have what they need.`}</p></div><b className="pd-pct">{Math.round((done / steps.length) * 100)}%</b></div>
+        <div className="pd-card-head"><div><h2>Setup</h2><p className="muted">{done === steps.length ? "Everything's set up for this listing." : `${done} of ${steps.length} done. Finish these so guests and your team have what they need.`}</p></div><b className="pd-pct">{Math.round((done / steps.length) * 100)}%</b></div>
         <div className="pd-bar"><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
         <div className="pd-steps">{steps.map(([ok, label, s, t]) => (
           <button key={label} className={ok ? "ok" : ""} onClick={() => (s === "channels" ? router.push(`/channels?view=connections#p-${home.id}`) : go(s, t))}>
@@ -154,7 +155,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
       </section>
 
       <section className="pd-card">
-        <div className="pd-card-head"><div><h2>Booking sites</h2><p className="muted">Sites linked to this home. A booking on one blocks the dates on the others.</p></div>
+        <div className="pd-card-head"><div><h2>Booking sites</h2><p className="muted">Sites linked to this listing. A booking on one blocks the dates on the others.</p></div>
           <Link className="pd-link" href={`/channels?view=connections#p-${home.id}`}>Manage links</Link></div>
         {home.hostaway && <div className="pd-site"><i style={{ background: "#f28c28" }}>H</i><div className="grow"><b>Hostaway</b><small className="muted">Imported from Hostaway. Bookings come in with guest names and prices.</small></div><em className="pd-pill green">Connected</em></div>}
         {ov === null ? <p className="muted small">Loading…</p> : ov.feeds.map((f) => (
@@ -166,7 +167,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
         {ov && ov.feeds.length === 0 && !home.hostaway && <p className="muted small">No booking sites linked yet.</p>}
         <div className="pd-reach">
           <span className="pd-reach-ic"><Ic n="grow" s={20} /></span>
-          <div className="grow"><b>Reach more guests on other sites</b><p className="muted small">Link the sites this home is listed on so their bookings show in your calendar and dates can't be booked twice.</p></div>
+          <div className="grow"><b>Reach more guests on other sites</b><p className="muted small">Link the sites this listing is listed on so their bookings show in your calendar and dates can't be booked twice.</p></div>
           <div className="pd-reach-btns">{PLATFORMS.filter((p) => ["airbnb", "booking", "vrbo"].includes(p.key) && !linked.has(p.key)).map((p) => (
             <Link key={p.key} href={`/channels?view=connections#p-${home.id}`} className="pd-chipbtn">+ {p.name}</Link>
           ))}</div>
@@ -174,13 +175,19 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
       </section>
 
       <section className="pd-card">
-        <div className="pd-row"><div className="pd-label"><b>Status</b><p className="muted small">Hidden homes can&apos;t be found by guests and aren&apos;t on your bill.</p></div>
-          <div className="pd-control"><select value={home.active ? "shown" : "hidden"} disabled={!canEdit} onChange={(e) => patch({ active: e.target.value === "shown" }, e.target.value === "shown" ? "Guests can find this home again." : "This home is hidden from guests.")}>
+        <div className="pd-row"><div className="pd-label"><b>Status</b><p className="muted small">Hidden listings can&apos;t be found by guests and aren&apos;t on your bill.</p></div>
+          <div className="pd-control"><select value={home.active ? "shown" : "hidden"} disabled={!canEdit} onChange={(e) => patch({ active: e.target.value === "shown" }, e.target.value === "shown" ? "Guests can find this listing again." : "This listing is hidden from guests.")}>
             <option value="shown">Shown to guests</option><option value="hidden">Hidden from guests</option></select></div></div>
-        <div className="pd-row"><div className="pd-label"><b>Property name</b><p className="muted small">Shown to guests on their help page, and to your team.</p></div>
+        <div className="pd-row"><div className="pd-label"><b>Type of listing</b><p className="muted small">A property is a whole apartment or house. A room is one room in a hotel, B&amp;B or shared house.</p></div>
+          <div className="pd-control"><select value={home.kind} disabled={!canEdit} onChange={(e) => patch({ kind: e.target.value }, e.target.value === "room" ? "This listing is now a room." : "This listing is now a property.")}>
+            <option value="property">Property (whole home)</option><option value="room">Room</option></select></div></div>
+        {home.kind === "room" && <div className="pd-row"><div className="pd-label"><b>Building</b><p className="muted small">The hotel, B&amp;B or house this room is in. Rooms are grouped by building.</p></div>
+          <div className="pd-control pd-inline"><input type="text" value={building} maxLength={120} disabled={!canEdit} placeholder="e.g. Harbour Hotel" onChange={(e) => setBuilding(e.target.value)} />
+            {canEdit && <button className="pd-btn" disabled={building.trim() === home.building} onClick={() => patch({ building: building.trim() }, "Building saved.")}>Save</button>}</div></div>}
+        <div className="pd-row"><div className="pd-label"><b>Listing name</b><p className="muted small">Shown to guests on their help page, and to your team.</p></div>
           <div className="pd-control pd-inline"><input type="text" value={name} maxLength={120} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
             {canEdit && <button className="pd-btn" disabled={!name.trim() || name === home.name} onClick={() => patch({ name: name.trim() }, "Name saved.")}>Save</button>}</div></div>
-        <div className="pd-row"><div className="pd-label"><b>Export calendar</b><p className="muted small">Send this home&apos;s bookings to another calendar or app. Keep the link private.</p></div>
+        <div className="pd-row"><div className="pd-label"><b>Export calendar</b><p className="muted small">Send this listing&apos;s bookings to another calendar or app. Keep the link private.</p></div>
           <div className="pd-control pd-inline"><input type="text" readOnly value={exportLink || "Loading…"} onFocus={(e) => e.target.select()} className="mono" aria-label="Calendar link" />
             <button className="pd-btn" disabled={!exportLink} onClick={async () => { try { await navigator.clipboard.writeText(exportLink); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* select and copy still works */ } }}>{copied ? "Copied" : "Copy link"}</button></div></div>
         {(msg || err) && <p className={`callout${msg ? " ok" : ""}`}>{err || msg}</p>}
@@ -201,7 +208,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
       </section>
 
       {canEdit && <section className="pd-card pd-danger">
-        <div className="pd-card-head"><div><h2>Delete this home</h2><p className="muted">Removes the home with all its reports, chats, photos and settings. Its QR code stops working. This can&apos;t be undone.</p></div>
+        <div className="pd-card-head"><div><h2>Delete this listing</h2><p className="muted">Removes the listing with all its reports, chats, photos and settings. Its QR code stops working. This can&apos;t be undone.</p></div>
           {!del && <button className="pd-btn danger" onClick={() => setDel(true)}>Delete…</button>}</div>
         {del && <div className="pd-btns">
           {home.hostaway && <p className="small">It came from Hostaway, so it will come back the next time you sync. To keep it away, hide it instead.</p>}
@@ -209,7 +216,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
             setDelBusy(true);
             try { await api(`/api/staff/properties/${home.id}`, { method: "DELETE" }); router.push("/staff/properties"); } catch (e) { setErr((e as Error).message); setDelBusy(false); }
           }}>{delBusy ? "Deleting…" : `Yes, delete ${home.name}`}</button>
-          {home.active && <button className="pd-btn" onClick={() => { patch({ active: false }, "This home is hidden from guests."); setDel(false); }}>Hide it instead</button>}
+          {home.active && <button className="pd-btn" onClick={() => { patch({ active: false }, "This listing is hidden from guests."); setDel(false); }}>Hide it instead</button>}
           <button className="pd-btn" onClick={() => setDel(false)}>Cancel</button>
         </div>}
       </section>}
