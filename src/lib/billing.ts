@@ -17,7 +17,8 @@ export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { b
 export const monthlyEquivalent = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
   a.billing_interval === "year" ? accountPrice(a) / 12 : accountPrice(a);
 const intervalOf = (a: { billing_interval?: string | null }): Interval => (a.billing_interval === "year" ? "year" : "month");
-export const USABLE = ["trialing", "active", "past_due"];
+/** "free": hosts who signed up while sign-ups are free. They use everything and are never charged. */
+export const USABLE = ["free", "trialing", "active", "past_due"];
 const SYNC_EVERY_MS = 15 * 60 * 1000;
 
 export type Account = {

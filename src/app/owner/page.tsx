@@ -23,6 +23,7 @@ type Metrics = {
 };
 
 const STATUS: Record<string, [string, string]> = {
+  free: ["Free", "s-fixed"],
   trialing: ["Free trial", "s-troubleshooting"], active: ["Paying", "s-fixed"], past_due: ["Payment overdue", "s-escalated"],
   canceled: ["Cancelled", "sev-routine"], unpaid: ["Unpaid", "s-escalated"], incomplete: ["No card added", "sev-routine"], incomplete_expired: ["No card added", "sev-routine"],
 };

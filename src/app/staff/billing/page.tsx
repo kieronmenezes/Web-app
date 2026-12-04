@@ -55,6 +55,19 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
 
   if (account.isOwner) return <section className="panel"><h1>Billing</h1><p className="muted">This is the TrustiHost account, so it isn&apos;t billed.</p></section>;
 
+  if (account.status === "free") return (<>
+    <div className="field" style={{ gap: 4 }}><span className="label">{account.name}</span><h1>Billing</h1></div>
+    <section className="panel">
+      <div className="row"><h3 className="grow">Your plan</h3><span className="pill s-fixed">Free</span></div>
+      <dl className="facts">
+        <dt>Package</dt><dd>{planByKey(account.plan)?.name ?? "Free"}</dd>
+        <dt>Listings</dt><dd>{account.listings} shown to guests</dd>
+        <dt>Cost</dt><dd><b>Free</b>. No card needed and nothing is charged.</dd>
+      </dl>
+      <p className="muted small">You joined while TrustiHost is free. We&apos;ll let you know well in advance before anything changes.</p>
+    </section>
+  </>);
+
   const billable = Math.max(1, account.listings);
   const monthly = billable * account.pricePence;
   const running = account.usable && account.hasSubscription;

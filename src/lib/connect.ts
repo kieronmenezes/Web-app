@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { USABLE } from "./billing";
 import { HttpError } from "./errors";
 import { encrypt, decrypt } from "./crypto";
 import { newGuestToken, sha256, sameHash } from "./auth";
@@ -159,7 +160,7 @@ export async function publicProfiles(s: Sql, ids: string[]) {
       (select count(*)::int from connect_listings l where l.account_id = p.account_id) as listed,
       (select coalesce(sum(points), 0)::int from connect_points x where x.account_id = p.account_id) as points,
       (select count(*)::int from properties x where x.account_id = p.account_id and x.active) as homes,
-      (a.is_owner or a.plan_status = any(${["trialing", "active", "past_due"]})) as verified
+      (a.is_owner or a.plan_status = any(${USABLE})) as verified
     from connect_profiles p join accounts a on a.id = p.account_id where p.account_id = any(${ids})`;
   return new Map(rows.map((r) => [r.account_id, r]));
 }

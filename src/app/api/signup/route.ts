@@ -1,16 +1,14 @@
 import { db } from "@/lib/db";
 import { hashPassword, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
-import { billingConfigured } from "@/lib/billing";
 import { buyablePlan, isInterval, periodPence } from "@/lib/plans";
 import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
 import { provisionTenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-/** A new host creates their account. Next they add a card in Stripe Checkout to start the 30-day trial. */
+/** A new host creates their account. Sign-ups are free for now: no card, no trial, straight into an empty portal. */
 export const POST = handle(async (req: Request) => {
-  if (!billingConfigured()) bad("Sign-ups aren't open yet. Please check back soon.", 503);
   const body = await req.json().catch(() => ({}));
   if (body.website) bad("Sign-up failed.", 400); // hidden field that only bots fill in
   const company = str(body.company, 100, "Business name");
@@ -31,7 +29,7 @@ export const POST = handle(async (req: Request) => {
   const subdomain = wanted || (await suggestSubdomain(company));
   const hash = await hashPassword(password);
   const techId = await s.begin(async (tx) => {
-    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone, plan_tier, price_pence, billing_interval) values (${company}, 'incomplete', ${subdomain}, ${phone || null}, ${plan.key}, ${periodPence(plan.pence, interval)}, ${interval}) returning id`;
+    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone, plan_tier, price_pence, billing_interval) values (${company}, 'free', ${subdomain}, ${phone || null}, ${plan.key}, ${periodPence(plan.pence, interval)}, ${interval}) returning id`;
     const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${a.id}, ${name}, ${email}, ${phone}, ${hash}, true) returning id`;
     return { techId: t.id, accountId: a.id };
   });
