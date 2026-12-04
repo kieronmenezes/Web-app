@@ -253,11 +253,16 @@ function TaskRow({ t, cleanId, running, videos, reload }: { t: Task; cleanId: st
           {t.media.length > 0 && <div className="photos">{t.media.map((m) => m.kind === "video"
             ? <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 220, borderRadius: 12, background: "#000", gridColumn: "span 2" }} />
             : <a key={m.id} className="ph" href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt={t.label} /></a>)}</div>}
-          {running && <>
-            <label className="ios-act" htmlFor={input} style={{ alignSelf: "flex-start", cursor: "pointer" }}>{busy || (t.media.length ? "Add another" : wantsVideo ? "Record video" : "Take photo")}</label>
-            <input id={input} type="file" hidden accept={wantsVideo ? "video/*" : "image/*"} capture="environment" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} />
-            {t.kind === "video" && !videos && <span className="muted small">Video uploads aren&apos;t switched on, so take a photo of each room instead.</span>}
-          </>}
+          {running && (busy ? <span className="ios-act" style={{ alignSelf: "flex-start" }}>{busy}</span> : <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {/* Every photo or video step takes either: a before/after video is fine on a photo step, and vice versa. */}
+            {videos && <label className="ios-act" htmlFor={`${input}-v`} style={{ cursor: "pointer" }}>{wantsVideo && !t.media.length ? "Record video" : "Video"}</label>}
+            <label className="ios-act" htmlFor={`${input}-p`} style={{ cursor: "pointer" }}>{!wantsVideo && !t.media.length ? "Take photo" : "Photo"}</label>
+            <label className="ios-act" htmlFor={`${input}-f`} style={{ cursor: "pointer" }}>From phone</label>
+            {videos && <input id={`${input}-v`} type="file" hidden accept="video/*" capture="environment" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} />}
+            <input id={`${input}-p`} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} />
+            <input id={`${input}-f`} type="file" hidden accept={videos ? "image/*,video/*" : "image/*"} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} />
+          </div>)}
+          {running && t.kind === "video" && !videos && <span className="muted small">Video uploads aren&apos;t switched on yet, so take a photo of each room instead. Your host can switch videos on.</span>}
         </div>
       )}
       {done && t.done_by_name && <span className="muted small cl-by">{t.done_by_name.split(" ")[0]}</span>}

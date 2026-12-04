@@ -47,5 +47,11 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>TrustiHost uses the camera so you can take before and after photos and videos of a clean or repair.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TrustiHost uses the microphone to record sound with your walkthrough videos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TrustiHost lets you choose photos and videos you've already taken to add to a clean or repair.</string>
 </dict>
 </plist>

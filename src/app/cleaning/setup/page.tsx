@@ -7,7 +7,9 @@ type Task = { section: string; label: string; kind: "check" | "photo" | "video";
 type Item = { id?: string; name: string; par: number; unit: string };
 
 export default function SetupPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="col ios cl" style={{ maxWidth: 860 }}><Setup me={me} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, services) => <main className="wrap"><div className="col ios cl" style={{ maxWidth: 860 }}>
+    {services.videos === false && <p className="callout">Cleaners can&apos;t upload videos yet, so they can only add photos. To switch videos on, connect a Blob store to TrustiHost in Vercel (Storage → Create → Blob), then redeploy.</p>}
+    <Setup me={me} /></div></main>}</StaffGate>;
 }
 
 function Setup({ me }: { me: Me }) {
