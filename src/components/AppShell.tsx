@@ -84,6 +84,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     p("inbox", { badge: "inbox" }),
     { href: "/staff/properties", label: "Properties", icon: "properties", match: starts("/staff/properties") },
+    ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
     p("cleaning", { badge: "crew" }),

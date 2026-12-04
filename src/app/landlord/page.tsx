@@ -1,0 +1,93 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api } from "@/components/client";
+import { CHANNEL, cash, dayLabel, monthLabel } from "@/components/StatementPaper";
+import { Top, type Me, type Stay } from "./shared";
+
+type Data = { me: Me | null; homes?: { id: string; name: string; city: string }[]; stays?: Stay[] };
+type Sts = { current: { month: string; gross: number; fee: number; net: number; stays: number; currency: string }; statements: { month: string; gross: number; fee: number; net: number; stays: number; currency: string; sent_at: string }[] };
+
+export default function LandlordHome() {
+  const [d, setD] = useState<Data | null>(null);
+  const [err, setErr] = useState("");
+  const load = () => api<Data>("/api/landlord/me").then(setD).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  if (!d) return <main className="ll-page">{err ? <p className="callout">{err}</p> : <p className="muted">Loading…</p>}</main>;
+  if (!d.me) return <SignIn onDone={load} />;
+  return <Home d={d as Required<Data> & { me: Me }} />;
+}
+
+function SignIn({ onDone }: { onDone: () => void }) {
+  const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  return (
+    <main className="ll-page">
+      <form className="ios-card ll-login" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/api/landlord/login", { body: { email, password: pw } }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
+        <span className="label">Landlord Portal</span>
+        <h1>Sign in</h1>
+        <p className="muted small">See who&apos;s staying at your home, what each stay paid, and your monthly statements.</p>
+        <div className="field"><label htmlFor="ll-e">Email</label><input id="ll-e" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div className="field"><label htmlFor="ll-p">Password</label><input id="ll-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        {err && <p className="callout" role="alert">{err}</p>}
+        <button className="ios-btn cl-big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
+        <p className="muted small">Forgotten your password, or not set one up yet? Ask your property manager to send you a new link.</p>
+      </form>
+    </main>
+  );
+}
+
+function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: string }[]; stays: Stay[] } }) {
+  const [sts, setSts] = useState<Sts | null>(null);
+  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
+  useEffect(() => { api<Sts>("/api/landlord/statements").then(setSts).catch(() => {}); }, []);
+  const now = d.stays.filter((s) => s.when === "now");
+  const list = tab === "upcoming" ? d.stays.filter((s) => s.when === "upcoming") : d.stays.filter((s) => s.when === "past").reverse();
+  const c = d.me.currency;
+  return (
+    <main className="ll-page">
+      <Top me={d.me} />
+      <div><span className="label">{d.homes.map((h) => h.name).join(" · ") || "No homes linked yet"}</span><h1>Hello, {d.me.name.split(" ")[0]}</h1></div>
+
+      {sts && <div className="cl-stats inv-stats" role="group" aria-label={`${monthLabel(sts.current.month)} so far`}>
+        <div className="cl-stat"><b>{cash(sts.current.gross, c)}</b><span>Guests paid in {monthLabel(sts.current.month).split(" ")[0]} so far</span></div>
+        <div className="cl-stat warn"><b>{cash(sts.current.fee, c)}</b><span>Our fee ({d.me.fee_percent}%)</span></div>
+        <div className="cl-stat ready"><b>{cash(sts.current.net, c)}</b><span>Your share</span></div>
+      </div>}
+
+      <section className="ios-card">
+        <h3>Staying now</h3>
+        {now.length === 0 ? <p className="muted small">Nobody is staying at the moment.</p> : <div className="ios-group">{now.map((s) => <StayRow key={s.id} s={s} c={c} pct={d.me.fee_percent} now />)}</div>}
+      </section>
+
+      <section className="ios-card">
+        <div className="cl-topline"><h3>{tab === "upcoming" ? "Coming up" : "Recent stays"}</h3>
+          <div className="ios-seg" role="group" aria-label="Show"><button aria-pressed={tab === "upcoming"} onClick={() => setTab("upcoming")}>Coming up</button><button aria-pressed={tab === "past"} onClick={() => setTab("past")}>Recent</button></div></div>
+        {list.length === 0 ? <p className="muted small">{tab === "upcoming" ? "No bookings coming up yet." : "No stays in the last few months."}</p>
+          : <div className="ios-group">{list.slice(0, 60).map((s) => <StayRow key={s.id} s={s} c={c} pct={d.me.fee_percent} />)}</div>}
+      </section>
+
+      <section className="ios-card">
+        <h3>Monthly statements</h3>
+        <p className="muted small">Your statement arrives at the start of each month. It shows every guest, what they paid, our {d.me.fee_percent}% fee and your share.</p>
+        <div className="ios-group">
+          {sts && <Link href={`/landlord/statements/${sts.current.month}`} className="ios-cell ll-month"><span className="grow"><b>{monthLabel(sts.current.month)} so far</b><span className="muted small">{sts.current.stays} stay{sts.current.stays === 1 ? "" : "s"} · not final yet</span></span><b>{cash(sts.current.net, c)}</b><span aria-hidden="true">›</span></Link>}
+          {sts?.statements.map((x) => <Link key={x.month} href={`/landlord/statements/${x.month}`} className="ios-cell ll-month"><span className="grow"><b>{monthLabel(x.month)}</b><span className="muted small">{x.stays} stay{x.stays === 1 ? "" : "s"} · guests paid {cash(x.gross, x.currency)}</span></span><b>{cash(x.net, x.currency)}</b><span aria-hidden="true">›</span></Link>)}
+        </div>
+        {sts && !sts.statements.length && <p className="muted small">Your first statement will appear here at the start of next month.</p>}
+      </section>
+    </main>
+  );
+}
+
+function StayRow({ s, c, pct, now }: { s: Stay; c: string; pct: number; now?: boolean }) {
+  return (
+    <div className="ios-cell ll-stay">
+      <span className="cl-date"><small>{new Date(s.check_in + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}</small>{Number(s.check_in.slice(8))}</span>
+      <span className="grow"><b>{s.guest}{s.guests ? <span className="muted small"> · {s.guests} guest{s.guests === 1 ? "" : "s"}</span> : null}</b>
+        <span className="muted small">{s.property} · {dayLabel(s.check_in)} – {dayLabel(s.check_out)} · {s.nights} night{s.nights === 1 ? "" : "s"}{CHANNEL[s.channel] ? ` · ${CHANNEL[s.channel]}` : ""}</span></span>
+      {now && <span className="ios-pill ll-now">Staying now</span>}
+      <span className="ll-amt"><b>{s.amount === null ? "Price to come" : cash(s.amount, c)}</b>{s.amount !== null && <span className="muted small">Your share {cash(s.amount - Math.round((s.amount * pct) / 100), c)}</span>}</span>
+    </div>
+  );
+}

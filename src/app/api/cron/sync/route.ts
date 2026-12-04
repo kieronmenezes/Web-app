@@ -6,6 +6,7 @@ import { USABLE, getAccount } from "@/lib/billing";
 import { inboxEnabled, syncHostawayInbox } from "@/lib/inbox";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
+import { monthlyStatements } from "@/lib/landlords";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -29,6 +30,11 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 270_000) break;
     try { await requireCleaningPlan(a.id); } catch { continue; }
     try { await generateCleans(a.id); await scheduledCleanAlerts(a.id); cleaning++; } catch (e) { console.error("cleaning alerts failed for", a.id, e); }
+  }
+  // Landlord statements: once a month is over, send each landlord theirs (or ask the host for missing amounts).
+  for (const a of accounts) {
+    if (Date.now() - started > 280_000) break;
+    try { await monthlyStatements(a.id); } catch (e) { console.error("landlord statements failed for", a.id, e); }
   }
   // Keep the Unified Inbox fresh even when nobody has it open (TrustiHost's own Hostaway inbox for now).
   let inbox = 0;
