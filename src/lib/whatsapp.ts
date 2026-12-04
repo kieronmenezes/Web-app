@@ -113,9 +113,78 @@ export async function verifiedHook(req: Request, accountId: string, path: string
   const proto = (req.headers.get("x-forwarded-proto") || u.protocol.replace(":", "")).split(",")[0].trim();
   const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || u.host).split(",")[0].trim();
   const candidates = new Set([`${mainOrigin()}${path}`, `${proto}://${host}${path}`, `${proto}://${host}${path}${u.search}`]);
-  if (![...candidates].some((url) => twilioSignatureOk(c.token, url, params, sig))) throw new HttpError(403, "Signature check failed.");
-  if (params.AccountSid && params.AccountSid !== c.sid) throw new HttpError(403, "Wrong Twilio account.");
+  const fail = async (why: "signature" | "wrong_account") => {
+    // Shows in Vercel's logs and on the Settings page, so a wrong token or account is easy to spot. Never logs secrets.
+    console.warn(`WhatsApp webhook rejected for account ${accountId}: ${why === "signature" ? "signature didn't match the saved auth token" : "message came from a different Twilio account"}`);
+    await noteHook(accountId, why);
+    throw new HttpError(403, why === "signature" ? "Signature check failed." : "Wrong Twilio account.");
+  };
+  if (![...candidates].some((url) => twilioSignatureOk(c.token, url, params, sig))) await fail("signature");
+  if (params.AccountSid && params.AccountSid !== c.sid) await fail("wrong_account");
+  await noteHook(accountId, "ok");
   return { account: a, creds: c, params };
+}
+
+async function noteHook(accountId: string, result: string) {
+  try { const s = await db(); await s`update accounts set wa_last_hook_at = now(), wa_last_hook = ${result} where id = ${accountId}`; } catch { /* only a status note */ }
+}
+
+/* ---------- pointing Twilio at TrustiHost ---------- */
+
+const MESSAGING = () => process.env.TWILIO_MESSAGING_BASE || "https://messaging.twilio.com"; // override is for tests only
+export type LinkResult = { ok: boolean; done: string[]; problem?: string };
+
+/**
+ * Tells Twilio to send this WhatsApp number's incoming messages to TrustiHost, so the host doesn't have to find the
+ * right screen in Twilio. Sets the sender's webhook, and if the number is in a Messaging Service that drops incoming
+ * messages, makes that service use the number's own webhook. Never changes a service that already sends elsewhere.
+ */
+export async function linkTwilio(accountId: string): Promise<LinkResult> {
+  const { creds: c } = await requireWhatsApp(accountId);
+  const H = { Authorization: auth(c) };
+  const want = hookUrl(accountId);
+  const done: string[] = [];
+  const get = async <T>(url: string): Promise<T | null> => {
+    const r = await fetch(url, { headers: H, signal: AbortSignal.timeout(12000) }).catch(() => null);
+    return r && r.ok ? (await r.json().catch(() => null)) as T : null;
+  };
+  // 1. Find the WhatsApp sender for this number.
+  type Sender = { sid: string; sender_id: string; status?: string; webhook?: { callback_url?: string | null; callback_method?: string | null } };
+  let sender: Sender | undefined;
+  let url: string | null = `${MESSAGING()}/v2/Channels/Senders?Channel=whatsapp&PageSize=100`;
+  for (let i = 0; url && i < 5 && !sender; i++) {
+    const d: { senders?: Sender[]; meta?: { next_page_url?: string | null } } | null = await get(url);
+    if (!d) return { ok: false, done, problem: "Twilio didn't let TrustiHost read your WhatsApp senders. Set the address by hand (steps below)." };
+    sender = d.senders?.find((x) => x.sender_id?.replace(/^whatsapp:/, "") === c.number);
+    url = d.meta?.next_page_url && d.meta.next_page_url.startsWith(MESSAGING()) ? d.meta.next_page_url : null;
+  }
+  if (!sender) return { ok: false, done, problem: `Twilio has no WhatsApp sender for ${c.number} on this account. Check the number, and that the Account SID is the account the WhatsApp sender is in (not a different or sub-account).` };
+  // 2. Point its incoming messages at TrustiHost.
+  if (sender.webhook?.callback_url === want && (sender.webhook.callback_method ?? "POST").toUpperCase() === "POST") done.push("Your WhatsApp number already sends messages to TrustiHost.");
+  else {
+    const r = await fetch(`${MESSAGING()}/v2/Channels/Senders/${encodeURIComponent(sender.sid)}`, {
+      method: "POST", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ webhook: { callback_url: want, callback_method: "POST" } }), signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    const after: Sender | null = r && r.ok ? await get(`${MESSAGING()}/v2/Channels/Senders/${encodeURIComponent(sender.sid)}`) : null;
+    if (after?.webhook?.callback_url !== want) return { ok: false, done, problem: "Twilio didn't accept the change to your WhatsApp sender. Set the address by hand (steps below)." };
+    done.push(`Your WhatsApp number now sends incoming messages to TrustiHost${sender.webhook?.callback_url ? " (it was sending them somewhere else before)" : ""}.`);
+  }
+  // 3. A Messaging Service that holds the number decides where incoming messages go, unless it defers to the number.
+  type Service = { sid: string; friendly_name: string; inbound_request_url: string | null; use_inbound_webhook_on_number: boolean };
+  const services = (await get<{ services?: Service[] }>(`${MESSAGING()}/v1/Services?PageSize=50`))?.services ?? [];
+  for (const sv of services) {
+    if (sv.use_inbound_webhook_on_number || sv.inbound_request_url === want) continue;
+    const cs = (await get<{ senders?: { sender: string }[] }>(`${MESSAGING()}/v1/Services/${sv.sid}/ChannelSenders?PageSize=100`))?.senders ?? [];
+    if (!cs.some((x) => x.sender?.replace(/^whatsapp:/, "") === c.number)) continue;
+    if (sv.inbound_request_url) return { ok: false, done, problem: `Your number is in the Twilio Messaging Service "${sv.friendly_name}", which sends incoming messages to another address. In Twilio, open Messaging → Services → ${sv.friendly_name} → Integration, and choose "Defer to sender's webhook".` };
+    const r = await fetch(`${MESSAGING()}/v1/Services/${sv.sid}`, {
+      method: "POST", headers: { ...H, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ UseInboundWebhookOnNumber: "true" }), signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    if (!r || !r.ok) return { ok: false, done, problem: `Your number is in the Twilio Messaging Service "${sv.friendly_name}", which drops incoming messages. In Twilio, open Messaging → Services → ${sv.friendly_name} → Integration, and choose "Defer to sender's webhook".` };
+    done.push(`Your Messaging Service "${sv.friendly_name}" now passes incoming messages on instead of dropping them.`);
+  }
+  return { ok: true, done };
 }
 
 /* ---------- receiving ---------- */

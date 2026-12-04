@@ -29,7 +29,7 @@ export type Account = {
   hostaway_account_id: string | null; hostaway_api_key_enc: string | null; created_at: Date;
   subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
   plan_tier: string | null; price_pence: number | null; billing_interval: string;
-  wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null;
+  wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null; wa_last_hook_at: Date | null; wa_last_hook: string | null;
 };
 
 let client: Stripe | null = null;

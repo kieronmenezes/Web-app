@@ -265,6 +265,8 @@ alter table accounts add column if not exists billing_interval text not null def
 alter table accounts add column if not exists wa_sid text;
 alter table accounts add column if not exists wa_token_enc text;
 alter table accounts add column if not exists wa_number text;
+alter table accounts add column if not exists wa_last_hook_at timestamptz;  -- last time Twilio contacted TrustiHost
+alter table accounts add column if not exists wa_last_hook text;            -- ok | signature | wrong_account
 create unique index if not exists accounts_wa_number_idx on accounts(wa_number) where wa_number is not null;
 
 -- Short stay code guests can type instead of scanning the QR code (e.g. K7PM).

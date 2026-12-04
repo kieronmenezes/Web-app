@@ -2,7 +2,17 @@
 import { useEffect, useState } from "react";
 import { api } from "./client";
 
-type Status = { connected: boolean; sid: string | null; number: string | null; tokenEnd: string | null; hookUrl: string };
+type Status = { connected: boolean; sid: string | null; number: string | null; tokenEnd: string | null; hookUrl: string; lastHook: { at: string; result: string } | null };
+type Link = { ok: boolean; done: string[]; problem?: string };
+
+function LastContact({ h }: { h: Status["lastHook"] }) {
+  if (!h) return <p className="wa-status warn">⚪ Twilio hasn&apos;t sent TrustiHost any messages yet. Tap <b>Set up Twilio for me</b>, then send your number a WhatsApp message.</p>;
+  const at = new Date(h.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (h.result === "ok") return <p className="wa-status ok">🟢 Working. Last message from Twilio: {at}.</p>;
+  return <p className="wa-status bad">🔴 Twilio tried to send a message at {at}, but TrustiHost turned it away: {h.result === "wrong_account"
+    ? "it came from a different Twilio account than the Account SID saved here. Enter the Account SID and Auth Token of the account your WhatsApp number is in."
+    : "the Auth Token saved here doesn't match your Twilio account's current one. Copy it again from the Twilio Console home page and save it here."}</p>;
+}
 
 /** Where a host connects their own WhatsApp business number (through their Twilio account). Admins only. */
 export default function WhatsAppConnect({ onChange }: { onChange?: () => void }) {
@@ -10,18 +20,23 @@ export default function WhatsAppConnect({ onChange }: { onChange?: () => void })
   const [edit, setEdit] = useState(false);
   const [sid, setSid] = useState(""), [token, setToken] = useState(""), [num, setNum] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [copied, setCopied] = useState(false);
+  const [link, setLink] = useState<Link | null>(null);
   const load = () => api<Status>("/api/whatsapp/settings").then((d) => { setSt(d); setSid(d.sid ?? ""); setNum(d.number ?? ""); setEdit(!d.connected); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   if (!st) return err ? <p className="callout">{err}</p> : <p className="muted">Loading…</p>;
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(""); setMsg("");
-    try { await api("/api/whatsapp/settings", { body: { sid, token, number: num } }); setToken(""); await load(); setMsg("Connected. Now paste the address below into Twilio."); onChange?.(); }
+    try { const r = await api<{ link: Link }>("/api/whatsapp/settings", { body: { sid, token, number: num } }); setToken(""); await load(); setLink(r.link); setMsg("Connected."); onChange?.(); }
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   async function disconnect() {
     if (!confirm("Disconnect WhatsApp? Your conversations stay in TrustiHost, but new messages won't arrive.")) return;
     setBusy(true); try { await api("/api/whatsapp/settings", { method: "DELETE" }); await load(); setMsg(""); onChange?.(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  }
+  async function relink() {
+    setBusy(true); setErr(""); setLink(null);
+    try { setLink((await api<{ link: Link }>("/api/whatsapp/settings", { method: "PUT" })).link); await load(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   const copy = async () => { try { await navigator.clipboard.writeText(st.hookUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* select it instead */ } };
 
@@ -31,7 +46,10 @@ export default function WhatsAppConnect({ onChange }: { onChange?: () => void })
       {st.connected && !edit ? (
         <>
           <p>Connected: <b>{st.number}</b> <span className="muted small">(Twilio account {st.sid?.slice(0, 6)}…, key ending {st.tokenEnd})</span></p>
+          <LastContact h={st.lastHook} />
           <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn primary small" onClick={relink} disabled={busy}>{busy ? "Talking to Twilio…" : "Set up Twilio for me"}</button>
+            <button type="button" className="btn small" onClick={load}>Check again</button>
             <button type="button" className="btn small" onClick={() => setEdit(true)}>Change</button>
             <button type="button" className="btn small" onClick={disconnect} disabled={busy}>Disconnect</button>
           </div>
@@ -52,16 +70,19 @@ export default function WhatsAppConnect({ onChange }: { onChange?: () => void })
       )}
       {err && <p className="callout">{err}</p>}
       {msg && <p className="callout ok">{msg}</p>}
+      {link && (link.ok
+        ? <div className="callout ok"><b>Twilio is set up.</b>{link.done.map((d, i) => <p key={i} className="small" style={{ margin: "4px 0 0" }}>✓ {d}</p>)}<p className="small" style={{ margin: "6px 0 0" }}>Now send your WhatsApp number a message from your phone, then tap <b>Check again</b>.</p></div>
+        : <div className="callout">{link.done.map((d, i) => <p key={i} className="small" style={{ margin: "0 0 4px" }}>✓ {d}</p>)}<b>Couldn&apos;t finish setting up Twilio.</b> {link.problem}</div>)}
       {st.connected && (
-        <div className="wa-hook">
-          <b>Last step: tell Twilio where to send guests&apos; messages</b>
+        <details className="wa-hook" open={!!link && !link.ok}>
+          <summary><b>Set it up by hand instead</b></summary>
           <ol className="small">
             <li>In Twilio, go to <b>Messaging → Senders → WhatsApp senders</b> and open your number. (Testing with the Sandbox? Use <b>Messaging → Try it out → WhatsApp sandbox settings</b>.)</li>
             <li>In <b>Webhook URL for incoming messages</b> (Sandbox: <b>When a message comes in</b>), paste this address and choose <b>POST</b>:</li>
           </ol>
           <div className="wa-url"><code>{st.hookUrl}</code><button type="button" className="btn small" onClick={copy}>{copied ? "Copied" : "Copy"}</button></div>
-          <p className="muted small">Save in Twilio, then send your number a WhatsApp message to check it arrives in the WhatsApp Inbox.</p>
-        </div>
+          <p className="muted small">Save in Twilio. If your number is in a Messaging Service, also open Messaging → Services → your service → Integration and choose &quot;Defer to sender&apos;s webhook&quot;. Then send your number a WhatsApp message and tap Check again.</p>
+        </details>
       )}
     </section>
   );
