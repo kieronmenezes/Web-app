@@ -48,6 +48,8 @@ create table if not exists bookings (
   unique (property_id, source, external_id)
 );
 create index if not exists bookings_property_dates_idx on bookings(property_id, check_in, check_out);
+-- Long stays paid by the month: the monthly rent. The guest pays it on check-in and the same day each month (see lib/instalments).
+alter table bookings add column if not exists monthly numeric(12,2);
 -- Dates TrustiHost has sent to each platform, so they're recognised (not re-imported as new bookings) when the platform sends them back.
 create table if not exists export_log (
   property_id uuid not null,

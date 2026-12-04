@@ -12,7 +12,7 @@ import { KnowledgeHub, Photos, TabForm, type Home, type Photo } from "./sections
 
 type Feed = { id: string; channel: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type OvProp = { id: string; feeds: Feed[]; exportLinks: { channel: string; url: string }[] };
-type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; note: string | null; conflict: boolean };
+type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean };
 type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
 type Overview = { properties: OvProp[]; bookings: Booking[]; rates: Record<string, Rates> };
 type ListItem = { id: string; name: string; city: string; cover: string | null };
@@ -286,7 +286,7 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
               <button key={d} className={`pd-day${d.slice(0, 7) !== month.slice(0, 7) ? " out" : ""}${d === today ? " today" : ""}${d < today ? " past" : ""}${inRange(d) ? " sel" : ""}${b ? (b.kind === "blocked" ? " blocked" : " booked") : ""}${rates?.days[d] ? " own" : ""}`}
                 style={b && b.kind !== "blocked" ? { ["--c" as string]: colorOf(b.channel) } : undefined} onClick={() => pick(d)} aria-label={`${nice(d, { weekday: "long", day: "numeric", month: "long" })}${b ? `, ${b.kind === "blocked" ? "blocked" : `booked by ${b.guest_name || channelName(b.channel)}`}` : ""}`}>
                 <span className="pd-dn">{Number(d.slice(8))}</span>
-                {b ? (startHere ? <span className="pd-bk">{b.kind === "blocked" ? "Blocked" : b.guest_name || channelName(b.channel)}</span> : null)
+                {b ? (startHere ? <span className="pd-bk">{b.kind === "blocked" ? "Blocked" : b.guest_name || channelName(b.channel)}{b.monthly ? <small className="pd-bk-mo"> · {money(b.monthly, b.currency).replace(/\.00$/, "")}/mo</small> : null}</span> : null)
                   : <span className="pd-pr">{p !== null && <b>{sym}{Math.round(p)}</b>}{m !== null && <small>☾ {m}</small>}</span>}
               </button>
             );
@@ -303,10 +303,11 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
           <h3>{booking.kind === "blocked" ? "Blocked dates" : booking.guest_name || "Booking"}</h3>
           <p className="muted">{nice(booking.check_in, { weekday: "short", day: "numeric", month: "short" })} – {nice(booking.check_out, { weekday: "short", day: "numeric", month: "short" })} · {diff(booking.check_in, booking.check_out)} nights</p>
           <p className="small"><span className="legend-dot" style={{ background: colorOf(booking.channel), marginRight: 6 }} />{channelName(booking.channel)}{booking.guests ? ` · ${booking.guests} guests` : ""}</p>
-          {booking.total && <p className="small"><b>{booking.source === "manual" ? "Amount paid" : "Total"}: {money(booking.total, booking.currency)}</b></p>}
+          {booking.monthly ? <p className="small"><b>Rent: {money(booking.monthly, booking.currency)} a month</b><br /><span className="muted">{money(booking.total, booking.currency)} over the whole stay</span></p>
+            : booking.total && <p className="small"><b>{booking.source === "manual" ? "Amount paid" : "Total"}: {money(booking.total, booking.currency)}</b></p>}
           {booking.note && <p className="small">{booking.note}</p>}
           {booking.conflict && <p className="callout bad small">This overlaps another booking.</p>}
-          {canEdit && booking.source === "manual" && booking.kind === "booking" && <button className="pd-btn primary" onClick={() => setEditBooking(true)}>{booking.total ? "Edit booking" : "Add amount paid"}</button>}
+          {canEdit && booking.source === "manual" && booking.kind === "booking" && <button className="pd-btn primary" onClick={() => setEditBooking(true)}>{booking.total || booking.monthly ? "Edit booking" : "Add amount paid"}</button>}
           {canEdit && booking.source === "manual" && <button className="pd-btn danger" disabled={!!busy} onClick={() => run("rm", () => api(`/api/channels/bookings/${booking.id}`, { method: "DELETE" }), booking.kind === "blocked" ? "Dates unblocked." : "Booking removed.").then(() => setBooking(null))}>{booking.kind === "blocked" ? "Unblock these dates" : "Remove this booking"}</button>}
           <button className="pd-btn" onClick={() => setBooking(null)}>Close</button>
         </>) : range ? (<>

@@ -23,8 +23,8 @@ export const GET = handle(async (req: Request) => {
   const t = await channelDb(me.account_id);
   const feeds = ids.length ? await t<{ id: string; property_id: string; channel: string; url: string; last_synced_at: Date | null; last_status: string | null; last_error: string | null; event_count: number }[]>`
     select id, property_id, channel, url, last_synced_at, last_status, last_error, event_count from calendar_feeds where property_id = any(${ids}) order by created_at` : [];
-  const raw = ids.length ? await t<{ id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; note: string | null }[]>`
-    select id, property_id, channel, source, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, kind, guest_name, guests, total, currency, note
+  const raw = ids.length ? await t<{ id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly: string | null; note: string | null }[]>`
+    select id, property_id, channel, source, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, kind, guest_name, guests, total, currency, monthly, note
     from bookings where property_id = any(${ids}) and kind <> 'echo' and check_out > ${addDays(from, -1)} and check_in < ${to} order by check_in` : [];
   const bookings = dedupe(raw);
   const clash = findConflicts(bookings);

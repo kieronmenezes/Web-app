@@ -2,7 +2,7 @@
 import { api } from "@/components/client";
 
 export type Me = { name: string; email: string; host: string; fee_percent: number; currency: string };
-export type Stay = { id: string; property: string; channel: string; check_in: string; check_out: string; nights: number; guests: number | null; guest: string; amount: number | null; currency: string; when: "past" | "now" | "upcoming" };
+export type Stay = { id: string; property: string; channel: string; check_in: string; check_out: string; nights: number; guests: number | null; guest: string; amount: number | null; monthly?: number | null; currency: string; when: "past" | "now" | "upcoming" };
 
 const initials = (s: string) => s.replace(/[^A-Za-z ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 

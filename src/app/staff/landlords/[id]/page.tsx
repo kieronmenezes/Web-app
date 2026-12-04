@@ -83,7 +83,7 @@ function Statement({ id, month, setMonth, sent, onSent }: { id: string; month: s
     const line = s?.statement.lines.find((x) => x.id === lineId); if (!line) return;
     const a = amounts[lineId] ?? "", g = names[lineId] ?? "";
     if (a === (line.amount === null ? "" : (line.amount / 100).toFixed(2)) && g === (line.guest === "Guest" ? "" : line.guest)) return;
-    try { await api(`/api/staff/landlord-bookings/${lineId}`, { method: "PATCH", body: { amount: a, guest: g } }); load(); } catch (x) { setErr((x as Error).message); }
+    try { await api(`/api/staff/landlord-bookings/${lineId.split(":")[0]}`, { method: "PATCH", body: line.part ? { guest: g } : { amount: a, guest: g } }); load(); } catch (x) { setErr((x as Error).message); }
   }
   async function send(allowMissing = false) {
     setBusy(true); setErr(""); setMsg("");
@@ -101,13 +101,14 @@ function Statement({ id, month, setMonth, sent, onSent }: { id: string; month: s
           <button className="ios-act" aria-label="Next month" onClick={() => setMonth(shift(month, 1))} disabled={month >= thisMonth()}>›</button>
         </div>
       </div>
-      <p className="muted small">Stays arriving in {monthLabel(month)}. Calendar links from Airbnb and others don&apos;t include prices or names, so type in what each guest paid. Changes save when you leave the box.</p>
+      <p className="muted small">Stays arriving in {monthLabel(month)}, and monthly payments due then. Calendar links from Airbnb and others don&apos;t include prices or names, so type in what each guest paid. Changes save when you leave the box.</p>
       {!st ? <p className="muted small">Loading…</p> : st.lines.length === 0 ? <p className="muted small">No stays arriving at {st.homes.join(", ") || "their homes"} in {monthLabel(month)}.</p> :
         st.lines.map((x) => (
           <div key={x.id} className={`ll-edit${x.amount === null ? " missing" : ""}`}>
             <span className="grow"><b>{x.property}</b><span className="muted small">{dayLabel(x.check_in)} – {dayLabel(x.check_out)} · {x.nights} night{x.nights === 1 ? "" : "s"}{CHANNEL[x.channel] ? ` · ${CHANNEL[x.channel]}` : ""}{x.fee !== null ? ` · fee ${cash(x.fee, st.currency)}` : ""}</span></span>
             <input className="gname" aria-label="Guest name" placeholder="Guest name" value={names[x.id] ?? ""} onChange={(e) => setNames({ ...names, [x.id]: e.target.value })} onBlur={() => saveLine(x.id)} />
-            <input className="amt" aria-label="Guest paid" inputMode="decimal" placeholder="Paid" value={amounts[x.id] ?? ""} onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value })} onBlur={() => saveLine(x.id)} />
+            {x.part ? <span className="amt ll-monthly" title="Change the monthly rent on the booking in your calendar">{cash(x.amount, st.currency)}<small className="muted">payment {x.part.n} of {x.part.of}</small></span>
+              : <input className="amt" aria-label="Guest paid" inputMode="decimal" placeholder="Paid" value={amounts[x.id] ?? ""} onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value })} onBlur={() => saveLine(x.id)} />}
           </div>))}
       {st && st.lines.length > 0 && <div className="inv-sum"><span>Guests paid {cash(st.gross, st.currency)} · your fee {cash(st.fee, st.currency)}</span><b>{cash(st.net, st.currency)}</b></div>}
       {err && <p className="callout" role="alert">{err}</p>}

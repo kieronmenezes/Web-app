@@ -10,6 +10,7 @@ import { getAccount } from "./billing";
 import { twilio, twilioReady, portalUrl } from "./alerts";
 import { e164 } from "./phone";
 import { hostsOf, send } from "./notifications";
+import { instalments } from "./instalments";
 
 /**
  * Landlord Portal. A host who manages homes for landlords (the owners) can give each landlord their own sign-in.
@@ -218,21 +219,21 @@ export async function textInvite(accountId: string, id: string) {
 /* ---------- stays and money ---------- */
 
 export type Stay = { id: string; property_id: string; property: string; channel: string; check_in: string; check_out: string; nights: number; guests: number | null;
-  guest: string; amount: number | null; currency: string; kind: "booking" | "blocked"; edited: boolean };
+  guest: string; amount: number | null; monthly: number | null; currency: string; kind: "booking" | "blocked"; edited: boolean };
 
 const nightsOf = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
-/** Stays at a set of homes between two dates (by check-in), with any amounts the host has typed in. */
+/** Stays at a set of homes arriving between two dates, plus monthly-paid stays with a payment due then, with any amounts the host has typed in. */
 async function staysAt(accountId: string, props: { id: string; name: string }[], from: string, to: string, currency: string): Promise<Stay[]> {
   if (!props.length) return [];
   const t = await moneyDb(accountId);
   const name = new Map(props.map((p) => [p.id, p.name]));
   const rows = await t<{ id: string; property_id: string; channel: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null;
-    total: string | null; currency: string | null; m_total: string | null; m_guest: string | null; m_set: boolean }[]>`
+    total: string | null; currency: string | null; monthly: string | null; m_total: string | null; m_guest: string | null; m_set: boolean }[]>`
     select b.id, b.property_id::text, b.channel, to_char(b.check_in, 'YYYY-MM-DD') as check_in, to_char(b.check_out, 'YYYY-MM-DD') as check_out, b.kind,
-      b.guest_name, b.guests, b.total, b.currency, m.total as m_total, m.guest_name as m_guest, m.booking_id is not null as m_set
+      b.guest_name, b.guests, b.total, b.currency, b.monthly, m.total as m_total, m.guest_name as m_guest, m.booking_id is not null as m_set
     from bookings b left join booking_money m on m.booking_id = b.id
-    where b.property_id::text = any(${props.map((p) => p.id)}) and b.check_in >= ${from}::date and b.check_in < ${to}::date
+    where b.property_id::text = any(${props.map((p) => p.id)}) and b.check_in < ${to}::date and (b.check_in >= ${from}::date or (b.monthly is not null and b.check_out > ${from}::date))
     order by b.check_in, b.property_id`;
   return rows.map((r) => {
     const raw = r.m_total ?? r.total;
@@ -240,7 +241,7 @@ async function staysAt(accountId: string, props: { id: string; name: string }[],
     return {
       id: r.id, property_id: r.property_id, property: name.get(r.property_id) ?? "", channel: r.channel, check_in: r.check_in, check_out: r.check_out,
       nights: nightsOf(r.check_in, r.check_out), guests: r.guests, guest: r.kind === "blocked" ? "" : guest || "Guest",
-      amount: raw === null ? null : Math.round(Number(raw) * 100), currency: (r.currency || currency).toUpperCase(), kind: r.kind === "blocked" ? "blocked" : "booking", edited: r.m_set,
+      amount: raw === null ? null : Math.round(Number(raw) * 100), monthly: r.monthly === null ? null : Math.round(Number(r.monthly) * 100), currency: (r.currency || currency).toUpperCase(), kind: r.kind === "blocked" ? "blocked" : "booking", edited: r.m_set,
     };
   });
 }
@@ -254,7 +255,7 @@ async function homesOf(landlordId: string) {
 export async function landlordStays(l: Landlord) {
   const homes = await homesOf(l.id);
   const today = ukToday();
-  const stays = (await staysAt(l.account_id, homes, addDays(today, -120), addDays(today, 400), l.currency)).filter((x) => x.kind === "booking");
+  const stays = (await staysAt(l.account_id, homes, addDays(today, -120), addDays(today, 400), l.currency)).filter((x) => x.kind === "booking" && (x.check_in >= addDays(today, -120) || x.monthly !== null));
   return { homes, stays: stays.map((x) => ({ ...x, when: x.check_out <= today ? "past" : x.check_in <= today ? "now" : "upcoming" })) };
 }
 
@@ -279,7 +280,33 @@ export async function setBookingMoney(accountId: string, bookingId: string, b: {
 
 /* ---------- monthly statements ---------- */
 
-export type StatementLine = { id: string; property: string; guest: string; channel: string; check_in: string; check_out: string; nights: number; amount: number | null; fee: number | null; net: number | null };
+export type StatementLine = { id: string; property: string; guest: string; channel: string; check_in: string; check_out: string; nights: number; amount: number | null; fee: number | null; net: number | null;
+  /** Set for a monthly-paid stay: which payment this is, the monthly rent and the whole stay's dates. */ part?: { n: number; of: number; monthly: number; stay_in: string; stay_out: string; partial: boolean } };
+
+/**
+ * What a set of stays paid in a period: a one-off stay counts in full in the month the guest arrives; a monthly-paid stay
+ * counts each payment in the month it's due (check-in day, then the same day each month).
+ */
+function moneyLines(stays: Stay[], from: string, to: string, pct: number): StatementLine[] {
+  const out: StatementLine[] = [];
+  const fee = (a: number | null) => (a === null ? null : Math.round((a * pct) / 100));
+  for (const x of stays) {
+    if (x.kind !== "booking") continue;
+    if (x.monthly === null) {
+      if (x.check_in < from || x.check_in >= to) continue;
+      const f = fee(x.amount);
+      out.push({ id: x.id, property: x.property, guest: x.guest, channel: x.channel, check_in: x.check_in, check_out: x.check_out, nights: x.nights, amount: x.amount, fee: f, net: x.amount === null ? null : x.amount - f! });
+      continue;
+    }
+    for (const p of instalments(x.check_in, x.check_out, x.monthly)) {
+      if (p.due < from || p.due >= to) continue;
+      const f = fee(p.amount)!;
+      out.push({ id: `${x.id}:${p.n}`, property: x.property, guest: x.guest, channel: x.channel, check_in: p.from, check_out: p.to, nights: p.nights, amount: p.amount, fee: f, net: p.amount - f,
+        part: { n: p.n, of: p.of, monthly: x.monthly, stay_in: x.check_in, stay_out: x.check_out, partial: p.partial } });
+    }
+  }
+  return out.sort((a, b) => a.check_in.localeCompare(b.check_in));
+}
 export type Statement = {
   month: string; landlord: string; host: string; fee_percent: number; currency: string; homes: string[];
   lines: StatementLine[]; gross: number; fee: number; net: number; nights: number; missing: number; issued_at: string | null;
@@ -296,12 +323,9 @@ export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export async function buildStatement(l: Landlord, month: string): Promise<Statement> {
   const homes = await homesOf(l.id);
   const host = (await getAccount(l.account_id))?.name ?? "";
-  const stays = (await staysAt(l.account_id, homes, `${month}-01`, `${nextMonth(month)}-01`, l.currency)).filter((x) => x.kind === "booking");
+  const stays = await staysAt(l.account_id, homes, `${month}-01`, `${nextMonth(month)}-01`, l.currency);
   const pct = Number(l.fee_percent);
-  const lines = stays.map((x) => {
-    const fee = x.amount === null ? null : Math.round((x.amount * pct) / 100);
-    return { id: x.id, property: x.property, guest: x.guest, channel: x.channel, check_in: x.check_in, check_out: x.check_out, nights: x.nights, amount: x.amount, fee, net: x.amount === null ? null : x.amount - fee! };
-  });
+  const lines = moneyLines(stays, `${month}-01`, `${nextMonth(month)}-01`, pct);
   const sum = (k: "amount" | "fee" | "net") => lines.reduce((n, x) => n + (x[k] ?? 0), 0);
   return { month, landlord: l.name, host, fee_percent: pct, currency: l.currency, homes: homes.map((h) => h.name), lines,
     gross: sum("amount"), fee: sum("fee"), net: sum("net"), nights: lines.reduce((n, x) => n + x.nights, 0), missing: lines.filter((x) => x.amount === null).length, issued_at: null };
@@ -376,7 +400,7 @@ export async function landlordInsights(l: Landlord, year: number) {
   const homes = await homesOf(l.id);
   const cur = thisMonth();
   const sent = new Map((await issuedStatements(l.id)).map((x) => [x.month, x.data]));
-  const stays = (await staysAt(l.account_id, homes, `${year}-01-01`, `${year + 1}-01-01`, l.currency)).filter((x) => x.kind === "booking");
+  const stays = await staysAt(l.account_id, homes, `${year}-01-01`, `${year + 1}-01-01`, l.currency);
   const pct = Number(l.fee_percent);
   const months: InsightMonth[] = [];
   for (let m = 1; m <= 12; m++) {
@@ -384,9 +408,8 @@ export async function landlordInsights(l: Landlord, year: number) {
     if (month > cur) break;
     const st = sent.get(month);
     if (st) { months.push({ month, gross: st.gross, fee: st.fee, net: st.net, stays: st.lines.length, nights: st.nights, missing: st.missing, final: true }); continue; }
-    const mine = stays.filter((x) => x.check_in.startsWith(month));
-    const fees = mine.map((x) => (x.amount === null ? 0 : Math.round((x.amount * pct) / 100)));
-    const gross = mine.reduce((n, x) => n + (x.amount ?? 0), 0), fee = fees.reduce((a, b) => a + b, 0);
+    const mine = moneyLines(stays, `${month}-01`, `${nextMonth(month)}-01`, pct);
+    const gross = mine.reduce((n, x) => n + (x.amount ?? 0), 0), fee = mine.reduce((n, x) => n + (x.fee ?? 0), 0);
     months.push({ month, gross, fee, net: gross - fee, stays: mine.length, nights: mine.reduce((n, x) => n + x.nights, 0), missing: mine.filter((x) => x.amount === null).length, final: false });
   }
   // Years they can look back on: from their first stay (or when they joined) to now, at most 6.

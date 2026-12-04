@@ -98,7 +98,8 @@ function StayRow({ s, c, pct, now }: { s: Stay; c: string; pct: number; now?: bo
       <span className="grow"><b>{s.guest}{s.guests ? <span className="muted small"> · {s.guests} guest{s.guests === 1 ? "" : "s"}</span> : null}</b>
         <span className="muted small">{s.property} · {dayLabel(s.check_in)} – {dayLabel(s.check_out)} · {s.nights} night{s.nights === 1 ? "" : "s"}{CHANNEL[s.channel] ? ` · ${CHANNEL[s.channel]}` : ""}</span></span>
       {now && <span className="ios-pill ll-now">Staying now</span>}
-      <span className="ll-amt"><b>{s.amount === null ? "Price to come" : cash(s.amount, c)}</b>{s.amount !== null && <span className="muted small">Your share {cash(s.amount - Math.round((s.amount * pct) / 100), c)}</span>}</span>
+      {s.monthly ? <span className="ll-amt"><b>{cash(s.monthly, c)} a month</b><span className="muted small">Your share {cash(s.monthly - Math.round((s.monthly * pct) / 100), c)} a month</span></span>
+        : <span className="ll-amt"><b>{s.amount === null ? "Price to come" : cash(s.amount, c)}</b>{s.amount !== null && <span className="muted small">Your share {cash(s.amount - Math.round((s.amount * pct) / 100), c)}</span>}</span>}
     </div>
   );
 }
