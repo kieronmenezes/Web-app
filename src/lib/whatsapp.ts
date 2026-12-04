@@ -281,7 +281,7 @@ async function twilioSend(accountId: string, c: WaCreds, to: string, fields: Rec
   if (!res.ok || !d.sid) {
     console.warn(`WhatsApp send failed for account ${accountId}: Twilio ${res.status} code ${d.code ?? "-"} ${d.message ?? ""}`.trim());
     if (d.code === 63016) throw new HttpError(409, errorText(63016));
-    if (res.status === 401 || d.code === 20003) throw new HttpError(400, "Twilio didn't accept the Account SID and Auth Token saved in Settings. Re-enter them in Settings → WhatsApp.");
+    if (res.status === 401 || res.status === 403 || d.code === 20003) throw new HttpError(400, await whyRefused(c, d));
     if (d.code === 63007 || d.code === 21606 || d.code === 21212 || d.code === 21660)
       throw new HttpError(400, `Twilio can't send WhatsApp messages from ${c.number}, the number saved in Settings. Make sure it's exactly your WhatsApp sender's number in Twilio (Messaging → Senders → WhatsApp senders). (Twilio error ${d.code})`);
     if (d.code === 21211 || d.code === 21614) throw new HttpError(400, `That guest's number isn't a valid WhatsApp number. (Twilio error ${d.code})`);
@@ -290,6 +290,22 @@ async function twilioSend(accountId: string, c: WaCreds, to: string, fields: Rec
     throw new HttpError(502, `WhatsApp didn't accept the message${d.message ? `: ${d.message}` : "."}${d.code ? ` (Twilio error ${d.code})` : ""}`);
   }
   return { sid: d.sid, status: d.status || "queued" };
+}
+
+/**
+ * Twilio refused to send with "not authorised". The same key works for receiving, so check the account itself and
+ * say exactly what's wrong, including Twilio's own code, so the host (or support) can act on it.
+ */
+async function whyRefused(c: WaCreds, d: { code?: number; message?: string }) {
+  const twilioSays = `Twilio says: ${d.message || "not authorised"}${d.code ? ` (error ${d.code})` : ""}.`;
+  const r = await fetch(`${API()}/2010-04-01/Accounts/${encodeURIComponent(c.sid)}.json`, { headers: { Authorization: auth(c) }, signal: AbortSignal.timeout(10000) }).catch(() => null);
+  if (!r) return `Twilio refused to send the message. ${twilioSays}`;
+  if (r.status === 401 || r.status === 403) return `Twilio no longer accepts the Auth Token saved in TrustiHost (it may have been changed in Twilio). Copy the current Auth Token from the Twilio Console home page and save it in Settings → WhatsApp. ${twilioSays}`;
+  const acc = await r.json().catch(() => ({})) as { status?: string; type?: string };
+  console.warn(`WhatsApp send refused: account status ${acc.status ?? "?"}, type ${acc.type ?? "?"}, Twilio code ${d.code ?? "-"}`);
+  if (acc.status && acc.status !== "active") return `Your Twilio account is ${acc.status}, so it can't send messages. Sign in to Twilio to reactivate it (often a billing or verification step). ${twilioSays}`;
+  if (d.code === 20003 || d.code === 20005) return `Your Twilio key works, but Twilio blocked sending from this account. In Twilio, check Console → Account → General settings (and any "API key" or "Public Key Client Validation" security settings), and that the account has credit${acc.type === "Trial" ? " (it's a trial account: upgrade it to send WhatsApp messages)" : ""}. ${twilioSays}`;
+  return `Twilio refused to send the message. ${twilioSays}`;
 }
 
 /** A free-form reply. Only allowed within 24 hours of the guest's last message (WhatsApp's rule). */
