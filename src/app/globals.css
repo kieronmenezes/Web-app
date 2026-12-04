@@ -1744,7 +1744,9 @@ button.ios-act, label.ios-act { border: 0; cursor: pointer; font-family: inherit
 .as-hl:hover, .as-hl[aria-current="page"] { background: linear-gradient(120deg, rgb(201 168 92 / .42), rgb(201 168 92 / .18)) }
 .as-hl .as-ico { color: #e6cf98 }
 .as-hl .as-label { display: flex; flex-direction: column; font-weight: 700; line-height: 1.2 } .as-hl small { font-weight: 500; font-size: .76rem; color: rgb(255 255 255 / .65); margin-top: 2px }
-.as-nav { display: flex; flex-direction: column; gap: 2px; flex: 1 }
+.as-nav { display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto }
+/* Keep the logo, open/close button and search their full size when the menu is taller than the screen (they used to overlap). */
+.as-side > .as-head, .as-side > .as-search, .as-side > .as-hl, .as-side > .as-foot { flex-shrink: 0 }
 .as-link { position: relative; display: flex; align-items: center; gap: 13px; padding: 10px 12px; border-radius: 13px; color: var(--side-ink); text-decoration: none; font: inherit; font-size: .97rem; font-weight: 500; border: 0; background: none; width: 100%; cursor: pointer; text-align: left; white-space: nowrap }
 .as-link:hover { background: rgb(255 255 255 / .07); color: #fff }
 .as-link[aria-current="page"] { background: rgb(255 255 255 / .13); color: #fff; font-weight: 650; box-shadow: inset 3px 0 0 var(--gold) }

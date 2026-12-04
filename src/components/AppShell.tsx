@@ -193,8 +193,8 @@ export default function AppShell({ me, account, services, onSignOut, children }:
     const load = () => api<{ profile: Mini }>("/api/connect/profile/mini").then((r) => setMini(r.profile)).catch(() => {});
     load(); window.addEventListener("th:profile", load); return () => window.removeEventListener("th:profile", load);
   }, [me.cleaning_only, me.maintenance_only]);
-  useEffect(() => { try { setCollapsed(localStorage.getItem("th_side") === "1"); } catch { /* private mode */ } }, []);
-  const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
+  useEffect(() => { try { setCollapsed(localStorage.getItem("th_menu") === "icons"); } catch { /* private mode */ } }, []);
+  const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_menu", c ? "full" : "icons"); } catch { /* ignore */ } return !c; });
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
     const load = () => api<Record<string, number>>("/api/staff/counts").then((c) => { setCounts(c); if (isInstalledWebApp()) setIconBadge(c.alerts ?? 0); }).catch(() => {});
@@ -253,7 +253,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       <div className="as-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
       <aside className="as-side" aria-label="TrustiHost menu">
         <div className="as-head">
-          <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-logo" title="TrustiHost">
+          <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-logo" title="TrustiHost" onClick={(e) => { if (collapsed && window.innerWidth >= 900) { e.preventDefault(); toggle(); } }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
           </Link>
