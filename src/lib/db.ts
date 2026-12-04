@@ -255,6 +255,9 @@ create unique index if not exists properties_feed_token_idx on properties(feed_t
 -- Team members who do turnover cleans (they see the Cleaning Portal first).
 alter table technicians add column if not exists is_cleaner boolean not null default false;
 alter table technicians add column if not exists cleaning_only boolean not null default false;
+-- A handyman or maintenance company: signs in to the Maintenance Portal only. own_jobs_only: sees just the jobs given to them.
+alter table technicians add column if not exists maintenance_only boolean not null default false;
+alter table technicians add column if not exists own_jobs_only boolean not null default false;
 
 -- Monthly (no commitment) or annual billing.
 alter table accounts add column if not exists billing_interval text not null default 'month';

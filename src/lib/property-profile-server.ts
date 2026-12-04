@@ -198,3 +198,25 @@ export async function coverKeys(propertyIds: string[]) {
   return new Map(rows.map((r) => [r.property_id, r.key]));
 }
 export const photoUrl = (key: string) => `/api/property-photo/${key}`;
+
+/**
+ * What someone fixing something at this home needs: where it is, how to get in, and where the fuse box and stopcock are.
+ * Door, lockbox and alarm codes are only included when `codes` is true (an admin, or the person the job is given to).
+ */
+export async function siteInfo(propertyId: string, codes: boolean) {
+  const s = await pdb();
+  const [p] = await s<{ address: string; city: string }[]>`select address, city from properties where id = ${propertyId}`;
+  const d = await rawProfile(propertyId);
+  const get = (tab: string, key: string) => { const v = d[tab]?.[key]; return typeof v === "string" && v.trim() ? v.trim() : null; };
+  const secret = (tab: string, key: string) => { const v = get(tab, key); return v ? (codes ? decrypt(v) : "hidden") : null; };
+  const address = [p?.address, p?.city, get("location", "postcode")].filter(Boolean).join(", ");
+  return {
+    address: address || null,
+    getIn: get("arrival", "checkin_method"), keys: get("access", "key_location"), building: get("access", "building"),
+    lockbox: secret("access", "lockbox"), alarm: secret("access", "alarm"), parking: get("arrival", "parking"),
+    wifiName: get("arrival", "wifi_name"), wifiPassword: get("arrival", "wifi_password"),
+    fuseBox: get("upkeep", "fuse_box"), stopcock: get("upkeep", "stopcock"), boiler: get("upkeep", "boiler"),
+    plumber: get("upkeep", "plumber"), electrician: get("upkeep", "electrician"), handyman: get("upkeep", "handyman"),
+    codesHidden: !codes,
+  };
+}

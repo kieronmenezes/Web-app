@@ -47,9 +47,11 @@ export async function loadIssue(id: string, accountId: string): Promise<IssueRow
 }
 
 /** Loads a job for a team member of the same host account, or throws 404. */
-export async function staffIssue(id: string, me: { account_id: string }): Promise<IssueRow> {
+export async function staffIssue(id: string, me: { account_id: string; id?: string; own_jobs_only?: boolean }): Promise<IssueRow> {
   const issue = await loadIssue(id, me.account_id);
   if (!issue) throw new HttpError(404, "That job doesn't exist.");
+  // Someone who only sees the jobs given to them can't open anyone else's.
+  if (me.own_jobs_only && issue.assigned_tech_id !== me.id) throw new HttpError(404, "That job doesn't exist.");
   return issue;
 }
 

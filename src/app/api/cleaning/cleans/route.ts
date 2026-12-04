@@ -40,7 +40,7 @@ export const GET = handle(async (req: Request) => {
   const names = await techNames(rows.map((r) => r.cleaner_id));
   const s = await db();
   const team = me.is_admin ? await s<{ id: string; name: string; is_cleaner: boolean; cleaning_only: boolean }[]>`
-    select id, name, is_cleaner, cleaning_only from technicians where account_id = ${me.account_id} and active order by cleaning_only desc, is_cleaner desc, name` : [];
+    select id, name, is_cleaner, cleaning_only from technicians where account_id = ${me.account_id} and active and not maintenance_only order by cleaning_only desc, is_cleaner desc, name` : [];
   return json({
     cleans: rows.map((r) => ({ ...r, guest_name: me.cleaning_only ? null : r.guest_name, property: name.get(r.property_id) ?? "", cleaner: r.cleaner_id ? names.get(r.cleaner_id) ?? null : null })),
     properties: me.cleaning_only ? [] : props.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })),

@@ -10,12 +10,14 @@ export const maxDuration = 30;
 
 /** Assign a job to a technician (or take it yourself). */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { maintenance: true });
   const { id } = await ctx.params;
   const issue = await staffIssue(id, me);
   if (issue.status === "fixed" || issue.status === "resolved") bad("This job is closed. Reopen it first.", 409);
   const body = await req.json().catch(() => ({}));
   const techId = typeof body.techId === "string" ? body.techId : me.id;
+  // Maintenance-only logins can take a job themselves but not hand it to someone else.
+  if (me.maintenance_only && techId !== me.id) bad("Only the host's team can give a job to someone else.", 403);
   const s = await db();
   const [tech] = await s<{ id: string; name: string; phone: string }[]>`select id, name, phone from technicians where id = ${techId} and account_id = ${me.account_id} and active and not cleaning_only`;
   if (!tech) bad("Choose an active team member.");

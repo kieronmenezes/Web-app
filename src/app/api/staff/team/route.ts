@@ -9,7 +9,7 @@ export const GET = handle(async () => {
   const me = await requireStaff();
   const s = await db();
   const team = await s`
-    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active, t.is_cleaner, t.cleaning_only
+    select t.id, t.name, t.email, t.phone, t.is_admin, t.receive_alerts, t.active, t.is_cleaner, t.cleaning_only, t.maintenance_only, t.own_jobs_only
     from technicians t where t.account_id = ${me.account_id} order by t.active desc, t.name`;
   const td = await tenantDb(me.account_id);
   const ids = team.map((t) => t.id as string);
@@ -31,6 +31,8 @@ export const POST = handle(async (req: Request) => {
   const email = str(body.email, 200, "Email").toLowerCase();
   const phone = str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "");
   const cleaningOnly = body.cleaningOnly === true;
+  const maintenanceOnly = !cleaningOnly && body.maintenanceOnly === true;
+  const ownJobsOnly = maintenanceOnly && body.ownJobsOnly === true;
   if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
   if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
   const s = await db();
@@ -48,7 +50,8 @@ export const POST = handle(async (req: Request) => {
     hash = await hashPassword(password);
   }
   // A cleaning-only login (e.g. a cleaning company) is a cleaner, never an admin, and doesn't get maintenance alerts.
-  const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin, is_cleaner, cleaning_only, receive_alerts)
-    values (${me.account_id}, ${name}, ${email}, ${phone}, ${hash}, ${!cleaningOnly && body.isAdmin === true}, ${cleaningOnly || body.isCleaner === true}, ${cleaningOnly}, ${!cleaningOnly}) returning id`;
+  // A maintenance-only login is never an admin or a cleaner. If they only see their own jobs, they don't get alerts for every new report.
+  const [t] = await s`insert into technicians (account_id, name, email, phone, password_hash, is_admin, is_cleaner, cleaning_only, maintenance_only, own_jobs_only, receive_alerts)
+    values (${me.account_id}, ${name}, ${email}, ${phone}, ${hash}, ${!cleaningOnly && !maintenanceOnly && body.isAdmin === true}, ${!maintenanceOnly && (cleaningOnly || body.isCleaner === true)}, ${cleaningOnly}, ${maintenanceOnly}, ${ownJobsOnly}, ${!cleaningOnly && !ownJobsOnly}) returning id`;
   return json({ id: t.id, existing: !!existing }, 201);
 });

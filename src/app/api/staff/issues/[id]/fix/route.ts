@@ -7,7 +7,7 @@ export const maxDuration = 30;
 
 /** Close a job with proof: what was done, parts, cost and "after" photos. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { maintenance: true });
   const { id } = await ctx.params;
   const issue = await staffIssue(id, me);
   if (issue.status === "fixed" || issue.status === "resolved") bad("This job is already closed.", 409);

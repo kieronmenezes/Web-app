@@ -294,5 +294,5 @@ export async function finishProblems(t: Sql, cleanId: string, propertyId: string
 
 export async function cleanerIds(accountId: string) {
   const s = await db();
-  return s<{ id: string; name: string; phone: string; is_cleaner: boolean }[]>`select id, name, phone, is_cleaner from technicians where account_id = ${accountId} and active order by is_cleaner desc, name`;
+  return s<{ id: string; name: string; phone: string; is_cleaner: boolean }[]>`select id, name, phone, is_cleaner from technicians where account_id = ${accountId} and active and not maintenance_only order by is_cleaner desc, name`;
 }

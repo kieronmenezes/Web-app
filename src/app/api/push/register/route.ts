@@ -7,7 +7,7 @@ const ok = (t: unknown): t is string => typeof t === "string" && /^[0-9a-fA-F]{3
 
 /** The iPhone app calls this after the person allows notifications. */
 export const POST = handle(async (req: Request) => {
-  const me = await requireStaff(false, { cleaning: true });
+  const me = await requireStaff(false, { cleaning: true, maintenance: true });
   const b = await req.json().catch(() => ({}));
   if (!ok(b.token)) bad("That isn't a device token.");
   await registerDevice(me.id, b.token, b.platform === "android" ? "android" : "ios", (me.links ?? []).filter((id) => id !== me.id));
@@ -16,7 +16,7 @@ export const POST = handle(async (req: Request) => {
 
 /** Called on sign-out so the phone stops getting this person's notifications. */
 export const DELETE = handle(async (req: Request) => {
-  const me = await requireStaff(false, { cleaning: true });
+  const me = await requireStaff(false, { cleaning: true, maintenance: true });
   const b = await req.json().catch(() => ({}));
   if (ok(b.token)) await forgetDevice(me.id, b.token);
   return json({ ok: true });

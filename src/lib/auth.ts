@@ -18,7 +18,7 @@ function secret() {
 }
 const key = () => new TextEncoder().encode(secret());
 
-export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner: boolean; cleaning_only: boolean; account_id: string; account_name: string; is_owner: boolean;
+export type Staff = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner: boolean; cleaning_only: boolean; maintenance_only: boolean; own_jobs_only: boolean; account_id: string; account_name: string; is_owner: boolean;
   /** For a cleaner who works for several hosts: their login at each host (this one included). */
   links?: string[] };
 
@@ -70,7 +70,7 @@ export async function currentStaff(): Promise<Staff | null> {
     if (typeof payload.sub !== "string") return null;
     const s = await db();
     const rows = await s<Staff[]>`
-      select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.account_id, a.name as account_name, a.is_owner
+      select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.maintenance_only, t.own_jobs_only, t.account_id, a.name as account_name, a.is_owner
       from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
     const me = rows[0] ?? null;
     if (me?.cleaning_only && payload.proof) {
@@ -117,11 +117,14 @@ export async function switchLogin(me: Staff, to: string, req?: Request) {
  * The signed-in team member. Routes the Cleaning Portal uses pass `cleaning: true` so cleaning-only logins can use them. Unless `allowInactive`, also requires the host's subscription (or free trial)
  * to be running, so an expired account can only reach its billing page.
  */
-export async function requireStaff(admin = false, opts: { allowInactive?: boolean; cleaning?: boolean } = {}): Promise<Staff> {
+/** `maintenance: true` marks routes the Maintenance Portal (and its shared pieces: notifications, account) uses, so maintenance-only logins can reach them. */
+export async function requireStaff(admin = false, opts: { allowInactive?: boolean; cleaning?: boolean; maintenance?: boolean } = {}): Promise<Staff> {
   const me = await currentStaff();
   if (!me) throw new HttpError(401, "Sign in to the maintenance portal first.");
   // Cleaning-only logins (e.g. a cleaning company) can reach the Cleaning Portal and nothing else.
   if (me.cleaning_only && !opts.cleaning) throw new HttpError(403, "This login can only use the Cleaning Portal.");
+  // Maintenance-only logins (a handyman or maintenance company) can reach the Maintenance Portal and nothing else.
+  if (me.maintenance_only && !opts.maintenance) throw new HttpError(403, "This login can only use the Maintenance Portal.");
   if (admin && !me.is_admin) throw new HttpError(403, "Only an admin can do this.");
   if (!opts.allowInactive && !me.is_owner) {
     const a = await getAccount(me.account_id);

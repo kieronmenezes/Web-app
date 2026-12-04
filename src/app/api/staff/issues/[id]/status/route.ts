@@ -12,7 +12,7 @@ const NOTE: Record<string, string> = {
 
 /** Move a job to "on the way", or back to the queue. Fixing goes through /fix. */
 export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const me = await requireStaff();
+  const me = await requireStaff(false, { maintenance: true });
   const { id } = await ctx.params;
   const issue = await staffIssue(id, me);
   const body = await req.json().catch(() => ({}));

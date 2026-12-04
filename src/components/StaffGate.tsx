@@ -6,7 +6,7 @@ import AppShell from "./AppShell";
 import { api } from "./client";
 import { isAppMode } from "./app-mode";
 
-export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
+export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
   cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
@@ -25,6 +25,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   // Cleaning-only logins (e.g. a cleaning company) can only be in the Cleaning Portal.
   const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/") && path !== "/notifications";
   useEffect(() => { if (lockedOut) window.location.replace("/cleaning"); }, [lockedOut]);
+  // Maintenance-only logins (a handyman or maintenance company) can only be in the Maintenance Portal.
+  const maintOut = !!state?.me?.maintenance_only && !["/staff", "/staff/account", "/notifications"].includes(path);
+  useEffect(() => { if (maintOut) window.location.replace("/staff"); }, [maintOut]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
   useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
   // The TrustiHost owner starts in the Owner Portal straight after signing in.

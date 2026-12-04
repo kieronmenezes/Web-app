@@ -71,6 +71,11 @@ const portal = (k: PortalKey) => PORTALS.find((p) => p.key === k)!;
 const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 
 function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } {
+  if (me.maintenance_only) return { items: [
+    { href: "/staff", label: me.own_jobs_only ? "My jobs" : "Jobs", icon: "maintenance", badge: "maintenance", match: (p) => p === "/staff" },
+    { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
+    { href: "/staff/account", label: "My account", icon: "user", match: starts("/staff/account") },
+  ], soon: [] };
   if (me.cleaning_only) return { items: [
     { href: "/cleaning", label: "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || (p.startsWith("/cleaning/") && !starts("/cleaning/account", "/cleaning/messages", "/cleaning/invoices")(p)) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
@@ -98,7 +103,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
 }
 
 function subPanel(path: string, me: Me): Sub | null {
-  if (me.cleaning_only) return null;
+  if (me.cleaning_only || me.maintenance_only) return null;
   const home = path.match(/^\/staff\/properties\/([0-9a-f-]{36})$/i);
   if (home) {
     const sec = (k: string): Item["match"] => (_p, q) => (q.get("s") ?? "overview") === k;
@@ -184,10 +189,10 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [mini, setMini] = useState<Mini>(null);
   useEffect(() => {
-    if (me.cleaning_only) return;
+    if (me.cleaning_only || me.maintenance_only) return;
     const load = () => api<{ profile: Mini }>("/api/connect/profile/mini").then((r) => setMini(r.profile)).catch(() => {});
     load(); window.addEventListener("th:profile", load); return () => window.removeEventListener("th:profile", load);
-  }, [me.cleaning_only]);
+  }, [me.cleaning_only, me.maintenance_only]);
   useEffect(() => { try { setCollapsed(localStorage.getItem("th_side") === "1"); } catch { /* private mode */ } }, []);
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem("th_side", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
   useEffect(() => { setDrawer(false); }, [path]);
@@ -223,7 +228,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const base = subPanel(path, me);
   const sub = base && extra.length ? { ...base, groups: [...base.groups, ...extra] } : base;
   const all = useMemo(() => {
-    const extra: Item[] = me.cleaning_only ? [] : [
+    const extra: Item[] = me.cleaning_only || me.maintenance_only ? [] : [
       ...(me.is_owner && me.is_admin ? [{ href: "/owner", label: "Owner Portal", icon: "owner" }] : []),
       ...(me.is_admin ? [{ href: "/staff/profile", label: "Your profile, points and reviews", icon: "user" }] : []),
       { href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" },
@@ -274,7 +279,11 @@ export default function AppShell({ me, account, services, onSignOut, children }:
 /** The bar along the bottom of the iPhone app. Cleaners and hosts get different tabs. */
 function AppTabs({ me, path, counts }: { me: Me; path: string; counts: Record<string, number> }) {
   const host = me.is_admin && !me.cleaning_only;
-  const tabs: Item[] = [
+  const tabs: Item[] = me.maintenance_only ? [
+    { href: "/staff", label: me.own_jobs_only ? "My jobs" : "Jobs", icon: "maintenance", badge: "maintenance", match: (p) => p === "/staff" },
+    { href: "/notifications", label: "Alerts", icon: "bell", badge: "alerts", match: starts("/notifications") },
+    { href: "/staff/account", label: "Account", icon: "user", match: starts("/staff/account") },
+  ] : [
     { href: "/cleaning", label: host ? "Cleans" : "My cleans", icon: "cleaning", match: (p) => p === "/cleaning" || /^\/cleaning\/[0-9a-f-]{36}$/i.test(p) },
     { href: "/cleaning/messages", label: "Messages", icon: "chat", badge: "crew", match: starts("/cleaning/messages") },
     ...(host ? [{ href: "/cleaning/team", label: "Team", icon: "team", match: starts("/cleaning/team") }] : [{ href: "/cleaning/invoices", label: "Invoices", icon: "note", match: starts("/cleaning/invoices") }]),
@@ -355,7 +364,7 @@ function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account
         </Link>
       ) : <button className="as-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account" title={account.name}>{initials}</button>}
       <span className="as-foot-icons">
-      {!me.cleaning_only && <>
+      {!me.cleaning_only && !me.maintenance_only && <>
         {icon("/staff/team", "team", "Team")}
         {me.is_admin && !me.is_owner && icon("/staff/billing", "billing", "Billing")}
         {icon("/staff/settings", "settings", "Settings")}
@@ -366,8 +375,9 @@ function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account
         <div className="as-menu" role="menu">
           <div className="as-menu-who"><b>{me.name}</b><small>{me.email}</small><small>{account.name}</small></div>
           {me.is_admin && !me.cleaning_only && <Link role="menuitem" href="/staff/profile"><Ic n="user" s={17} />Your profile</Link>}
-          {!me.cleaning_only && <><Link role="menuitem" href="/staff/team"><Ic n="team" s={17} />Team</Link><Link role="menuitem" href="/staff/settings"><Ic n="settings" s={17} />Settings</Link></>}
+          {!me.cleaning_only && !me.maintenance_only && <><Link role="menuitem" href="/staff/team"><Ic n="team" s={17} />Team</Link><Link role="menuitem" href="/staff/settings"><Ic n="settings" s={17} />Settings</Link></>}
           {me.cleaning_only && <Link role="menuitem" href="/cleaning/account"><Ic n="user" s={17} />My account</Link>}
+          {me.maintenance_only && <Link role="menuitem" href="/staff/account"><Ic n="user" s={17} />My account</Link>}
           {me.is_admin && !me.is_owner && !me.cleaning_only && <Link role="menuitem" href="/staff/billing"><Ic n="billing" s={17} />Billing</Link>}
           <button role="menuitem" onClick={onSignOut}><Ic n="signout" s={17} />Sign out</button>
         </div>

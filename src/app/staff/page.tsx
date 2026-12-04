@@ -26,6 +26,12 @@ type Detail = {
   videos: VideoItem[];
   alerts: { channel: string; status: string; tech_name: string | null; created_at: string }[];
   messages: { id: string; role: string; at: string; who: string | null; techId: string | null; text: string; original: string | null }[];
+  site: Site | null;
+};
+type Site = {
+  address: string | null; getIn: string | null; keys: string | null; building: string | null; lockbox: string | null; alarm: string | null; parking: string | null;
+  wifiName: string | null; wifiPassword: string | null; fuseBox: string | null; stopcock: string | null; boiler: string | null;
+  plumber: string | null; electrician: string | null; handyman: string | null; codesHidden: boolean;
 };
 type Tech = { id: string; name: string; active: boolean; open_jobs: number; cleaning_only?: boolean };
 type Filter = "reply" | "waiting" | "active" | "mine" | "ai" | "all";
@@ -44,7 +50,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide ib-page ios"><MaintenanceTabs /><ServiceWarnings services={services} /><Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} /></>}<Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 
@@ -115,7 +121,7 @@ function Queue({ me }: { me: Me }) {
       <aside className="ib-list">
         <div className="ib-head">
           <div className="row" style={{ alignItems: "baseline" }}>
-            <h1>Inbox</h1>
+            <h1>{me.own_jobs_only ? "My jobs" : me.maintenance_only ? "Jobs" : "Inbox"}</h1>
             <div className="ios-seg" role="group" aria-label="Show" style={{ marginLeft: "auto" }}>
               <button aria-pressed={view === "open"} onClick={() => setView("open")}>Open</button>
               <button aria-pressed={view === "closed"} onClick={() => setView("closed")}>Closed</button>
@@ -198,7 +204,12 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
     try { const r = await api<{ issue: Detail }>(`/api/staff/issues/${id}`); setD(r.issue); setErr(""); }
     catch (e) { setErr((e as Error).message); }
   }, [id]);
-  useEffect(() => { load(); api<{ team: Tech[] }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active && !x.cleaning_only))).catch(() => {}); return poll(load, 5000); }, [load]);
+  useEffect(() => {
+    load();
+    // Maintenance-only logins can only take jobs themselves, so they don't need the team list.
+    if (!me.maintenance_only) api<{ team: Tech[] }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active && !x.cleaning_only))).catch(() => {});
+    return poll(load, 5000);
+  }, [load, me.maintenance_only]);
   useEffect(() => {
     const n = d?.messages.length ?? 0;
     // Keep the newest message in view inside the chat pane (not the whole page).
@@ -255,12 +266,15 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
         <div className="ios-cell"><span className="k">Ticket</span><span className="v mono">{ticket(d.ref)}</span></div>
         <div className="ios-cell"><span className="k">Alerts</span><span className="v">{d.alerts.length ? `${alertsSent} sent${alertsFailed ? `, ${alertsFailed} failed` : ""}${d.alerts.every((a) => a.status === "skipped") ? " (texts not set up)" : ""}` : "None yet"}</span></div>
       </div>
+      {d.site && <SiteCard site={d.site} mine={mineJob} />}
       {!closed && <div className="ios-group">
-        <label className="ios-cell" htmlFor="assign"><span className="k">Assigned to</span>
+        {me.maintenance_only
+          ? <div className="ios-cell"><span className="k">Assigned to</span><span className="v">{mineJob ? "Me" : d.assignedName ?? "Nobody yet"}</span></div>
+          : <label className="ios-cell" htmlFor="assign"><span className="k">Assigned to</span>
           <select id="assign" className="ios-select" value={d.assignedTechId ?? ""} disabled={busy} onChange={(e) => e.target.value && act("assign", { techId: e.target.value })}>
             <option value="" disabled>Nobody yet</option>
             {team.map((t) => <option key={t.id} value={t.id}>{t.id === me.id ? "Me" : t.name} · {t.open_jobs} open</option>)}
-          </select></label>
+          </select></label>}
         {(d.status === "assigned" || d.status === "on_the_way") && <button className="ios-cell link" disabled={busy} onClick={() => act("status", { status: "escalated" })}>Put back in the queue</button>}
         {next?.label !== "Mark fixed" && <button className="ios-cell link good" disabled={busy} onClick={() => setFixing(true)}>Mark fixed…</button>}
       </div>}
@@ -337,6 +351,29 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
         </div>
         {facts}
       </div>
+    </div>
+  );
+}
+
+/** Where the home is, how to get in, and where things are: everything needed on site. */
+function SiteCard({ site, mine }: { site: Site; mine: boolean }) {
+  const [show, setShow] = useState(false);
+  const code = (v: string | null) => v === "hidden" ? <span className="muted">{mine ? "Ask the host" : "Shown once the job is yours"}</span>
+    : v ? (show ? <b className="mono">{v}</b> : <button className="btn small" onClick={() => setShow(true)}>Show code</button>) : null;
+  const rows: [string, React.ReactNode][] = ([
+    ["How to get in", site.getIn], ["Keys", site.keys], ["Lockbox / keypad", code(site.lockbox)], ["Alarm", code(site.alarm)],
+    ["Building access", site.building], ["Parking", site.parking],
+    ["Wi-Fi", site.wifiName ? `${site.wifiName}${site.wifiPassword ? ` · ${site.wifiPassword}` : ""}` : null],
+    ["Fuse box", site.fuseBox], ["Stopcock", site.stopcock], ["Boiler", site.boiler],
+    ["Plumber", site.plumber], ["Electrician", site.electrician], ["Handyman", site.handyman],
+  ] as [string, React.ReactNode][]).filter(([, v]) => v);
+  if (!site.address && !rows.length) return null;
+  return (
+    <div className="ios-group">
+      <div className="ios-cell"><span className="k"><b>Getting in</b></span></div>
+      {site.address && <div className="ios-cell"><span className="k">Address</span><span className="v">{site.address}<br />
+        <a href={`https://maps.google.com/?q=${encodeURIComponent(site.address)}`} target="_blank" rel="noreferrer">Open in Maps</a></span></div>}
+      {rows.map(([k, v]) => <div key={k} className="ios-cell"><span className="k">{k}</span><span className="v" style={{ whiteSpace: "pre-wrap" }}>{v}</span></div>)}
     </div>
   );
 }

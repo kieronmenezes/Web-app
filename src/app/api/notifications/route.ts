@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** The bell: recent notifications for this person (every host, for a cleaner who works for several). */
 export const GET = handle(async () => {
-  const me = await requireStaff(false, { cleaning: true, allowInactive: true });
+  const me = await requireStaff(false, { cleaning: true, maintenance: true, allowInactive: true });
   const ids = me.links?.length ? me.links : [me.id];
   const rows = await listFor(ids);
   const s = await db();
@@ -24,7 +24,7 @@ export const GET = handle(async () => {
 
 /** Mark one ({id}) or everything ({all: true}) as read. */
 export const POST = handle(async (req: Request) => {
-  const me = await requireStaff(false, { cleaning: true, allowInactive: true });
+  const me = await requireStaff(false, { cleaning: true, maintenance: true, allowInactive: true });
   const b = await req.json().catch(() => ({}));
   const ids = me.links?.length ? me.links : [me.id];
   await markRead(ids, b.all === true ? { all: true } : { id: typeof b.id === "string" ? b.id : "" });
