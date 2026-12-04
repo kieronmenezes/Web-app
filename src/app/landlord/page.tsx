@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/components/client";
 import { CHANNEL, cash, dayLabel, monthLabel } from "@/components/StatementPaper";
-import { Top, type Me, type Stay } from "./shared";
+import { LandlordNav, Top, type Me, type Stay } from "./shared";
 
 type Data = { me: Me | null; homes?: { id: string; name: string; city: string }[]; stays?: Stay[] };
 type Sts = { current: { month: string; gross: number; fee: number; net: number; stays: number; currency: string }; statements: { month: string; gross: number; fee: number; net: number; stays: number; currency: string; sent_at: string }[] };
@@ -51,6 +51,7 @@ function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: str
   return (
     <main className="ll-page">
       <Top me={d.me} />
+      {(d.me.see_cleaning || d.me.see_maintenance) && <LandlordNav me={d.me} at="/landlord" />}
       <div><span className="label">{d.homes.map((h) => h.name).join(" · ") || "No homes linked yet"}</span><h1>Hello, {d.me.name.split(" ")[0]}</h1></div>
 
       {sts && <div className="cl-stats inv-stats" role="group" aria-label={`${monthLabel(sts.current.month)} so far`}>

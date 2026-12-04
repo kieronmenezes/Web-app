@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/components/client";
 import { cash, monthLabel } from "@/components/StatementPaper";
-import { Top, type Me } from "../shared";
+import { LandlordNav, Top, type Me } from "../shared";
 
 type M = { month: string; gross: number; fee: number; net: number; stays: number; nights: number; missing: number; final: boolean };
 type Data = { year: number; years: number[]; currency: string; fee_percent: number; current: string; months: M[];
@@ -26,7 +26,8 @@ export default function Insights() {
   return (
     <main className="ll-page">
       <Top me={me} />
-      <div><Link href="/landlord" className="small">‹ Home</Link><h1 style={{ margin: "4px 0 0" }}>Insights</h1>
+      {me.see_cleaning || me.see_maintenance ? <LandlordNav me={me} at="/landlord/insights" /> : null}
+      <div>{!(me.see_cleaning || me.see_maintenance) && <Link href="/landlord" className="small">‹ Home</Link>}<h1 style={{ margin: "4px 0 0" }}>Insights</h1>
         <p className="muted small">What your homes earned, by the month guests arrived. Your share is what guests paid, minus our {me.fee_percent}% fee.</p></div>
       {err && <p className="callout">{err}</p>}
       {d && d.years.length > 1 && <div className="ios-seg ll-years" role="group" aria-label="Year">{d.years.map((y) => <button key={y} aria-pressed={y === d.year} onClick={() => setYear(y)}>{y}</button>)}</div>}

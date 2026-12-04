@@ -45,6 +45,9 @@ create table if not exists landlord_statements (
   primary key (landlord_id, month)
 );
 alter table properties add column if not exists landlord_id uuid;
+-- What else the host lets this landlord see in their portal (read-only, their own homes only).
+alter table landlords add column if not exists see_cleaning boolean not null default false;
+alter table landlords add column if not exists see_maintenance boolean not null default false;
 `;
 // Amounts the host types in for a booking (iCal bookings don't include a price). Kept apart from the booking so a calendar sync never wipes them.
 const TENANT_SCHEMA = `
@@ -72,8 +75,9 @@ async function moneyDb(accountId: string): Promise<Sql> {
   return t;
 }
 
-export type Landlord = { id: string; account_id: string; name: string; email: string; phone: string; fee_percent: number; currency: string; has_login: boolean; invited: boolean; last_login_at: Date | null; created_at: Date };
-const LCOLS = (s: Sql) => s`id, account_id, name, email, phone, fee_percent::float as fee_percent, currency, password_hash is not null as has_login,
+export type Landlord = { id: string; account_id: string; name: string; email: string; phone: string; fee_percent: number; currency: string; has_login: boolean; invited: boolean; last_login_at: Date | null; created_at: Date;
+  see_cleaning: boolean; see_maintenance: boolean };
+const LCOLS = (s: Sql) => s`id, account_id, name, email, phone, fee_percent::float as fee_percent, currency, see_cleaning, see_maintenance, password_hash is not null as has_login,
   (invite_hash is not null and invite_expires > now()) as invited, last_login_at, created_at`;
 
 /* ---------- landlord sign-in (its own cookie, never the team's) ---------- */
@@ -151,7 +155,8 @@ function fields(b: Record<string, unknown>, cur?: Landlord) {
   const phone = (b.phone !== undefined ? str(b.phone, 30, "Mobile", false) : cur?.phone ?? "").replace(/[\s-]/g, "");
   if (phone && !e164(phone)) bad("Enter the mobile number in international format, like +447700900123.");
   const currency = ["GBP", "EUR", "USD"].includes(b.currency as string) ? (b.currency as string) : cur?.currency ?? "GBP";
-  return { name: b.name !== undefined ? str(b.name, 120, "Name") : cur!.name, email, phone, fee: Math.round(fee * 100) / 100, currency };
+  const flag = (k: "see_cleaning" | "see_maintenance") => (typeof b[k] === "boolean" ? (b[k] as boolean) : cur?.[k] ?? false);
+  return { name: b.name !== undefined ? str(b.name, 120, "Name") : cur!.name, email, phone, fee: Math.round(fee * 100) / 100, currency, cleaning: flag("see_cleaning"), maintenance: flag("see_maintenance") };
 }
 
 async function setProperties(accountId: string, id: string, ids: unknown) {
@@ -166,8 +171,8 @@ export async function createLandlord(accountId: string, b: Record<string, unknow
   const f = fields(b);
   const s = await ldb();
   try {
-    const [r] = await s<{ id: string }[]>`insert into landlords (account_id, name, email, phone, fee_percent, currency)
-      values (${accountId}, ${f.name}, ${f.email}, ${f.phone}, ${f.fee}, ${f.currency}) returning id`;
+    const [r] = await s<{ id: string }[]>`insert into landlords (account_id, name, email, phone, fee_percent, currency, see_cleaning, see_maintenance)
+      values (${accountId}, ${f.name}, ${f.email}, ${f.phone}, ${f.fee}, ${f.currency}, ${f.cleaning}, ${f.maintenance}) returning id`;
     await setProperties(accountId, r.id, b.properties);
     return r.id;
   } catch (e) {
@@ -189,7 +194,7 @@ export async function updateLandlord(accountId: string, id: string, b: Record<st
   const f = fields(b, cur);
   const s = await ldb();
   try {
-    await s`update landlords set name = ${f.name}, email = ${f.email}, phone = ${f.phone}, fee_percent = ${f.fee}, currency = ${f.currency} where id = ${id}`;
+    await s`update landlords set name = ${f.name}, email = ${f.email}, phone = ${f.phone}, fee_percent = ${f.fee}, currency = ${f.currency}, see_cleaning = ${f.cleaning}, see_maintenance = ${f.maintenance} where id = ${id}`;
   } catch (e) {
     if ((e as { code?: string }).code === "23505") bad("You already have a landlord with that email.", 409);
     throw e;
@@ -246,7 +251,7 @@ async function staysAt(accountId: string, props: { id: string; name: string }[],
   });
 }
 
-async function homesOf(landlordId: string) {
+export async function homesOf(landlordId: string) {
   const s = await ldb();
   return s<{ id: string; name: string; city: string }[]>`select id::text, name, city from properties where landlord_id = ${landlordId} order by name`;
 }

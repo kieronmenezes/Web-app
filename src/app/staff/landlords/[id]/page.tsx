@@ -45,8 +45,9 @@ function One({ id }: { id: string }) {
   return (<>
     <Link className="cl-back" href="/staff/landlords">‹ Landlords</Link>
     <div className="cl-head">
-      <div className="grow"><span className="label">Landlord · {l.fee_percent}% fee</span><h1>{l.name}</h1><p className="muted">{homes.join(", ") || "No homes linked yet"}</p></div>
-      <div className="cl-actions"><button className="ios-btn ghost" onClick={() => setEdit(!edit)}>{edit ? "Close" : "Edit details & homes"}</button></div>
+      <div className="grow"><span className="label">Landlord · {l.fee_percent}% fee</span><h1>{l.name}</h1><p className="muted">{homes.join(", ") || "No homes linked yet"}</p>
+        <p className="muted small">Can also see: {[l.see_cleaning && "Cleaning", l.see_maintenance && "Maintenance"].filter(Boolean).join(" and ") || "stays and statements only"}</p></div>
+      <div className="cl-actions"><button className="ios-btn ghost" onClick={() => setEdit(!edit)}>{edit ? "Close" : "Edit details, homes & access"}</button></div>
     </div>
     {q.get("new") && !l.has_login && <p className="callout ok" role="status">Landlord added. Now send them their invite so they can sign in.</p>}
     {edit && <LandlordForm properties={d.properties} existing={l} onSaved={() => { setEdit(false); load(); setMsg("Saved."); }} onCancel={() => setEdit(false)} />}
