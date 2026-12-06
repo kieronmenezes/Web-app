@@ -91,7 +91,11 @@ function Login({ done }: { done: () => void }) {
   return (
     <form className="panel" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setErr("");
-      try { await api("/api/staff/login", { body: { email, password: pw } }); done(); } catch (x) { setErr((x as Error).message); setBusy(false); }
+      try { await api("/api/staff/login", { body: { email, password: pw } }); done(); } catch (x) {
+        // A landlord using this sign-in by mistake: take them to their own portal.
+        if (await api("/api/landlord/login", { body: { email, password: pw } }).then(() => true).catch(() => false)) { window.location.href = "/landlord"; return; }
+        setErr((x as Error).message); setBusy(false);
+      }
     }}>
       <span className="label">TrustiHost team</span>
       <h1>Sign in</h1>

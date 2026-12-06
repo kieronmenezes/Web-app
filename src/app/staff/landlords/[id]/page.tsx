@@ -33,7 +33,7 @@ function One({ id }: { id: string }) {
     try {
       const r = await api<{ link?: string; texted?: boolean }>(`/api/staff/landlords/${id}/invite`, { body: { text } });
       if (r.texted) setMsg(`Invite texted to ${l.phone}.`);
-      else if (r.link) { await navigator.clipboard.writeText(r.link).catch(() => {}); setMsg(`Invite link copied. Send it to ${l.name.split(" ")[0]}; it works for 14 days: ${r.link}`); }
+      else if (r.link) { await navigator.clipboard.writeText(r.link).catch(() => {}); setMsg(`Invite link copied. Send it to ${l.name.split(" ")[0]}; it doesn't expire, and they can tap it again later to sign in: ${r.link}`); }
       load();
     } catch (x) { setErr((x as Error).message); }
   }

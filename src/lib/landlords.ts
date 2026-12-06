@@ -48,6 +48,8 @@ alter table properties add column if not exists landlord_id uuid;
 -- What else the host lets this landlord see in their portal (read-only, their own homes only).
 alter table landlords add column if not exists see_cleaning boolean not null default false;
 alter table landlords add column if not exists see_maintenance boolean not null default false;
+-- Invite links don't expire. Once a link has been used to choose a password it keeps working, but as a sign-in page.
+alter table landlords add column if not exists invite_used boolean not null default false;
 `;
 // Amounts the host types in for a booking (iCal bookings don't include a price). Kept apart from the booking so a calendar sync never wipes them.
 const TENANT_SCHEMA = `
@@ -78,7 +80,7 @@ async function moneyDb(accountId: string): Promise<Sql> {
 export type Landlord = { id: string; account_id: string; name: string; email: string; phone: string; fee_percent: number; currency: string; has_login: boolean; invited: boolean; last_login_at: Date | null; created_at: Date;
   see_cleaning: boolean; see_maintenance: boolean };
 const LCOLS = (s: Sql) => s`id, account_id, name, email, phone, fee_percent::float as fee_percent, currency, see_cleaning, see_maintenance, password_hash is not null as has_login,
-  (invite_hash is not null and invite_expires > now()) as invited, last_login_at, created_at`;
+  (invite_hash is not null and not invite_used) as invited, last_login_at, created_at`;
 
 /* ---------- landlord sign-in (its own cookie, never the team's) ---------- */
 
@@ -89,10 +91,20 @@ const key = () => {
   return new TextEncoder().encode(s);
 };
 export async function startLandlordSession(id: string, req?: Request) {
-  const token = await new SignJWT({ sub: id, kind: "landlord" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("30d").sign(key());
-  (await cookies()).set(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30, domain: cookieDomain(req) });
+  // Landlords stay signed in for a year, and every visit pushes that out again (see refreshLandlordSession).
+  const token = await new SignJWT({ sub: id, kind: "landlord" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("365d").sign(key());
+  (await cookies()).set(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365, domain: cookieDomain(req) });
   const s = await ldb();
   await s`update landlords set last_login_at = now() where id = ${id}`;
+}
+/** Renews the sign-in (another year) when it's more than a day old, so a landlord who keeps visiting is never signed out. */
+export async function refreshLandlordSession(id: string, req: Request) {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return;
+  try {
+    const { payload } = await jwtVerify(token, key());
+    if (payload.sub === id && typeof payload.iat === "number" && Date.now() / 1000 - payload.iat > 86400) await startLandlordSession(id, req);
+  } catch { /* leave it */ }
 }
 export async function endLandlordSession(req?: Request) {
   (await cookies()).set(COOKIE, "", { path: "/", maxAge: 0, domain: cookieDomain(req) });
@@ -118,11 +130,11 @@ export async function requireLandlord() {
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
-/** A link the landlord opens to choose their password. Lasts 14 days; making a new one cancels the old one. */
+/** A link the landlord opens to choose their password. It doesn't expire; making a new one (e.g. to reset a forgotten password) cancels the old one. */
 export async function inviteLink(accountId: string, id: string) {
   const s = await ldb();
   const token = randomBytes(24).toString("base64url");
-  const [l] = await s<{ name: string }[]>`update landlords set invite_hash = ${sha(token)}, invite_expires = now() + interval '14 days'
+  const [l] = await s<{ name: string }[]>`update landlords set invite_hash = ${sha(token)}, invite_expires = null, invite_used = false
     where id = ${id} and account_id = ${accountId} and active returning name`;
   if (!l) bad("Landlord not found.", 404);
   const [{ subdomain }] = await s<{ subdomain: string | null }[]>`select subdomain from accounts where id = ${accountId}`;
@@ -131,9 +143,9 @@ export async function inviteLink(accountId: string, id: string) {
 export async function landlordForInvite(token: string) {
   if (!/^[A-Za-z0-9_-]{20,60}$/.test(token)) return null;
   const s = await ldb();
-  const [l] = await s<{ id: string; name: string; email: string; host: string; invite_hash: string }[]>`
-    select l.id, l.name, l.email, a.name as host, l.invite_hash from landlords l join accounts a on a.id = l.account_id
-    where l.invite_hash = ${sha(token)} and l.invite_expires > now() and l.active`;
+  const [l] = await s<{ id: string; name: string; email: string; host: string; invite_hash: string; used: boolean }[]>`
+    select l.id, l.name, l.email, a.name as host, l.invite_hash, (l.invite_used and l.password_hash is not null) as used from landlords l join accounts a on a.id = l.account_id
+    where l.invite_hash = ${sha(token)} and l.active`;
   if (!l || !timingSafeEqual(Buffer.from(l.invite_hash), Buffer.from(sha(token)))) return null;
   return l;
 }

@@ -15,7 +15,9 @@ export default function AppHome() {
   const [state, setState] = useState<"loading" | "signin">("loading");
   useEffect(() => {
     markAppMode();
-    api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : setState("signin"))).catch(() => setState("signin"));
+    // A landlord who opens the home-screen app lands in their own portal, not the team sign-in.
+    const landlordOrSignIn = () => api<{ me: unknown }>("/api/landlord/me").then((l) => (l.me ? window.location.replace("/landlord") : setState("signin"))).catch(() => setState("signin"));
+    api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : landlordOrSignIn())).catch(landlordOrSignIn);
   }, []);
   return (
     <main className="ap">
@@ -42,7 +44,15 @@ function SignIn() {
   };
   const sendCode = run(async () => { await api("/api/staff/code", { body: { phone } }); setCode(""); setMode("code"); setNote(`We've texted a 6-digit code to ${phone}.`); });
   const verify = run(async () => { await api("/api/staff/code/verify", { body: { phone, code } }); await done(); });
-  const login = run(async () => { await api("/api/staff/login", { body: { email, password: pw } }); await done(); });
+  const login = run(async () => {
+    try { await api("/api/staff/login", { body: { email, password: pw } }); }
+    catch (x) {
+      // A landlord using the app's sign-in: take them to their own portal.
+      if (await api("/api/landlord/login", { body: { email, password: pw } }).then(() => true).catch(() => false)) { window.location.replace("/landlord"); return; }
+      throw x;
+    }
+    await done();
+  });
 
   return (
     <div className="ap-card">
