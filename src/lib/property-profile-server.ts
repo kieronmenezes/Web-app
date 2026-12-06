@@ -18,6 +18,7 @@ create table if not exists property_photos (
   caption text not null default '',
   created_at timestamptz not null default now()
 );
+alter table property_photos add column if not exists source text;
 create index if not exists property_photos_prop_idx on property_photos(property_id, position);
 create table if not exists property_days (
   property_id uuid not null references properties(id) on delete cascade,
@@ -125,6 +126,42 @@ export async function saveTab(propertyId: string, tabKey: string, values: Record
   await s`insert into property_profiles (property_id, data) values (${propertyId}, ${s.json(data as never)})
     on conflict (property_id) do update set data = excluded.data, updated_at = now()`;
   return { data, columns };
+}
+
+/**
+ * Fill in settings from another system (Hostaway). Only empty fields are filled, so anything the host has
+ * typed in TrustiHost is kept. Lists (amenities) gain any missing items. Values that don't fit a field are skipped.
+ * `extra` is stored as-is under its own keys (e.g. data.hostaway).
+ */
+export async function fillProfile(propertyId: string, patch: Record<string, Record<string, unknown>>, extra: ProfileData = {}) {
+  const data = await rawProfile(propertyId);
+  let filled = 0;
+  for (const [tabKey, values] of Object.entries(patch)) {
+    const tab = tabByKey(tabKey); if (!tab) continue;
+    const cur = { ...(data[tab.key] ?? {}) };
+    for (const f of tab.fields) {
+      if (f.column || !(f.key in values)) continue;
+      let c: unknown;
+      try { c = clean(f, values[f.key]); } catch { continue; }
+      if (c === null || c === false || c === "" || (Array.isArray(c) && !c.length)) continue;
+      const have = cur[f.key];
+      if (f.type === "checks") {
+        const list = Array.isArray(have) ? (have as string[]) : [];
+        const add = (c as string[]).filter((x) => !list.includes(x));
+        if (add.length) { cur[f.key] = [...list, ...add]; filled++; }
+        continue;
+      }
+      if (have !== undefined && have !== null && have !== "" && have !== 0 && have !== false) continue;
+      cur[f.key] = f.secret ? encrypt(c as string) : c;
+      filled++;
+    }
+    data[tab.key] = cur;
+  }
+  Object.assign(data, extra);
+  const s = await pdb();
+  await s`insert into property_profiles (property_id, data) values (${propertyId}, ${s.json(data as never)})
+    on conflict (property_id) do update set data = excluded.data, updated_at = now()`;
+  return filled;
 }
 
 export async function saveKnowledge(propertyId: string, items: unknown) {

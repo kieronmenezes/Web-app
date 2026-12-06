@@ -89,7 +89,22 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
 
   async function sync() {
     setSyncing(true); setSyncMsg("");
-    try { const r = await api<{ total: number; added: number; updated: number }>("/api/staff/properties/sync", { method: "POST" }); setSyncMsg(`Synced ${r.total} Hostaway listings: ${r.added} added, ${r.updated} updated.`); load(); }
+    try {
+      const r = await api<{ total: number; added: number; updated: number; fields: number; photos: { id: string; name: string; waiting: number }[] }>("/api/staff/properties/sync", { method: "POST" });
+      const head = `Synced ${r.total} Hostaway ${r.total === 1 ? "listing" : "listings"}: ${r.added} added, ${r.updated} updated, ${r.fields} details filled in.`;
+      setSyncMsg(head); load();
+      let copied = 0, failed = 0;
+      for (const [i, p] of r.photos.entries()) {
+        for (let round = 0; round < 20; round++) {
+          setSyncMsg(`${head} Copying photos for ${p.name} (${i + 1} of ${r.photos.length})…`);
+          const x = await api<{ added: number; left: number; failed: number }>("/api/staff/properties/sync/photos", { method: "POST", body: { id: p.id } });
+          copied += x.added; failed += x.failed;
+          if (!x.left) break;
+        }
+      }
+      setSyncMsg(`${head}${r.photos.length ? ` Copied ${copied} ${copied === 1 ? "photo" : "photos"}.` : " No new photos."}${failed ? ` ${failed} couldn't be downloaded.` : ""} Details you'd already typed here were kept.`);
+      load();
+    }
     catch (e) { setSyncMsg((e as Error).message); }
     finally { setSyncing(false); }
   }
