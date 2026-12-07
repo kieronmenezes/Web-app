@@ -23,7 +23,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   }
   await t`update inbox_threads set seen_at = now() where id = ${id}`;
   const [thread] = await t<Record<string, unknown>[]>`
-    select id, external_id, guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
+    select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
       to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, archived, messages_synced_at
     from inbox_threads where id = ${id}`;
   const messages = await t`select id, incoming, body, sent_at, comm_type, status, sender, attachments from inbox_messages where thread_id = ${id} order by sent_at, external_id`;

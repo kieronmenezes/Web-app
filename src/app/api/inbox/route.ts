@@ -28,7 +28,7 @@ export const GET = handle(async (req: Request) => {
   const names = new Map(props.map((p) => [p.id, p.name]));
   const matchingProps = term ? props.filter((p) => p.name.toLowerCase().includes(term)).map((p) => p.id) : [];
   const rows = await t<Record<string, unknown>[]>`
-    select id, guest_name, guest_picture, channel, property_id, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out,
+    select id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_picture, channel, property_id, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out,
       reservation_status, guests, last_message_at, last_preview, last_incoming, archived,
       (last_incoming and (seen_at is null or seen_at < last_message_at)) as unread
     from inbox_threads

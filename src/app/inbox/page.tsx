@@ -19,7 +19,7 @@ type Filter = "all" | "unread" | "stays" | "archived";
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
 const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
+const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
 const today = () => new Date().toISOString().slice(0, 10);
 function stay(t: { check_in: string | null; check_out: string | null }) {
   if (!t.check_in || !t.check_out) return null;
@@ -119,7 +119,7 @@ function Inbox({ meName }: { meName: string }) {
   );
 }
 
-function Avatar({ name, pic, big }: { name: string; pic: string | null; big?: boolean }) {
+function Avatar({ name, pic, big }: { name: string | null; pic: string | null; big?: boolean }) {
   const [bad, setBad] = useState(false);
   // eslint-disable-next-line @next/next/no-img-element
   if (pic && !bad && /^https:\/\//.test(pic)) return <img className={`ux-pic${big ? " big" : ""}`} src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
