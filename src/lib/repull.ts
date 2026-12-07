@@ -84,12 +84,17 @@ export async function repull<T>(key: string, method: string, path: string, opts:
       await new Promise((r) => setTimeout(r, Number.isFinite(wait) && wait > 0 ? Math.min(wait, 10) * 1000 : 700 * (attempt + 1)));
       continue;
     }
-    if (res.status === 401 || res.status === 403) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
-    let detail = "";
+    let detail = "", code = "";
     try {
-      const j = (await res.json()) as { error?: { message?: string; statusReason?: string } | string; message?: string; statusReason?: string };
+      const j = (await res.json()) as { error?: { code?: string; message?: string; statusReason?: string } | string; message?: string; statusReason?: string };
       detail = (typeof j.error === "string" ? j.error : j.error?.statusReason || j.error?.message) || j.statusReason || j.message || "";
+      code = typeof j.error === "object" ? j.error?.code ?? "" : "";
     } catch { /* not json */ }
+    // Logged without the key or query values that could hold guest details: the path and the reason are enough to debug.
+    console.warn(`repull ${method} ${path} failed: ${res.status}${code ? ` ${code}` : ""}${detail ? ` - ${String(detail).slice(0, 200)}` : ""}`);
+    if (res.status === 401) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
+    if (res.status === 403 && !/inactive/i.test(code + detail)) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
+    if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive on Repull.").slice(0, 300));
     if (res.status === 422 && detail) throw new HttpError(422, String(detail).slice(0, 300));
     throw new HttpError(502, `Repull said no (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
   }
@@ -188,19 +193,21 @@ export async function disconnectProvider(accountId: string, provider: string) {
 
 /* ---------- listings ---------- */
 
+/** A row from `GET /v1/listings/{id}?include=amenities`. `isPresent: false` means the host has said the listing doesn't have it. */
+type Amenity = { amenityKey?: string; name?: string; isPresent?: boolean | null };
 type Photo = { url?: string; thumbnailUrl?: string | null; caption?: string | null; sortOrder?: number };
 type Listing = {
   id?: string | number; name?: string; publicName?: string | null; address?: { street?: string | null; line1?: string | null; city?: string | null; postalCode?: string | null; country?: string | null } | null;
   latitude?: number | null; longitude?: number | null; thumbnailUrl?: string | null; status?: string;
   channels?: { platform?: string; externalId?: string; active?: boolean }[];
-  amenities?: { amenityKey?: string; name?: string }[];
+  amenities?: Amenity[];
   content?: { title?: string | null; summary?: string | null; description?: string | null; space?: string | null; houseRules?: string | null; transit?: string | null; gettingAround?: string | null; amenities?: string[] } | null;
   details?: { propertyType?: string | null; roomTypeCategory?: string | null; bedrooms?: number | null; bathrooms?: string | number | null; beds?: number | null; personCapacity?: number | null;
     checkInTimeStart?: string | null; checkInTimeEnd?: string | null; checkOutTime?: string | null; minNights?: number | null; maxNights?: number | null;
     wifiNetwork?: string | null; wifiPassword?: string | null; directions?: string | null } | null;
   photos?: Photo[];
 };
-export type RepullMeta = { id: string; channels: string[]; lat?: number; lng?: number; images: { id: string; url: string; caption: string }[]; imported: string[]; synced_at: string };
+export type RepullMeta = { id: string; channels: string[]; lat?: number; lng?: number; images: { id: string; url: string; caption: string }[]; imported: string[]; synced_at: string; amenities_at?: string };
 
 const txt = (v: unknown, max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const pos = (v: unknown) => { const n = typeof v === "string" ? Number(v) : v; return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null; };
@@ -217,7 +224,7 @@ function hour(v: unknown) {
 const ROOM: Record<string, string> = { entire_home: "Entire home", private_room: "Private room", shared_room: "Shared room" };
 
 function profilePatch(l: Listing) {
-  const names = [...(l.content?.amenities ?? []), ...(l.amenities ?? []).map((a) => a.name || (a.amenityKey ?? "").replace(/_/g, " "))].filter(Boolean) as string[];
+  const names = [...(l.content?.amenities ?? []), ...(l.amenities ?? []).filter((a) => a.isPresent !== false).map((a) => a.name || (a.amenityKey ?? "").replace(/_/g, " "))].filter(Boolean) as string[];
   const amen = new Set<string>(); const other: string[] = [];
   let pets: string | null = null;
   for (const n of names) {
@@ -241,9 +248,41 @@ function profilePatch(l: Listing) {
 
 const photoId = (url: string) => createHash("sha1").update(url.split("?")[0]).digest("hex").slice(0, 16);
 
+/**
+ * Expansions for `GET /v1/listings`. That list endpoint does not accept `amenities` (Repull returns 422):
+ * amenities come from the single-listing endpoint, see listingAmenities().
+ */
+const LIST_INCLUDE = "content,details,photos";
+const AMENITY_DAYS = 1; // amenities rarely change: read them once a day per listing, not on every 10-minute check
+
+async function listListings(key: string) {
+  try {
+    return await all<Listing>(key, "/v1/listings", { include: LIST_INCLUDE }, 2000);
+  } catch (e) {
+    // If Repull ever stops accepting one of the expansions, still bring the listings in (without the extra detail) rather than failing.
+    if (e instanceof HttpError && e.status === 422 && /include/i.test(e.message)) {
+      console.warn("repull listings: expansions refused, importing without them:", e.message);
+      return all<Listing>(key, "/v1/listings", {}, 2000);
+    }
+    throw e;
+  }
+}
+
+/** One listing's amenities. Returns null if Repull can't give them (inactive listing, temporary error): the import carries on without them. */
+async function listingAmenities(key: string, id: string): Promise<Amenity[] | null> {
+  try {
+    const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(id)}`, { query: { include: "amenities" } });
+    const rows = l?.amenities ?? l?.data?.amenities;
+    return Array.isArray(rows) ? rows : [];
+  } catch (e) {
+    console.warn(`repull amenities for listing ${id} skipped:`, (e as Error).message);
+    return null;
+  }
+}
+
 /** Brings Repull listings in as properties, linking ones that already exist with the same name (added by hand or imported before). */
 export async function syncListings(accountId: string, key: string) {
-  const listings = await all<Listing>(key, "/v1/listings", { include: "content,details,amenities,photos" }, 2000);
+  const listings = await listListings(key);
   const s = await db();
   let added = 0, linked = 0, fields = 0;
   const photos: { id: string; name: string; waiting: number }[] = [];
@@ -266,12 +305,17 @@ export async function syncListings(accountId: string, key: string) {
       await s`update properties set city = case when city = '' then ${city} else city end, address = case when address = '' then ${address} else address end where id = ${p.id}`;
     }
     const prev = ((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>;
+    let amenitiesAt = prev.amenities_at;
+    if (!amenitiesAt || Date.now() - Date.parse(amenitiesAt) > AMENITY_DAYS * 864e5) {
+      const rows = await listingAmenities(key, rid);
+      if (rows) { l.amenities = rows; amenitiesAt = new Date().toISOString(); }
+    }
     const images = (l.photos ?? []).filter((x) => typeof x.url === "string" && /^https:\/\//.test(x.url))
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((x) => ({ id: photoId(x.url!), url: x.url!, caption: (x.caption ?? "").slice(0, 200) }));
     const meta: RepullMeta = {
       id: rid, channels: (l.channels ?? []).filter((c) => c.active !== false).map((c) => (c.platform ?? "").toLowerCase()).filter(Boolean),
       lat: coord(l.latitude, 90) ?? prev.lat, lng: coord(l.longitude, 180) ?? prev.lng,
-      images: l.photos ? images : prev.images ?? [], imported: prev.imported ?? [], synced_at: new Date().toISOString(),
+      images: l.photos ? images : prev.images ?? [], imported: prev.imported ?? [], synced_at: new Date().toISOString(), amenities_at: amenitiesAt,
     };
     fields += await fillProfile(p.id, profilePatch(l), { repull: meta });
     const waiting = meta.images.filter((i) => !meta.imported.includes(i.id)).length;
