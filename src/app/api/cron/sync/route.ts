@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { pruneNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
 import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
@@ -51,5 +52,6 @@ export const GET = handle(async (req: Request) => {
     try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { console.error("inbox sync failed for", id, e); }
     try { await syncReviews(id, 1); } catch (e) { console.error("reviews sync failed for", id, e); }
   }
+  await pruneNotifications().catch((e) => console.error("notification clean-up failed", e));
   return json({ accounts: accounts.length, synced, repull, inbox, cleaning });
 });

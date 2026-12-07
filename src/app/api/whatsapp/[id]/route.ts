@@ -1,4 +1,5 @@
 import { requireStaff } from "@/lib/auth";
+import { markRead } from "@/lib/notifications";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
 import { requireWhatsApp, waDb, windowOpen, WINDOW_MS } from "@/lib/whatsapp";
@@ -17,6 +18,8 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
     select id, phone, name, property_id::text, last_inbound_at, archived from wa_threads where id = ${id}`;
   if (!thread) bad("Conversation not found.", 404);
   await t`update wa_threads set seen_at = now() where id = ${id}`;
+  // Opening the conversation clears its notifications.
+  await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: `/whatsapp?c=${id}` }).catch(() => {});
   const rows = await t<{ id: string; incoming: boolean; body: string; media: { type: string }[]; status: string | null; error: string | null; sender: string | null; template: string | null; sent_at: Date }[]>`
     select id, incoming, body, media, status, error, sender, template, sent_at from wa_messages where thread_id = ${id} order by sent_at, id`;
   const messages = rows.map((m) => ({ ...m, media: (m.media ?? []).map((x, i) => ({ type: x.type, url: `/api/whatsapp/media/${m.id}/${i}` })) }));

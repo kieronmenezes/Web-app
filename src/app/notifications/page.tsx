@@ -10,7 +10,7 @@ import PushPrompt, { IPhoneSteps } from "@/components/PushPrompt";
 type Item = { id: string; kind: string; title: string; body: string; url: string; read: boolean; at: string; host: string | null };
 type Pref = { key: string; label: string; app: boolean; browser: boolean; text: boolean };
 
-const ICON: Record<string, string> = { whatsapp_message: "🟢", crew_message: "💬", host_message: "💬", clean_needed: "🧹", clean_update: "🧹", clean_done: "✅", daily_summary: "☀️" };
+const ICON: Record<string, string> = { guest_message: "✉️", guest_review: "⭐", channel_booking: "📅", site_booking: "🌐", whatsapp_message: "🟢", crew_message: "💬", host_message: "💬", clean_needed: "🧹", clean_update: "🧹", clean_done: "✅", daily_summary: "☀️" };
 const when = (t: string) => {
   const d = new Date(t), mins = Math.round((Date.now() - d.getTime()) / 60000);
   if (mins < 1) return "Just now"; if (mins < 60) return `${mins} min ago`;
@@ -27,36 +27,65 @@ export default function NotificationsPage() {
 
 function Feed() {
   const [items, setItems] = useState<Item[] | null>(null);
+  const [clearedN, setClearedN] = useState(0);
+  const [showCleared, setShowCleared] = useState(false);
+  const [old, setOld] = useState<Item[] | null>(null);
   const [err, setErr] = useState("");
-  const load = useCallback(() => api<{ items: Item[] }>("/api/notifications").then((r) => { setItems(r.items); setErr(""); }).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => api<{ items: Item[]; cleared: number }>("/api/notifications").then((r) => { setItems(r.items); setClearedN(r.cleared); setErr(""); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); const stop = poll(load, 20000); window.addEventListener("th:counts", load); return () => { stop(); window.removeEventListener("th:counts", load); }; }, [load]);
-  const unread = items?.filter((i) => !i.read).length ?? 0;
-  const readAll = async () => { await api("/api/notifications", { body: { all: true } }).catch(() => {}); await load(); window.dispatchEvent(new Event("th:counts")); };
-  const open = (i: Item) => { if (!i.read) api("/api/notifications", { body: { id: i.id } }).then(() => window.dispatchEvent(new Event("th:counts"))).catch(() => {}); };
+  useEffect(() => { if (showCleared) api<{ items: Item[] }>("/api/notifications?cleared=1").then((r) => setOld(r.items)).catch(() => setOld([])); else setOld(null); }, [showCleared, clearedN]);
+  const n = items?.length ?? 0;
+  // Cleared notifications leave the list straight away; the server is told in the background.
+  const clear = (i: Item) => {
+    setItems((x) => x?.filter((y) => y.id !== i.id) ?? null); setClearedN((c) => c + 1);
+    api("/api/notifications", { body: { id: i.id } }).then(() => window.dispatchEvent(new Event("th:counts"))).catch(() => load());
+  };
+  const clearAll = async () => {
+    setItems([]); setClearedN((c) => c + n);
+    await api("/api/notifications", { body: { all: true } }).catch(() => {}); await load(); window.dispatchEvent(new Event("th:counts"));
+  };
   return (<>
     <div className="nt-head">
-      <div className="grow"><h1>Notifications</h1><p className="muted small">{unread ? `${unread} new` : "You're all caught up"}</p></div>
-      {unread > 0 && <button className="ios-btn ghost" onClick={readAll}>Mark all read</button>}
+      <div className="grow"><h1>Notifications</h1><p className="muted small">{n ? `${n} new` : "You're all caught up"}</p></div>
+      {n > 0 && <button className="ios-btn ghost" onClick={clearAll}>Clear all</button>}
     </div>
     <PushPrompt />
     {err && <p className="callout">{err}</p>}
     {!items ? <p className="muted">Loading…</p> : items.length === 0 ? (
-      <div className="ios-card nt-empty"><span aria-hidden="true">🔔</span><b>Nothing yet</b><p className="muted small">Messages, new cleans and finished cleans show up here as they happen.</p></div>
+      <div className="ios-card nt-empty"><span aria-hidden="true">✓</span><b>You&apos;re all caught up</b><p className="muted small">New messages, bookings, reviews and cleans show up here. Once you open or clear one, it goes away.</p></div>
     ) : (
       <div className="ios-group nt-list">
         {items.map((i) => (
-          <Link key={i.id} href={i.url} onClick={() => open(i)} className={`nt-item${i.read ? "" : " new"}`}>
+          <div key={i.id} className="nt-item new">
+            <Link href={i.url} onClick={() => clear(i)} className="nt-link">
+              <span className="nt-ic" aria-hidden="true">{ICON[i.kind] ?? "🔔"}</span>
+              <span className="nt-main">
+                <span className="nt-top"><b>{i.title}</b><small>{when(i.at)}</small></span>
+                {i.body && <span className="nt-body">{i.body}</span>}
+                {i.host && <span className="cl-host">{i.host}</span>}
+              </span>
+            </Link>
+            <button className="nt-x" onClick={() => clear(i)} aria-label={`Clear: ${i.title}`} title="Clear">✕</button>
+          </div>
+        ))}
+      </div>
+    )}
+    {clearedN > 0 && <button className="linkish nt-more" onClick={() => setShowCleared(!showCleared)}>{showCleared ? "Hide cleared notifications" : `See cleared notifications (${clearedN})`}</button>}
+    {showCleared && (old === null ? <p className="muted small">Loading…</p> : old.length > 0 && (
+      <div className="ios-group nt-list nt-old">
+        {old.map((i) => (
+          <Link key={i.id} href={i.url} className="nt-item nt-link">
             <span className="nt-ic" aria-hidden="true">{ICON[i.kind] ?? "🔔"}</span>
             <span className="nt-main">
               <span className="nt-top"><b>{i.title}</b><small>{when(i.at)}</small></span>
               {i.body && <span className="nt-body">{i.body}</span>}
               {i.host && <span className="cl-host">{i.host}</span>}
             </span>
-            {!i.read && <span className="nt-dot" aria-label="New" />}
           </Link>
         ))}
+        <p className="muted small nt-note">Cleared notifications are kept for 30 days.</p>
       </div>
-    )}
+    ))}
   </>);
 }
 

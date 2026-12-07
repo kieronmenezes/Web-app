@@ -1,4 +1,5 @@
 import { requireStaff } from "@/lib/auth";
+import { markRead } from "@/lib/notifications";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
 import { inboxDb, offerCurrency, requireInbox, syncThreadMessages } from "@/lib/inbox";
@@ -22,6 +23,8 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     try { await syncThreadMessages(me.account_id, id); } catch (e) { console.error("thread sync failed", e); }
   }
   await t`update inbox_threads set seen_at = now() where id = ${id}`;
+  // Opening the conversation clears its notifications.
+  await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: `/inbox?c=${id}` }).catch(() => {});
   const [thread] = await t<Record<string, unknown>[]>`
     select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
       to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, archived, messages_synced_at, offer

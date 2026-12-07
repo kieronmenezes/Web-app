@@ -205,11 +205,22 @@ export async function unreadCount(staffIds: string[]) {
   const s = await ndb();
   return (await s<{ n: number }[]>`select count(*)::int as n from notifications where staff_id = any(${staffIds}) and read_at is null`)[0].n;
 }
-export async function listFor(staffIds: string[], limit = 60) {
+/** New (not yet cleared) notifications, or with `cleared` the ones already cleared in the last 30 days. */
+export async function listFor(staffIds: string[], opts: { cleared?: boolean; limit?: number } = {}) {
   const s = await ndb();
   return s<{ id: string; staff_id: string; account_id: string; kind: Kind; title: string; body: string; url: string; read_at: Date | null; created_at: Date }[]>`
     select id, staff_id, account_id, kind, title, body, url, read_at, created_at from notifications where staff_id = any(${staffIds})
-    order by created_at desc limit ${limit}`;
+      and ${opts.cleared ? s`read_at is not null and created_at > now() - interval '30 days'` : s`read_at is null`}
+    order by created_at desc limit ${opts.limit ?? (opts.cleared ? 100 : 200)}`;
+}
+export async function clearedCount(staffIds: string[]) {
+  const s = await ndb();
+  return (await s<{ n: number }[]>`select count(*)::int as n from notifications where staff_id = any(${staffIds}) and read_at is not null and created_at > now() - interval '30 days'`)[0].n;
+}
+/** Deletes cleared notifications older than 30 days (run by the background job). */
+export async function pruneNotifications() {
+  const s = await ndb();
+  await s`delete from notifications where read_at is not null and created_at < now() - interval '30 days'`;
 }
 /** Marks notifications read: one, all, or the ones that point at a page the person has now opened. */
 export async function markRead(staffIds: string[], what: { id?: string; all?: boolean; urlPrefix?: string }) {

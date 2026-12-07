@@ -1,4 +1,5 @@
 import { requireStaff } from "@/lib/auth";
+import { markRead } from "@/lib/notifications";
 import { handle, json } from "@/lib/http";
 import { after } from "next/server";
 import { accountProperties, channelDb, dedupe, feedToken, findConflicts, syncAccountFeeds, PLATFORMS } from "@/lib/channels";
@@ -13,6 +14,8 @@ export const maxDuration = 60;
 /** Everything the Channel Manager shows: listings, their connections, export links and bookings for a date range. */
 export const GET = handle(async (req: Request) => {
   const me = await requireStaff();
+  // Looking at the bookings calendar clears new/cancelled booking notifications.
+  await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: "/channels" }).catch(() => {});
   const q = new URL(req.url).searchParams;
   const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "") ? q.get("from")! : new Date().toISOString().slice(0, 10);
   const days = Math.min(93, Math.max(7, Number(q.get("days")) || 31));

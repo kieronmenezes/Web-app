@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { markRead } from "@/lib/notifications";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { requireInbox } from "@/lib/inbox";
@@ -53,6 +54,7 @@ export const GET = handle(async (req: Request) => {
     from reviews`;
   // Looking at guests' reviews counts as having seen them (clears the sidebar number).
   if (tab === "from") await t`update reviews set seen_at = now() where role = 'guest' and seen_at is null`;
+  if (tab === "from") await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: "/reviews" }).catch(() => {});
   const [after_] = await t<{ synced_at: Date | null; error: string | null }[]>`select synced_at, error from reviews_sync where id = 1`;
   return json({ reviews: rows, stats, sync: after_ ?? null, auto: { on: settings.auto_on }, templates: templates.map((x) => ({ id: x.id, name: x.name, body: x.body })) });
 });

@@ -2860,3 +2860,13 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .rv-tpl p { margin: 0; white-space: pre-wrap }
 .rv-tpl .row { display: flex; gap: 8px; flex-wrap: wrap }
 @media (prefers-color-scheme: dark) { .rv-autonote { background: rgb(107 70 193 / .18) } .rv-auto { background: rgb(107 70 193 / .25); color: #c4b5f5 } }
+
+/* Notifications: clear one / see cleared */
+.nt-item.new { padding-right: 6px }
+.nt-link { display: flex; gap: 12px; align-items: flex-start; flex: 1; min-width: 0; text-decoration: none; color: inherit }
+.nt-x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 1rem; cursor: pointer; align-self: center }
+.nt-x:hover { background: var(--ios-fill); color: var(--ink) }
+.nt-more { align-self: center }
+.nt-old { opacity: .75 }
+.nt-old .nt-top b { font-weight: 600 }
+.nt-note { padding: 8px 16px; margin: 0; border-top: 1px solid var(--ios-sep) }
