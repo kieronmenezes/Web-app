@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { get as blobGet } from "@vercel/blob";
 import { db } from "./db";
 import { tenantDb } from "./tenant";
 import { decrypt } from "./crypto";
@@ -43,6 +44,19 @@ create table if not exists wa_messages (
   sent_at timestamptz not null default now()
 );
 create index if not exists wa_messages_thread_idx on wa_messages(thread_id, sent_at);
+alter table wa_threads add column if not exists photo bytea;          -- a picture the team added for this contact
+alter table wa_threads add column if not exists photo_mime text;
+alter table wa_threads add column if not exists photo_at timestamptz;
+create table if not exists wa_files (                                  -- photos and videos the team sent
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid references wa_threads(id) on delete cascade,
+  mime text not null,
+  data bytea,                            -- small files are kept here
+  blob_url text,                         -- larger videos live in Vercel Blob
+  blob_access text,
+  size bigint not null default 0,
+  created_at timestamptz not null default now()
+);
 `;
 
 type Sql = Awaited<ReturnType<typeof tenantDb>>;
@@ -343,10 +357,139 @@ export async function sendTemplate(accountId: string, target: { threadId?: strin
   return th.id;
 }
 
-async function record(t: Sql, threadId: string, r: { sid: string; status: string }, body: string, staffName: string, template: string | null) {
-  await t`insert into wa_messages (thread_id, sid, incoming, body, status, sender, template) values (${threadId}, ${r.sid}, false, ${body}, ${r.status}, ${staffName}, ${template})
+async function record(t: Sql, threadId: string, r: { sid: string; status: string }, body: string, staffName: string, template: string | null, media: OutMedia[] = []) {
+  await t`insert into wa_messages (thread_id, sid, incoming, body, media, status, sender, template) values (${threadId}, ${r.sid}, false, ${body}, ${t.json(media)}, ${r.status}, ${staffName}, ${template})
     on conflict (sid) do nothing`;
-  await t`update wa_threads set last_message_at = now(), last_preview = ${body.slice(0, 200)}, last_incoming = false, seen_at = now() where id = ${threadId}`;
+  const preview = body || (media[0] ? (media[0].type.startsWith("video/") ? "🎥 Video" : "📷 Photo") : "");
+  await t`update wa_threads set last_message_at = now(), last_preview = ${preview.slice(0, 200)}, last_incoming = false, seen_at = now() where id = ${threadId}`;
+}
+
+/* ---------- photos and videos the team sends ---------- */
+
+type OutMedia = { file: string; type: string };
+export const WA_PHOTO_TYPES = ["image/jpeg", "image/png"];
+export const WA_VIDEO_TYPES = ["video/mp4", "video/3gpp", "video/quicktime", "video/x-m4v"];
+export const WA_MAX_PHOTO = 5 * 1024 * 1024;   // WhatsApp's limit for pictures
+export const WA_MAX_VIDEO = 16 * 1024 * 1024;  // and for videos
+export const WA_MAX_DIRECT = 4 * 1024 * 1024;  // what fits through a normal upload without Blob storage
+
+/** WhatsApp only plays MP4 (H.264) and 3GPP. iPhone videos are usually H.264 in a .mov box, which WhatsApp accepts when labelled MP4. */
+const sendType = (mime: string) => (mime === "video/quicktime" || mime === "video/x-m4v" ? "video/mp4" : mime);
+
+function fileSig(id: string, accountId: string) {
+  const k = process.env.SESSION_SECRET;
+  if (!k) throw new Error("SESSION_SECRET is not set");
+  return createHmac("sha256", k).update(`wa-file:${accountId}:${id}`).digest("base64url").slice(0, 32);
+}
+export function fileSigOk(id: string, accountId: string, sig: string) {
+  const want = fileSig(id, accountId);
+  return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+}
+/** A link only Twilio (and the team) gets, so WhatsApp can collect the file. */
+const fileLink = (id: string, accountId: string) => `${mainOrigin()}/api/whatsapp/file/${id}?a=${accountId}&sig=${fileSig(id, accountId)}`;
+
+/** Saves a photo or short video the team picked, ready to send. */
+export async function saveFile(accountId: string, threadId: string, f: { mime: string; data?: Buffer; blobUrl?: string; blobAccess?: string; size: number }) {
+  const t = await waDb(accountId);
+  const [r] = await t<{ id: string }[]>`insert into wa_files (thread_id, mime, data, blob_url, blob_access, size)
+    values (${threadId}, ${f.mime}, ${f.data ?? null}, ${f.blobUrl ?? null}, ${f.blobAccess ?? null}, ${f.size}) returning id`;
+  return r.id;
+}
+
+/** Reads a file the team sent, for Twilio or the chat. Supports byte ranges so videos play and seek on iPhone and iPad. */
+export async function readFile(accountId: string, id: string, range: string | null): Promise<Response> {
+  const t = await waDb(accountId);
+  const [f] = await t<{ mime: string; data: Buffer | null; blob_url: string | null; blob_access: string | null; size: string }[]>`
+    select mime, data, blob_url, blob_access, size from wa_files where id = ${id}`;
+  if (!f) throw new HttpError(404, "File not found.");
+  const type = sendType(f.mime);
+  const base = { "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" };
+  if (f.blob_url) {
+    if (f.blob_access === "public") return Response.redirect(f.blob_url, 302);
+    const r = await blobGet(f.blob_url, { access: "private", headers: range ? { range } : undefined }).catch(() => null);
+    if (!r || r.statusCode !== 200) throw new HttpError(404, "File not found.");
+    const h = new Headers(base);
+    for (const k of ["content-length", "content-range", "etag"]) { const v = r.headers.get(k); if (v) h.set(k, v); }
+    return new Response(r.stream, { status: h.has("content-range") ? 206 : 200, headers: h });
+  }
+  const data = f.data ?? Buffer.alloc(0);
+  const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, data.length - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), data.length - 1) : data.length - 1;
+    if (start >= data.length || start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${data.length}` } });
+    start = Math.max(0, start); end = Math.max(start, end);
+    return new Response(new Uint8Array(data.subarray(start, end + 1)), { status: 206, headers: { ...base, "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${data.length}` } });
+  }
+  return new Response(new Uint8Array(data), { headers: { ...base, "Content-Length": String(data.length) } });
+}
+
+/**
+ * Sends photos or videos, one WhatsApp message each (WhatsApp allows one per message). The caption goes with the
+ * first. Only within 24 hours of the guest's last message, like any free-form reply.
+ */
+export async function sendMedia(accountId: string, threadId: string, fileIds: string[], caption: string, staffName: string) {
+  const { creds } = await requireWhatsApp(accountId);
+  const t = await waDb(accountId);
+  const [th] = await t<{ id: string; phone: string; last_inbound_at: Date | null }[]>`select id, phone, last_inbound_at from wa_threads where id = ${threadId}`;
+  if (!th) throw new HttpError(404, "Conversation not found.");
+  if (!windowOpen(th.last_inbound_at)) throw new HttpError(409, "It's been more than 24 hours since this guest last wrote, so WhatsApp only lets you send an approved template. Photos and videos can be sent once they reply.");
+  const files = await t<{ id: string; mime: string }[]>`select id, mime from wa_files where id = any(${fileIds}) and thread_id = ${threadId}`;
+  const ordered = fileIds.map((id) => files.find((f) => f.id === id)).filter((f): f is { id: string; mime: string } => !!f);
+  if (!ordered.length) throw new HttpError(400, "Add a photo or video first.");
+  let sent = 0;
+  for (const [i, f] of ordered.entries()) {
+    const body = i === 0 ? caption : "";
+    try {
+      const r = await twilioSend(accountId, creds, th.phone, { MediaUrl: fileLink(f.id, accountId), ...(body ? { Body: body } : {}) });
+      await record(t, th.id, r, body, staffName, null, [{ file: f.id, type: sendType(f.mime) }]);
+      sent++;
+    } catch (e) {
+      if (sent) throw new HttpError(502, `${sent} of ${ordered.length} sent. The rest didn't go: ${(e as Error).message}`);
+      throw e;
+    }
+  }
+  return sent;
+}
+
+/* ---------- who's who ---------- */
+
+/** The team's picture for this contact, if they added one. */
+export async function contactPhoto(accountId: string, threadId: string) {
+  const t = await waDb(accountId);
+  const [r] = await t<{ photo: Buffer | null; photo_mime: string | null }[]>`select photo, photo_mime from wa_threads where id = ${threadId}`;
+  return r?.photo && r.photo_mime ? { data: r.photo, mime: r.photo_mime } : null;
+}
+export async function setContactPhoto(accountId: string, threadId: string, p: { mime: string; data: Buffer } | null) {
+  const t = await waDb(accountId);
+  const r = await t`update wa_threads set photo = ${p?.data ?? null}, photo_mime = ${p?.mime ?? null}, photo_at = ${p ? new Date() : null} where id = ${threadId}`;
+  if (!r.count) throw new HttpError(404, "Conversation not found.");
+}
+
+/**
+ * Guests booked through Airbnb, Booking.com or Vrbo have a name and profile picture there. WhatsApp doesn't share
+ * profile pictures with businesses, so match the guest by phone number and borrow those.
+ */
+export async function bookingFaces(t: Sql, phones: string[]): Promise<Map<string, { name: string | null; picture: string | null }>> {
+  const out = new Map<string, { name: string | null; picture: string | null }>();
+  const tails = [...new Set(phones.map((p) => p.replace(/\D/g, "").slice(-10)).filter((d) => d.length >= 9))];
+  if (!tails.length) return out;
+  try {
+    const [{ ok }] = await t<{ ok: boolean }[]>`select to_regclass('inbox_threads') is not null as ok`;
+    if (!ok) return out;
+    const rows = await t<{ tail: string; guest_name: string | null; guest_picture: string | null }[]>`
+      select distinct on (tail) tail, guest_name, guest_picture from (
+        select right(regexp_replace(coalesce(guest_phone, ''), '\\D', '', 'g'), 10) as tail, guest_name, guest_picture, check_in, last_message_at
+        from inbox_threads where guest_phone is not null and guest_phone <> ''
+      ) x where tail = any(${tails})
+      order by tail, (guest_picture is not null) desc, check_in desc nulls last, last_message_at desc nulls last`;
+    const byTail = new Map(rows.map((r) => [r.tail, r]));
+    for (const p of phones) {
+      const r = byTail.get(p.replace(/\D/g, "").slice(-10));
+      if (r) out.set(p, { name: r.guest_name, picture: r.guest_picture && /^https:\/\//.test(r.guest_picture) ? r.guest_picture : null });
+    }
+  } catch { /* no booking inbox for this host */ }
+  return out;
 }
 
 /* ---------- approved templates ---------- */
@@ -382,12 +525,13 @@ export async function templates(accountId: string, fresh = false): Promise<Templ
 /* ---------- photos and files guests send ---------- */
 
 /** Fetches a guest's photo/file from Twilio with the host's key, so the team can see it without signing in to Twilio. */
-export async function fetchMedia(accountId: string, messageId: string, index: number) {
+export async function fetchMedia(accountId: string, messageId: string, index: number): Promise<{ file: string } | { file?: undefined; body: ReadableStream<Uint8Array> | null; type: string }> {
   const { creds } = await requireWhatsApp(accountId);
   const t = await waDb(accountId);
-  const [m] = await t<{ media: { url: string; type: string }[] }[]>`select media from wa_messages where id = ${messageId}`;
+  const [m] = await t<{ media: { url?: string; file?: string; type: string }[] }[]>`select media from wa_messages where id = ${messageId}`;
   const item = m?.media?.[index];
-  if (!item || !/^https:\/\/([a-z0-9-]+\.)*twilio\.com\//.test(item.url)) throw new HttpError(404, "File not found.");
+  if (item?.file) return { file: item.file as string };
+  if (!item || !item.url || !/^https:\/\/([a-z0-9-]+\.)*twilio\.com\//.test(item.url)) throw new HttpError(404, "File not found.");
   const res = await fetch(item.url, { headers: { Authorization: auth(creds) }, signal: AbortSignal.timeout(20000) }).catch(() => null);
   if (!res || !res.ok) throw new HttpError(502, "Couldn't load that file from WhatsApp.");
   return { body: res.body, type: item.type || res.headers.get("content-type") || "application/octet-stream" };

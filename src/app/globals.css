@@ -922,6 +922,10 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .ib-info { display: none; border-left: 0 }
   .ib-info-btn { display: inline-flex }
   .ib-body.show-info { grid-template-columns: 1fr 300px } .ib-body.show-info .ib-info { display: flex; border-left: 1px solid var(--ios-sep) }
+/* A narrow conversation panel shows details instead of the chat (this must come after the window-size rule above). */
+@container (max-width: 560px) {
+  .ib-body.show-info { grid-template-columns: 1fr } .ib-body.show-info .ib-convo { display: none } .ib-body.show-info .ib-info { border-left: 0 }
+}
 }
 @media (max-width: 900px) {
   .ib { grid-template-columns: 1fr; height: auto; min-height: 0; border-radius: 20px; position: static; overflow: clip } /* clip, not hidden: hidden would trap the sticky reply bar */
@@ -2877,3 +2881,33 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .ios select.nt-text.missed { background-color: #e6f1fb; color: #1a5fd6 }
 .ios select.nt-text.always { background-color: #dff4e5; color: #1d7a3c }
 @media (max-width: 520px) { .nt-row { grid-template-columns: 1fr 50px 50px 100px; font-size: .86rem } .ios select.nt-text { width: 98px } }
+
+/* WhatsApp: who's speaking, and sending photos and videos */
+.wa .ib-chat .ux-msg .bub { max-width: 100% }
+.wa-line { display: flex; align-items: flex-end; gap: 8px; max-width: min(84%, 600px) }
+.wa-line.them { align-self: flex-start } .wa-line.me { align-self: flex-end }
+.wa-line.first { margin-top: 6px }
+.wa-col { display: flex; flex-direction: column; min-width: 0 }
+.wa-line.me .wa-col { align-items: flex-end } .wa-line.them .wa-col { align-items: flex-start }
+.wa-name { font-size: .72rem; font-weight: 700; color: var(--muted); margin: 0 10px 3px }
+.ib-avatar.small { width: 28px; height: 28px; font-size: .68rem }
+.wa-gap { width: 28px; flex: none }
+.wa-team { color: #fff }
+img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
+.wa-face-btn { position: relative; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; flex: none }
+.wa-face-cam { position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .2); display: grid; place-items: center; font-size: .7rem }
+.ios-cell.guest .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0 }
+.ios .wa-name-in { width: 100%; padding: 6px 10px; font-size: 1rem; border-radius: 10px }
+.wa-attach { width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: #0b6b5d; display: grid; place-items: center; cursor: pointer; flex: none; margin-left: -8px }
+.wa-attach:disabled { opacity: .35; cursor: default }
+.wa-tray { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px }
+.wa-thumb { position: relative; width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: #000 }
+.wa-thumb img, .wa-thumb video { width: 100%; height: 100%; object-fit: cover; display: block }
+.wa-thumb button { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgb(0 0 0 / .6); color: #fff; font-size: .7rem; cursor: pointer; display: grid; place-items: center; padding: 0 }
+.wa-thumb-tag { position: absolute; left: 4px; bottom: 4px; font-size: .62rem; font-weight: 700; color: #fff; background: rgb(0 0 0 / .55); border-radius: 6px; padding: 1px 5px }
+.wa .bub .wa-video { max-width: min(260px, 100%) }
+.wa .bub .ib-photos.in { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px }
+.wa .bub .ib-photos.in a { display: block; width: min(240px, 100%) }
+.wa .bub .ib-photos.in img { aspect-ratio: auto; max-height: 320px; object-fit: cover }
+.wa .bub .ib-photos.in .wa-video { width: min(260px, 100%); margin: 0 }
+.wa .ib-convo, .wa .ib-info { min-width: 0 } /* pictures and videos mustn't squeeze the details panel */

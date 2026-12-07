@@ -3,14 +3,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import WhatsAppConnect from "@/components/WhatsAppConnect";
-import { api, poll } from "@/components/client";
+import { api, poll, shrinkPhoto } from "@/components/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
 
-type Thread = { id: string; phone: string; name: string; property: string | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; open: boolean };
+type Thread = { id: string; phone: string; name: string; picture: string | null; property: string | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; open: boolean };
 type List = { number: string; threads: Thread[]; unread: number };
-type Msg = { id: string; incoming: boolean; body: string; media: { type: string; url: string }[]; status: string | null; error: string | null; sender: string | null; template: string | null; sent_at: string };
+type Msg = { id: string; incoming: boolean; body: string; media: { type: string; url: string; file?: boolean }[]; status: string | null; error: string | null; sender: string | null; template: string | null; sent_at: string };
 type Detail = {
-  thread: { id: string; phone: string; name: string; property_id: string | null; archived: boolean; open: boolean; closesAt: string | null };
+  thread: { id: string; phone: string; name: string; bookingName: string | null; picture: string | null; ownPhoto: boolean; property_id: string | null; archived: boolean; open: boolean; closesAt: string | null };
   messages: Msg[]; property: { id: string; name: string; city: string } | null; issues: { id: string; ref: number; title: string }[];
+  videos: { access: "public" | "private"; mode: "token" | "presigned" } | null;
 };
 type Template = { sid: string; name: string; body: string; variables: string[]; category: string | null };
 type Filter = "all" | "unread" | "archived";
@@ -23,6 +25,23 @@ function when(iso: string) {
   if (n.getTime() - d.getTime() < 6 * 86400000) return d.toLocaleDateString("en-GB", { weekday: "short" });
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
+/** A person's picture, or their initials when there isn't one (or it won't load). */
+function Face({ name, picture, size = "", team = false }: { name: string; picture?: string | null; size?: "" | "big" | "small"; team?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [picture]);
+  const cls = `ib-avatar${size ? ` ${size}` : ""}${team ? " wa-team" : " wa-av"}`;
+  // eslint-disable-next-line @next/next/no-img-element
+  if (picture && !broken) return <img className={`${cls} wa-pic`} src={picture} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+  return <span className={cls} style={team ? { background: hue(name) } : undefined} aria-hidden="true">{initials(name)}</span>;
+}
+/** Each team member keeps the same colour. */
+function hue(name: string) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 42%)`; }
+const firstName = (n: string) => n.trim().split(/\s+/)[0] || n;
+
+type Pick = { key: string; file: File; kind: "photo" | "video"; preview: string };
+const VIDEO_OK = ["video/mp4", "video/quicktime", "video/3gpp", "video/x-m4v"];
+const MB = 1024 * 1024;
+
 const TICKS: Record<string, string> = { queued: "🕓", sending: "🕓", sent: "✓", delivered: "✓✓", read: "✓✓", failed: "⚠️", undelivered: "⚠️" };
 
 export default function WhatsAppPage() {
@@ -85,7 +104,7 @@ function Inbox({ me }: { me: Me }) {
           <div className="ib-rows" role="list">
             {rows.map((r) => (
               <button key={r.id} role="listitem" className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
-                <span className="ib-av"><span className="ib-avatar wa-av">{initials(r.name)}</span></span>
+                <span className="ib-av"><Face name={r.name} picture={r.picture} /></span>
                 <span className="ib-main">
                   <span className="ib-l1"><b>{who(r)}</b><time>{when(r.last_message_at)}</time></span>
                   <span className="ib-l2">{r.property ?? (r.name ? r.phone : "Home not set")}</span>
@@ -166,6 +185,12 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
   const [homes, setHomes] = useState<{ id: string; name: string }[] | null>(null);
   const chat = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
+  const [picks, setPicks] = useState<Pick[]>([]);
+  const [progress, setProgress] = useState("");
+  const [nameEdit, setNameEdit] = useState<string | null>(null);
+  const filePick = useRef<HTMLInputElement>(null);
+  const facePick = useRef<HTMLInputElement>(null);
+  useEffect(() => () => picks.forEach((p) => URL.revokeObjectURL(p.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const draftKey = `th_wa_draft_${id}`;
   const load = useCallback(async () => { try { setD(await api<Detail>(`/api/whatsapp/${id}`)); setErr(""); } catch (e) { setErr((e as Error).message); } }, [id]);
   useEffect(() => { load().then(onChange); try { setText(localStorage.getItem(draftKey) ?? ""); } catch {} }, [load, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -177,10 +202,70 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
   }, [d]);
   useEffect(() => { if (info && !homes) api<{ properties: { id: string; name: string }[] }>("/api/staff/properties").then((r) => setHomes(r.properties)).catch(() => setHomes([])); }, [info, homes]);
 
+  function choose(list: FileList | null) {
+    setErr("");
+    const add: Pick[] = [];
+    for (const f of Array.from(list ?? [])) {
+      const kind = f.type.startsWith("video/") ? "video" : f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name) ? "photo" : null;
+      if (!kind) { setErr(`${f.name} isn't a photo or video.`); continue; }
+      if (kind === "video" && !VIDEO_OK.includes(f.type)) { setErr("WhatsApp can only send MP4 videos (the kind iPhones and most phones record)."); continue; }
+      if (kind === "video" && f.size > 16 * MB) { setErr(`That video is ${Math.round(f.size / MB)} MB. WhatsApp allows up to 16 MB, about a minute of video. Try a shorter clip.`); continue; }
+      if (kind === "video" && f.size > 4 * MB && !d?.videos) { setErr("Videos over 4 MB need video storage switched on (ask whoever manages your TrustiHost set-up). Try a shorter clip."); continue; }
+      add.push({ key: `${f.name}-${f.size}-${Math.random()}`, file: f, kind, preview: URL.createObjectURL(f) });
+    }
+    setPicks((p) => [...p, ...add].slice(0, 10));
+  }
+  function unpick(key: string) { setPicks((p) => { const x = p.find((y) => y.key === key); if (x) URL.revokeObjectURL(x.preview); return p.filter((y) => y.key !== key); }); }
+
+  /** Gets one photo or video onto the server, ready for WhatsApp to collect. */
+  async function prepare(p: Pick, n: number, of: number): Promise<string> {
+    const label = of > 1 ? ` ${n} of ${of}` : "";
+    if (p.kind === "photo") {
+      setProgress(`Preparing photo${label}…`);
+      const f = new FormData(); f.append("file", await shrinkPhoto(p.file, 1600, 0.85), "photo.jpg");
+      return (await api<{ id: string }>(`/api/whatsapp/${id}/upload`, { form: f })).id;
+    }
+    if (p.file.size <= 4 * MB || !d?.videos) {
+      setProgress(`Uploading video${label}…`);
+      const f = new FormData(); f.append("file", p.file, p.file.name || "video.mp4");
+      return (await api<{ id: string }>(`/api/whatsapp/${id}/upload`, { form: f })).id;
+    }
+    const ext = (p.file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
+    const opts = {
+      access: d.videos.access, handleUploadUrl: "/api/uploads/wa-video", clientPayload: JSON.stringify({ threadId: id }),
+      onUploadProgress: ({ percentage }: { percentage: number }) => setProgress(`Uploading video${label}… ${Math.round(percentage)}%`),
+    };
+    const path = `whatsapp/${id}/video.${ext}`;
+    const blob = d.videos.mode === "presigned" ? await uploadPresigned(path, p.file, opts) : await upload(path, p.file, opts);
+    return (await api<{ id: string }>(`/api/whatsapp/${id}/upload`, { body: { url: blob.url, pathname: blob.pathname } })).id;
+  }
+
   async function send() {
-    const body = text.trim(); if (!body || busy) return;
+    const body = text.trim(); if ((!body && !picks.length) || busy) return;
     setBusy(true); setErr("");
-    try { await api(`/api/whatsapp/${id}/messages`, { body: { text: body } }); setText(""); await load(); onChange(); } catch (e) { setErr((e as Error).message); await load(); } finally { setBusy(false); }
+    try {
+      if (picks.length) {
+        const files: string[] = [];
+        for (const [i, p] of picks.entries()) files.push(await prepare(p, i + 1, picks.length));
+        setProgress(picks.length > 1 ? `Sending ${picks.length} on WhatsApp…` : "Sending on WhatsApp…");
+        await api(`/api/whatsapp/${id}/messages`, { body: { files, text: body } });
+        picks.forEach((p) => URL.revokeObjectURL(p.preview)); setPicks([]);
+      } else await api(`/api/whatsapp/${id}/messages`, { body: { text: body } });
+      setText(""); await load(); onChange();
+    } catch (e) { setErr((e as Error).message); await load(); } finally { setBusy(false); setProgress(""); }
+  }
+  async function setFace(file: File | null) {
+    setErr("");
+    try {
+      if (file) { const f = new FormData(); f.append("photo", await shrinkPhoto(file, 480, 0.85), "photo.jpg"); await api(`/api/whatsapp/${id}/photo`, { form: f }); }
+      else await api(`/api/whatsapp/${id}/photo`, { method: "DELETE" });
+      await load(); onChange();
+    } catch (e) { setErr((e as Error).message); }
+  }
+  async function saveName() {
+    if (nameEdit === null) return;
+    const v = nameEdit.trim(); setNameEdit(null);
+    if (v !== d?.thread.name) await patch({ name: v });
   }
   async function sendTpl(template: string, vars: Record<string, string>) {
     setBusy(true); setErr("");
@@ -197,7 +282,7 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
     <div className="ib-job">
       <header className="ib-bar">
         <button className="ib-back" onClick={onClose} aria-label="Back to WhatsApp">‹ WhatsApp</button>
-        <span className="ib-avatar wa-av">{initials(t.name)}</span>
+        <Face name={t.name} picture={t.picture} />
         <div className="grow" style={{ minWidth: 0 }}>
           <h2>{who(t)}</h2>
           <span className="muted small">{d.property?.name ?? "Home not set"} · <span className="wa-tag">WhatsApp</span>{t.name ? ` · ${t.phone}` : ""}</span>
@@ -208,24 +293,35 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
         <div className="ib-convo">
           <div className="ib-chat" ref={chat} aria-live="polite">
             {d.messages.length === 0 && <div className="ib-day">No messages yet.</div>}
-            {d.messages.map((m) => {
+            {d.messages.map((m, i) => {
               const dl = new Date(m.sent_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
               const head = dl !== lastDay ? (lastDay = dl) : null;
               const time = new Date(m.sent_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+              // A picture and name start each run of messages from the same person.
+              const prev = i > 0 ? d.messages[i - 1] : null;
+              const by = m.incoming ? "guest" : m.sender ?? "";
+              const first = !!head || !prev || (prev.incoming ? "guest" : prev.sender ?? "") !== by;
+              const name = m.incoming ? who(t) : !m.sender ? "Your team" : m.sender === me.name ? "You" : m.sender;
               return (
                 <div key={m.id} className="ux-msg">
                   {head && <div className="ib-day">{head}</div>}
+                  <div className={`wa-line ${m.incoming ? "them" : "me"}${first ? " first" : ""}`}>
+                  {m.incoming ? (first ? <Face name={t.name || t.phone} picture={t.picture} size="small" /> : <span className="wa-gap" />) : null}
+                  <div className="wa-col">
+                  {first && <span className="wa-name">{name}{!m.incoming && m.template ? " · template" : ""}</span>}
                   <div className={`bub ${m.incoming ? "them" : "me"}${m.status === "failed" || m.status === "undelivered" ? " wa-failed" : ""}`}>
-                    {!m.incoming && m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === me.name ? "You" : m.sender}{m.template ? " · template" : ""}</div>}
-                    {m.media.length > 0 && <div className="ib-photos in">{m.media.map((a, i) => a.type.startsWith("image/")
+                    {m.media.length > 0 && <div className="ib-photos in">{m.media.map((a, k) => a.type.startsWith("image/")
                       // eslint-disable-next-line @next/next/no-img-element
-                      ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Photo ${i + 1} from ${who(t)}`} /></a>
-                      : a.type.startsWith("video/") ? <video key={i} src={a.url} controls preload="metadata" className="wa-video" />
-                      : a.type.startsWith("audio/") ? <audio key={i} src={a.url} controls className="wa-audio" />
-                      : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 Open file</a>)}</div>}
+                      ? <a key={k} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Photo ${k + 1} from ${m.incoming ? who(t) : name}`} /></a>
+                      : a.type.startsWith("video/") ? <video key={k} src={`${a.url}#t=0.1`} controls playsInline preload="metadata" className="wa-video" />
+                      : a.type.startsWith("audio/") ? <audio key={k} src={a.url} controls className="wa-audio" />
+                      : <a key={k} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 Open file</a>)}</div>}
                     {m.body}
                     <time>{time}{!m.incoming && m.status ? <span className={`wa-tick${m.status === "read" ? " read" : ""}`} title={m.status}> {TICKS[m.status] ?? ""}</span> : null}</time>
                     {m.error && <span className="wa-err">{m.error}</span>}
+                  </div>
+                  </div>
+                  {!m.incoming ? (first ? <Face name={m.sender || "Team"} size="small" team /> : <span className="wa-gap" />) : null}
                   </div>
                 </div>
               );
@@ -234,11 +330,24 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
           <div className="ib-compose">
             {err && <p className="callout small">{err}</p>}
             {t.open ? <>
+              {picks.length > 0 && <div className="wa-tray" aria-label="Photos and videos to send">
+                {picks.map((p) => <span key={p.key} className="wa-thumb">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {p.kind === "photo" ? <img src={p.preview} alt="" /> : <video src={`${p.preview}#t=0.1`} muted playsInline preload="metadata" />}
+                  {p.kind === "video" && <span className="wa-thumb-tag">▶ {Math.max(1, Math.round(p.file.size / MB))} MB</span>}
+                  <button type="button" aria-label="Remove" disabled={busy} onClick={() => unpick(p.key)}>✕</button>
+                </span>)}
+              </div>}
+              {progress && <span className="muted small">{progress}</span>}
               <div className="ib-input">
-                <textarea aria-label={`Reply to ${who(t)} on WhatsApp`} placeholder="Reply on WhatsApp…" value={text} rows={1}
+                <button type="button" className="wa-attach" aria-label="Add photos or videos" title="Add photos or videos" disabled={busy || picks.length >= 10} onClick={() => filePick.current?.click()}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3" /><circle cx="9" cy="11" r="2" /><path d="m21 16-5-5-8 8" /></svg>
+                </button>
+                <input ref={filePick} type="file" accept="image/*,video/mp4,video/quicktime,video/3gpp" multiple hidden onChange={(e) => { choose(e.target.files); e.target.value = ""; }} />
+                <textarea aria-label={`Reply to ${who(t)} on WhatsApp`} placeholder={picks.length ? "Add a caption (optional)…" : "Reply on WhatsApp…"} value={text} rows={1}
                   onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; }}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
-                <button className="ib-send wa-send" aria-label="Send" disabled={busy || !text.trim()} onClick={send}>
+                <button className="ib-send wa-send" aria-label="Send" disabled={busy || (!text.trim() && !picks.length)} onClick={send}>
                   {busy ? <span className="spin" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
                 </button>
               </div>
@@ -247,7 +356,19 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
           </div>
         </div>
         <aside className="ib-info">
-          <div className="ios-group"><div className="ios-cell guest"><span className="ib-avatar big wa-av">{initials(t.name)}</span><span className="grow"><b>{who(t)}</b><span className="muted small">WhatsApp guest</span></span></div></div>
+          <div className="ios-group">
+            <div className="ios-cell guest">
+              <button type="button" className="wa-face-btn" onClick={() => facePick.current?.click()} aria-label={t.picture ? "Change picture" : "Add a picture"}><Face name={t.name || t.phone} picture={t.picture} size="big" /><span className="wa-face-cam" aria-hidden="true">📷</span></button>
+              <input ref={facePick} type="file" accept="image/*" hidden onChange={(e) => { setFace(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+              <span className="grow">
+                {nameEdit === null
+                  ? <><b>{who(t)}</b><button type="button" className="ap-link small" onClick={() => setNameEdit(t.name)}>{t.name ? "Edit name" : "Add name"}</button></>
+                  : <input className="wa-name-in" aria-label="Guest's name" autoFocus value={nameEdit} maxLength={120} placeholder="Guest's name" onChange={(e) => setNameEdit(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setNameEdit(null); }} />}
+                <span className="muted small">{t.ownPhoto ? "Picture added by your team" : t.picture ? "Picture from their booking" : "WhatsApp doesn't share guests' profile pictures. Tap the circle to add one."}</span>
+                {t.ownPhoto && <button type="button" className="ap-link small" onClick={() => setFace(null)}>Remove picture</button>}
+              </span>
+            </div>
+          </div>
           <div className="ios-group">
             <div className="ios-cell"><span className="k">WhatsApp</span><a className="v" href={`tel:${t.phone}`}>{t.phone}</a></div>
             <div className="ios-cell"><label className="k" htmlFor="wa-home">Home</label>
