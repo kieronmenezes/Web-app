@@ -2839,3 +2839,24 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .rv-due { color: #c4261b; font-weight: 700 }
 .rv-empty { align-items: flex-start }
 @media (prefers-color-scheme: dark) { .rv-private { background: rgb(245 166 35 / .14) } }
+.rv-auto { background: #ede7fb; color: #6b46c1; margin-left: 6px }
+.rv-autonote { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; background: #f3effc; border-radius: 12px; padding: 8px 12px }
+.rv-tpls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center }
+.rv-tpls button { border: 0; background: var(--ios-fill); border-radius: 999px; padding: 6px 12px; font: 600 .82rem var(--ios-font); cursor: pointer; color: var(--ink) }
+.rv-auto-page { display: flex; flex-direction: column; gap: 14px }
+.rv-switch { display: flex; gap: 14px; align-items: center }
+.rv-switch .grow { display: flex; flex-direction: column; gap: 2px }
+.rv-toggle { flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; background: #d1d1d6; position: relative; cursor: pointer; transition: background .2s }
+.rv-toggle span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .2s }
+.rv-toggle.on { background: #34c759 } .rv-toggle.on span { transform: translateX(20px) } .rv-toggle:disabled { opacity: .6; cursor: default }
+.rv-set { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--ios-sep); padding-top: 12px }
+.rv-set select { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 8px 12px; font: inherit }
+.rv-sites { display: flex; gap: 6px 14px; flex-wrap: wrap }
+.rv-sites label, .rv-check { display: inline-flex !important; flex-direction: row !important; gap: 6px; align-items: center }
+.rv-rules { border-top: 1px solid var(--ios-sep); padding-top: 12px }
+.rv-rules ul { margin: 6px 0; padding-left: 20px }
+.rv-tpl-list { display: flex; flex-direction: column; gap: 10px }
+.rv-tpl { border: 1px solid var(--ios-sep); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px }
+.rv-tpl p { margin: 0; white-space: pre-wrap }
+.rv-tpl .row { display: flex; gap: 8px; flex-wrap: wrap }
+@media (prefers-color-scheme: dark) { .rv-autonote { background: rgb(107 70 193 / .18) } .rv-auto { background: rgb(107 70 193 / .25); color: #c4b5f5 } }

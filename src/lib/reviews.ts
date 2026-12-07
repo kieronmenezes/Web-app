@@ -40,6 +40,27 @@ create table if not exists reviews (
 );
 create index if not exists reviews_role_idx on reviews(role, submitted_at desc nulls last);
 create table if not exists reviews_sync (id int primary key default 1, synced_at timestamptz, error text);
+alter table reviews add column if not exists auto_status text;      -- sending | sent | failed | cancelled
+alter table reviews add column if not exists auto_error text;
+create table if not exists review_templates (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  body text not null,
+  auto boolean not null default true,  -- used for automatic replies (all templates can be used by hand)
+  used int not null default 0,
+  last_used timestamptz,
+  created_at timestamptz not null default now()
+);
+create table if not exists review_settings (
+  id int primary key default 1,
+  auto_on boolean not null default false,
+  min_rating int not null default 5,
+  delay_minutes int not null default 60,
+  sites text[] not null default '{airbnb,booking,vrbo,expedia}',
+  enabled_at timestamptz,
+  updated_by text,
+  updated_at timestamptz
+);
 `;
 const ready = new WeakMap<object, Promise<void>>();
 export async function reviewsDb(accountId: string): Promise<Sql> {
@@ -130,6 +151,7 @@ export async function syncReviews(accountId: string, pages = 2): Promise<{ revie
       }).catch(() => undefined);
     }
   }
+  try { await runAutoReplies(accountId); } catch (e) { console.error("auto review replies failed", e); }
   return { reviews: n, added };
 }
 
@@ -216,4 +238,154 @@ export async function reviewsToDo(accountId: string): Promise<number> {
       (role = 'guest' and response is null and seen_at is null and submitted_at > now() - interval '60 days')
       or (role = 'host' and submitted_at is null and expires_at > now()))`;
   return x.n;
+}
+
+/* ---------- Templates and automatic replies ---------- */
+
+export type Settings = { auto_on: boolean; min_rating: number; delay_minutes: number; sites: string[]; enabled_at: Date | null; updated_by: string | null; updated_at: Date | null };
+export type Template = { id: string; name: string; body: string; auto: boolean; used: number; last_used: Date | null };
+export const SITES = ["airbnb", "booking", "vrbo", "expedia"] as const;
+export const DELAYS = [0, 60, 180, 720, 1440] as const;
+const SUGGESTED: [string, string][] = [
+  ["Warm thank you", "Thank you so much, {first_name}! We're delighted you enjoyed your stay at {listing}. You're welcome back any time."],
+  ["Short and sweet", "Thanks for the lovely review, {first_name}! It was a pleasure hosting you, and we hope to see you again soon."],
+  ["Come back soon", "Thank you, {first_name}, for staying with us and for taking the time to leave a review. We'd love to welcome you back to {listing} on your next trip!"],
+];
+
+/** Auto-reply settings and templates. Suggested templates are added the first time, so there's something to start from. */
+export async function autoSettings(accountId: string): Promise<{ settings: Settings; templates: Template[] }> {
+  const t = await reviewsDb(accountId);
+  await t`insert into review_settings (id) values (1) on conflict (id) do nothing`;
+  const [settings] = await t<Settings[]>`select auto_on, min_rating, delay_minutes, sites, enabled_at, updated_by, updated_at from review_settings where id = 1`;
+  let templates = await t<Template[]>`select id, name, body, auto, used, last_used from review_templates order by created_at, name`;
+  if (!templates.length && !settings.updated_at) {
+    for (const [name, body] of SUGGESTED) await t`insert into review_templates (name, body) values (${name}, ${body})`;
+    await t`update review_settings set updated_at = now() where id = 1`;
+    templates = await t<Template[]>`select id, name, body, auto, used, last_used from review_templates order by created_at, name`;
+  }
+  return { settings, templates };
+}
+
+export async function saveSettings(accountId: string, x: { auto_on?: boolean; min_rating?: number; delay_minutes?: number; sites?: string[] }, staffName: string) {
+  const t = await reviewsDb(accountId);
+  const { settings: cur, templates } = await autoSettings(accountId);
+  const on = typeof x.auto_on === "boolean" ? x.auto_on : cur.auto_on;
+  const min = x.min_rating === 4 || x.min_rating === 5 ? x.min_rating : cur.min_rating;
+  const delay = (DELAYS as readonly number[]).includes(Number(x.delay_minutes)) ? Number(x.delay_minutes) : cur.delay_minutes;
+  const sites = Array.isArray(x.sites) ? x.sites.filter((s) => (SITES as readonly string[]).includes(s)) : cur.sites;
+  if (on && !templates.some((tp) => tp.auto)) throw new HttpError(400, "Tick “Use for automatic replies” on at least one template first.");
+  if (on && !sites.length) throw new HttpError(400, "Choose at least one booking site to reply on.");
+  // Turning it on only covers reviews written from now on, so it never answers the whole back catalogue at once.
+  await t`update review_settings set auto_on = ${on}, min_rating = ${min}, delay_minutes = ${delay}, sites = ${sites},
+    enabled_at = case when ${on} and not auto_on then now() when not ${on} then null else enabled_at end, updated_by = ${staffName}, updated_at = now() where id = 1`;
+  return autoSettings(accountId);
+}
+
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, n) : "");
+export async function saveTemplate(accountId: string, id: string | null, x: { name?: string; body?: string; auto?: boolean }) {
+  const t = await reviewsDb(accountId);
+  const name = clip(x.name, 60), body = clip(x.body, 2000);
+  if (!name) throw new HttpError(400, "Please give the template a name.");
+  if (!body) throw new HttpError(400, "Please write the reply.");
+  const bad = body.match(/\{(?!first_name\}|guest_name\}|listing\}|site\})[^}]*\}/);
+  if (bad) throw new HttpError(400, `${bad[0]} isn't a detail the app can fill in. Use {first_name}, {guest_name}, {listing} or {site}.`);
+  if (id) {
+    const r = await t`update review_templates set name = ${name}, body = ${body}, auto = ${x.auto !== false} where id = ${id}`;
+    if (!r.count) throw new HttpError(404, "Template not found.");
+  } else {
+    const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from review_templates`;
+    if (n >= 30) throw new HttpError(400, "You can keep up to 30 templates.");
+    await t`insert into review_templates (name, body, auto) values (${name}, ${body}, ${x.auto !== false})`;
+  }
+  return autoSettings(accountId);
+}
+
+export async function deleteTemplate(accountId: string, id: string) {
+  const t = await reviewsDb(accountId);
+  await t`delete from review_templates where id = ${id}`;
+  // No automatic templates left: switch automatic replies off rather than leave them on with nothing to send.
+  const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from review_templates where auto`;
+  if (!n) await t`update review_settings set auto_on = false, enabled_at = null where id = 1`;
+  return autoSettings(accountId);
+}
+
+/** Fills in a template's details. A missing name drops cleanly ("Thank you, {first_name}!" → "Thank you!"). */
+export function fillTemplate(body: string, r: { guest_name: string | null; property: string | null; platform: string | null }) {
+  const first = (r.guest_name ?? "").trim().split(/\s+/)[0] ?? "";
+  return (first ? body : body.replace(/,\s*\{(first_name|guest_name)\}\s*,/g, ""))
+    .replace(/\{first_name\}/g, first).replace(/\{guest_name\}/g, (r.guest_name ?? "").trim())
+    .replace(/\{listing\}/g, r.property ?? "our place").replace(/\{site\}/g, siteName(r.platform))
+    .replace(/[ \t]+([,.!?])/g, "$1").replace(/,(\s*,)+/g, ",").replace(/,([!.?])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+}
+
+type Row = { id: string; external_id: string; platform: string | null; rating: number | null; categories: { rating: number | null }[]; private_feedback: string | null;
+  response: string | null; hidden: boolean; submitted_at: Date | null; auto_status: string | null; guest_name: string | null; property_id: string | null };
+
+/** Why a guest review would (not) get an automatic reply. null = it will. */
+export function autoSkip(r: Omit<Row, "id" | "external_id" | "guest_name" | "property_id">, s: Settings): string | null {
+  if (!s.auto_on || !s.enabled_at) return "Automatic replies are off";
+  if (r.response) return "Already replied";
+  if (r.hidden) return "Hidden";
+  if (!r.submitted_at || r.submitted_at < s.enabled_at) return "Written before automatic replies were turned on";
+  if (!s.sites.includes(r.platform ?? "")) return `Not set to reply on ${siteName(r.platform)}`;
+  if (r.rating == null || r.rating < s.min_rating) return "Rating too low for an automatic reply";
+  if ((r.categories ?? []).some((c) => typeof c.rating === "number" && c.rating <= 3)) return "A score of 3★ or less: reply yourself";
+  if (r.private_feedback) return "The guest left you a private note: reply yourself";
+  if (r.auto_status === "cancelled") return "You cancelled the automatic reply";
+  if (r.auto_status === "failed") return "The automatic reply didn't go through";
+  return null;
+}
+
+/** Sends due automatic replies. Safe to run from several places at once: each review is claimed before sending. */
+export async function runAutoReplies(accountId: string): Promise<number> {
+  const a = await requireInbox(accountId);
+  const t = await reviewsDb(accountId);
+  const { settings: s, templates } = await autoSettings(accountId);
+  if (!s.auto_on || !s.enabled_at) return 0;
+  const pool = templates.filter((x) => x.auto);
+  if (!pool.length) return 0;
+  const due = await t<(Row & { categories: { rating: number | null }[] })[]>`
+    select id, external_id, platform, rating::float as rating, categories, private_feedback, response, hidden, submitted_at, auto_status, guest_name, property_id
+    from reviews where role = 'guest' and response is null and not hidden and auto_status is null
+      and submitted_at >= ${s.enabled_at} and submitted_at <= now() - make_interval(mins => ${s.delay_minutes})
+    order by submitted_at limit 20`;
+  const key = (await repullCred(a))!;
+  const names = new Map((await accountProperties(accountId)).map((p) => [p.id, p.name]));
+  let sent = 0;
+  for (const r of due) {
+    if (autoSkip(r, s)) continue;
+    const [claim] = await t`update reviews set auto_status = 'sending' where id = ${r.id} and auto_status is null and response is null returning id`;
+    if (!claim) continue;
+    // Least recently used template, so replies vary.
+    // No guest name from the site: prefer a template that doesn't use it, so the reply reads naturally.
+    const noName = !(r.guest_name ?? "").trim();
+    const [tp] = await t<Template[]>`select id, name, body, auto, used, last_used from review_templates where auto
+      order by ${noName ? t`(body like '%{first_name}%' or body like '%{guest_name}%')` : t`false`}, last_used asc nulls first, random() limit 1`;
+    if (!tp) { await t`update reviews set auto_status = null where id = ${r.id}`; break; }
+    const text = fillTemplate(tp.body, { guest_name: r.guest_name, property: r.property_id ? names.get(r.property_id) ?? null : null, platform: r.platform });
+    try {
+      const res = await repull<{ response?: string }>(key, "POST", `/v1/reviews/${encodeURIComponent(r.external_id)}/reply`,
+        { body: { message: text }, headers: { "Idempotency-Key": `auto-reply-${r.id}` } });
+      await t`update reviews set response = ${clip(res?.response, 5000) || text}, response_at = now(), replied_by = 'Auto-reply', auto_status = 'sent', auto_error = null where id = ${r.id}`;
+      await t`update review_templates set used = used + 1, last_used = now() where id = ${tp.id}`;
+      sent++;
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "";
+      // The site or connection was briefly unavailable (nothing was posted): try again on the next run. The same key stops a double reply.
+      if (!code && (e as HttpError).status === 502) { await t`update reviews set auto_status = null where id = ${r.id}`; continue; }
+      const why = /already_replied/.test(code) ? "It already had a reply on the site." : /reply_not_allowed/.test(code) ? "The site no longer accepts a reply." : (e as Error).message;
+      await t`update reviews set auto_status = 'failed', auto_error = ${why.slice(0, 300)} where id = ${r.id}`;
+      console.warn("auto review reply failed", r.id, why);
+    }
+  }
+  if (sent) console.info(`auto review replies sent: ${sent}`);
+  return sent;
+}
+
+/** Stops the automatic reply for one review (to write your own). */
+export async function cancelAutoReply(accountId: string, id: string) {
+  const t = await reviewsDb(accountId);
+  const r = await t`update reviews set auto_status = 'cancelled' where id = ${id} and role = 'guest' and response is null and auto_status is null`;
+  if (!r.count) throw new HttpError(409, "This review has no automatic reply waiting.");
+  return { ok: true };
 }
