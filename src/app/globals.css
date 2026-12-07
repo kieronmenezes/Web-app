@@ -2803,3 +2803,9 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .ib-answer label { display: flex; flex-direction: column; gap: 6px }
 .ib-answer select, .ib-answer textarea { width: 100%; font: inherit }
 .ios-btn.danger { background: #c53030; color: #fff }
+.ib-offer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; align-items: end }
+.ib-answer input { width: 100%; font: inherit; min-width: 0 }
+.ib-quote { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--surface) }
+.ib-quote > div { display: flex; justify-content: space-between; gap: 12px }
+.ib-answer { max-height: 62vh; overflow-y: auto }
+.ib-answer input[type=date], .ib-answer input[type=number], .ib-answer textarea, .ib-answer select { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 10px 12px; font-size: 1rem; color: inherit }

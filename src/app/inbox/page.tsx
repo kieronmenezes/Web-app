@@ -11,9 +11,11 @@ type List = { threads: Thread[]; unread: number; sync: { at: string | null; erro
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[] };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
-    check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean };
+    check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean; offer: Offer | null };
+  currency: string | null;
   messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
 };
+type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null; currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
 type Filter = "all" | "unread" | "stays" | "archived";
 
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
@@ -24,6 +26,7 @@ const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter
 const STATUS: Record<string, [string, string]> = {
   inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#2b8a72"],
   cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"], preapproved: ["Pre-approved", "#2f855a"],
+  offered: ["Offer sent", "#6b46c1"],
 };
 const status = (k: string | null) => (k ? STATUS[k] ?? [k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), "#718096"] : null);
 const isImage = (a: { url: string; type?: string }) => (a.type ?? "").startsWith("image") || /\.(jpe?g|png|gif|webp|heic)(\?|$)/i.test(a.url);
@@ -185,8 +188,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
       </header>
       <div className={`ib-body${info ? " show-info" : ""}`}>
         <div className="ib-convo">
-          {(t.channel === "airbnb" || t.channel === "vrbo") && (t.reservation_status === "request" || t.reservation_status === "inquiry") &&
-            <Answer id={id} t={t} site={cn} done={async (msg) => { await load(); onChange(); setErr(msg); }} />}
+          {(t.channel === "airbnb" || t.channel === "vrbo") && ["request", "inquiry", "preapproved", "offered"].includes(t.reservation_status ?? "") &&
+            <Answer id={id} t={t} currency={d.currency} site={cn} done={async (msg) => { await load(); onChange(); setErr(msg); }} />}
           <div className="ib-chat" ref={chat} aria-live="polite">
             {d.messages.length === 0 && <div className="ib-day">No messages in this conversation yet.</div>}
             {d.messages.map((m) => {
@@ -256,8 +259,8 @@ const REASONS: [string, string][] = [
 ];
 
 /** Accept / decline a booking request, or pre-approve an enquiry, without leaving the inbox. */
-function Answer({ id, t, site, done }: { id: string; t: Detail["thread"]; site: string; done: (msg: string) => Promise<void> }) {
-  const [step, setStep] = useState<"" | "accept" | "decline" | "preapprove">("");
+function Answer({ id, t, site, currency, done }: { id: string; t: Detail["thread"]; site: string; currency: string | null; done: (msg: string) => Promise<void> }) {
+  const [step, setStep] = useState<"" | "accept" | "decline" | "preapprove" | "offer" | "withdraw">("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -267,6 +270,14 @@ function Answer({ id, t, site, done }: { id: string; t: Detail["thread"]; site: 
   const dates = t.check_in && t.check_out ? `${day(t.check_in)} – ${day(t.check_out)}` : null;
   const request = t.reservation_status === "request";
   const reasons = vrbo ? REASONS.slice(0, 1) : REASONS;
+
+  const o = t.reservation_status === "offered" ? t.offer : null;
+  const oExpired = !!o?.expiresAt && Date.parse(o.expiresAt) < Date.now();
+  async function withdraw() {
+    setBusy(true);
+    try { await api(`/api/inbox/${id}/offer`, { method: "DELETE" }); setStep(""); await done(`Offer withdrawn. ${first} can no longer book it.`); }
+    catch (e) { await done((e as Error).message); } finally { setBusy(false); }
+  }
 
   async function go(action: string) {
     setBusy(true);
@@ -284,15 +295,38 @@ function Answer({ id, t, site, done }: { id: string; t: Detail["thread"]; site: 
 
   return (
     <div className="ib-answer" role="region" aria-label={request ? "Booking request" : "Enquiry"}>
-      {step === "" && <>
+      {step === "offer" && <OfferForm id={id} t={t} site={site} currency={currency} first={first} cancel={() => setStep("")} done={done} />}
+      {step === "withdraw" && o && <>
+        <p>Withdraw the offer to {first}? They won&apos;t be able to book it any more. You can send a new one afterwards.</p>
+        <div className="row">
+          <button className="ios-btn danger" disabled={busy} onClick={withdraw}>{busy ? <span className="spin" /> : "Yes, withdraw"}</button>
+          <button className="ios-btn ghost" disabled={busy} onClick={() => setStep("")}>Not now</button>
+        </div>
+      </>}
+      {step === "" && o && <>
+        <p><b>{oExpired ? "Your offer has expired" : `Offer sent to ${first}`}</b>: {o.checkIn && o.checkOut ? `${day(o.checkIn)} – ${day(o.checkOut)}` : ""}
+          {o.nights ? ` · ${o.nights} night${o.nights === 1 ? "" : "s"}` : ""}{o.guests ? ` · ${o.guests} guest${o.guests === 1 ? "" : "s"}` : ""}
+          {o.totalPrice != null ? ` · ${price(o.totalPrice, o.currency)} total` : ""}.{" "}
+          {oExpired ? `${first} can no longer book it.` : o.expiresAt ? `${first} can book it until ${new Date(o.expiresAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : `${first} can book it now on ${site}.`}
+          <span className="muted small"> Sent by {o.sentBy}.</span></p>
+        <div className="row">
+          {oExpired ? <button className="ios-btn" onClick={() => setStep("offer")}>Send a new offer</button>
+            : <button className="ios-btn ghost" onClick={() => setStep("withdraw")}>Withdraw offer</button>}
+        </div>
+      </>}
+      {step === "" && !o && <>
         <p>{request
           ? <><b>{first} wants to book</b>{dates ? ` ${dates}` : ""}{t.guests ? ` · ${t.guests} guest${t.guests === 1 ? "" : "s"}` : ""}. {site} cancels requests that aren't answered within 24 hours.</>
-          : <><b>{first} is asking</b>{dates ? ` about ${dates}` : ""}. Pre-approving lets them book at your listed price without waiting for you.</>}</p>
+          : t.reservation_status === "preapproved" ? <><b>You pre-approved {first}.</b> They can book at your listed price. To offer different dates or a different price, send a special offer.</>
+          : <><b>{first} is asking</b>{dates ? ` about ${dates}` : ""}. Pre-approve to let them book at your listed price, or send a special offer with your own dates and price.</>}</p>
         <div className="row">
           {request ? <>
             <button className="ios-btn" onClick={() => setStep("accept")}>Accept</button>
             <button className="ios-btn ghost" onClick={() => { setStep("decline"); setReason(vrbo ? "dates_not_available" : ""); }}>Decline</button>
-          </> : <button className="ios-btn" onClick={() => setStep("preapprove")}>Pre-approve</button>}
+          </> : <>
+            {t.reservation_status === "inquiry" && <button className="ios-btn" onClick={() => setStep("preapprove")}>Pre-approve</button>}
+            <button className={`ios-btn${t.reservation_status === "inquiry" ? " ghost" : ""}`} onClick={() => setStep("offer")}>Send special offer</button>
+          </>}
         </div>
       </>}
       {(step === "accept" || step === "preapprove") && <>
@@ -322,4 +356,63 @@ function Answer({ id, t, site, done }: { id: string; t: Detail["thread"]; site: 
       </>}
     </div>
   );
+}
+
+const price = (n: number, cur: string | null) => {
+  try { return cur ? n.toLocaleString("en-GB", { style: "currency", currency: cur }) : n.toLocaleString("en-GB", { maximumFractionDigits: 2 }); } catch { return `${n} ${cur ?? ""}`.trim(); }
+};
+const plusDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/** Your own dates, party and price for an enquiry. Airbnb: one total. Vrbo: rent + cleaning + deposit, with Vrbo's guest total on request. */
+function OfferForm({ id, t, site, currency, first, cancel, done }: { id: string; t: Detail["thread"]; site: string; currency: string | null; first: string; cancel: () => void; done: (msg: string) => Promise<void> }) {
+  const vrbo = t.channel === "vrbo";
+  const future = t.check_in && t.check_in >= today();
+  const [f, setF] = useState({ checkIn: future ? t.check_in! : "", checkOut: future && t.check_out ? t.check_out : "", adults: String(Math.max(1, t.guests ?? 1)), children: "0",
+    totalPrice: "", rentalAmount: "", cleaning: "", deposit: "", message: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [quote, setQuote] = useState<{ totalPrice: number | null; currency: string | null; lines: { label: string; value: string }[] } | null>(null);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { setF({ ...f, [k]: e.target.value }); setQuote(null); setErr(""); };
+  const nights = f.checkIn && f.checkOut && f.checkOut > f.checkIn ? Math.round((Date.parse(f.checkOut) - Date.parse(f.checkIn)) / 86400000) : 0;
+  const ready = nights > 0 && Number(f.adults) >= 1 && (vrbo ? Number(f.rentalAmount) > 0 : Number(f.totalPrice) > 0);
+  const cur = currency ? ` (${currency})` : "";
+
+  async function submit(preview: boolean) {
+    setBusy(true); setErr("");
+    try {
+      if (preview) { setQuote(await api(`/api/inbox/${id}/offer`, { body: { ...f, preview: true } })); return; }
+      await api(`/api/inbox/${id}/offer`, { body: f });
+      cancel();
+      await done(`Special offer sent. ${first} has been told on ${site} and can book it straight away.`);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+
+  return <>
+    <p><b>Special offer for {first}</b></p>
+    <div className="ib-offer-grid">
+      <label className="small">Check-in<input type="date" min={today()} value={f.checkIn} onChange={(e) => { const v = e.target.value; setF({ ...f, checkIn: v, checkOut: f.checkOut && f.checkOut > v ? f.checkOut : v ? plusDays(v, 1) : "" }); setQuote(null); }} /></label>
+      <label className="small">Check-out<input type="date" min={f.checkIn ? plusDays(f.checkIn, 1) : today()} value={f.checkOut} onChange={set("checkOut")} /></label>
+      <label className="small">Adults<input type="number" inputMode="numeric" min={1} max={50} value={f.adults} onChange={set("adults")} /></label>
+      <label className="small">Children<input type="number" inputMode="numeric" min={0} max={50} value={f.children} onChange={set("children")} /></label>
+    </div>
+    {vrbo ? <div className="ib-offer-grid">
+      <label className="small">Rent for the stay{cur}<input type="number" inputMode="decimal" min={0} step="0.01" value={f.rentalAmount} onChange={set("rentalAmount")} /></label>
+      <label className="small">Cleaning fee{cur}<input type="number" inputMode="decimal" min={0} step="0.01" value={f.cleaning} onChange={set("cleaning")} placeholder="Optional" /></label>
+      <label className="small">Damage deposit{cur}<input type="number" inputMode="decimal" min={0} step="0.01" value={f.deposit} onChange={set("deposit")} placeholder="Optional" /></label>
+    </div> : <label className="small">Total price for the whole stay{cur}
+      <input type="number" inputMode="decimal" min={0} step="0.01" value={f.totalPrice} onChange={set("totalPrice")} />
+      <span className="muted small">Airbnb charges {first} exactly this, in your Airbnb listing&apos;s currency{currency ? "" : " (the one your Airbnb prices are in)"}.</span></label>}
+    {vrbo && <label className="small">Message to {first} (optional)<textarea rows={2} maxLength={2000} value={f.message} onChange={set("message")} placeholder="Here's a custom quote for your stay." /></label>}
+    {nights > 0 && <span className="small"><b>{nights} night{nights === 1 ? "" : "s"}</b>, {day(f.checkIn)} – {day(f.checkOut)}{!vrbo && Number(f.totalPrice) > 0 ? ` · ${first} pays ${price(Number(f.totalPrice), currency)}` : ""}</span>}
+    {quote && <div className="ib-quote small">
+      {quote.lines.map((l, i) => <div key={i}><span>{l.label}</span><span>{l.value}</span></div>)}
+      {quote.totalPrice != null && <div><b>{first} pays</b><b>{price(quote.totalPrice, quote.currency ?? currency)}</b></div>}
+    </div>}
+    {err && <p className="callout small">{err}</p>}
+    <div className="row">
+      {vrbo && !quote && <button className="ios-btn ghost" disabled={busy || !ready} onClick={() => submit(true)}>{busy ? <span className="spin" /> : "See guest total"}</button>}
+      <button className="ios-btn" disabled={busy || !ready} onClick={() => submit(false)}>{busy ? <span className="spin" /> : "Send offer"}</button>
+      <button className="ios-btn ghost" disabled={busy} onClick={cancel}>Back</button>
+    </div>
+  </>;
 }

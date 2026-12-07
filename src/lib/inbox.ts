@@ -38,6 +38,7 @@ create table if not exists inbox_threads (
   unique (source, external_id)
 );
 alter table inbox_threads add column if not exists detail_v int not null default 0;
+alter table inbox_threads add column if not exists offer jsonb;
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -160,7 +161,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
             guest_name = coalesce(excluded.guest_name, inbox_threads.guest_name), guest_email = coalesce(excluded.guest_email, inbox_threads.guest_email),
             guest_phone = coalesce(excluded.guest_phone, inbox_threads.guest_phone), channel = coalesce(excluded.channel, inbox_threads.channel),
             check_in = coalesce(excluded.check_in, inbox_threads.check_in), check_out = coalesce(excluded.check_out, inbox_threads.check_out),
-            reservation_status = case when inbox_threads.reservation_status = 'preapproved' and excluded.reservation_status = 'inquiry' then 'preapproved'
+            reservation_status = case when inbox_threads.reservation_status in ('preapproved', 'offered') and excluded.reservation_status = 'inquiry' then inbox_threads.reservation_status
               else coalesce(excluded.reservation_status, inbox_threads.reservation_status) end, guests = coalesce(excluded.guests, inbox_threads.guests),
             last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
@@ -358,4 +359,117 @@ export async function answerRequest(accountId: string, threadId: string, ans: An
   await t`update inbox_threads set reservation_status = ${next}, seen_at = now() where id = ${threadId}`;
   console.info(`inbox ${ans.action} done`, threadId);
   return { status: next };
+}
+
+/** A special offer as we keep it on the conversation (shown in the inbox). */
+export type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null;
+  currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
+type OfferIn = { checkIn: string; checkOut: string; adults: number; children: number; totalPrice?: number; rentalAmount?: number; cleaning?: number; deposit?: number | null; message?: string };
+type OfferOut = { id?: string | null; status?: string | null; checkIn?: string | null; checkOut?: string | null; nights?: number | null; guests?: { total?: number | null } | null;
+  totalPrice?: number | null; currency?: string | null; expiresAt?: string | null; lines?: { label?: string; value?: string | number }[] };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const money = (v: unknown, what: string, required: boolean) => {
+  if (v === undefined || v === null || v === "") { if (required) throw new HttpError(400, `Please enter the ${what}.`); return undefined; }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new HttpError(400, `The ${what} doesn't look right.`);
+  return Math.round(n * 100) / 100;
+};
+
+/** Checks the offer form and turns it into what Airbnb (one total) or Vrbo (rent + fees) expects. */
+function offerBody(channel: string, x: OfferIn) {
+  if (!ISO.test(x.checkIn) || !ISO.test(x.checkOut) || isNaN(Date.parse(x.checkIn)) || isNaN(Date.parse(x.checkOut))) throw new HttpError(400, "Please choose the check-in and check-out dates.");
+  if (x.checkOut <= x.checkIn) throw new HttpError(400, "Check-out must be after check-in.");
+  if (x.checkIn < new Date().toISOString().slice(0, 10)) throw new HttpError(400, "Check-in can't be in the past.");
+  const adults = Math.trunc(Number(x.adults)), children = Math.trunc(Number(x.children) || 0);
+  if (!(adults >= 1 && adults <= 50) || !(children >= 0 && children <= 50)) throw new HttpError(400, "Please enter how many adults (at least 1) and children.");
+  const base = { checkIn: x.checkIn, checkOut: x.checkOut, guests: { adults, children } };
+  if (channel === "vrbo") {
+    const rent = money(x.rentalAmount, "rent", true)!;
+    if (rent <= 0) throw new HttpError(400, "The rent must be more than 0.");
+    const cleaning = money(x.cleaning, "cleaning fee", false);
+    const deposit = money(x.deposit, "damage deposit", false);
+    const message = clean(x.message, 2000);
+    return { ...base, rentalAmount: rent, ...(cleaning !== undefined ? { fees: [{ type: "CLEANING", value: cleaning }] } : {}),
+      damageDeposit: deposit ?? null, ...(message ? { message } : {}) };
+  }
+  const total = money(x.totalPrice, "total price", true)!;
+  if (total <= 0) throw new HttpError(400, "The total price must be more than 0.");
+  return { ...base, totalPrice: total };
+}
+
+async function offerThread(accountId: string, threadId: string) {
+  const a = await requireInbox(accountId);
+  const t = await inboxDb(accountId);
+  const [th] = await t<{ external_id: string; reservation_status: string | null; channel: string | null; property_id: string | null; offer: Offer | null }[]>`
+    select external_id, reservation_status, channel, property_id, offer from inbox_threads where id = ${threadId} and source = ${SRC}`;
+  if (!th) throw new HttpError(404, "Conversation not found.");
+  if (th.channel !== "airbnb" && th.channel !== "vrbo") throw new HttpError(400, "Only Airbnb and Vrbo have special offers.");
+  return { key: (await repullCred(a))!, t, th, site: th.channel === "vrbo" ? "Vrbo" : "Airbnb" };
+}
+
+/** Turns the booking site's refusals into plain words. */
+function offerError(e: unknown, site: string): never {
+  const code = (e as { code?: string }).code ?? "";
+  if (/already_booked|no_longer_open/.test(code)) throw new HttpError(409, `The guest has already booked, so there's no enquiry to send an offer on.`);
+  if (/expired/.test(code)) throw new HttpError(409, `This enquiry has expired on ${site}.`);
+  if (/channel_not_supported|pms_write_unsupported/.test(code)) throw new HttpError(422, `Special offers for this conversation can't be sent from TrustiHost. Please use the ${site} app.`);
+  if ((e as HttpError).status === 422) throw new HttpError(422, `${site} didn't accept the offer: ${(e as Error).message}`);
+  throw e;
+}
+
+/** The currency the guest is charged in on this listing, from its most recent booking on the same site (Airbnb doesn't say on the offer). */
+export async function offerCurrency(t: Sql, propertyId: string | null, channel: string | null): Promise<string | null> {
+  if (!propertyId) return null;
+  const [b] = await t<{ currency: string }[]>`select currency from bookings where property_id = ${propertyId} and currency is not null
+    order by (channel = ${channel ?? ""}) desc, check_in desc limit 1`;
+  return b?.currency ?? null;
+}
+
+/** Vrbo only: what the guest would pay (with Vrbo's taxes and fees), without sending anything. */
+export async function previewOffer(accountId: string, threadId: string, x: OfferIn) {
+  const { key, th, site } = await offerThread(accountId, threadId);
+  if (th.channel !== "vrbo") throw new HttpError(400, "Airbnb charges the guest exactly the total you enter.");
+  const body = offerBody(th.channel, x);
+  try {
+    const r = await repull<OfferOut>(key, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/special-offers/preview`, { body });
+    return { totalPrice: r?.totalPrice ?? null, currency: r?.currency ?? null, lines: (r?.lines ?? []).slice(0, 20).map((l) => ({ label: String(l.label ?? ""), value: String(l.value ?? "") })) };
+  } catch (e) { offerError(e, site); }
+}
+
+/** Sends the guest a special offer on Airbnb / Vrbo. */
+export async function sendOffer(accountId: string, threadId: string, x: OfferIn, staffName: string): Promise<Offer> {
+  const { key, t, th, site } = await offerThread(accountId, threadId);
+  if (!["inquiry", "preapproved", "offered"].includes(th.reservation_status ?? "")) throw new HttpError(409, "Special offers can only be sent on an enquiry.");
+  const body = offerBody(th.channel!, x);
+  let r: OfferOut;
+  try {
+    r = await repull<OfferOut>(key, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/special-offers`, { body, headers: { "Idempotency-Key": randomUUID() } });
+  } catch (e) { offerError(e, site); }
+  const nights = Math.round((Date.parse(x.checkOut) - Date.parse(x.checkIn)) / 86400000);
+  const offer: Offer = {
+    id: String(r?.id ?? (th.channel === "vrbo" ? "current" : "")), checkIn: r?.checkIn ?? x.checkIn, checkOut: r?.checkOut ?? x.checkOut, nights: r?.nights ?? nights,
+    guests: r?.guests?.total ?? (body.guests.adults + body.guests.children), totalPrice: r?.totalPrice ?? ("totalPrice" in body ? body.totalPrice : null),
+    currency: r?.currency ?? (await offerCurrency(t, th.property_id, th.channel)), expiresAt: r?.expiresAt ?? null, sentAt: new Date().toISOString(), sentBy: staffName,
+  };
+  await t`update inbox_threads set reservation_status = 'offered', offer = ${t.json(offer as never)}, seen_at = now() where id = ${threadId}`;
+  console.info("inbox special offer sent", threadId);
+  return offer;
+}
+
+/** Withdraws the special offer, if the guest hasn't booked it yet. */
+export async function withdrawOffer(accountId: string, threadId: string) {
+  const { key, t, th, site } = await offerThread(accountId, threadId);
+  if (th.reservation_status !== "offered" || !th.offer?.id) throw new HttpError(409, "There's no special offer to withdraw on this conversation.");
+  try {
+    await repull(key, "DELETE", `/v1/conversations/${encodeURIComponent(th.external_id)}/special-offers/${encodeURIComponent(th.offer.id)}`, { headers: { "Idempotency-Key": randomUUID() } });
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? "";
+    if (/no_longer_open|already_booked/.test(code)) throw new HttpError(409, `The guest has already booked this offer, so it can't be withdrawn. To undo it, cancel the booking on ${site}.`);
+    // Already gone on the site (expired or withdrawn there): treat as withdrawn.
+    if (/not_found|expired|voided|withdrawn/.test(code)) { /* fall through */ } else offerError(e, site);
+  }
+  await t`update inbox_threads set reservation_status = 'inquiry', offer = null where id = ${threadId}`;
+  console.info("inbox special offer withdrawn", threadId);
+  return { status: "inquiry" };
 }

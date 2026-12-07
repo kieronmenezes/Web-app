@@ -127,7 +127,7 @@ export async function repull<T>(cred: Cred | string, method: string, path: strin
       throw new HttpError(400, "The booking-site connection isn't working right now. Please try again later, or contact TrustiHost support.");
     if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive.").slice(0, 300));
     if (res.status === 422 && detail) throw Object.assign(new HttpError(422, String(detail).slice(0, 300)), { code });
-    throw new HttpError(502, `The booking sites didn't accept that (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
+    throw Object.assign(new HttpError(502, `The booking sites didn't accept that (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`), { code: code || (res.status === 404 ? "not_found" : "") });
   }
 }
 

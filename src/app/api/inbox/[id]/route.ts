@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
-import { inboxDb, requireInbox, syncThreadMessages } from "@/lib/inbox";
+import { inboxDb, offerCurrency, requireInbox, syncThreadMessages } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -24,7 +24,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   await t`update inbox_threads set seen_at = now() where id = ${id}`;
   const [thread] = await t<Record<string, unknown>[]>`
     select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
-      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, archived, messages_synced_at
+      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, archived, messages_synced_at, offer
     from inbox_threads where id = ${id}`;
   const messages = await t`select id, incoming, body, sent_at, comm_type, status, sender, attachments from inbox_messages where thread_id = ${id} order by sent_at, external_id`;
   const s = await db();
@@ -32,7 +32,9 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   // Open maintenance reports from this property, so the team sees what the guest might be asking about.
   const issues = thread.property_id ? await t<{ id: string; ref: number; title: string; status: string }[]>`
     select id, ref, title, status from issues where property_id = ${thread.property_id as string} and status not in ('fixed', 'resolved') order by created_at desc limit 5` : [];
-  return json({ thread, messages, property: prop ?? null, issues });
+  // The currency guests pay in on this listing, for the special-offer form.
+  const currency = await offerCurrency(t, (thread.property_id as string | null) ?? null, (thread.channel as string | null) ?? null);
+  return json({ thread, messages, property: prop ?? null, issues, currency });
 });
 
 /** Archive or unarchive a conversation (in TrustiHost only), or mark it unread. */
