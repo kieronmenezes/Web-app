@@ -11,12 +11,14 @@ import { hostsOf, send } from "./notifications";
 import { mainOrigin } from "./domains";
 
 /**
- * Repull (api.repull.dev): one connection to Airbnb, Booking.com, Vrbo, Plum Guide and several property
- * management systems. Each host uses their own Repull API key (entered in the Channel Manager, stored
- * encrypted). TrustiHost's own account can instead use REPULL_API_KEY from the environment.
+ * Repull (api.repull.dev): the connection behind "Booking sites" (Airbnb, Booking.com, Vrbo, Plum Guide).
+ * Hosts never see it. TrustiHost holds one platform key (REPULL_API_KEY, or the key saved on TrustiHost's own
+ * account) and each host gets their own Repull sub-workspace, opened the first time they connect a site and
+ * addressed with the X-Workspace-Id header, so one host's data is never visible to another.
+ * TrustiHost's own account uses the main workspace. Hosts who saved their own key earlier keep using it.
  *
  * What we do with it:
- *  - Connect: open Repull's hosted page where the host links Airbnb / Booking.com / Vrbo / etc.
+ *  - Connect: send the host straight to Airbnb's / Booking.com's sign-in (or the one-site page for Vrbo etc.).
  *  - Listings: each Repull listing becomes (or is linked to) a property, filling empty details only.
  *  - Reservations: imported into the calendar with guest name, email, phone, guests and price.
  *  - Photos: copied into TrustiHost (see importRepullPhotos).
@@ -51,19 +53,44 @@ export const AMENITIES: [RegExp, string][] = [
   [/step-free|wheelchair|no stairs/i, "Step-free access"],
 ];
 
-/** The Repull key for a host: their own, or (TrustiHost's own account only) the environment's. */
-export function repullKey(a?: Account | null): string | undefined {
-  const own = decrypt(a?.repull_api_key_enc)?.trim();
-  if (own) return own;
-  return a?.is_owner ? ENV_NAMES.map((n) => process.env[n]?.trim()).find(Boolean) : undefined;
+/** A key plus, for hosts on the platform key, their own sub-workspace. */
+export type Cred = { key: string; ws: string | null };
+const envKey = () => ENV_NAMES.map((n) => process.env[n]?.trim()).find(Boolean);
+
+let ownerKey: { at: number; key: string | undefined } | null = null;
+/** TrustiHost's platform key: the environment's, else the one saved on TrustiHost's own account. */
+export async function platformKey(): Promise<string | undefined> {
+  const env = envKey();
+  if (env) return env;
+  if (ownerKey && Date.now() - ownerKey.at < 60_000) return ownerKey.key;
+  const s = await db();
+  const [o] = await s<{ k: string | null }[]>`select repull_api_key_enc as k from accounts where is_owner and repull_api_key_enc is not null order by created_at limit 1`;
+  ownerKey = { at: Date.now(), key: decrypt(o?.k)?.trim() || undefined };
+  return ownerKey.key;
 }
-export const repullConfigured = (a?: Account | null) => !!repullKey(a);
-export const repullFromEnv = (a?: Account | null) => !!a?.is_owner && !decrypt(a?.repull_api_key_enc) && !!repullKey(a);
+
+/** How to reach Repull for this host, or undefined when they haven't connected a booking site yet. */
+export async function repullCred(a?: Account | null): Promise<Cred | undefined> {
+  const own = decrypt(a?.repull_api_key_enc)?.trim();
+  if (own) return { key: own, ws: null }; // a host who saved their own key earlier
+  if (!a) return undefined;
+  if (a.is_owner) { const k = await platformKey(); return k ? { key: k, ws: null } : undefined; }
+  if (!a.repull_workspace_id) return undefined; // never fall back to the main workspace: that's TrustiHost's own data
+  const k = await platformKey();
+  return k ? { key: k, ws: a.repull_workspace_id } : undefined;
+}
+/** Has this host got booking sites connected (so imports, calendar and inbox can run)? */
+export const repullConfigured = (a?: Account | null) => !!(decrypt(a?.repull_api_key_enc)?.trim() || (a?.is_owner && envKey()) || a?.repull_workspace_id);
+/** Can hosts connect booking sites at all (TrustiHost has a platform key)? */
+export const repullAvailable = async () => !!(await platformKey());
+/** TrustiHost's own account running on the environment's key (no key saved in the app). */
+export const repullFromEnv = (a?: Account | null) => !!a?.is_owner && !decrypt(a?.repull_api_key_enc) && !!envKey();
 
 type Query = Record<string, string | number | boolean | undefined>;
 
 /** One call to the Repull API. Retries briefly when Repull is busy. */
-export async function repull<T>(key: string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+  const { key, ws } = typeof cred === "string" ? { key: cred, ws: null } : cred;
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
   for (let attempt = 0; ; attempt++) {
@@ -71,12 +98,12 @@ export async function repull<T>(key: string, method: string, path: string, opts:
     try {
       res = await fetch(url, {
         method, cache: "no-store", signal: AbortSignal.timeout(25_000),
-        headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}), ...opts.headers },
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(ws ? { "X-Workspace-Id": ws } : {}), ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}), ...opts.headers },
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       });
     } catch {
       if (attempt < 2) { await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); continue; }
-      throw new HttpError(502, "Couldn't reach Repull. Please try again in a minute.");
+      throw new HttpError(502, "Couldn't reach the booking sites. Please try again in a minute.");
     }
     if (res.ok) { const t = await res.text(); return (t ? JSON.parse(t) : undefined) as T; }
     if ((res.status === 429 || res.status >= 500) && attempt < 2) {
@@ -91,17 +118,18 @@ export async function repull<T>(key: string, method: string, path: string, opts:
       code = typeof j.error === "object" ? j.error?.code ?? "" : "";
     } catch { /* not json */ }
     // Logged without the key or query values that could hold guest details: the path and the reason are enough to debug.
-    console.warn(`repull ${method} ${path} failed: ${res.status}${code ? ` ${code}` : ""}${detail ? ` - ${String(detail).slice(0, 200)}` : ""}`);
-    if (res.status === 401) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
-    if (res.status === 403 && !/inactive/i.test(code + detail)) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
-    if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive on Repull.").slice(0, 300));
+    detail = detail.replace(/repull(\.dev)?/gi, "the connection");
+    console.warn(`repull ${ws ? `[ws ${ws}] ` : ""}${method} ${path} failed: ${res.status}${code ? ` ${code}` : ""}${detail ? ` - ${String(detail).slice(0, 200)}` : ""}`);
+    if (res.status === 401 || (res.status === 403 && !/inactive/i.test(code + detail)))
+      throw new HttpError(400, "The booking-site connection isn't working right now. Please try again later, or contact TrustiHost support.");
+    if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive.").slice(0, 300));
     if (res.status === 422 && detail) throw new HttpError(422, String(detail).slice(0, 300));
-    throw new HttpError(502, `Repull said no (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
+    throw new HttpError(502, `The booking sites didn't accept that (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
   }
 }
 
 type Page<T> = { data?: T[]; pagination?: { nextCursor?: string | null; hasMore?: boolean } };
-async function all<T>(key: string, path: string, query: Query = {}, max = 5000): Promise<T[]> {
+async function all<T>(key: Cred, path: string, query: Query = {}, max = 5000): Promise<T[]> {
   const out: T[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 100 && out.length < max; i++) {
@@ -120,6 +148,7 @@ export type Connection = { id?: string; provider?: string; status?: string; exte
 /** Checks a key works, saves it encrypted and asks Repull to tell us about changes. */
 export async function saveRepullKey(accountId: string, key: string) {
   if (!/^[\x21-\x7e]{12,300}$/.test(key)) throw new HttpError(400, "That doesn't look like a Repull API key. Copy it again from your Repull dashboard.");
+  ownerKey = null;
   await repull(key, "GET", "/v1/connect"); // throws a clear message if Repull refuses the key
   const s = await db();
   const a = await getAccount(accountId);
@@ -134,6 +163,7 @@ export async function removeRepull(accountId: string) {
   await dropWebhook(a);
   const s = await db();
   await s`update accounts set repull_api_key_enc = null, repull_webhook_id = null, repull_error = null where id = ${accountId}`;
+  ownerKey = null;
 }
 
 /** The host's private link Repull calls when something changes. */
@@ -145,7 +175,14 @@ export function hookUrl(token: string) {
 /** Registers the private update link with Repull (only on a public https address; local test servers can't be reached). */
 export async function ensureWebhook(accountId: string) {
   const a = await getAccount(accountId);
-  const key = repullKey(a);
+  if (a && !a.repull_api_key_enc && !a.is_owner && a.repull_workspace_id) {
+    // Sub-workspace events arrive on the main workspace's webhook, tagged with their workspace: make sure that one exists.
+    const s = await db();
+    const [o] = await s<{ id: string }[]>`select id from accounts where is_owner order by created_at limit 1`;
+    if (o && o.id !== accountId) await ensureWebhook(o.id);
+    return;
+  }
+  const key = await repullCred(a);
   if (!a || !key || a.repull_webhook_id?.startsWith(HOOK_V)) return;
   const s = await db();
   if (a.repull_webhook_id) { await dropWebhook(a); await s`update accounts set repull_webhook_id = null where id = ${accountId}`; }
@@ -160,7 +197,7 @@ export async function ensureWebhook(accountId: string) {
 }
 
 async function dropWebhook(a: Account | null) {
-  const key = repullKey(a);
+  const key = await repullCred(a);
   if (!a?.repull_webhook_id || !key) return;
   await repull(key, "DELETE", `/v1/webhooks/${encodeURIComponent(a.repull_webhook_id.replace(HOOK_V, ""))}`).catch(() => undefined);
 }
@@ -168,26 +205,67 @@ async function dropWebhook(a: Account | null) {
 /* ---------- connecting booking sites ---------- */
 
 export async function repullConnections(accountId: string) {
-  const key = repullKey(await getAccount(accountId));
+  const key = await repullCred(await getAccount(accountId));
   if (!key) return [];
   const r = await repull<{ data?: Connection[] }>(key, "GET", "/v1/connect");
   return (r.data ?? []).map((c) => ({ id: String(c.id ?? ""), provider: c.provider ?? "", status: c.status ?? "", name: c.host?.displayName ?? null, avatar: c.host?.avatarUrl ?? null, since: c.createdAt ?? null }));
 }
 
-/** A one-time Repull page where the host picks a booking site and signs in to it. */
-export async function connectSession(accountId: string, returnTo: string, provider?: string) {
-  const key = repullKey(await getAccount(accountId));
-  if (!key) throw new HttpError(400, "Add your Repull API key first.");
-  const body = { redirectUrl: returnTo, state: accountId.slice(0, 8), ...(provider ? { allowedProviders: [provider] } : {}) };
-  const r = await repull<{ url?: string }>(key, "POST", "/v1/connect", { body });
-  if (!r?.url || !/^https:\/\//.test(r.url)) throw new HttpError(502, "Repull didn't return a sign-in page. Please try again.");
-  return r.url;
+/** Sites that have their own direct sign-in (no "pick a site" page in between). */
+const DIRECT = new Set(["airbnb", "booking"]);
+type Session = { url?: string; workspaceId?: string | number | null };
+const goodUrl = (r?: Session | null) => (r?.url && /^https:\/\//.test(r.url) ? r.url : null);
+
+/**
+ * The page where the host signs in to one booking site. The first time a host connects, their own sub-workspace is
+ * opened (named after their business, tagged with their account id) and saved. Airbnb and Booking.com then go
+ * straight to that site's sign-in.
+ */
+export async function connectSession(accountId: string, returnTo: string, provider: string) {
+  if (!/^[a-z0-9._-]{2,40}$/.test(provider)) throw new HttpError(400, "Unknown booking site.");
+  const a = await getAccount(accountId);
+  if (!a) throw new HttpError(404, "Account not found.");
+  const state = accountId.slice(0, 8);
+  // Airbnb with full access, so the calendar can be kept in step both ways (and the host isn't asked to choose).
+  const direct = { redirectUrl: returnTo, state, ...(provider === "airbnb" ? { accessType: "full_access" } : {}) };
+  let cred = await repullCred(a);
+  let first: string | null = null;
+  if (!cred) {
+    const key = await platformKey();
+    if (!key) throw new HttpError(503, "Booking-site connections aren't available yet. Please contact TrustiHost support.");
+    const r = await repull<Session>(key, "POST", "/v1/connect", {
+      body: { redirectUrl: returnTo, state, allowedProviders: [provider], workspace: { name: (a.name || "TrustiHost host").slice(0, 120), externalRef: accountId } },
+    });
+    const ws = r?.workspaceId != null ? String(r.workspaceId) : await findWorkspace(key, accountId);
+    if (!ws) throw new HttpError(502, "Couldn't set up your booking-site connection. Please try again.");
+    const s = await db();
+    await s`update accounts set repull_workspace_id = ${ws}, repull_error = null where id = ${accountId}`;
+    cred = { key, ws };
+    first = goodUrl(r);
+  }
+  if (DIRECT.has(provider)) {
+    try { const url = goodUrl(await repull<Session>(cred, "POST", `/v1/connect/${provider}`, { body: direct })); if (url) return url; }
+    catch (e) { console.warn("direct connect page unavailable, using the one-site page", provider, (e as Error).message); }
+  }
+  if (first) return first;
+  const url = goodUrl(await repull<Session>(cred, "POST", "/v1/connect", { body: { redirectUrl: returnTo, state, allowedProviders: [provider] } }));
+  if (!url) throw new HttpError(502, "The booking site didn't open a sign-in page. Please try again.");
+  return url;
+}
+
+/** A host's sub-workspace by our account id, if the connect call didn't say which one it opened. */
+async function findWorkspace(key: string, accountId: string): Promise<string | null> {
+  try {
+    const all = await repull<{ data?: { workspaceId?: string | number; externalRef?: string | null; active?: boolean }[] }>(key, "GET", "/v1/workspaces", { query: { limit: 100 } });
+    const w = (all.data ?? []).find((x) => x.externalRef === accountId && x.active !== false);
+    return w?.workspaceId != null ? String(w.workspaceId) : null;
+  } catch { return null; }
 }
 
 export async function disconnectProvider(accountId: string, provider: string) {
   if (!/^[a-z0-9._-]{2,40}$/.test(provider)) throw new HttpError(400, "Unknown booking site.");
-  const key = repullKey(await getAccount(accountId));
-  if (!key) throw new HttpError(400, "Repull isn't connected.");
+  const key = await repullCred(await getAccount(accountId));
+  if (!key) throw new HttpError(400, "No booking sites are connected.");
   await repull(key, "DELETE", `/v1/connect/${encodeURIComponent(provider)}`);
 }
 
@@ -255,7 +333,7 @@ const photoId = (url: string) => createHash("sha1").update(url.split("?")[0]).di
 const LIST_INCLUDE = "content,details,photos";
 const AMENITY_DAYS = 1; // amenities rarely change: read them once a day per listing, not on every 10-minute check
 
-async function listListings(key: string) {
+async function listListings(key: Cred) {
   try {
     return await all<Listing>(key, "/v1/listings", { include: LIST_INCLUDE }, 2000);
   } catch (e) {
@@ -269,7 +347,7 @@ async function listListings(key: string) {
 }
 
 /** One listing's amenities. Returns null if Repull can't give them (inactive listing, temporary error): the import carries on without them. */
-async function listingAmenities(key: string, id: string): Promise<Amenity[] | null> {
+async function listingAmenities(key: Cred, id: string): Promise<Amenity[] | null> {
   try {
     const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(id)}`, { query: { include: "amenities" } });
     const rows = l?.amenities ?? l?.data?.amenities;
@@ -281,7 +359,7 @@ async function listingAmenities(key: string, id: string): Promise<Amenity[] | nu
 }
 
 /** Brings Repull listings in as properties, linking ones that already exist with the same name (added by hand or imported before). */
-export async function syncListings(accountId: string, key: string) {
+export async function syncListings(accountId: string, key: Cred) {
   const listings = await listListings(key);
   const s = await db();
   let added = 0, linked = 0, fields = 0;
@@ -408,7 +486,7 @@ const SITE_NAMES: Record<string, string> = { airbnb: "Airbnb", booking: "Booking
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const nice = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-async function syncReservations(accountId: string, key: string, announce: boolean) {
+async function syncReservations(accountId: string, key: Cred, announce: boolean) {
   const props = await accountProperties(accountId);
   const byRepull = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
   const names = new Map(props.map((p) => [p.id, p.name]));
@@ -481,8 +559,8 @@ export function pushCalendarSoon(accountId: string) {
   after(() => pushCalendar(accountId).then(() => undefined).catch((e) => console.error("repull calendar push failed", accountId, e)));
 }
 
-export async function pushCalendar(accountId: string, key?: string) {
-  key ??= repullKey(await getAccount(accountId));
+export async function pushCalendar(accountId: string, key?: Cred) {
+  key ??= await repullCred(await getAccount(accountId));
   if (!key) return { closed: 0, opened: 0, failed: 0 };
   const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
   if (!props.length) return { closed: 0, opened: 0, failed: 0 };
@@ -536,7 +614,7 @@ const CAL = "cal:";
  * that no reservation explains are added to the TrustiHost calendar as blocked dates, so it matches the booking sites.
  * Nights TrustiHost closed itself are left out, so nothing loops. Runs for the next 12 months.
  */
-export async function pullCalendar(accountId: string, key: string) {
+export async function pullCalendar(accountId: string, key: Cred) {
   const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
   if (!props.length) return { blocked: 0 };
   const t = await channelDb(accountId);
@@ -587,8 +665,8 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
   if (busy) return busy;
   const job = (async () => {
     const a = await getAccount(accountId);
-    const key = repullKey(a);
-    if (!key) throw new HttpError(400, "Add your Repull API key first.");
+    const key = await repullCred(a);
+    if (!key) throw new HttpError(400, "Connect a booking site first.");
     const s = await db();
     try {
       const l = await syncListings(accountId, key);
@@ -611,7 +689,7 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
 /** For the 30-minute check: hosts with Repull whose last sync is older than `minutes`. */
 export async function staleRepullAccounts(minutes = 25) {
   const s = await db();
-  const rows = await s<Account[]>`select * from accounts where (repull_api_key_enc is not null or is_owner)
+  const rows = await s<Account[]>`select * from accounts where (repull_api_key_enc is not null or is_owner or repull_workspace_id is not null)
     and (repull_synced_at is null or repull_synced_at < now() - make_interval(mins => ${minutes}))`;
   return rows.filter((a) => repullConfigured(a)).map((a) => a.id);
 }
@@ -619,6 +697,6 @@ export async function staleRepullAccounts(minutes = 25) {
 /** Every host with Repull set up (for the inbox check). */
 export async function repullAccounts() {
   const s = await db();
-  const rows = await s<Account[]>`select * from accounts where repull_api_key_enc is not null or is_owner`;
+  const rows = await s<Account[]>`select * from accounts where repull_api_key_enc is not null or is_owner or repull_workspace_id is not null`;
   return rows.filter((a) => repullConfigured(a)).map((a) => a.id);
 }

@@ -1,36 +1,43 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { getAccount, originOf } from "@/lib/billing";
-import { connectSession, disconnectProvider, removeRepull, repullConfigured, repullConnections, repullFromEnv, saveRepullKey, syncRepull } from "@/lib/repull";
+import { connectSession, disconnectProvider, removeRepull, repullAvailable, repullConfigured, repullConnections, repullFromEnv, saveRepullKey, syncRepull } from "@/lib/repull";
+import { db } from "@/lib/db";
+import { decrypt } from "@/lib/crypto";
 import { accountProperties, channelDb } from "@/lib/channels";
 import { inboxDb } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Repull status for the Channel Manager: is it set up, which booking sites are linked, when it last synced. */
+/**
+ * Booking-site connection status for Integrations: which sites are linked, when it last synced, what's come in.
+ * `owner` (TrustiHost's own account only) adds the platform key settings; hosts never see the provider behind it.
+ */
 export const GET = handle(async () => {
   const me = await requireStaff(true);
   const a = await getAccount(me.account_id);
-  if (!repullConfigured(a)) return json({ configured: false });
+  const owner = a?.is_owner ? { keySaved: !!decrypt(a.repull_api_key_enc), fromEnv: repullFromEnv(a) } : null;
+  if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner });
   let connections: Awaited<ReturnType<typeof repullConnections>> = [], problem: string | null = null;
   try { connections = await repullConnections(me.account_id); } catch (e) { problem = (e as Error).message; }
   return json({
-    configured: true, fromEnv: repullFromEnv(a), connections, problem: problem ?? a!.repull_error,
-    syncedAt: a!.repull_synced_at, live: !!a!.repull_webhook_id, stats: await stats(me.account_id).catch(() => null),
+    configured: true, available: true, owner, connections, problem: problem ?? a!.repull_error,
+    syncedAt: a!.repull_synced_at, live: await live(a!), stats: await stats(me.account_id).catch(() => null),
   });
 });
 
-/** Save or remove the key, open Repull's sign-in page for a booking site, disconnect one, or sync now. Admins only. */
+/** Open a booking site's sign-in, disconnect one, or sync now (admins). Saving the platform key is TrustiHost's own account only. */
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const b = await req.json().catch(() => ({}));
+  if ((b.action === "save-key" || b.action === "remove-key") && !(await getAccount(me.account_id))?.is_owner) bad("Not available.", 403);
   switch (b.action) {
     case "save-key": await saveRepullKey(me.account_id, String(b.key ?? "").trim()); return json({ ok: true, sync: await syncRepull(me.account_id).catch((e) => ({ error: (e as Error).message })) });
     case "remove-key": await removeRepull(me.account_id); return json({ ok: true });
     case "connect": {
-      const provider = typeof b.provider === "string" && /^[a-z0-9._-]{2,40}$/.test(b.provider) ? b.provider : undefined;
-      return json({ url: await connectSession(me.account_id, `${originOf(req)}/staff/integrations?repull=back`, provider) });
+      const provider = typeof b.provider === "string" && /^[a-z0-9._-]{2,40}$/.test(b.provider) ? b.provider : bad("Choose a booking site.");
+      return json({ url: await connectSession(me.account_id, `${originOf(req)}/staff/integrations?sites=back`, provider) });
     }
     case "disconnect": await disconnectProvider(me.account_id, String(b.provider ?? "")); return json({ ok: true });
     case "sync": return json(await syncRepull(me.account_id));
@@ -60,4 +67,13 @@ async function stats(accountId: string) {
     out.conversations = x.n; out.unread = x.unread; out.inboxAt = y?.synced_at ?? null;
   } catch { /* inbox not set up yet */ }
   return out;
+}
+
+/** Instant updates: the host's own update link, or (hosts on TrustiHost's key) TrustiHost's main one. */
+async function live(a: { repull_webhook_id: string | null; repull_workspace_id: string | null; repull_api_key_enc: string | null; is_owner: boolean }) {
+  if (a.repull_webhook_id) return true;
+  if (a.is_owner || a.repull_api_key_enc || !a.repull_workspace_id) return false;
+  const s = await db();
+  const [o] = await s<{ id: string }[]>`select id from accounts where is_owner and repull_webhook_id is not null limit 1`;
+  return !!o;
 }

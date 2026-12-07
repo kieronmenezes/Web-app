@@ -2,7 +2,7 @@ import { HttpError } from "./errors";
 import { channelDb, accountProperties } from "./channels";
 import { getAccount, type Account } from "./billing";
 import { randomUUID } from "node:crypto";
-import { repull, repullChannel, repullConfigured, repullKey } from "./repull";
+import { repull, repullChannel, repullConfigured, repullCred } from "./repull";
 import { hostsOf, send } from "./notifications";
 
 /**
@@ -75,7 +75,7 @@ export const inboxEnabled = (a: Account | null | undefined) => repullConfigured(
 
 export async function requireInbox(accountId: string) {
   const a = await getAccount(accountId);
-  if (!repullConfigured(a)) throw new HttpError(400, "Link Airbnb, Booking.com or Vrbo first: open the Channel Manager, then Site links, and connect Repull.");
+  if (!repullConfigured(a)) throw new HttpError(400, "Connect Airbnb, Booking.com or Vrbo first: open Integrations and press Connect.");
   return a!;
 }
 
@@ -112,7 +112,7 @@ export function syncInbox(accountId: string, pages = 1): Promise<SyncResult> {
 
 async function doSync(accountId: string, pages: number): Promise<SyncResult> {
   const a = await requireInbox(accountId);
-  const key = repullKey(a)!;
+  const key = (await repullCred(a))!;
   const t = await inboxDb(accountId);
   try {
     const props = await accountProperties(accountId);
@@ -171,7 +171,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
 export async function syncThreadMessages(accountId: string, threadId: string, a?: Account, t?: Sql, announce = false): Promise<number> {
   a ??= await requireInbox(accountId);
   t ??= await inboxDb(accountId);
-  const key = repullKey(a)!;
+  const key = (await repullCred(a))!;
   const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null }[]>`
     select external_id, guest_name, guest_picture, property_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) return 0;
@@ -249,7 +249,7 @@ export async function sendMessage(accountId: string, threadId: string, body: str
   const t = await inboxDb(accountId);
   const [th] = await t<{ external_id: string }[]>`select external_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) throw new HttpError(404, "Conversation not found.");
-  const sent = await repull<Sent>(repullKey(a)!, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`,
+  const sent = await repull<Sent>((await repullCred(a))!, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`,
     { body: { message: body }, headers: { "Idempotency-Key": randomUUID() } });
   const text = sent?.contentRewritten && sent.deliveredContent ? sent.deliveredContent : body;
   const ext = sent?.id ? String(sent.id) : `local-${Date.now()}`;

@@ -159,7 +159,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
       <section className="pd-card">
         <div className="pd-card-head"><div><h2>Booking sites</h2><p className="muted">Sites linked to this listing. A booking on one blocks the dates on the others.</p></div>
           <Link className="pd-link" href={`/channels?view=connections#p-${home.id}`}>Manage links</Link></div>
-        {home.sites.map((k) => <div key={k} className="pd-site"><i style={{ background: colorOf(siteKey(k)) }}>{channelName(siteKey(k))[0]}</i><div className="grow"><b>{channelName(siteKey(k))}</b><small className="muted">Linked through Repull. Bookings, guest messages and photos come in by themselves, and dates booked elsewhere are blocked here.</small></div><em className="pd-pill green">Connected</em></div>)}
+        {home.sites.map((k) => <div key={k} className="pd-site"><i style={{ background: colorOf(siteKey(k)) }}>{channelName(siteKey(k))[0]}</i><div className="grow"><b>{channelName(siteKey(k))}</b><small className="muted">Connected. Bookings, guest messages and photos come in by themselves, and dates booked elsewhere are blocked here.</small></div><em className="pd-pill green">Connected</em></div>)}
         {ov === null ? <p className="muted small">Loading…</p> : ov.feeds.map((f) => (
           <div key={f.id} className="pd-site"><i style={{ background: colorOf(f.channel) }}>{channelName(f.channel)[0]}</i>
             <div className="grow"><b>{channelName(f.channel)}</b><small className="muted">{f.last_status === "error" ? f.last_error : `${f.event_count} booking${f.event_count === 1 ? "" : "s"} and blocks found`}{f.last_synced_at ? ` · checked ${ago(f.last_synced_at)}` : ""}</small></div>

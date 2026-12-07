@@ -87,7 +87,7 @@ function ChannelManager({ me }: { me: Me }) {
 
     {data.properties.length === 0 ? (
       <><div className="empty">No listings yet. Link your Airbnb, Booking.com or Vrbo account below to bring them in, or add them on the <Link href="/staff/properties">Listings page</Link>.</div>
-      {me.is_admin && <div className="mc-conn"><section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Your Repull key and linked booking site accounts are managed in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section></div>}</>
+      {me.is_admin && <div className="mc-conn"><section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Connect your booking site accounts in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section></div>}</>
     ) : view === "calendar" ? (
       <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
     ) : (
@@ -163,7 +163,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
           <div key={p.id + "n"} className="mc-name" title={p.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {p.cover ? <img className="mc-thumb" src={p.cover} alt="" /> : <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
-            <span className="mc-nm"><b>{p.name}</b><small>{p.feeds.length ? p.feeds.map((f) => channelName(f.channel)).join(", ") : p.fromRepull ? "Linked through Repull" : "No sites linked"}</small></span>
+            <span className="mc-nm"><b>{p.name}</b><small>{p.feeds.length ? p.feeds.map((f) => channelName(f.channel)).join(", ") : p.fromRepull ? "Connected booking site" : "No sites linked"}</small></span>
             <Link href={`/staff/properties/${p.id}?s=calendar`} className="mc-go" aria-label={`Open ${p.name}`}><Ic n="chev" s={16} /></Link>
           </div>,
           <div key={p.id + "r"} className="mc-track" title="Click a free day to add a booking or block"
@@ -238,7 +238,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
       <dl className="facts">
         <dt>Listing</dt><dd>{prop?.name}</dd>
-        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "repull" ? " (via Repull)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
+        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "repull" ? "" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
         <dt>Check-in</dt><dd>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</dd>
         <dt>Check-out</dt><dd>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {nights} night{nights === 1 ? "" : "s"}</dd>
         {b.guests ? <><dt>Guests</dt><dd>{b.guests}</dd></> : null}
@@ -293,7 +293,7 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   useEffect(() => { const h = window.location.hash.slice(1); if (h) document.getElementById(h)?.scrollIntoView({ block: "start" }); }, []);
   return (
     <div className="list mc-conn" style={{ gap: 12 }}>
-      {me.is_admin && <section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Your Repull key and linked booking site accounts are managed in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section>}
+      {me.is_admin && <section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Connect your booking site accounts in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section>}
       <h3 className="mc-conn-h">Calendar links</h3>
       <p className="muted small">For sites not linked above. Each platform needs two links swapped: paste the platform&apos;s calendar link here so TrustiHost sees its bookings, and paste the TrustiHost link into the platform so it blocks dates booked elsewhere.</p>
       {data.properties.map((p) => <PropertyConnections key={p.id} p={p} me={me} reload={reload} />)}
@@ -309,7 +309,7 @@ function PropertyConnections({ p, me, reload }: { p: Prop; me: Me; reload: () =>
   const act = async (id: string, fn: () => Promise<unknown>) => { setBusy(id); setErr(""); try { await fn(); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
   return (
     <section className="panel" id={`p-${p.id}`}>
-      <div className="row"><div className="grow"><h3>{p.name}</h3><p className="muted small">{p.city}{p.fromRepull ? " · linked through Repull" : ""}{p.active ? "" : " · hidden from guests"}</p></div>
+      <div className="row"><div className="grow"><h3>{p.name}</h3><p className="muted small">{p.city}{p.fromRepull ? " · booking site connected" : ""}{p.active ? "" : " · hidden from guests"}</p></div>
         {me.is_admin && <button className="btn small primary" onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Connect a platform"}</button>}</div>
       {p.feeds.length === 0 && !adding && <p className="muted small">No platforms connected yet.</p>}
       {p.feeds.map((f) => (

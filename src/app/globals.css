@@ -2791,3 +2791,7 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .ig-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ios-sep); flex: none; align-self: flex-start; margin-top: 6px }
 .ig-dot.ok { background: #2b8a72 }
 @media (max-width: 600px) { .ig-row { flex-wrap: wrap } .ig-row .btn { margin-left: 22px } }
+.bs-list { display: flex; flex-direction: column }
+.bs-site { align-items: center; gap: 12px }
+.bs-logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; background: var(--accent); flex: none }
+@media (max-width: 600px) { .bs-site { flex-wrap: wrap } .bs-site .grow { flex-basis: calc(100% - 50px) } }

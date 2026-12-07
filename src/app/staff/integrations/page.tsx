@@ -4,9 +4,9 @@ import { Suspense, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import WhatsAppConnect from "@/components/WhatsAppConnect";
 import { ago } from "@/components/client";
-import RepullPanel, { type Status } from "@/app/channels/RepullPanel";
+import BookingSites, { type Status } from "./BookingSites";
 
-/** Integrations: the Repull key and linked booking sites, what's coming in from them, and WhatsApp. Admins only. */
+/** Integrations: booking sites (Airbnb, Booking.com, Vrbo, Plum Guide), what's coming in from them, and WhatsApp. Admins only. */
 export default function IntegrationsPage() {
   return (
     <StaffGate>{(me, _s, _a, refresh) => (
@@ -14,7 +14,7 @@ export default function IntegrationsPage() {
         <header className="ig-head">
           <span className="label">Settings</span>
           <h1>Integrations</h1>
-          <p className="muted">Connect the services TrustiHost works with. Airbnb is your main channel: its listings, bookings, calendar and guest messages all come in through Repull.</p>
+          <p className="muted">Connect the services TrustiHost works with. Airbnb is your main channel: its listings, bookings, calendar and guest messages all come straight into TrustiHost.</p>
         </header>
         {me.is_admin ? <Suspense><Integrations refresh={refresh} /></Suspense> : <p className="callout">Only admins can manage integrations.</p>}
       </div></main>
@@ -40,8 +40,8 @@ function Integrations({ refresh }: { refresh: () => void }) {
   ] : [];
   return (<>
     <section className="ig-sec">
-      <div className="ig-sec-h"><span className="ig-logo" aria-hidden="true">R</span><div><h2>Repull</h2><p className="muted small">Connects Airbnb, Booking.com, Vrbo and Plum Guide.</p></div></div>
-      <RepullPanel onChange={refresh} onStatus={setSt} />
+      <div className="ig-sec-h"><span className="ig-logo" aria-hidden="true">B</span><div><h2>Booking sites</h2><p className="muted small">Airbnb, Booking.com, Vrbo and Plum Guide.</p></div></div>
+      <BookingSites onChange={refresh} onStatus={setSt} />
       {on && s && (
         <div className="ig-sync">
           <h3>What&apos;s kept in step</h3>
