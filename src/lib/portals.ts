@@ -51,7 +51,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "crm", name: "Guest CRM", short: "Guest CRM", href: "/crm", live: false,
+    key: "crm", name: "Guest CRM", short: "Guest CRM", href: "/crm", live: true,
     blurb: "Every guest's stays, preferences and history in one place.",
     features: [
       "A profile for every guest, built automatically from their bookings",

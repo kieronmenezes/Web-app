@@ -2,6 +2,7 @@ import { handle, json, bad, str } from "@/lib/http";
 import { confirmRequest, newRef, newToken, quote, requestByToken, sdb, siteListing, money } from "@/lib/booking-site";
 import { liveSite } from "@/lib/site-public";
 import { hostsOf, send } from "@/lib/notifications";
+import { knownGuest } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
 
@@ -36,13 +37,17 @@ export const POST = handle(async (req: Request) => {
     (account_id, property_id, ref, token, status, check_in, check_out, guests, name, email, phone, message, total, currency, lines, ip)
     values (${site!.account_id}, ${l!.listing.id}, ${newRef()}, ${newToken()}, ${inquiry ? "inquiry" : "request"}, ${checkIn}, ${checkOut}, ${guests}, ${name}, ${email}, ${phone}, ${message},
       ${q.total}, ${q.currency}, ${s.json(q.lines as never)}, ${ip}) returning id, token, ref`;
-  const instant = !inquiry && l!.listing.instant;
+  // Someone marked "Do not rebook" in the guest list never gets an instant booking: it waits for the host to decide.
+  const known = await knownGuest(site!.account_id, email, phone).catch(() => null);
+  const instant = !inquiry && l!.listing.instant && !known?.blocked;
   if (instant) await confirmRequest(site!.account_id, (await requestByToken(r.token))!);
+  const flag = known?.blocked ? ` Marked "Do not rebook" in your guests${known.blocked_reason ? `: ${known.blocked_reason}` : ""}.`
+    : known?.stays ? ` Returning guest (${known.stays} earlier ${known.stays === 1 ? "booking" : "bookings"} with you).` : "";
   const when = `${checkIn} to ${checkOut}, ${guests} ${guests === 1 ? "guest" : "guests"}${q.total !== null ? `, ${money(q.total, q.currency)}` : ""}`;
   await send(site!.account_id, await hostsOf(site!.account_id), {
     kind: "site_booking", url: "/staff/website?tab=bookings", dedupe: `site:${r.id}`,
     title: inquiry ? `Website inquiry: ${l!.listing.name}` : instant ? `New website booking: ${l!.listing.name}` : `Booking request: ${l!.listing.name}`,
-    body: `${name}, ${when}.${inquiry ? ` "${message.slice(0, 120)}"` : instant ? " It's in your calendar." : " Accept or decline it in Booking website."}`,
+    body: `${name}, ${when}.${inquiry ? ` "${message.slice(0, 120)}"` : instant ? " It's in your calendar." : " Accept or decline it in Booking website."}${flag}`,
   }).catch(() => undefined);
   return json({ token: r.token, ref: r.ref, status: inquiry ? "inquiry" : instant ? "confirmed" : "request" }, 201);
 });

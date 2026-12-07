@@ -2699,3 +2699,54 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .ws-req-btns { display: flex; gap: 6px }
 .ws-form input:not([type]), .ws-form input[type=email] { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 12px 14px; font-size: 1rem; font-family: inherit; color: var(--ink); width: 100% }
 .ws-handle input:not([type]) { width: auto }
+
+/* ---------- Guest CRM (/crm) ---------- */
+.crm-head-btns, .crm-contact, .crm-btns { display: flex; gap: 8px; flex-wrap: wrap }
+.crm-contact { margin-top: 10px }
+.crm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0 }
+.crm-stats .ios-card { padding: 14px 16px; gap: 2px }
+.crm-stats b { font-size: 1.5rem; line-height: 1.2 }
+.crm-stats b.crm-small-b { font-size: 1rem; padding: 6px 0 }
+.crm-tools { display: flex; gap: 8px; flex-wrap: wrap }
+.crm-tools input { flex: 1 1 220px; min-width: 0 }
+.crm-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px }
+.crm-chips .ios-pill { border: 0; cursor: pointer; font: 600 .82rem var(--body); padding: 6px 12px; min-height: 32px }
+.crm-chips .ios-pill[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink) }
+.crm-row { text-decoration: none; color: inherit; align-items: center }
+.crm-row:hover { background: var(--ios-fill) }
+.crm-row .grow, .crm-stay .grow, .crm-merge-row .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 }
+.crm-av { flex: none; width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: .9rem }
+.crm-av.big { width: 64px; height: 64px; font-size: 1.3rem; align-self: flex-start }
+.crm-top { align-items: flex-start }
+.crm-tags { display: flex; flex-wrap: wrap; gap: 4px }
+.crm-tags:empty { display: none }
+.ios-pill.crm-vip { background: #f6e7bf; color: #7a5800 }
+.ios-pill.crm-bad { background: var(--red-soft); color: var(--red) }
+.crm-chev { color: var(--muted); font-size: 1.4rem }
+.crm-back { margin: 0 0 8px }
+.crm-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px }
+@media (min-width: 1000px) { .crm-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start } }
+.crm-main { display: flex; flex-direction: column; gap: 22px; min-width: 0 }
+.crm-main h2, .crm-form h2 { margin: 0 0 8px; font-size: 1.1rem }
+.crm-form h2 { margin: 0 }
+.crm-side { display: flex; flex-direction: column; gap: 14px; align-items: stretch }
+.crm-stay { flex-wrap: wrap }
+.crm-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; text-align: left }
+.crm-link.danger { color: var(--red) }
+.crm-link:disabled { opacity: .5 }
+.crm-note-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; margin-bottom: 12px }
+.crm-note-form textarea { width: 100% }
+.crm-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px }
+.crm-notes li { background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--ios-shadow); border-left: 4px solid var(--accent) }
+.crm-notes p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere }
+.crm-form .field { display: flex; flex-direction: column; gap: 6px }
+.crm-form input, .crm-form textarea { width: 100%; font-family: inherit }
+.crm-form input[type=email], .crm-form input[type=date] { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 12px 14px; font-size: 1rem; color: var(--ink) }
+.crm-addtag { display: flex; gap: 6px }
+.crm-addtag input { flex: 1; min-width: 0 }
+.crm-form .crm-chips { margin: 0 }
+.crm-merge-row { cursor: pointer }
+.crm-merge-row:hover { background: var(--ios-fill) }
+.crm-main .ios-cell .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 }
+.crm-main a.ios-cell { text-decoration: none; color: inherit }
+.crm-form input:not([type]), .crm-form input[type=text] { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 12px 14px; font-size: 1rem; color: var(--ink) }

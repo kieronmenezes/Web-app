@@ -1,5 +1,135 @@
-import ComingSoon from "@/components/ComingSoon";
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import StaffGate from "@/components/StaffGate";
+import { api } from "@/components/client";
+import { channelName, fmtMoney, initials, niceDate, type GuestRow } from "./shared";
 
 export default function Page() {
-  return <ComingSoon portal="crm" />;
+  return <StaffGate>{(me) => <main className="wrap"><div className="col ios cl"><Guests admin={me.is_admin} /></div></main>}</StaffGate>;
+}
+
+type Filter = "all" | "soon" | "returning" | "vip" | "enquired" | "blocked" | "marketing";
+type Sort = "last" | "stays" | "spent" | "name";
+
+function Guests({ admin }: { admin: boolean }) {
+  const router = useRouter();
+  const [rows, setRows] = useState<GuestRow[] | null>(null);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>("last");
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { api<{ guests: GuestRow[] }>("/api/crm").then((d) => setRows(d.guests)).catch((e) => setErr(e.message)); }, []);
+
+  const today = new Date().toLocaleDateString("en-CA");
+  const week = new Date(Date.now() + 7 * 86400000).toLocaleDateString("en-CA");
+  const soon = (g: GuestRow) => g.staying || (!!g.next && g.next <= week);
+  const shown = useMemo(() => {
+    if (!rows) return [];
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const digits = q.replace(/\D/g, "");
+    const list = rows.filter((g) => {
+      const hay = `${g.name} ${g.email} ${g.tags.join(" ")}`.toLowerCase();
+      if (words.length && !words.every((w) => hay.includes(w)) && !(digits.length >= 4 && g.phone.replace(/\D/g, "").includes(digits))) return false;
+      switch (filter) {
+        case "soon": return soon(g);
+        case "returning": return g.stays > 1;
+        case "vip": return g.tags.includes("VIP");
+        case "enquired": return g.stays === 0;
+        case "blocked": return g.blocked;
+        case "marketing": return g.marketing && !g.blocked;
+        default: return true;
+      }
+    });
+    const key = (g: GuestRow) => g.next ?? g.last ?? g.created_at.slice(0, 10);
+    return list.sort((a, b) =>
+      sort === "name" ? a.name.localeCompare(b.name)
+      : sort === "stays" ? b.stays - a.stays || b.nights - a.nights
+      : sort === "spent" ? b.spent - a.spent
+      : Number(soon(b)) - Number(soon(a)) || key(b).localeCompare(key(a)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, q, filter, sort]);
+
+  if (!rows) return err ? <p className="callout">{err}</p> : <p className="muted">Loading your guests…</p>;
+  const stayed = rows.filter((g) => g.stays > 0);
+  const returning = stayed.filter((g) => g.stays > 1).length;
+  const cur = stayed[0]?.currency ?? "GBP";
+  const revenue = stayed.filter((g) => g.currency === cur).reduce((a, g) => a + g.spent, 0);
+  const filters: [Filter, string][] = [["all", "All"], ["soon", "Here or arriving"], ["returning", "Returning"], ["vip", "VIP"], ["enquired", "Asked, not stayed"], ["marketing", "Happy to hear from us"], ["blocked", "Do not rebook"]];
+
+  return (<>
+    <div className="cl-head">
+      <div className="grow"><span className="label">Guests</span><h1>Guest CRM</h1>
+        <p className="muted">Everyone who has stayed with you or asked about a stay, gathered from your bookings, booking website and messages. Add notes, tags and preferences so every stay feels personal.</p></div>
+      <div className="crm-head-btns">
+        <button className="ios-btn" onClick={() => setAdding(true)}>Add guest</button>
+        {admin && <a className="ios-btn ghost" href="/api/crm/export" download>Download list</a>}
+      </div>
+    </div>
+
+    <div className="crm-stats">
+      <div className="ios-card"><span className="muted small">Guests</span><b>{stayed.length}</b><span className="muted small">{rows.length - stayed.length ? `+ ${rows.length - stayed.length} who asked` : "have stayed"}</span></div>
+      <div className="ios-card"><span className="muted small">Come back</span><b>{stayed.length ? Math.round((returning / stayed.length) * 100) : 0}%</b><span className="muted small">{returning} returning {returning === 1 ? "guest" : "guests"}</span></div>
+      <div className="ios-card"><span className="muted small">Here or arriving</span><b>{rows.filter(soon).length}</b><span className="muted small">in the next 7 days</span></div>
+      <div className="ios-card"><span className="muted small">Bookings value</span><b>{fmtMoney(revenue, cur)}</b><span className="muted small">where the price is known</span></div>
+    </div>
+
+    {adding && <AddGuest onDone={(id) => id ? router.push(`/crm/${id}`) : setAdding(false)} />}
+
+    <div className="crm-tools">
+      <input type="search" placeholder="Search name, email, phone or tag" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search guests" />
+      <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort guests">
+        <option value="last">Most recent</option><option value="stays">Most stays</option><option value="spent">Most spent</option><option value="name">Name A–Z</option>
+      </select>
+    </div>
+    <div className="crm-chips" role="group" aria-label="Show">
+      {filters.map(([k, l]) => <button key={k} className="ios-pill" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+    </div>
+
+    {!rows.length ? <div className="ios-card"><p className="muted">No guests yet. When bookings with guest names come in from your connected channels or your booking website, guests appear here by themselves. You can also add someone by hand.</p></div>
+    : !shown.length ? <p className="muted">No guests match.</p>
+    : <div className="ios-group">
+      {shown.map((g) => (
+        <Link key={g.id} href={`/crm/${g.id}`} className="ios-cell crm-row">
+          <span className="crm-av" aria-hidden="true">{initials(g.name)}</span>
+          <span className="grow">
+            <b>{g.name}</b>
+            <span className="crm-tags">
+              {g.staying && <span className="ios-pill inv-pill paid">Staying now</span>}
+              {!g.staying && g.next && g.next >= today && <span className="ios-pill inv-pill sent">Arrives {niceDate(g.next)}</span>}
+              {g.blocked && <span className="ios-pill crm-bad">Do not rebook</span>}
+              {g.stays > 1 && !g.tags.includes("Returning") && <span className="ios-pill">Returning</span>}
+              {g.tags.map((t) => <span key={t} className={`ios-pill${t === "VIP" ? " crm-vip" : ""}`}>{t}</span>)}
+            </span>
+            <span className="muted small">
+              {g.stays ? `${g.stays} ${g.stays === 1 ? "stay" : "stays"} · ${g.nights} ${g.nights === 1 ? "night" : "nights"}${g.spent ? ` · ${fmtMoney(g.spent, g.currency)}` : ""}` : g.enquired ? "Asked about a stay" : "No stays yet"}
+              {g.last && ` · last stay ${niceDate(g.last)}`}
+              {g.channels.length > 0 && ` · ${g.channels.map(channelName).join(", ")}`}
+            </span>
+          </span>
+          <span className="crm-chev" aria-hidden="true">›</span>
+        </Link>
+      ))}
+    </div>}
+    <p className="muted small">Guests are matched across bookings by email, then phone number, then exact name. If two people were joined by mistake, open the guest and use “Not this guest” on the stay. If one person appears twice, open one and use “Merge”.</p>
+  </>);
+}
+
+function AddGuest({ onDone }: { onDone: (id: string | null) => void }) {
+  const [f, setF] = useState({ name: "", email: "", phone: "" });
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr("");
+    try { const r = await api<{ id: string }>("/api/crm", { method: "POST", body: f }); onDone(r.id); } catch (x) { setErr((x as Error).message); setBusy(false); }
+  }
+  return (<form className="ios-card crm-form" onSubmit={save}>
+    <h2>Add a guest</h2>
+    <label className="field"><span className="label">Name</span><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
+    <label className="field"><span className="label">Email</span><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+    <label className="field"><span className="label">Phone</span><input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+    {err && <p className="callout">{err}</p>}
+    <div className="crm-btns"><button className="ios-btn" disabled={busy}>Add guest</button><button type="button" className="ios-btn ghost" onClick={() => onDone(null)}>Cancel</button></div>
+  </form>);
 }
