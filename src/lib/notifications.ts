@@ -29,10 +29,11 @@ export const KINDS = {
   invoice_paid: { label: "Your invoice is marked as paid", side: "cleaner", text: true },
 } as const;
 export type Kind = keyof typeof KINDS;
-export type Channel = "app" | "browser" | "text";
+export type Channel = "app" | "browser" | "text" | "always";
+/** `text`: text me if the app/browser alert didn't reach me. `always` (with text): text me every time, even when it did. */
 export type Prefs = Record<Kind, Record<Channel, boolean>>;
 /** Messages only get one text until the person catches up, so a chatty conversation doesn't flood their phone. */
-const ONE_TEXT_UNTIL_READ: Kind[] = ["crew_message", "host_message", "whatsapp_message"];
+const ONE_TEXT_UNTIL_READ: Kind[] = ["crew_message", "host_message", "whatsapp_message", "guest_message"];
 
 const SCHEMA = `
 create table if not exists notifications (
@@ -71,7 +72,7 @@ export async function ndb() {
 
 export function defaultPrefs(): Prefs {
   const out = {} as Prefs;
-  for (const k of Object.keys(KINDS) as Kind[]) out[k] = { app: true, browser: true, text: KINDS[k].text };
+  for (const k of Object.keys(KINDS) as Kind[]) out[k] = { app: true, browser: true, text: KINDS[k].text, always: false };
   return out;
 }
 export async function prefsOf(staffId: string): Promise<Prefs> {
@@ -85,7 +86,7 @@ export async function savePrefs(staffIds: string[], prefs: Partial<Prefs>) {
   const clean: Partial<Prefs> = {};
   for (const k of Object.keys(KINDS) as Kind[]) {
     const v = prefs[k];
-    if (v && typeof v === "object") clean[k] = { app: v.app !== false, browser: v.browser !== false, text: v.text === true };
+    if (v && typeof v === "object") clean[k] = { app: v.app !== false, browser: v.browser !== false, text: v.text === true, always: v.text === true && v.always === true };
   }
   const s = await ndb();
   for (const id of staffIds) await s`insert into notify_prefs (staff_id, data) values (${id}, ${s.json(clean)})
@@ -167,7 +168,8 @@ export async function send(accountId: string, staffIds: string[], n: Note, opts:
       let reached = 0;
       if (prefs.app) reached += await pushToApp([p.id], { title: n.title, body: n.body, url: n.url, badge }).catch(() => 0);
       if (prefs.browser) reached += await pushToBrowsers([p.id], { title: n.title, body: n.body.slice(0, 180), url: n.url, tag: n.dedupe ?? row.id, badge }).catch(() => 0);
-      if (reached || !prefs.text || !twilioReady()) continue;
+      // Texts are a backup when nothing else reached them, or every time if they chose "Always".
+      if (!prefs.text || !twilioReady() || (reached && !prefs.always)) continue;
       const phone = e164(p.phone);
       if (!phone) continue;
       if (ONE_TEXT_UNTIL_READ.includes(n.kind)) {

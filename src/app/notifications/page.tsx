@@ -8,7 +8,7 @@ import { isNativeApp } from "@/components/app-mode";
 import PushPrompt, { IPhoneSteps } from "@/components/PushPrompt";
 
 type Item = { id: string; kind: string; title: string; body: string; url: string; read: boolean; at: string; host: string | null };
-type Pref = { key: string; label: string; app: boolean; browser: boolean; text: boolean };
+type Pref = { key: string; label: string; app: boolean; browser: boolean; text: boolean; always: boolean };
 
 const ICON: Record<string, string> = { guest_message: "✉️", guest_review: "⭐", channel_booking: "📅", site_booking: "🌐", whatsapp_message: "🟢", crew_message: "💬", host_message: "💬", clean_needed: "🧹", clean_update: "🧹", clean_done: "✅", daily_summary: "☀️" };
 const when = (t: string) => {
@@ -99,16 +99,18 @@ function Settings({ me }: { me: Me }) {
     api<{ kinds: Pref[]; hasPhone: boolean }>("/api/notifications/prefs").then((r) => { setPrefs(r.kinds); setHasPhone(r.hasPhone); }).catch(() => {});
     browserPushState().then(setSt);
   }, []);
-  async function flip(k: string, ch: "app" | "browser" | "text", v: boolean) {
-    setPrefs((p) => p?.map((x) => (x.key === k ? { ...x, [ch]: v } : x)) ?? null);
+  async function change(k: string, patch: Partial<Pref>) {
+    setPrefs((p) => p?.map((x) => (x.key === k ? { ...x, ...patch } : x)) ?? null);
     setSaved("");
-    try { await api("/api/notifications/prefs", { method: "PUT", body: { [k]: { [ch]: v } } }); setSaved("Saved."); } catch (e) { setSaved((e as Error).message); }
+    try { await api("/api/notifications/prefs", { method: "PUT", body: { [k]: patch } }); setSaved("Saved."); } catch (e) { setSaved((e as Error).message); }
   }
+  const flip = (k: string, ch: "app" | "browser", v: boolean) => change(k, { [ch]: v });
+  const textMode = (p: Pref) => (!p.text ? "off" : p.always ? "always" : "missed");
   if (!prefs) return null;
   return (
     <section className="ios-card nt-set" id="settings">
       <h3>How you&apos;re notified</h3>
-      <p className="muted small">We send each alert to the TrustiHost phone app and to any computer you&apos;ve turned pop-ups on for. If neither reaches you, we send a text instead{me.cleaning_only ? "" : ", only when you allow it"}.</p>
+      <p className="muted small">We send each alert to the TrustiHost phone app and to any computer you&apos;ve turned pop-ups on for. For texts, choose <b>If missed</b> to get a text only when neither of those reaches you, or <b>Always</b> to get a text every time as well.</p>
       <div className="nt-device">
         <b>This device</b>
         {native ? <span className="small">Phone notifications are handled by the TrustiHost app. Check they&apos;re allowed in your iPhone&apos;s Settings → Notifications → TrustiHost Cleaning.</span>
@@ -119,13 +121,17 @@ function Settings({ me }: { me: Me }) {
           : st === "off" ? <span className="small">Pop-up alerts are off. <button className="ios-btn" onClick={async () => setSt(await enableBrowserPush().catch(() => "off" as const))}>Turn on</button></span> : null}
       </div>
       <div className="nt-table" role="table" aria-label="Notification choices">
-        <div className="nt-row nt-th" role="row"><span role="columnheader">Tell me when…</span><span role="columnheader">Phone app</span><span role="columnheader">Browser</span><span role="columnheader">Text</span></div>
+        <div className="nt-row nt-th" role="row"><span role="columnheader">Tell me when…</span><span role="columnheader">Phone app</span><span role="columnheader">Browser</span><span role="columnheader">Text me</span></div>
         {prefs.map((p) => (
           <div key={p.key} className="nt-row" role="row">
             <span role="cell">{p.label}</span>
-            {(["app", "browser", "text"] as const).map((ch) => (
+            {(["app", "browser"] as const).map((ch) => (
               <span role="cell" key={ch}><label className="nt-tog"><input type="checkbox" checked={p[ch]} onChange={(e) => flip(p.key, ch, e.target.checked)} aria-label={`${p.label}: ${ch === "app" ? "phone app" : ch}`} /><span aria-hidden="true" /></label></span>
             ))}
+            <span role="cell"><select className={`nt-text ${textMode(p)}`} value={textMode(p)} aria-label={`${p.label}: text me`}
+              onChange={(e) => change(p.key, e.target.value === "off" ? { text: false, always: false } : { text: true, always: e.target.value === "always" })}>
+              <option value="off">Off</option><option value="missed">If missed</option><option value="always">Always</option>
+            </select></span>
           </div>
         ))}
       </div>

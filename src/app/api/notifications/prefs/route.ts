@@ -5,7 +5,7 @@ import { isHostSide } from "@/lib/crew-messages";
 
 export const dynamic = "force-dynamic";
 
-/** Which notifications this person gets, and how (phone app, browser, text). */
+/** Which notifications this person gets, and how (phone app, browser, text: off / if missed / always). */
 export const GET = handle(async () => {
   const me = await requireStaff(false, { cleaning: true, maintenance: true, allowInactive: true });
   const prefs = await prefsOf(me.id);

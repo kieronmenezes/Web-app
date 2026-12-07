@@ -2870,3 +2870,10 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .nt-old { opacity: .75 }
 .nt-old .nt-top b { font-weight: 600 }
 .nt-note { padding: 8px 16px; margin: 0; border-top: 1px solid var(--ios-sep) }
+
+/* Notifications: "Text me" Off / If missed / Always */
+.nt-row { grid-template-columns: 1fr 64px 64px 116px }
+.ios select.nt-text { border: 0; border-radius: 10px; padding: 6px 22px 6px 10px; font: 600 .82rem var(--ios-font); background: var(--ios-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 8px center; color: var(--ink); width: 112px; cursor: pointer; -webkit-appearance: none; appearance: none }
+.ios select.nt-text.missed { background-color: #e6f1fb; color: #1a5fd6 }
+.ios select.nt-text.always { background-color: #dff4e5; color: #1d7a3c }
+@media (max-width: 520px) { .nt-row { grid-template-columns: 1fr 50px 50px 100px; font-size: .86rem } .ios select.nt-text { width: 98px } }
