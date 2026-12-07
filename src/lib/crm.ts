@@ -97,8 +97,8 @@ export async function syncGuests(accountId: string) {
   const props = (await propsOf(accountId)).map((p) => p.id);
   if (!props.length) return 0;
   const linked = new Set((await t<{ booking_id: string }[]>`select s.booking_id from guest_stays s join guests g on g.id = s.guest_id where g.account_id = ${accountId}`).map((r) => r.booking_id));
-  const books = (await c<{ id: string; source: string; external_id: string; guest_name: string | null }[]>`
-    select id, source, external_id, guest_name from bookings where property_id = any(${props}) and kind = 'booking' and guest_name is not null and guest_name <> ''`)
+  const books = (await c<{ id: string; source: string; external_id: string; guest_name: string | null; guest_email: string | null; guest_phone: string | null }[]>`
+    select id, source, external_id, guest_name, guest_email, guest_phone from bookings where property_id = any(${props}) and kind = 'booking' and guest_name is not null and guest_name <> ''`)
     .filter((b) => !linked.has(b.id) && !PLACEHOLDER.test(b.guest_name!.trim()));
   // Contact details: website bookings carry them, and the Hostaway inbox knows them for Hostaway reservations.
   const s = await sdb();
@@ -113,7 +113,7 @@ export async function syncGuests(accountId: string) {
   for (const b of books) {
     const w = b.external_id.startsWith("site:") ? site.get(b.external_id.slice(5)) : undefined;
     const i = b.source === "hostaway" ? inbox.get(b.external_id) : undefined;
-    await attach(t, accountId, { name: b.guest_name!.trim(), email: cleanEmail(w?.email ?? i?.email), phone: cleanPhone(w?.phone ?? i?.phone), bookingId: b.id, requestId: w ? b.external_id.slice(5) : undefined });
+    await attach(t, accountId, { name: b.guest_name!.trim(), email: cleanEmail(w?.email ?? i?.email ?? b.guest_email), phone: cleanPhone(w?.phone ?? i?.phone ?? b.guest_phone), bookingId: b.id, requestId: w ? b.external_id.slice(5) : undefined });
     added++;
   }
   // Website inquiries and requests that didn't become bookings are guests too (people you can follow up).
@@ -150,6 +150,8 @@ async function staysFor(accountId: string, t: Sql, guestIds?: string[]) {
     const b = byBooking.get(l.booking_id);
     if (!b || !names.has(b.property_id)) continue; // cancelled, or another account's
     const list = out.get(l.guest_id) ?? [];
+    // The same stay can arrive from two sources (e.g. Hostaway and Repull): count it once.
+    if (list.some((x) => x.property_id === b.property_id && x.check_in === b.check_in && x.check_out === b.check_out)) continue;
     list.push({ booking_id: b.id, property_id: b.property_id, property: names.get(b.property_id)!, channel: b.channel, check_in: b.check_in, check_out: b.check_out, guests: b.guests, total: b.total === null ? null : Number(b.total), currency: b.currency });
     out.set(l.guest_id, list);
   }

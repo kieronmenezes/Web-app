@@ -38,7 +38,7 @@ export const GET = handle(async (req: Request) => {
   const properties = await Promise.all(props.map(async (p) => {
     const token = await feedToken(p.id);
     return {
-      id: p.id, name: p.name, city: p.city, active: p.active, fromHostaway: !!p.hostaway_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
+      id: p.id, name: p.name, city: p.city, active: p.active, fromHostaway: !!p.hostaway_id, fromRepull: !!p.repull_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
       exportLinks: PLATFORMS.map((pl) => ({ channel: pl.key, url: `${origin}/api/ical/${token}/${pl.key}.ics` })),
       feeds: feeds.filter((f) => f.property_id === p.id).map((f) => ({ ...f, url: f.url.replace(/([?&](?:t|s|token|key)=)[^&]+/gi, "$1…") })),
     };

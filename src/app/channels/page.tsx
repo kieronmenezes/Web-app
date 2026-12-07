@@ -7,9 +7,10 @@ import StaffGate, { type Me } from "@/components/StaffGate";
 import { Ic } from "@/components/AppShell";
 import { api, ago } from "@/components/client";
 import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
+import RepullPanel from "./RepullPanel";
 
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
-type Prop = { id: string; name: string; city: string; active: boolean; fromHostaway: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
+type Prop = { id: string; name: string; city: string; active: boolean; fromHostaway: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
 type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean };
 type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; upcoming: number; conflicts: number; failing: number }; hostaway: boolean };
 
@@ -21,8 +22,8 @@ const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z")
 const diff = (a: string, b: string) => Math.round((new Date(b + "T00:00:00Z").getTime() - new Date(a + "T00:00:00Z").getTime()) / 86400000);
 const nice = (s: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
 const colorOf = (b: { channel: string }) => b.channel === "direct" ? "#2b8a72" : PLATFORMS.find((p) => p.key === b.channel)?.color ?? SOURCE_COLORS[b.channel] ?? "#7a6a9b";
-const channelName = (k: string) => PLATFORMS.find((p) => p.key === k)?.name ?? (k === "direct" ? "Direct" : k === "hostaway" ? "Hostaway" : k);
-const LETTER: Record<string, string> = { airbnb: "A", booking: "B", vrbo: "V", expedia: "E", google: "G", direct: "D", hostaway: "H" };
+const channelName = (k: string) => PLATFORMS.find((p) => p.key === k)?.name ?? ({ direct: "Direct", hostaway: "Hostaway", plumguide: "Plum Guide" } as Record<string, string>)[k] ?? k;
+const LETTER: Record<string, string> = { airbnb: "A", booking: "B", vrbo: "V", expedia: "E", google: "G", direct: "D", hostaway: "H", plumguide: "P" };
 const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
 const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
@@ -87,7 +88,8 @@ function ChannelManager({ me }: { me: Me }) {
     {err && <p className="callout">{err}</p>}
 
     {data.properties.length === 0 ? (
-      <div className="empty">No listings yet. Add them, or sync them from Hostaway, on the <Link href="/staff/properties">Listings page</Link>, then link each one to its booking sites here.</div>
+      <><div className="empty">No listings yet. Link your Airbnb, Booking.com or Vrbo account below to bring them in, or add them on the <Link href="/staff/properties">Listings page</Link>.</div>
+      {me.is_admin && <div className="mc-conn"><RepullPanel onChange={load} /></div>}</>
     ) : view === "calendar" ? (
       <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
     ) : (
@@ -238,7 +240,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
       <dl className="facts">
         <dt>Listing</dt><dd>{prop?.name}</dd>
-        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "hostaway" ? " (via Hostaway)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
+        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "hostaway" ? " (via Hostaway)" : b.source === "repull" ? " (via Repull)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
         <dt>Check-in</dt><dd>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</dd>
         <dt>Check-out</dt><dd>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {nights} night{nights === 1 ? "" : "s"}</dd>
         {b.guests ? <><dt>Guests</dt><dd>{b.guests}</dd></> : null}
@@ -246,7 +248,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
           : b.total ? <><dt>{b.source === "manual" ? "Amount paid" : "Total"}</dt><dd>{money(b.total, b.currency)}</dd></> : null}
         {b.note ? <><dt>Notes</dt><dd style={{ whiteSpace: "pre-wrap" }}>{b.note.slice(0, 300)}</dd></> : null}
       </dl>
-      {b.source === "ical" && <p className="muted small">Booking sites only share dates through calendar links, so guest names and prices aren&apos;t available here. Connect Hostaway to see them.</p>}
+      {b.source === "ical" && <p className="muted small">Booking sites only share dates through calendar links, so guest names and prices aren&apos;t available here. Link the booking site under Site links (Repull) or connect Hostaway to see them.</p>}
       {err && <p className="callout">{err}</p>}
       {b.source === "manual" && b.kind === "booking" && <button className="btn small primary" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>{b.total || b.monthly ? "Edit booking" : "Add amount paid"}</button>}
       {b.source === "manual" && <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={async () => {
@@ -293,7 +295,9 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   useEffect(() => { const h = window.location.hash.slice(1); if (h) document.getElementById(h)?.scrollIntoView({ block: "start" }); }, []);
   return (
     <div className="list mc-conn" style={{ gap: 12 }}>
-      <p className="muted small">Each platform needs two links swapped: paste the platform&apos;s calendar link here so TrustiHost sees its bookings, and paste the TrustiHost link into the platform so it blocks dates booked elsewhere.</p>
+      {me.is_admin && <RepullPanel onChange={reload} />}
+      <h3 className="mc-conn-h">Calendar links</h3>
+      <p className="muted small">For sites not linked above. Each platform needs two links swapped: paste the platform&apos;s calendar link here so TrustiHost sees its bookings, and paste the TrustiHost link into the platform so it blocks dates booked elsewhere.</p>
       {data.properties.map((p) => <PropertyConnections key={p.id} p={p} me={me} reload={reload} />)}
     </div>
   );
@@ -307,7 +311,7 @@ function PropertyConnections({ p, me, reload }: { p: Prop; me: Me; reload: () =>
   const act = async (id: string, fn: () => Promise<unknown>) => { setBusy(id); setErr(""); try { await fn(); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } };
   return (
     <section className="panel" id={`p-${p.id}`}>
-      <div className="row"><div className="grow"><h3>{p.name}</h3><p className="muted small">{p.city}{p.fromHostaway ? " · from Hostaway" : ""}{p.active ? "" : " · hidden from guests"}</p></div>
+      <div className="row"><div className="grow"><h3>{p.name}</h3><p className="muted small">{p.city}{p.fromHostaway ? " · from Hostaway" : ""}{p.fromRepull ? " · linked through Repull" : ""}{p.active ? "" : " · hidden from guests"}</p></div>
         {me.is_admin && <button className="btn small primary" onClick={() => setAdding(!adding)}>{adding ? "Close" : "+ Connect a platform"}</button>}</div>
       {p.feeds.length === 0 && !adding && <p className="muted small">No platforms connected yet.</p>}
       {p.feeds.map((f) => (

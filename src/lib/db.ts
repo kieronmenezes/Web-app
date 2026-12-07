@@ -268,6 +268,15 @@ alter table accounts add column if not exists wa_number text;
 alter table accounts add column if not exists wa_last_hook_at timestamptz;  -- last time Twilio contacted TrustiHost
 alter table accounts add column if not exists wa_last_hook text;            -- ok | signature | wrong_account
 create unique index if not exists accounts_wa_number_idx on accounts(wa_number) where wa_number is not null;
+-- Each host's own Repull connection (Airbnb, Booking.com, Vrbo and more). The API key is stored encrypted.
+alter table accounts add column if not exists repull_api_key_enc text;
+alter table accounts add column if not exists repull_hook_token text;     -- secret part of the host's private update link
+alter table accounts add column if not exists repull_webhook_id text;
+alter table accounts add column if not exists repull_synced_at timestamptz;
+alter table accounts add column if not exists repull_error text;
+create unique index if not exists accounts_repull_hook_idx on accounts(repull_hook_token) where repull_hook_token is not null;
+alter table properties add column if not exists repull_id text;
+create unique index if not exists properties_account_repull_idx on properties(account_id, repull_id);
 
 -- Short stay code guests can type instead of scanning the QR code (e.g. K7PM).
 create or replace function th_code() returns text language sql volatile as $f$

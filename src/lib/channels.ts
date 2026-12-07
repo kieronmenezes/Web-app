@@ -32,7 +32,7 @@ create table if not exists bookings (
   id uuid primary key default gen_random_uuid(),
   property_id uuid not null,
   channel text not null,               -- airbnb | booking | vrbo | expedia | google | other | direct | hostaway channel name
-  source text not null,                -- ical | hostaway | manual
+  source text not null,                -- ical | hostaway | repull | manual
   feed_id uuid references calendar_feeds(id) on delete cascade,
   external_id text not null,
   check_in date not null,
@@ -50,6 +50,9 @@ create table if not exists bookings (
 create index if not exists bookings_property_dates_idx on bookings(property_id, check_in, check_out);
 -- Long stays paid by the month: the monthly rent. The guest pays it on check-in and the same day each month (see lib/instalments).
 alter table bookings add column if not exists monthly numeric(12,2);
+-- Guest contact details when the booking source shares them (Repull).
+alter table bookings add column if not exists guest_email text;
+alter table bookings add column if not exists guest_phone text;
 -- Dates TrustiHost has sent to each platform, so they're recognised (not re-imported as new bookings) when the platform sends them back.
 create table if not exists export_log (
   property_id uuid not null,
@@ -73,8 +76,8 @@ export async function channelDb(accountId: string): Promise<Sql> {
 
 export async function accountProperties(accountId: string) {
   const s = await db();
-  return s<{ id: string; name: string; city: string; active: boolean; hostaway_id: string | null; feed_token: string | null }[]>`
-    select id, name, city, active, hostaway_id, feed_token from properties where account_id = ${accountId} order by name`;
+  return s<{ id: string; name: string; city: string; active: boolean; hostaway_id: string | null; repull_id: string | null; feed_token: string | null }[]>`
+    select id, name, city, active, hostaway_id, repull_id, feed_token from properties where account_id = ${accountId} order by name`;
 }
 
 /** The secret token in a property's export links, created on first use. */
@@ -201,7 +204,7 @@ export async function syncAccountFeeds(accountId: string, olderThanMinutes = 25,
 
 /** The same stay seen twice (e.g. from Airbnb's calendar link and from Hostaway) is shown once, keeping the fuller record. */
 export function dedupe<T extends { property_id: string; channel: string; check_in: string; check_out: string; source: string }>(rows: T[]): T[] {
-  const rank = (r: T) => (r.source === "hostaway" ? 0 : r.source === "manual" ? 1 : 2);
+  const rank = (r: T) => (r.source === "hostaway" || r.source === "repull" ? 0 : r.source === "manual" ? 1 : 2);
   const seen = new Map<string, T>();
   for (const r of [...rows].sort((a, b) => rank(a) - rank(b))) {
     const k = `${r.property_id}|${r.channel}|${r.check_in}|${r.check_out}`;

@@ -72,7 +72,7 @@ type Listing = {
 };
 
 /** Hostaway amenity names → TrustiHost's amenity list. Anything unmatched goes in "Anything else". */
-const AMENITIES: [RegExp, string][] = [
+export const AMENITIES: [RegExp, string][] = [
   [/wi-?fi|wireless|internet/i, "Wi-Fi"], [/workspace|laptop/i, "Dedicated workspace"], [/netflix|streaming|amazon prime|disney/i, "Streaming apps"], [/\btv\b|television/i, "TV"],
   [/^kitchen|kitchenette/i, "Kitchen"], [/oven/i, "Oven"], [/stove|hob|cooktop/i, "Hob"], [/microwave/i, "Microwave"], [/dishwasher/i, "Dishwasher"],
   [/refrigerator|fridge/i, "Fridge"], [/freezer/i, "Freezer"], [/coffee|espresso|nespresso/i, "Coffee machine"], [/kettle/i, "Kettle"], [/toaster/i, "Toaster"],

@@ -30,6 +30,7 @@ export type Account = {
   subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
   plan_tier: string | null; price_pence: number | null; billing_interval: string;
   wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null; wa_last_hook_at: Date | null; wa_last_hook: string | null;
+  repull_api_key_enc: string | null; repull_hook_token: string | null; repull_webhook_id: string | null; repull_synced_at: Date | null; repull_error: string | null;
 };
 
 let client: Stripe | null = null;

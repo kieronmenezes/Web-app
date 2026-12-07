@@ -2750,3 +2750,16 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .crm-main .ios-cell .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 }
 .crm-main a.ios-cell { text-decoration: none; color: inherit }
 .crm-form input:not([type]), .crm-form input[type=text] { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 12px 14px; font-size: 1rem; color: var(--ink) }
+
+/* ---------- Repull (link booking sites) in the Channel Manager ---------- */
+.rp { border: 2px solid var(--accent-soft) }
+.rp-key { display: flex; flex-direction: column; gap: 10px; align-items: flex-start }
+.rp-key .field { width: 100%; max-width: 460px }
+.rp-key input { width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit }
+.rp-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px }
+.rp-btns { display: flex; gap: 8px; flex-wrap: wrap }
+.rp-av { width: 28px; height: 28px; border-radius: 999px; flex: none; object-fit: cover; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: .85rem }
+.mc-conn-h { margin: 10px 0 0 }
+.rp > .row { flex-wrap: wrap; align-items: flex-start }
+.rp > .row .grow { min-width: 220px }
+.rp > .linkish { align-self: flex-start }
