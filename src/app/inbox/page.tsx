@@ -8,7 +8,7 @@ import { api, ago, poll } from "@/components/client";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
 type List = { threads: Thread[]; unread: number; sync: { at: string | null; error: string | null; running: boolean } };
-type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string }[] };
+type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[] };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
     check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean };
@@ -20,6 +20,13 @@ const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], bo
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
 const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
+/** What kind of conversation this is, from the booking behind it. */
+const STATUS: Record<string, [string, string]> = {
+  inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#2b8a72"],
+  cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"],
+};
+const status = (k: string | null) => (k ? STATUS[k] ?? [k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), "#718096"] : null);
+const isImage = (a: { url: string; type?: string }) => (a.type ?? "").startsWith("image") || /\.(jpe?g|png|gif|webp|heic)(\?|$)/i.test(a.url);
 const today = () => new Date().toISOString().slice(0, 10);
 function stay(t: { check_in: string | null; check_out: string | null }) {
   if (!t.check_in || !t.check_out) return null;
@@ -101,7 +108,7 @@ function Inbox({ meName }: { meName: string }) {
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
                     <span className="ib-l2">{r.property ?? "Listing not matched"}{st ? ` · ${st.dates}` : ""}</span>
                     <span className="ib-l3">{r.last_incoming === false ? "You: " : ""}{r.last_preview ?? ""}</span>
-                    <span className="ib-l4"><span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{st?.now && <span className="ios-pill st-fixed">{st.label}</span>}</span>
+                    <span className="ib-l4"><span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: k[1] }}>{k[0]}</span>; })()}</span>
                   </span>
                   {r.unread && <span className="ib-dot" aria-label="Unread" />}
                 </button>
@@ -172,7 +179,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
         <Avatar name={t.guest_name} pic={t.guest_picture} />
         <div className="grow" style={{ minWidth: 0 }}>
           <h2>{t.guest_name}</h2>
-          <span className="muted small">{d.property?.name ?? "Listing not matched"} · <span style={{ color: cc, fontWeight: 600 }}>{cn}</span>{st ? ` · ${st.label}` : ""}</span>
+          <span className="muted small">{d.property?.name ?? "Listing not matched"} · <span style={{ color: cc, fontWeight: 600 }}>{cn}</span>{t.reservation_status && t.reservation_status !== "confirmed" ? <> · <b style={{ color: status(t.reservation_status)![1] }}>{status(t.reservation_status)![0]}</b></> : st ? ` · ${st.label}` : ""}</span>
         </div>
         <button className="ib-info-btn" aria-pressed={info} onClick={() => setInfo(!info)}>Details</button>
       </header>
@@ -190,7 +197,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
                   <div className={`bub ${m.incoming ? "them" : "me"}`}>
                     {!m.incoming && m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === meName ? "You" : m.sender}</div>}
                     {m.body}
-                    {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, i) => /\.(jpe?g|png|gif|webp)(\?|$)/i.test(a.url)
+                    {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, i) => isImage(a)
                       ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${i + 1}`} referrerPolicy="no-referrer" /></a>
                       : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
                     <time>{time}{m.comm_type && m.comm_type !== "channel" ? ` · ${m.comm_type}` : ""}</time>
@@ -218,7 +225,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {d.property && <div className="ios-cell"><span className="k">Listing</span><span className="v">{d.property.name}{d.property.city ? `, ${d.property.city}` : ""}</span></div>}
             {st && <div className="ios-cell"><span className="k">Stay</span><span className="v">{st.dates} <span className="muted small">({st.label.toLowerCase()})</span></span></div>}
             {t.guests ? <div className="ios-cell"><span className="k">Guests</span><span className="v">{t.guests}</span></div> : null}
-            {t.reservation_status && <div className="ios-cell"><span className="k">Status</span><span className="v" style={{ textTransform: "capitalize" }}>{t.reservation_status.replace(/_/g, " ")}</span></div>}
+            {t.reservation_status && <div className="ios-cell"><span className="k">Type</span><span className="v" style={{ color: status(t.reservation_status)![1], fontWeight: 700 }}>{status(t.reservation_status)![0]}</span></div>}
             {t.reservation_ref && <div className="ios-cell"><span className="k">Booking ref</span><span className="v mono">#{t.reservation_ref}</span></div>}
             {t.guest_phone && <div className="ios-cell"><span className="k">Phone</span><a className="v" href={`tel:${t.guest_phone}`}>{t.guest_phone}</a></div>}
             {t.guest_email && <div className="ios-cell"><span className="k">Email</span><span className="v small">{t.guest_email}</span></div>}

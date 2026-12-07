@@ -2,7 +2,7 @@ import { HttpError } from "./errors";
 import { channelDb, accountProperties } from "./channels";
 import { getAccount, type Account } from "./billing";
 import { randomUUID } from "node:crypto";
-import { repull, repullChannel, repullConfigured, repullCred } from "./repull";
+import { repull, repullChannel, repullConfigured, repullCred, type Cred } from "./repull";
 import { hostsOf, send } from "./notifications";
 
 /**
@@ -37,6 +37,7 @@ create table if not exists inbox_threads (
   created_at timestamptz not null default now(),
   unique (source, external_id)
 );
+alter table inbox_threads add column if not exists detail_v int not null default 0;
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -61,6 +62,8 @@ create table if not exists inbox_sync (
 
 type Sql = Awaited<ReturnType<typeof channelDb>>;
 const ready = new WeakMap<object, Promise<void>>();
+const DETAIL_V = 2;
+
 export async function inboxDb(accountId: string): Promise<Sql> {
   const t = await channelDb(accountId);
   if (!ready.has(t)) ready.set(t, t.unsafe(INBOX_SCHEMA).then(() => undefined).catch((e) => { ready.delete(t); throw e; }));
@@ -85,7 +88,19 @@ type Page<T> = { data?: T[]; pagination?: { nextCursor?: string | null; hasMore?
 type Conversation = { id: string | number; platform?: string | null; listingId?: string | number | null; reservationId?: string | number | null; subject?: string | null;
   lastMessageAt?: string | null; lastMessagePreview?: string | null; unreadCount?: number };
 type Message = { id: string | number; direction?: "inbound" | "outbound"; status?: string | null; statusReason?: string | null; senderType?: string | null; senderName?: string | null;
-  channel?: string | null; body?: string | null; attachments?: { url?: string | null; imageUrl?: string | null; contentType?: string | null; filename?: string | null }[]; isAutomated?: boolean; sentAt?: string | null };
+  senderAvatar?: string | null; channel?: string | null; body?: string | null; isAutomated?: boolean; sentAt?: string | null;
+  attachments?: { url?: string | null; imageUrl?: string | null; type?: string | null; contentType?: string | null; filename?: string | null }[] };
+/** A booking's state from Repull, for conversations whose booking isn't in the calendar (requests, cancelled ones). */
+type Resv = { status?: string | null; statusDetail?: string | null; checkIn?: string | null; checkOut?: string | null; guestName?: string | null;
+  primaryGuest?: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null } | null; occupancy?: { total?: number | null; adults?: number | null; children?: number | null } | null };
+/** booking | request | inquiry | cancelled | declined | expired (shown as labels in the inbox). */
+function resvStatus(r: Resv): string | null {
+  if (r.status === "confirmed" || r.status === "completed") return "confirmed";
+  if (r.status === "pending") return "request";
+  if (r.status === "cancelled") return r.statusDetail === "request_expired" || r.statusDetail === "request_voided" || r.statusDetail === "hold_voided" ? "expired" : r.statusDetail === "declined" ? "declined" : "cancelled";
+  return null;
+}
+const https = (v?: string | null) => (typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 1000) : null);
 type Detail = { guest?: { displayName?: string | null; avatarUrl?: string | null; contacts?: { type?: string; value?: string; isPrimary?: boolean }[] } | null };
 
 function when(v?: string | null): Date | null {
@@ -119,7 +134,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     const byListing = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
     const [prev] = await t<{ synced_at: Date | null }[]>`select synced_at from inbox_sync where source = ${SRC}`;
     const first = !prev?.synced_at;
-    let threads = 0, updated = 0, messages = 0;
+    let threads = 0, updated = 0, messages = 0, lookups = 0;
     const stale: string[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < pages; page++) {
@@ -134,7 +149,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
           select guest_name, guest_email, guest_phone, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, channel
           from bookings where source = 'repull' and external_id = ${resv} limit 1` : [];
         const last = when(c.lastMessageAt);
-        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null }[]>`
+        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null; detail_v: number }[]>`
           insert into inbox_threads (source, external_id, property_id, listing_ref, reservation_ref, guest_name, guest_email, guest_phone, channel,
             check_in, check_out, reservation_status, guests, last_message_at, last_preview)
           values (${SRC}, ${ext}, ${byListing.get(listing) ?? null}, ${listing || null}, ${resv}, ${clean(b?.guest_name, 120) || null},
@@ -147,8 +162,11 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
             check_in = coalesce(excluded.check_in, inbox_threads.check_in), check_out = coalesce(excluded.check_out, inbox_threads.check_out),
             reservation_status = coalesce(excluded.reservation_status, inbox_threads.reservation_status), guests = coalesce(excluded.guests, inbox_threads.guests),
             last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
-          returning id, last_message_at, messages_synced_at, guest_name`;
-        if (!row.messages_synced_at || !row.guest_name || (last && last > row.messages_synced_at)) { stale.push(row.id); updated++; }
+          returning id, last_message_at, messages_synced_at, guest_name, detail_v`;
+        // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
+        const fresh = !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
+        if (fresh) { stale.push(row.id); updated++; }
+        if (resv && !b && fresh && lookups++ < 60) await reservationInfo(t, key, row.id, resv);
       }
       cursor = res.pagination?.nextCursor ?? undefined;
       if (!res.pagination?.hasMore || !cursor) break;
@@ -165,6 +183,22 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
       on conflict (source) do update set synced_at = now(), error = excluded.error`.catch(() => {});
     throw e;
   }
+}
+
+/** For a conversation whose booking isn't in the calendar: is it a request, cancelled, declined...? Also fills in the guest and dates. */
+async function reservationInfo(t: Sql, key: Cred, threadId: string, resv: string) {
+  try {
+    const r = await repull<Resv & { data?: Resv }>(key, "GET", `/v1/reservations/${encodeURIComponent(resv)}`);
+    const x: Resv = r?.data ?? r ?? {};
+    const g = x.primaryGuest ?? {};
+    const name = clean(x.guestName, 120) || clean([g.firstName, g.lastName].filter(Boolean).join(" "), 120) || null;
+    const guests = x.occupancy?.total ?? ((x.occupancy?.adults ?? 0) + (x.occupancy?.children ?? 0) || null);
+    const day = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+    await t`update inbox_threads set reservation_status = coalesce(${resvStatus(x)}, reservation_status), guest_name = coalesce(guest_name, ${name}),
+      guest_email = coalesce(guest_email, ${clean(g.email, 160) || null}), guest_phone = coalesce(guest_phone, ${clean(g.phone, 40) || null}),
+      check_in = coalesce(${day(x.checkIn)}::date, check_in), check_out = coalesce(${day(x.checkOut)}::date, check_out), guests = coalesce(${guests}, guests)
+      where id = ${threadId}`;
+  } catch (e) { console.warn("booking details for a conversation unavailable", resv, (e as Error).message); }
 }
 
 /** Fetches one conversation's newest messages (up to 200) from Repull. Returns how many were new. `announce` notifies the team of new guest messages. */
@@ -188,20 +222,24 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   if (!th.guest_name || !th.guest_picture) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
-      const g = d?.guest;
+      const g = d?.guest as (NonNullable<Detail["guest"]> & { avatar?: string | null }) | null | undefined;
       const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
       const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
       const guestName = clean(g?.displayName, 120) || all.find((m) => m.direction === "inbound" && m.senderName)?.senderName?.slice(0, 120) || null;
-      await t`update inbox_threads set guest_name = coalesce(guest_name, ${guestName}), guest_picture = coalesce(guest_picture, ${g?.avatarUrl ?? null}),
+      await t`update inbox_threads set guest_name = coalesce(guest_name, ${guestName}), guest_picture = coalesce(guest_picture, ${https(g?.avatarUrl) ?? https(g?.avatar)}),
         guest_email = coalesce(guest_email, ${email}), guest_phone = coalesce(guest_phone, ${phone}) where id = ${threadId}`;
     } catch (e) { console.warn("repull conversation details unavailable", th.external_id, (e as Error).message); }
   }
+  // The guest's profile picture comes with their messages (Repull's conversation record has none).
+  const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar);
+  if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
   let added = 0;
   const fresh: string[] = [];
   for (const m of all) {
     const at = when(m.sentAt);
     const body = clean(m.body);
-    const files = (m.attachments ?? []).map((x) => ({ url: x.url || x.imageUrl, name: x.filename ?? undefined, type: x.contentType ?? undefined })).filter((x) => !!x.url && /^https:\/\//.test(x.url!));
+    const files = (m.attachments ?? []).map((x) => ({ url: x.url || x.imageUrl, name: x.filename ?? undefined, type: x.contentType ?? (x.type === "image" ? "image/*" : x.type ?? undefined) }))
+      .filter((x) => !!https(x.url));
     if (!at || (!body && !files.length)) continue;
     const incoming = m.direction === "inbound";
     // A reply sent from here was saved straight away (possibly before Repull gave it an id): match it up instead of showing it twice.
@@ -235,7 +273,7 @@ async function refreshThread(t: Sql, threadId: string, syncedAt?: Date) {
       messages_synced_at = coalesce(${syncedAt ?? null}::timestamptz, th.messages_synced_at)
     from (select case when body = '' then 'Photo' else body end as body, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc limit 1) m
     where th.id = ${threadId}`;
-  if (syncedAt) await t`update inbox_threads set messages_synced_at = ${syncedAt} where id = ${threadId} and messages_synced_at is distinct from ${syncedAt}`;
+  if (syncedAt) await t`update inbox_threads set messages_synced_at = ${syncedAt}, detail_v = ${DETAIL_V} where id = ${threadId} and (messages_synced_at is distinct from ${syncedAt} or detail_v < ${DETAIL_V})`;
 }
 
 type Sent = { id?: string | null; status?: string; contentRewritten?: boolean; deliveredContent?: string | null; channel?: string | null };
