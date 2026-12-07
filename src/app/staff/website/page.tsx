@@ -6,7 +6,7 @@ import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { COLOURS as COLOURS_PUBLIC, STYLES as STYLES_PUBLIC } from "@/lib/booking-site-options";
 
-type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string };
+type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string; slogan: string; slogan_photo: string; privacy: string; terms: string };
 type Site = { handle: string; enabled: boolean; settings: Settings; logo_v: number; has_logo: boolean };
 type Listing = { id: string; slug: string; name: string; city: string; title: string; nightly: number | null; currency: string; cover: string | null; instant: boolean; active: boolean; onSite: boolean; summary: string };
 type Req = { id: string; property_id: string; ref: string; token: string; status: string; check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string; total: string | null; currency: string | null; created_at: string };
@@ -34,7 +34,7 @@ function Website() {
   }
   if (!d) return err ? <p className="callout">{err}</p> : <p className="muted">Loading…</p>;
   const on = d.listings.filter((l) => l.onSite).length;
-  const waiting = d.requests.filter((r) => r.status === "request").length;
+  const waiting = d.requests.filter((r) => r.status === "request" || r.status === "inquiry").length;
   const tabs: [typeof tab, string][] = [["design", "Design"], ["listings", `Listings (${on})`], ["bookings", waiting ? `Bookings (${waiting} new)` : "Bookings"]];
   return (<>
     <div className="cl-head">
@@ -129,6 +129,17 @@ function Design({ d, put, reload, setMsg, setErr }: { d: Data; put: (b: unknown,
     </section>
 
     <section className="ios-card">
+      <h2>Highlight</h2>
+      <p className="muted small">A short, bold line with a photo, shown under your homes. For example &quot;Lay in. Switch off.&quot; Leave empty to hide it.</p>
+      <label className="field"><span className="label">Slogan</span><input value={s.slogan} maxLength={60} onChange={(e) => up("slogan", e.target.value)} placeholder="Lay in. Switch off." /></label>
+      {d.photos.length > 0 && <div className="field"><span className="label">Photo</span>
+        <div className="ws-photos" role="radiogroup" aria-label="Highlight photo">
+          <button type="button" role="radio" aria-checked={!s.slogan_photo} onClick={() => up("slogan_photo", "")} className="ws-auto">Automatic</button>
+          {d.photos.map((p) => <button type="button" key={p.key} role="radio" aria-checked={s.slogan_photo === p.key} title={p.name} onClick={() => up("slogan_photo", p.key)}><img src={p.url} alt={p.name} loading="lazy" /></button>)}
+        </div></div>}
+    </section>
+
+    <section className="ios-card">
       <h2>Contact details</h2>
       <p className="muted small">Shown at the bottom of every page and on guests&apos; booking pages.</p>
       <div className="inv-grid">
@@ -137,6 +148,12 @@ function Design({ d, put, reload, setMsg, setErr }: { d: Data; put: (b: unknown,
         <label className="field"><span className="label">WhatsApp number (optional)</span><input type="tel" value={s.whatsapp} onChange={(e) => up("whatsapp", e.target.value)} placeholder="+447700900123" /></label>
         <label className="field"><span className="label">Instagram (optional)</span><input value={s.instagram} onChange={(e) => up("instagram", e.target.value)} placeholder="yourname" /></label>
       </div>
+    </section>
+    <section className="ios-card">
+      <h2>Privacy policy and terms</h2>
+      <p className="muted small">Your website has a simple privacy policy and terms written for you, linked at the bottom of every page. Paste your own here to use them instead.</p>
+      <label className="field"><span className="label">Your privacy policy (optional)</span><textarea rows={4} value={s.privacy} maxLength={8000} onChange={(e) => up("privacy", e.target.value)} placeholder="Leave empty to use ours" /></label>
+      <label className="field"><span className="label">Your terms and conditions (optional)</span><textarea rows={4} value={s.terms} maxLength={8000} onChange={(e) => up("terms", e.target.value)} placeholder="Leave empty to use ours" /></label>
     </section>
     <div className="ws-save"><button className="ios-btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
   </form>);
@@ -155,7 +172,7 @@ function Listings({ d, put }: { d: Data; put: (b: unknown, done?: string) => Pro
             <span className="grow"><b>{l.title}</b>
               <span className="muted small">{[l.city, l.nightly !== null && `${fmt(l.nightly, l.currency)} a night`, l.instant ? "Instant book" : "Guests request to book"].filter(Boolean).join(" · ")}</span>
               {issue && <span className="small ws-issue">{issue} · <Link href={`/staff/properties/${l.id}?s=${l.nightly === null ? "pricing" : "details"}`}>Fix</Link></span>}
-              {l.onSite && <span className="small"><a href={`${d.url}/${l.slug}`} target="_blank" rel="noopener">View page</a> · <Link href={`/staff/properties/${l.id}?s=direct`}>Payment details</Link> · <Link href={`/staff/properties/${l.id}?s=availability`}>Instant book &amp; rules</Link></span>}
+              {l.onSite && <span className="small"><a href={`${d.url}/stays/${l.slug}`} target="_blank" rel="noopener">View page</a> · <Link href={`/staff/properties/${l.id}?s=direct`}>Payment details</Link> · <Link href={`/staff/properties/${l.id}?s=availability`}>Instant book &amp; rules</Link></span>}
             </span>
             <label className="pd-switch"><input type="checkbox" role="switch" aria-label={`${l.name} on website`} checked={l.onSite} disabled={!l.active} onChange={(e) => put({ listing: { id: l.id, on: e.target.checked } })} /><span aria-hidden="true" /></label>
           </div>
@@ -176,7 +193,7 @@ function Bookings({ d, reload, setErr }: { d: Data; reload: () => void; setErr: 
     setBusy("");
   }
   if (!d.requests.length) return <p className="muted">No bookings from your website yet. When guests book or ask to book, they appear here and you get a notification.</p>;
-  const label: Record<string, [string, string]> = { request: ["Waiting for you", "sent"], confirmed: ["Confirmed", "paid"], declined: ["Declined", ""], cancelled: ["Cancelled", ""] };
+  const label: Record<string, [string, string]> = { request: ["Waiting for you", "sent"], inquiry: ["Question", "sent"], confirmed: ["Confirmed", "paid"], declined: ["Declined", ""], cancelled: ["Cancelled", ""] };
   return (<div className="ios-group">
     {d.requests.map((r) => (
       <div key={r.id} className="ios-cell ws-req">
@@ -188,8 +205,8 @@ function Bookings({ d, reload, setErr }: { d: Data; reload: () => void; setErr: 
         </span>
         <span className="ws-req-side">
           <span className={`ios-pill inv-pill ${label[r.status]?.[1] ?? ""}`}>{label[r.status]?.[0] ?? r.status}</span>
-          {r.status === "request" && <span className="ws-req-btns">
-            <button className="ios-btn" disabled={busy === r.id} onClick={() => act(r.id, "accept")}>Accept</button>
+          {(r.status === "request" || r.status === "inquiry") && <span className="ws-req-btns">
+            <button className="ios-btn" disabled={busy === r.id} onClick={() => act(r.id, "accept")}>{r.status === "inquiry" ? "Confirm as booking" : "Accept"}</button>
             <button className="ios-btn ghost" disabled={busy === r.id} onClick={() => act(r.id, "decline")}>Decline</button>
           </span>}
           {r.status === "confirmed" && <button className="ios-btn ghost" disabled={busy === r.id} onClick={() => act(r.id, "cancel")}>Cancel</button>}

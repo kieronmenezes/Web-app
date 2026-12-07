@@ -14,10 +14,10 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const action = (await req.json().catch(() => ({}))).action;
   const s = await sdb();
   if (action === "accept") {
-    if (r!.status !== "request") bad("This request has already been answered.");
+    if (r!.status !== "request" && r!.status !== "inquiry") bad("This request has already been answered.");
     await confirmRequest(me.account_id, r!);
   } else if (action === "decline") {
-    if (r!.status !== "request") bad("This request has already been answered.");
+    if (r!.status !== "request" && r!.status !== "inquiry") bad("This request has already been answered.");
     await s`update site_requests set status = 'declined', decided_at = now() where id = ${r!.id}`;
   } else if (action === "cancel") {
     if (r!.status !== "confirmed") bad("Only confirmed bookings can be cancelled.");

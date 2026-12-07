@@ -19,6 +19,7 @@ export default async function BookingPage({ params }: { params: Promise<{ handle
   const total = Number(r.total ?? 0), cur = r.currency ?? "GBP";
   const pay = r.status === "confirmed" ? await paymentInfo(r.property_id, total, r.check_in) : null;
   const head = {
+    inquiry: ["Inquiry sent", "The host will reply by email or phone soon. If they can offer your dates, your stay will be confirmed here and this page will show how to pay."],
     request: ["Request sent", "The host will check your dates and reply soon. Keep this page: it updates when they answer, and shows how to pay once your stay is confirmed."],
     confirmed: ["Your stay is booked", "Your dates are reserved. Here's how to pay."],
     declined: ["The host couldn't accept this request", "Sorry, those dates aren't available. Try other dates, or get in touch."],
@@ -37,12 +38,12 @@ export default async function BookingPage({ params }: { params: Promise<{ handle
         <ul className="st-list">
           <li>Check-in: <b>{nice(r.check_in)}</b></li>
           <li>Check-out: <b>{nice(r.check_out)}</b></li>
-          <li>{r.guests} {r.guests === 1 ? "guest" : "guests"} · booked by {r.name}</li>
+          <li>{r.guests} {r.guests === 1 ? "guest" : "guests"} · {r.status === "inquiry" ? "from" : "booked by"} {r.name}</li>
         </ul>
-        <dl className="st-lines">
+        {r.lines.length > 0 && <dl className="st-lines">
           {r.lines.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.amount < 0 ? "−" : ""}{money(Math.abs(l.amount), cur)}</dd></div>)}
           <div className="st-total"><dt>Total</dt><dd>{money(total, cur)}</dd></div>
-        </dl>
+        </dl>}
       </section>
       {pay && <section className="st-box">
         <h2>How to pay</h2>
@@ -62,7 +63,7 @@ export default async function BookingPage({ params }: { params: Promise<{ handle
     <section className="st-box">
       <h2>Questions?</h2>
       <p>Contact {c.name}{c.phone ? <> on <a href={`tel:${c.phone.replace(/[^+0-9]/g, "")}`}>{c.phone}</a></> : ""}{c.email ? <> or at <a href={`mailto:${c.email}?subject=Booking ${r.ref}`}>{c.email}</a></> : ""}.</p>
-      {p && <p><Link href={`/stay/${site.handle}/${p.slug}`}>‹ Back to {p.name}</Link></p>}
+      {p && <p><Link href={`/stay/${site.handle}/stays/${p.slug}`}>‹ Back to {p.name}</Link></p>}
     </section>
   </main>);
 }

@@ -51,10 +51,11 @@ export async function sdb() {
 export type SiteSettings = {
   name: string; headline: string; intro: string; about: string;
   colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string;
+  slogan: string; slogan_photo: string; privacy: string; terms: string;
 };
 export type Site = { account_id: string; handle: string; enabled: boolean; settings: SiteSettings; logo_v: number; has_logo: boolean };
 
-const DEFAULTS: SiteSettings = { name: "", headline: "Book direct for the best price", intro: "Stay with us and book straight from the host: no booking site fees.", about: "", colour: "forest", style: "modern", hero: "", email: "", phone: "", whatsapp: "", instagram: "" };
+const DEFAULTS: SiteSettings = { name: "", headline: "Book direct for the best price", intro: "Stay with us and book straight from the host: no booking site fees.", about: "", colour: "forest", style: "modern", hero: "", email: "", phone: "", whatsapp: "", instagram: "", slogan: "", slogan_photo: "", privacy: "", terms: "" };
 
 export async function siteFor(accountId: string, accountName = ""): Promise<Site> {
   const s = await sdb();
@@ -86,6 +87,7 @@ export function cleanSettings(v: Record<string, unknown>, prev: SiteSettings): S
   const out = { ...prev };
   const t = (k: keyof SiteSettings, max: number) => { if (k in v) out[k] = clip(v[k], max); };
   t("name", 60); t("headline", 90); t("intro", 300); t("about", 1500); t("phone", 30); t("whatsapp", 30); t("hero", 24);
+  t("slogan", 60); t("slogan_photo", 24); t("privacy", 8000); t("terms", 8000);
   if ("email" in v) { const e = clip(v.email, 120); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) bad("Enter a valid email address, or leave it empty."); out.email = e; }
   if ("instagram" in v) out.instagram = clip(v.instagram, 40).replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
   if ("colour" in v) { if (!COLOURS.some((c) => c.v === v.colour)) bad("Choose one of the colours."); out.colour = String(v.colour); }
@@ -139,6 +141,38 @@ export async function siteListings(accountId: string) {
   return (await accountListings(accountId)).filter((l) => l.onSite);
 }
 
+const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
+/** Everything a guest would call an amenity, including "Pets allowed" from the house rules. */
+function amenitiesOf(d: ProfileData) {
+  const out = [...list(d.amenities?.list), ...txt(d.amenities?.extra).split(",").map((x) => x.trim()).filter(Boolean)];
+  if (d.rules?.pets === "Allowed") out.push("Pets allowed");
+  return [...new Set(out)];
+}
+const coords = (d: ProfileData) => {
+  const lat = num(d.hostaway?.lat), lng = num(d.hostaway?.lng);
+  return lat !== null && lng !== null && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
+};
+
+export type SiteCard = SiteListing & { photos: string[]; amenities: string[]; at: { lat: number; lng: number } | null };
+
+/** The listings on the website, with a few photos and amenities each, for the home and listings pages. */
+export async function siteCards(accountId: string): Promise<SiteCard[]> {
+  const s = await sdb();
+  const props = await s<{ id: string; slug: string; name: string; city: string }[]>`
+    select id, slug, name, city from properties where account_id = ${accountId} and active order by name`;
+  const ids = props.map((p) => p.id);
+  if (!ids.length) return [];
+  const profiles = await s<{ property_id: string; data: ProfileData }[]>`select property_id, data from property_profiles where property_id = any(${ids})`;
+  const photos = await s<{ property_id: string; key: string }[]>`select property_id, key from (
+    select property_id, key, row_number() over (partition by property_id order by position, created_at) as n from property_photos where property_id = any(${ids})) x where n <= 5 order by n`;
+  const byId = new Map(profiles.map((r) => [r.property_id, r.data]));
+  return props.filter((p) => byId.get(p.id)?.site?.enabled === true).map((p) => {
+    const d = byId.get(p.id)!;
+    const pics = photos.filter((x) => x.property_id === p.id).map((x) => x.key);
+    return { ...listingOf(p, d, pics[0] ?? null), photos: pics.map(photoUrl), amenities: amenitiesOf(d), at: coords(d) };
+  });
+}
+
 export async function siteListing(accountId: string, slug: string) {
   const s = await sdb();
   const [p] = await s<{ id: string; slug: string; name: string; city: string; address: string; active: boolean }[]>`
@@ -148,19 +182,27 @@ export async function siteListing(accountId: string, slug: string) {
   if (d.site?.enabled !== true) return null;
   const photos = await s<{ key: string; caption: string }[]>`select key, caption from property_photos where property_id = ${p.id} order by position, created_at`;
   const policy = CANCEL_POLICIES.find((c) => c.v === d.cancellation?.direct);
-  const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
   const a = d.arrival ?? {}, r = d.rules ?? {}, l = d.location ?? {};
+  const time = (t: string) => { const [h, m] = t.split(":").map(Number); if (!Number.isFinite(h)) return t; const ap = h >= 12 ? "pm" : "am"; const h12 = h % 12 || 12; return m ? `${h12}:${String(m).padStart(2, "0")} ${ap}` : `${h12} ${ap}`; };
+  const rules: [string, string][] = [];
+  if (txt(a.checkin_from)) rules.push(["Check-in", `from ${time(txt(a.checkin_from))}${txt(a.checkin_until) ? ` to ${time(txt(a.checkin_until))}` : ""}`]);
+  if (txt(a.checkout_by)) rules.push(["Check-out", `by ${time(txt(a.checkout_by))}`]);
+  if (r.pets) rules.push(["Pets", String(r.pets).toLowerCase()]);
+  if (r.smoking) rules.push(["Smoking", String(r.smoking).toLowerCase()]);
+  if (r.parties) rules.push(["Parties and events", String(r.parties).toLowerCase()]);
+  if (r.children) rules.push(["Children", String(r.children).toLowerCase()]);
+  if (r.quiet_from && r.quiet_to) rules.push(["Quiet hours", `${time(r.quiet_from)} to ${time(r.quiet_to)}`]);
+  if (num(d.general?.min_stay) && d.general.min_stay > 1) rules.push(["Minimum stay", `${d.general.min_stay} nights`]);
   return {
     listing: listingOf(p, d, photos[0]?.key ?? null),
     photos: photos.map((x) => ({ url: photoUrl(x.key), caption: x.caption })),
-    amenities: [...list(d.amenities?.list), ...txt(d.amenities?.extra).split(",").map((x) => x.trim()).filter(Boolean)],
+    amenities: amenitiesOf(d),
     area: [txt(l.area), p.city].filter(Boolean).join(", "), gettingThere: txt(l.getting_there),
-    checkin: txt(a.checkin_from), checkout: txt(a.checkout_by),
-    rules: [r.pets && `Pets: ${r.pets}`, r.smoking && `Smoking: ${r.smoking}`, r.parties && `Parties: ${r.parties}`, r.children && `Children: ${r.children}`,
-      r.quiet_from && r.quiet_to && `Quiet hours ${r.quiet_from} to ${r.quiet_to}`].filter(Boolean) as string[],
-    houseRules: txt(r.house_rules),
+    postcode: txt(l.postcode), country: txt(l.country),
+    rules, houseRules: txt(r.house_rules),
     policy: policy ? { name: policy.l, text: policy.d ?? "" } : null,
     minStay: num(d.general?.min_stay) ?? 1,
+    at: coords(d),
   };
 }
 
@@ -260,7 +302,8 @@ export async function quote(accountId: string, propertyId: string, checkIn: stri
     stay += p;
   }
   const currency = txt(d.base?.currency) || "GBP";
-  const lines: Quote["lines"] = [{ label: `${nights} ${nights === 1 ? "night" : "nights"}`, amount: round2(stay) }];
+  const avg = round2(stay / nights);
+  const lines: Quote["lines"] = [{ label: `${money(avg, txt(d.base?.currency) || "GBP")} × ${nights} ${nights === 1 ? "night" : "nights"}`, amount: round2(stay) }];
   const included = num(d.guests?.included), extra = num(d.guests?.extra_fee);
   if (included && extra && guests > included) lines.push({ label: `Extra guests (${guests - included} × ${nights} nights)`, amount: round2((guests - included) * extra * nights) });
   const base = lines.reduce((a, l) => a + l.amount, 0);
@@ -278,6 +321,8 @@ export async function quote(accountId: string, propertyId: string, checkIn: stri
   if (num(f.other) && txt(f.other_name)) lines.push({ label: txt(f.other_name), amount: f.other });
   const tax = num(d.taxes?.city_tax);
   if (tax) lines.push({ label: "Tourist tax", amount: round2(tax * guests * nights) });
+  const dep = num(d.deposit?.amount);
+  if (dep && dep > 0 && d.deposit?.method !== "Not taken") lines.push({ label: "Damage deposit (refundable)", amount: dep });
   const total = round2(lines.reduce((a, l) => a + l.amount, 0));
   return { nights, currency, lines: lines.filter((l) => l.amount !== 0), total };
 }
@@ -285,7 +330,7 @@ export async function quote(accountId: string, propertyId: string, checkIn: stri
 /* ---------- bookings from the website ---------- */
 
 export type SiteRequest = {
-  id: string; property_id: string; ref: string; token: string; status: "request" | "confirmed" | "declined" | "cancelled";
+  id: string; property_id: string; ref: string; token: string; status: "request" | "inquiry" | "confirmed" | "declined" | "cancelled";
   check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string;
   total: string | null; currency: string | null; lines: Quote["lines"]; booking_id: string | null; created_at: string;
 };
@@ -294,7 +339,7 @@ const COLS = `id, property_id, ref, token, status, to_char(check_in, 'YYYY-MM-DD
 
 export async function requestsFor(accountId: string, limit = 50) {
   const s = await sdb();
-  return s.unsafe<SiteRequest[]>(`select ${COLS} from site_requests where account_id = $1 order by (status = 'request') desc, created_at desc limit ${limit}`, [accountId]);
+  return s.unsafe<SiteRequest[]>(`select ${COLS} from site_requests where account_id = $1 order by (status in ('request', 'inquiry')) desc, created_at desc limit ${limit}`, [accountId]);
 }
 export async function requestByToken(token: string) {
   if (!/^[a-f0-9]{32}$/.test(token)) return null;
@@ -311,16 +356,18 @@ export async function requestById(accountId: string, id: string) {
 
 /** Puts a website booking in the calendar, which blocks the dates on every linked booking site. */
 export async function confirmRequest(accountId: string, r: SiteRequest) {
-  await quote(accountId, r.property_id, r.check_in, r.check_out, r.guests).catch((e) => {
-    bad(`These dates can't be confirmed any more: ${(e as Error).message}`);
+  const q = await quote(accountId, r.property_id, r.check_in, r.check_out, r.guests).catch((e): never => {
+    bad(`These dates can't be confirmed: ${(e as Error).message}`);
   });
+  // An inquiry may have come in without a price; a request keeps the price the guest was shown.
+  if (r.total === null) { r.total = String(q.total); r.currency = q.currency; r.lines = q.lines; }
   const c = await channelDb(accountId);
   const [b] = await c<{ id: string }[]>`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, note, total, currency, guests)
     values (${r.property_id}, 'direct', 'manual', ${"site:" + r.id}, ${r.check_in}, ${r.check_out}, 'booking', ${r.name},
       ${`Booked on your website (ref ${r.ref}). ${r.email}${r.phone ? ` · ${r.phone}` : ""}`.slice(0, 500)}, ${r.total}, ${r.currency}, ${r.guests})
     on conflict (property_id, source, external_id) do update set updated_at = now() returning id`;
   const s = await sdb();
-  await s`update site_requests set status = 'confirmed', booking_id = ${b.id}, decided_at = now() where id = ${r.id}`;
+  await s`update site_requests set status = 'confirmed', booking_id = ${b.id}, decided_at = now(), total = ${r.total}, currency = ${r.currency}, lines = ${s.json(r.lines as never)} where id = ${r.id}`;
   return b.id;
 }
 
