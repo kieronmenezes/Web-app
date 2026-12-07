@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
 import ComingSoon from "@/components/ComingSoon";
 import { api, ago, poll } from "@/components/client";
 
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
-type List = { threads: Thread[]; unread: number; sync: { at: string | null; error: string | null; running: boolean } };
+type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
+type List = { threads: Thread[]; unread: number; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[] };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
@@ -20,6 +22,9 @@ type Filter = "all" | "unread" | "stays" | "archived";
 
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
+/** The inbox splits into these booking sites (the same groups as the menu on the left). */
+const SITES: [SiteKey, string, string][] = [["airbnb", "Airbnb", "#ff385c"], ["booking", "Booking.com", "#1a5fd6"], ["vrbo", "Vrbo", "#1c2f6b"], ["direct", "Direct bookings", "#b8913f"], ["other", "Other sites", "#7a6a9b"]];
+const asSite = (v: string | null): SiteKey | null => (SITES.some(([k]) => k === v) ? (v as SiteKey) : null);
 const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
 /** What kind of conversation this is, from the booking behind it. */
@@ -49,7 +54,7 @@ export default function InboxPage() {
   useEffect(() => { api<{ services?: { inbox?: boolean } }>("/api/staff/me").then((d) => setMode(d.services?.inbox ? "inbox" : "soon")).catch(() => setMode("soon")); }, []);
   if (mode === "soon") return <ComingSoon portal="inbox" />;
   if (mode === "loading") return <main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main>;
-  return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios"><Inbox meName={me.name} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios"><Suspense fallback={<p className="muted">Loading…</p>}><Inbox meName={me.name} /></Suspense></div></main>}</StaffGate>;
 }
 
 function Inbox({ meName }: { meName: string }) {
@@ -59,7 +64,17 @@ function Inbox({ meName }: { meName: string }) {
   const [err, setErr] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const load = useCallback(() => api<List>(`/api/inbox?filter=${filter}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message)), [filter, q]);
+  // Which booking site to show comes from the address (?site=airbnb), so the menu on the left and these tabs agree.
+  const params = useSearchParams();
+  const router = useRouter();
+  const site = asSite(params?.get("site") ?? null);
+  const siteInfo = SITES.find(([k]) => k === site);
+  function pickSite(k: SiteKey | null) {
+    const u = new URLSearchParams(params?.toString() ?? "");
+    if (k) u.set("site", k); else u.delete("site");
+    const qs = u.toString(); router.replace(`/inbox${qs ? `?${qs}` : ""}`, { scroll: false });
+  }
+  const load = useCallback(() => api<List>(`/api/inbox?filter=${filter}${site ? `&site=${site}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message)), [filter, q, site]);
   useEffect(() => { const t = setTimeout(load, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
   useEffect(() => poll(load, 15000), [load]);
   // The first visit pulls from Repull in the background: check back shortly so conversations appear.
@@ -81,15 +96,24 @@ function Inbox({ meName }: { meName: string }) {
       <aside className="ib-list">
         <div className="ib-head">
           <div className="row" style={{ alignItems: "center" }}>
-            <h1>Channel Manager Inbox</h1>
+            <h1>{siteInfo ? siteInfo[1] : "Channel Manager Inbox"}</h1>
             <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages" title="Get new messages">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
             </button>
           </div>
-          <p className="ux-src"><span className="ux-ha">Airbnb · Booking.com · Vrbo</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
+          <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
             <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />
+          </div>
+          <div className="ib-sites" role="group" aria-label="Booking site">
+            <button aria-pressed={!site} onClick={() => pickSite(null)}>All sites</button>
+            {SITES.filter(([k]) => k !== "other" || site === "other" || (data?.sites?.other.total ?? 0) > 0).map(([k, label, color]) => {
+              const n = data?.sites?.[k].unread ?? 0;
+              return <button key={k} aria-pressed={site === k} onClick={() => pickSite(k)} style={{ ["--site" as string]: color }}>
+                <i aria-hidden="true" />{label}{n ? <span className="n">{n}</span> : null}
+              </button>;
+            })}
           </div>
           <div className="ib-filters" role="group" aria-label="Filter">
             {FILTERS.map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={k === "unread" && data?.unread ? "hot" : ""}>{l}{k === "unread" && data?.unread ? <span className="n">{data.unread}</span> : null}</button>)}
@@ -98,8 +122,11 @@ function Inbox({ meName }: { meName: string }) {
         {err && <p className="callout" style={{ margin: "0 12px" }}>{err}</p>}
         {rows === null ? <p className="muted ib-empty">Loading…</p> : rows.length === 0 ? (
           <div className="ib-empty"><span className="ib-empty-ic">{data?.sync.running ? <span className="spin" /> : "✓"}</span>
-            <b>{data?.sync.running ? "Bringing in your guest messages…" : q ? "No matches" : filter === "unread" ? "All caught up" : "No conversations"}</b>
-            <span className="muted small">{data?.sync.running ? "This takes a minute the first time." : q ? "Try another word." : "New messages from Airbnb, Booking.com and Vrbo appear here."}</span></div>
+            <b>{data?.sync.running ? "Bringing in your guest messages…" : q ? "No matches" : filter === "unread" ? "All caught up" : siteInfo ? `No ${siteInfo[1]} conversations` : "No conversations"}</b>
+            <span className="muted small">{data?.sync.running ? "This takes a minute the first time." : q ? "Try another word." : siteInfo
+              ? site === "direct" ? "Messages from guests who booked with you directly appear here." : `When guests message you on ${site === "other" ? "other booking sites, like Expedia" : siteInfo[1]}, it appears here.`
+              : "New messages from Airbnb, Booking.com, Vrbo and direct bookings appear here."}</span>
+            {site && !q && <button className="ap-link" onClick={() => pickSite(null)}>Show all sites</button>}</div>
         ) : (
           <div className="ib-rows" role="list">
             {rows.map((r) => {

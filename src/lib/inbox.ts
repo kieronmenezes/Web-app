@@ -473,3 +473,24 @@ export async function withdrawOffer(accountId: string, threadId: string) {
   console.info("inbox special offer withdrawn", threadId);
   return { status: "inquiry" };
 }
+
+/* ---------- booking sites ---------- */
+
+/** The booking sites the inbox is split into. Anything else (Expedia, Google, Plum Guide...) is "other". */
+export const SITES = ["airbnb", "booking", "vrbo", "direct", "other"] as const;
+export type Site = (typeof SITES)[number];
+export const isSite = (v: unknown): v is Site => typeof v === "string" && (SITES as readonly string[]).includes(v);
+/** SQL for a conversation's site, matching the groups above. */
+export const SITE_SQL = `case when channel in ('airbnb', 'booking', 'vrbo', 'direct') then channel else 'other' end`;
+
+/** How many conversations each site has, and how many are unread (archived ones left out). */
+export async function siteCounts(accountId: string) {
+  const t = await inboxDb(accountId);
+  const rows = await t<{ site: Site; total: number; unread: number }[]>`
+    select ${t.unsafe(SITE_SQL)} as site, count(*)::int as total,
+      count(*) filter (where last_incoming and (seen_at is null or seen_at < last_message_at))::int as unread
+    from inbox_threads where source = 'repull' and not archived and last_message_at is not null group by 1`;
+  const out = Object.fromEntries(SITES.map((k) => [k, { total: 0, unread: 0 }])) as Record<Site, { total: number; unread: number }>;
+  for (const r of rows) out[r.site] = { total: r.total, unread: r.unread };
+  return out;
+}

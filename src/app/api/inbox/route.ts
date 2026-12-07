@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { inboxDb, requireInbox, syncInbox } from "@/lib/inbox";
+import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,6 +11,7 @@ export const maxDuration = 60;
  * The Unified Inbox: conversations, newest first. Pulls fresh activity from Repull in the background
  * when the last pull is more than a minute old, so the list is instant and then catches up.
  *   ?filter=all | unread | stays (arriving or staying now) | archived    ?q= guest, property or message text
+ *   ?site=airbnb | booking | vrbo | direct | other (any other booking site)
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireStaff();
@@ -22,6 +23,8 @@ export const GET = handle(async (req: Request) => {
 
   const q = new URL(req.url).searchParams;
   const filter = q.get("filter") || "all";
+  const siteQ = q.get("site");
+  const site = isSite(siteQ) ? siteQ : null;
   const term = (q.get("q") || "").trim().toLowerCase().slice(0, 80);
   const like = "%" + term.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const props = await accountProperties(me.account_id);
@@ -36,12 +39,14 @@ export const GET = handle(async (req: Request) => {
       and ${filter === "unread" ? t`last_incoming and (seen_at is null or seen_at < last_message_at)` : t`true`}
       and ${filter === "stays" ? t`check_out >= current_date and check_in <= current_date + 7` : t`true`}
       and ${term ? t`(lower(guest_name) like ${like} or property_id = any(${matchingProps}) or exists (select 1 from inbox_messages m where m.thread_id = inbox_threads.id and lower(m.body) like ${like}))` : t`true`}
+      and ${site ? t`${t.unsafe(SITE_SQL)} = ${site}` : t`true`}
       and last_message_at is not null
     order by last_message_at desc limit 200`;
-  const [{ unread }] = await t<{ unread: number }[]>`select count(*)::int as unread from inbox_threads where source = 'repull' and not archived and last_incoming and (seen_at is null or seen_at < last_message_at)`;
+  const sites = await siteCounts(me.account_id);
+  const unread = site ? sites[site].unread : Object.values(sites).reduce((n, x) => n + x.unread, 0);
   return json({
     threads: rows.map((r) => ({ ...r, property: r.property_id ? names.get(r.property_id as string) ?? null : null })),
-    unread,
+    unread, sites,
     sync: { at: sync?.synced_at ?? null, error: sync?.error ?? null, running: age > 60_000 },
   });
 });

@@ -54,12 +54,19 @@ const X: Record<string, React.ReactNode> = {
   check: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>,
   qr: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" /></>,
 };
-export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => (
+/** Booking sites get a small coloured badge with their first letter, so they're easy to tell apart at a glance. */
+const SITE_IC: Record<string, [string, string]> = { airbnb: ["#ff385c", "A"], booking: ["#1a5fd6", "B"], vrbo: ["#1c2f6b", "V"], direct: ["#b8913f", "D"], other: ["#7a6a9b", "+"] };
+export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => n.startsWith("site-") ? (
+  <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill={SITE_IC[n.slice(5)]?.[0] ?? "#7a6a9b"} />
+    <text x="12" y="16.4" textAnchor="middle" fontSize="12" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">{SITE_IC[n.slice(5)]?.[1] ?? "?"}</text></svg>
+) : (
   <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{X[n]}</svg>
 );
 
 /* ---------- what's in the menu ---------- */
-export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[]; keepType?: boolean };
+export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[]; keepType?: boolean;
+  /** Only shown when this count (from /api/staff/counts) is above zero. */
+  needs?: string };
 export type SubGroup = { title?: string; items: Item[] };
 type Sub = { title: string; action?: { href: string; icon: string; label: string }; groups: SubGroup[] };
 
@@ -119,10 +126,24 @@ function listingItems(): Item[] {
   ];
 }
 
-function inboxItems(me: Me, services: Services): Item[] {
+/** The Channel Manager Inbox, split by booking site. Each opens /inbox?site=... */
+function siteItems(services: Services): Item[] {
+  const site = (k: string | null): Item["match"] => (p, q) => p === "/inbox" && (q.get("site") ?? null) === k;
+  const off = !services.inbox;
+  return [
+    { href: "/inbox", label: "All conversations", icon: "inbox", soon: off, match: site(null) },
+    { href: "/inbox?site=airbnb", label: "Airbnb", icon: "site-airbnb", badge: "inbox_airbnb", soon: off, match: site("airbnb") },
+    { href: "/inbox?site=booking", label: "Booking.com", icon: "site-booking", badge: "inbox_booking", soon: off, match: site("booking") },
+    { href: "/inbox?site=vrbo", label: "Vrbo", icon: "site-vrbo", badge: "inbox_vrbo", soon: off, match: site("vrbo") },
+    { href: "/inbox?site=direct", label: "Direct bookings", icon: "site-direct", badge: "inbox_direct", soon: off, match: site("direct") },
+    { href: "/inbox?site=other", label: "Other sites", icon: "site-other", badge: "inbox_other", soon: off, match: site("other"), needs: "inbox_has_other" },
+  ];
+}
+
+function inboxItems(me: Me, services: Services, nested = true): Item[] {
   return [
     ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp Messages", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
-    { href: "/inbox", label: "Channel Manager Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox") },
+    { href: "/inbox", label: "Channel Manager Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox"), ...(nested && services.inbox ? { children: siteItems(services) } : {}) },
     { href: "/reviews", label: "Reviews", icon: "star", badge: "reviews", soon: !services.inbox, match: starts("/reviews") },
   ];
 }
@@ -162,7 +183,10 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
       ],
     };
   }
-  if (starts("/inbox", "/whatsapp", "/reviews")(path)) return { title: "Inbox", groups: [{ items: inboxItems(me, services) }] };
+  if (starts("/inbox", "/whatsapp", "/reviews")(path)) return { title: "Inbox", groups: [
+    { items: inboxItems(me, services, false) },
+    ...(services.inbox ? [{ title: "Channel Manager", items: siteItems(services) }] : []),
+  ] };
   if (starts("/cleaning")(path)) return {
     title: "Cleaning",
     groups: [
@@ -269,7 +293,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       ...(me.is_admin ? [{ href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap" }, { href: "/connect?tab=find", label: "Find bookings", icon: "find" }] : []),
     ];
     const seen = new Set<string>();
-    return [...items.flatMap((i) => i.children ?? [i]), ...extra, ...soon].filter((i) => !seen.has(i.href) && seen.add(i.href));
+    return [...items.flatMap(function flat(i: Item): Item[] { return i.children ? i.children.flatMap(flat) : [i]; }), ...extra, ...soon].filter((i) => !seen.has(i.href) && seen.add(i.href));
   }, [items, soon, me]);
 
   return (
@@ -356,23 +380,26 @@ function NavGroupQ(props: { i: Item; path: string; counts: Record<string, number
   const q = useMemo(() => new URLSearchParams(sq?.toString() ?? ""), [sq]);
   return <NavGroupIn {...props} q={q} />;
 }
-function NavGroupIn({ i, path, counts, q }: { i: Item; path: string; counts: Record<string, number>; q: URLSearchParams }) {
-  const kids = i.children ?? [];
+function NavGroupIn({ i, path, counts, q, nested = false }: { i: Item; path: string; counts: Record<string, number>; q: URLSearchParams; nested?: boolean }) {
+  const kids = (i.children ?? []).filter((k) => !k.needs || (counts[k.needs] ?? 0) > 0);
   const inside = kids.some((k) => k.match?.(path, q)) || !!i.match?.(path, q);
   const key = `th_menu_${i.label.toLowerCase()}`;
   const [open, setOpen] = useState(inside);
   useEffect(() => { if (inside) setOpen(true); else try { if (localStorage.getItem(key) === "1") setOpen(true); } catch { /* private mode */ } }, [inside, key]);
   const flip = () => setOpen((o) => { try { localStorage.setItem(key, o ? "0" : "1"); } catch { /* ignore */ } return !o; });
-  const total = kids.reduce((n, k) => n + (k.badge && !k.soon ? counts[k.badge] ?? 0 : 0), 0);
+  // A group with its own count (e.g. Channel Manager Inbox) shows that; otherwise it adds up what's inside.
+  const total = i.badge && !i.soon ? counts[i.badge] ?? 0 : kids.reduce((n, k) => n + (k.badge && !k.soon ? counts[k.badge] ?? 0 : 0), 0);
   return (
-    <div className={`as-group${open ? " open" : ""}`}>
+    <div className={`as-group${open ? " open" : ""}${nested ? " as-nested" : ""}`}>
       <button className="as-link" onClick={flip} aria-expanded={open} title={i.label} aria-current={inside && (!open || !kids.some((k) => k.match?.(path, q))) ? "page" : undefined}>
         <span className="as-ico"><Ic n={i.icon} />{total && !open ? <b className="as-dot">{total > 99 ? "99+" : total}</b> : null}</span>
         <span className="as-label">{i.label}</span>
         {total && !open ? <b className="as-count">{total > 99 ? "99+" : total}</b> : null}
         <span className="as-chev"><Ic n="chev" s={16} /></span>
       </button>
-      {open && <div className="as-group-items">{kids.map((k) => <NavLink key={k.href} i={k} path={path} q={q} count={k.badge && !k.soon ? counts[k.badge] : undefined} />)}</div>}
+      {open && <div className="as-group-items">{kids.map((k) => k.children
+        ? <NavGroupIn key={k.href} i={k} path={path} counts={counts} q={q} nested />
+        : <NavLink key={k.href} i={k} path={path} q={q} count={k.badge && !k.soon ? counts[k.badge] : undefined} />)}</div>}
     </div>
   );
 }
@@ -458,7 +485,7 @@ function SubPanel({ sub, path, counts }: { sub: Sub; path: string; counts: Recor
       {sub.groups.map((g, i) => (
         <div key={i} className="as-sub-group">
           {g.title && <h3>{g.title}</h3>}
-          {g.items.map((it) => <NavLink key={it.href} i={it.keepType && params.get("type") ? { ...it, href: `${it.href}${it.href.includes("?") ? "&" : "?"}type=${encodeURIComponent(params.get("type")!)}` } : it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} n={it.n} />)}
+          {g.items.filter((it) => !it.needs || (counts[it.needs] ?? 0) > 0).map((it) => <NavLink key={it.href} i={it.keepType && params.get("type") ? { ...it, href: `${it.href}${it.href.includes("?") ? "&" : "?"}type=${encodeURIComponent(params.get("type")!)}` } : it} path={path} q={params} count={it.badge ? counts[it.badge] : undefined} n={it.n} />)}
         </div>
       ))}
     </aside>

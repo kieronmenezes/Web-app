@@ -2911,3 +2911,14 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .wa .bub .ib-photos.in img { aspect-ratio: auto; max-height: 320px; object-fit: cover }
 .wa .bub .ib-photos.in .wa-video { width: min(260px, 100%); margin: 0 }
 .wa .ib-convo, .wa .ib-info { min-width: 0 } /* pictures and videos mustn't squeeze the details panel */
+.as-nested .as-group-items { margin-left: 12px; padding-left: 10px }
+.as-nested > .as-link .as-chev { opacity: .7 }
+/* Channel Manager Inbox: one tab per booking site */
+.ib-sites { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px }
+.ib-sites::-webkit-scrollbar { display: none }
+.ib-sites button { flex: 0 0 auto; border: 1px solid var(--ios-sep); background: var(--surface); border-radius: 12px; padding: 7px 12px; font: 600 .84rem var(--ios-font); cursor: pointer; color: var(--ink); display: inline-flex; gap: 7px; align-items: center }
+.ib-sites button i { width: 10px; height: 10px; border-radius: 3px; background: var(--site, var(--ink)) }
+.ib-sites button[aria-pressed="true"] { background: var(--site, var(--ink)); border-color: var(--site, var(--ink)); color: #fff }
+.ib-sites button[aria-pressed="true"] i { background: #fff }
+.ib-sites .n { font-size: .72rem; background: #e5484d; color: #fff; border-radius: 999px; padding: 0 6px; min-width: 18px; text-align: center }
+.ib-sites button[aria-pressed="true"] .n { background: #fff; color: var(--site, var(--ink)) }
