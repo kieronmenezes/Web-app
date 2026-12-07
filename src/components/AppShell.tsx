@@ -13,6 +13,7 @@ import type { Me, Account, Services } from "./StaffGate";
 /* ---------- icons ---------- */
 const X: Record<string, React.ReactNode> = {
   ...ICONS,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   bed: <><path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11.5" r="1.8" /></>,
   properties: <><path d="M4 21V5.5L12 3v18" /><path d="M12 8.5h8V21" /><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2M2.5 21h19" /></>,
   owner: <path d="M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5" />,
@@ -93,6 +94,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp"), children: inboxItems(me, services) },
     // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
     { href: "/staff/properties", label: "Listings", icon: "properties", match: starts("/staff/properties"), children: listingItems() },
+    ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),

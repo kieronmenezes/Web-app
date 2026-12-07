@@ -2661,3 +2661,41 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .room-btn:hover, .room-btn:focus-visible { background: var(--surface); border-color: var(--brand) }
 .gv-sub { margin: 10px 0 0; font-size: .95rem }
 .pp-bqr-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0 } .pp-bqr-row .grow { display: flex; flex-direction: column; min-width: 160px } .pp-bqr-row img { border-radius: 8px; background: #fff }
+
+/* ---------- Booking website settings (/staff/website) ---------- */
+.ws-status { gap: 12px }
+.ws-url { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.ws-url code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; background: var(--ios-fill); padding: 8px 12px; border-radius: 10px; font-size: .86rem }
+.ws-url-btns { display: flex; gap: 8px; flex-wrap: wrap }
+.ws-tabs { margin: 18px 0 14px; flex-wrap: wrap }
+.ws-form { display: flex; flex-direction: column; gap: 16px }
+.ws-form h2 { margin: 0; font-size: 1.1rem }
+.ws-handle { display: flex; align-items: center; gap: 4px; flex-wrap: wrap }
+.ws-handle .muted { font-size: .86rem; overflow-wrap: anywhere }
+.ws-handle input { flex: 1 1 140px; min-width: 120px }
+.ws-logo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.ws-logo img { height: 48px; max-width: 160px; object-fit: contain; background: var(--ios-fill); border-radius: 8px; padding: 4px }
+.ws-swatches { display: flex; flex-wrap: wrap; gap: 10px }
+.ws-swatches button { width: 40px; height: 40px; border-radius: 999px; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer }
+.ws-swatches button[aria-checked="true"] { box-shadow: 0 0 0 3px var(--ink) }
+.ws-styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px }
+.ws-styles button { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); cursor: pointer; color: var(--ink); font: inherit }
+.ws-styles button b { font-size: 1.6rem; line-height: 1.1 }
+.ws-styles button[aria-checked="true"] { border-color: var(--accent); background: var(--ios-fill) }
+.ws-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px }
+.ws-photos button { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 3px solid transparent; padding: 0; cursor: pointer; background: var(--ios-fill) }
+.ws-photos button img { width: 100%; height: 100%; object-fit: cover; display: block }
+.ws-photos button[aria-checked="true"] { border-color: var(--accent) }
+.ws-photos .ws-auto { font: 600 .82rem inherit; color: var(--ink) }
+.ws-save { position: sticky; bottom: 12px; display: flex; justify-content: flex-end }
+.ws-save .ios-btn { box-shadow: 0 6px 20px rgb(0 0 0 / .18) }
+.ws-listing, .ws-req { align-items: flex-start; flex-wrap: wrap }
+.ws-listing .grow, .ws-req .grow { display: flex; flex-direction: column; gap: 3px; min-width: 200px; flex: 1 }
+.ws-thumb { width: 64px; height: 48px; border-radius: 8px; overflow: hidden; background: var(--ios-fill); flex: none }
+.ws-thumb img { width: 100%; height: 100%; object-fit: cover; display: block }
+.ws-issue { color: #9a5b00 }
+.ws-msg { font-style: italic; color: var(--muted) }
+.ws-req-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px }
+.ws-req-btns { display: flex; gap: 6px }
+.ws-form input:not([type]), .ws-form input[type=email] { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 12px 14px; font-size: 1rem; font-family: inherit; color: var(--ink); width: 100% }
+.ws-handle input:not([type]) { width: auto }

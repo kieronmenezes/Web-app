@@ -18,6 +18,7 @@ export const KINDS = {
   clean_done: { label: "A clean is finished (guest ready)", side: "host", text: true },
   invoice_received: { label: "A cleaner sends you an invoice", side: "host", text: true },
   statement_due: { label: "A landlord statement needs amounts", side: "host", text: false },
+  site_booking: { label: "A guest books or asks to book on your website", side: "host", text: true },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },
