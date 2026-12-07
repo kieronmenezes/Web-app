@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { money, monthlyRent, monthlyTotal } from "@/lib/booking-money";
 import { accountProperties, channelDb } from "@/lib/channels";
+import { pushCalendarSoon } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   const t = await channelDb(me.account_id);
   const [b] = await t<{ id: string }[]>`delete from bookings where id = ${id} and source = 'manual' and property_id = any(${props.map((p) => p.id)}) returning id`;
   if (!b) bad("Only bookings and blocks added in TrustiHost can be removed here. Change platform bookings on the platform.", 404);
+  pushCalendarSoon(me.account_id);
   return json({ ok: true });
 });
 
@@ -35,5 +37,6 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const [b] = await t<{ id: string }[]>`update bookings set monthly = ${monthly}, guest_name = ${guest || null}, guests = ${guests}, total = ${total}, currency = ${total === null ? null : currency}, note = ${note || null}, updated_at = now()
     where id = ${id} and source = 'manual' and kind = 'booking' and property_id = any(${props.map((p) => p.id)}) returning id`;
   if (!b) bad("Only bookings added in TrustiHost can be changed here. Change platform bookings on the platform.", 404);
+  pushCalendarSoon(me.account_id);
   return json({ ok: true });
 });

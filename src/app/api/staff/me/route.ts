@@ -3,7 +3,7 @@ import { currentStaff } from "@/lib/auth";
 import { waConnected } from "@/lib/whatsapp";
 import { handle, json } from "@/lib/http";
 import { aiConfigured } from "@/lib/ai";
-import { hostawayConfigured, hostawayDiagnosis } from "@/lib/hostaway";
+import { repullConfigured } from "@/lib/repull";
 import { videosConfigured } from "@/lib/videos";
 import { inboxEnabled } from "@/lib/inbox";
 import { accountForRequest, rootDomain, siteOrigin } from "@/lib/domains";
@@ -26,19 +26,17 @@ export const GET = handle(async (req: Request) => {
       id: a.id, name: a.name, isOwner: a.is_owner, status: a.plan_status, usable: isUsable(a),
       trialEndsAt: a.trial_ends_at, periodEndsAt: a.period_ends_at, cancelAt: a.cancel_at, hasSubscription: !!a.stripe_subscription_id,
       listings: await activeListings(a.id), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
-      hostawayConnected: hostawayConfigured(a), hostawayAccountId: a.is_owner ? null : a.hostaway_account_id,
       textAlertsOnly: !a.alert_calls,
       address: !a.is_owner && a.subdomain && rootDomain() ? siteOrigin(a.subdomain) : null,
     } : undefined,
     services: me ? {
       ai: aiConfigured(),
       alerts: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
-      hostaway: hostawayConfigured(a),
+      repull: repullConfigured(a),
       videos: videosConfigured(),
       inbox: !me.cleaning_only && inboxEnabled(a),
       whatsapp: !me.cleaning_only && !me.maintenance_only && waConnected(a),
     } : undefined,
     wrongAddress: me && raw ? await (async () => { const here = await accountForRequest(req); return here && here.id !== raw.id ? here.name : null; })() : null,
-    hostawayCheck: me?.is_admin && a?.is_owner && !hostawayConfigured(a) ? hostawayDiagnosis() : undefined,
   });
 });

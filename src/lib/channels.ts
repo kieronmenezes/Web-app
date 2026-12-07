@@ -8,7 +8,7 @@ import { parseIcal, addDays } from "./ical";
 
 /**
  * Channel Manager: keeps each listing's calendar in sync across booking platforms using the calendar (iCal)
- * links every platform offers, plus full reservations from Hostaway when a host has connected it.
+ * links every platform offers, plus full reservations from Airbnb, Booking.com and Vrbo through Repull (lib/repull).
  * Bookings are guest data, so they live in the host's own database.
  */
 
@@ -31,7 +31,7 @@ create index if not exists calendar_feeds_property_idx on calendar_feeds(propert
 create table if not exists bookings (
   id uuid primary key default gen_random_uuid(),
   property_id uuid not null,
-  channel text not null,               -- airbnb | booking | vrbo | expedia | google | other | direct | hostaway channel name
+  channel text not null,               -- airbnb | booking | vrbo | expedia | google | plumguide | other | direct
   source text not null,                -- ical | hostaway | repull | manual
   feed_id uuid references calendar_feeds(id) on delete cascade,
   external_id text not null,
@@ -202,7 +202,7 @@ export async function syncAccountFeeds(accountId: string, olderThanMinutes = 25,
   return feeds.length;
 }
 
-/** The same stay seen twice (e.g. from Airbnb's calendar link and from Hostaway) is shown once, keeping the fuller record. */
+/** The same stay seen twice (e.g. from Airbnb's calendar link and from Repull) is shown once, keeping the fuller record. */
 export function dedupe<T extends { property_id: string; channel: string; check_in: string; check_out: string; source: string }>(rows: T[]): T[] {
   const rank = (r: T) => (r.source === "hostaway" || r.source === "repull" ? 0 : r.source === "manual" ? 1 : 2);
   const seen = new Map<string, T>();
@@ -227,38 +227,3 @@ export function findConflicts(rows: { id: string; property_id: string; check_in:
   return clash;
 }
 
-/* ---------- Hostaway reservations (full booking details) ---------- */
-
-const HOSTAWAY_CHANNELS: [RegExp, string][] = [[/airbnb/i, "airbnb"], [/booking/i, "booking"], [/vrbo|homeaway/i, "vrbo"], [/expedia/i, "expedia"], [/google/i, "google"], [/direct|website|manual|owner/i, "direct"]];
-const hostawayChannel = (name: string | undefined) => HOSTAWAY_CHANNELS.find(([re]) => re.test(name || ""))?.[1] ?? "other";
-
-export async function importHostawayReservations(accountId: string, token: string) {
-  const t = await channelDb(accountId);
-  const props = await accountProperties(accountId);
-  const byHostaway = new Map(props.filter((p) => p.hostaway_id).map((p) => [String(p.hostaway_id), p.id]));
-  if (!byHostaway.size) throw new HttpError(400, "None of your properties came from Hostaway. Sync your listings from Hostaway on the Properties page first.");
-  const today = new Date().toISOString().slice(0, 10);
-  type R = { id: number | string; listingMapId?: number | string; channelName?: string; guestName?: string; arrivalDate?: string; departureDate?: string; status?: string; numberOfGuests?: number; totalPrice?: number; currency?: string };
-  let imported = 0, skipped = 0;
-  for (let offset = 0; offset < 5000; offset += 100) {
-    const url = `https://api.hostaway.com/v1/reservations?limit=100&offset=${offset}&departureStartDate=${addDays(today, -30)}`;
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Cache-control": "no-cache" } });
-    if (!res.ok) throw new HttpError(502, `Hostaway reservations request failed (status ${res.status}).`);
-    const page = ((await res.json()) as { result?: R[] }).result ?? [];
-    for (const r of page) {
-      const propertyId = byHostaway.get(String(r.listingMapId));
-      const ci = r.arrivalDate?.slice(0, 10), co = r.departureDate?.slice(0, 10);
-      if (!propertyId || !ci || !co || co <= ci) { skipped++; continue; }
-      const ext = String(r.id);
-      if (/cancel|declined|expired|inquiry/i.test(r.status || "")) { await t`delete from bookings where property_id = ${propertyId} and source = 'hostaway' and external_id = ${ext}`; continue; }
-      const kind = /owner/i.test(r.status || "") ? "blocked" : "booking";
-      await t`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, guests, total, currency)
-        values (${propertyId}, ${hostawayChannel(r.channelName)}, 'hostaway', ${ext}, ${ci}, ${co}, ${kind}, ${r.guestName?.slice(0, 120) || null}, ${r.numberOfGuests ?? null}, ${r.totalPrice ?? null}, ${r.currency ?? null})
-        on conflict (property_id, source, external_id) do update set channel = excluded.channel, check_in = excluded.check_in, check_out = excluded.check_out,
-          kind = excluded.kind, guest_name = excluded.guest_name, guests = excluded.guests, total = excluded.total, currency = excluded.currency, updated_at = now()`;
-      imported++;
-    }
-    if (page.length < 100) break;
-  }
-  return { imported, skipped };
-}

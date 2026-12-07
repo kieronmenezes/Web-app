@@ -22,4 +22,4 @@ export const PLATFORMS = [
 export type PlatformKey = (typeof PLATFORMS)[number]["key"];
 export const platform = (k: string) => PLATFORMS.find((p) => p.key === k);
 /** Extra booking sources that aren't iCal connections. */
-export const SOURCE_COLORS: Record<string, string> = { direct: "#073d1d", hostaway: "#f28c28" };
+export const SOURCE_COLORS: Record<string, string> = { direct: "#073d1d", plumguide: "#1f2a44" };

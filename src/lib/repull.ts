@@ -1,12 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { after } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { slugify } from "./http";
 import { HttpError } from "./auth";
 import { decrypt, encrypt } from "./crypto";
 import { getAccount, syncQuantity, type Account } from "./billing";
 import { accountProperties, channelDb } from "./channels";
-import { AMENITIES } from "./hostaway";
-import { fillProfile, rawProfile } from "./property-profile-server";
+import { fillProfile, pdb, rawProfile } from "./property-profile-server";
+import { hostsOf, send } from "./notifications";
 import { mainOrigin } from "./domains";
 
 /**
@@ -18,13 +19,35 @@ import { mainOrigin } from "./domains";
  *  - Connect: open Repull's hosted page where the host links Airbnb / Booking.com / Vrbo / etc.
  *  - Listings: each Repull listing becomes (or is linked to) a property, filling empty details only.
  *  - Reservations: imported into the calendar with guest name, email, phone, guests and price.
+ *  - Photos: copied into TrustiHost (see importRepullPhotos).
+ *  - Messages: the Unified Inbox reads and replies through Repull (see lib/inbox).
+ *  - Calendar: stays booked in TrustiHost (direct, website, other sites) are sent to Repull as blocked nights,
+ *    which Repull passes on to Airbnb, Booking.com and Vrbo (see pushCalendar).
  *  - Updates: Repull calls the host's private link when something changes; we then re-read from the API
  *    (we never trust what the call itself says), and a 30-minute check catches anything missed.
  */
 
 const API = (process.env.REPULL_API_BASE || "https://api.repull.dev").replace(/\/$/, ""); // REPULL_API_BASE is only for tests
 const ENV_NAMES = ["REPULL_API_KEY", "REPULL_KEY", "REPULL_SECRET_KEY", "REPULL_TOKEN"];
-const HOOK_EVENTS = ["reservation.created", "reservation.updated", "reservation.cancelled", "listing.created", "listing.updated", "account.created", "account.disconnected"];
+const HOOK_EVENTS = ["reservation.created", "reservation.updated", "reservation.cancelled", "reservation.request.created", "reservation.request.updated",
+  "reservation.message.received", "reservation.message.sent", "reservation.message.updated", "conversation.message.status_changed", "inquiry.created", "inquiry.updated",
+  "listing.created", "listing.updated", "listing.deleted", "account.created", "account.disconnected", "connect.session.completed"];
+/** Stored before the webhook id so an older webhook (fewer events) is replaced with the current list. */
+const HOOK_V = "v2:";
+
+/** Booking-site amenity names → TrustiHost's amenity list. Anything unmatched goes in "Anything else". */
+export const AMENITIES: [RegExp, string][] = [
+  [/wi-?fi|wireless|internet/i, "Wi-Fi"], [/workspace|laptop/i, "Dedicated workspace"], [/netflix|streaming|amazon prime|disney/i, "Streaming apps"], [/\btv\b|television/i, "TV"],
+  [/^kitchen|kitchenette/i, "Kitchen"], [/oven/i, "Oven"], [/stove|hob|cooktop/i, "Hob"], [/microwave/i, "Microwave"], [/dishwasher/i, "Dishwasher"],
+  [/refrigerator|fridge/i, "Fridge"], [/freezer/i, "Freezer"], [/coffee|espresso|nespresso/i, "Coffee machine"], [/kettle/i, "Kettle"], [/toaster/i, "Toaster"],
+  [/^(?!.*dish).*washer|washing machine/i, "Washing machine"], [/^(?!.*hair).*dryer|tumble/i, "Tumble dryer"], [/hair ?dryer/i, "Hair dryer"], [/\biron/i, "Iron"],
+  [/heating/i, "Heating"], [/air condition/i, "Air conditioning"], [/linen|bed sheets/i, "Bed linen"], [/towel/i, "Towels"], [/shampoo|toiletries|essentials/i, "Toiletries"],
+  [/crib|cot\b|pack ?n ?play|travel cot/i, "Cot"], [/high ?chair/i, "High chair"], [/free (street )?parking|parking on premises|free parking/i, "Free parking"],
+  [/paid parking/i, "Paid parking"], [/ev charger|electric vehicle/i, "EV charger"], [/garden|backyard|yard/i, "Garden"], [/balcony|terrace|patio/i, "Balcony or terrace"],
+  [/elevator|lift/i, "Lift"], [/gym|fitness/i, "Gym"], [/pool/i, "Pool"], [/hot ?tub|jacuzzi|spa bath/i, "Hot tub"], [/bbq|barbecue|grill/i, "BBQ"],
+  [/smoke (detector|alarm)/i, "Smoke alarm"], [/carbon monoxide/i, "Carbon monoxide alarm"], [/fire extinguisher/i, "Fire extinguisher"], [/first aid/i, "First aid kit"],
+  [/step-free|wheelchair|no stairs/i, "Step-free access"],
+];
 
 /** The Repull key for a host: their own, or (TrustiHost's own account only) the environment's. */
 export function repullKey(a?: Account | null): string | undefined {
@@ -38,7 +61,7 @@ export const repullFromEnv = (a?: Account | null) => !!a?.is_owner && !decrypt(a
 type Query = Record<string, string | number | boolean | undefined>;
 
 /** One call to the Repull API. Retries briefly when Repull is busy. */
-export async function repull<T>(key: string, method: string, path: string, opts: { query?: Query; body?: unknown } = {}): Promise<T> {
+export async function repull<T>(key: string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
   for (let attempt = 0; ; attempt++) {
@@ -46,7 +69,7 @@ export async function repull<T>(key: string, method: string, path: string, opts:
     try {
       res = await fetch(url, {
         method, cache: "no-store", signal: AbortSignal.timeout(25_000),
-        headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/json", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}), ...opts.headers },
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       });
     } catch {
@@ -61,7 +84,11 @@ export async function repull<T>(key: string, method: string, path: string, opts:
     }
     if (res.status === 401 || res.status === 403) throw new HttpError(400, "Repull didn't accept the API key. Check it in your Repull dashboard and save it again.");
     let detail = "";
-    try { const j = (await res.json()) as { error?: { message?: string } | string; message?: string }; detail = (typeof j.error === "string" ? j.error : j.error?.message) || j.message || ""; } catch { /* not json */ }
+    try {
+      const j = (await res.json()) as { error?: { message?: string; statusReason?: string } | string; message?: string; statusReason?: string };
+      detail = (typeof j.error === "string" ? j.error : j.error?.statusReason || j.error?.message) || j.statusReason || j.message || "";
+    } catch { /* not json */ }
+    if (res.status === 422 && detail) throw new HttpError(422, String(detail).slice(0, 300));
     throw new HttpError(502, `Repull said no (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
   }
 }
@@ -112,22 +139,23 @@ export function hookUrl(token: string) {
 export async function ensureWebhook(accountId: string) {
   const a = await getAccount(accountId);
   const key = repullKey(a);
-  if (!a || !key || a.repull_webhook_id) return;
+  if (!a || !key || a.repull_webhook_id?.startsWith(HOOK_V)) return;
   const s = await db();
+  if (a.repull_webhook_id) { await dropWebhook(a); await s`update accounts set repull_webhook_id = null where id = ${accountId}`; }
   let token = a.repull_hook_token;
   if (!token) { token = randomBytes(24).toString("base64url"); await s`update accounts set repull_hook_token = ${token} where id = ${accountId}`; }
   const url = hookUrl(token);
   if (!url || !url.startsWith("https://") || /localhost|127\.0\.0\.1/.test(url)) return;
   try {
     const w = await repull<{ id?: string | number }>(key, "POST", "/v1/webhooks", { body: { url, events: HOOK_EVENTS, description: "TrustiHost calendar and guests" } });
-    if (w?.id !== undefined) await s`update accounts set repull_webhook_id = ${String(w.id)} where id = ${accountId}`;
+    if (w?.id !== undefined) await s`update accounts set repull_webhook_id = ${HOOK_V + String(w.id)} where id = ${accountId}`;
   } catch (e) { console.error("repull webhook setup failed", accountId, e); /* the 30-minute check still keeps things in step */ }
 }
 
 async function dropWebhook(a: Account | null) {
   const key = repullKey(a);
   if (!a?.repull_webhook_id || !key) return;
-  await repull(key, "DELETE", `/v1/webhooks/${encodeURIComponent(a.repull_webhook_id)}`).catch(() => undefined);
+  await repull(key, "DELETE", `/v1/webhooks/${encodeURIComponent(a.repull_webhook_id.replace(HOOK_V, ""))}`).catch(() => undefined);
 }
 
 /* ---------- connecting booking sites ---------- */
@@ -158,18 +186,23 @@ export async function disconnectProvider(accountId: string, provider: string) {
 
 /* ---------- listings ---------- */
 
+type Photo = { url?: string; thumbnailUrl?: string | null; caption?: string | null; sortOrder?: number };
 type Listing = {
-  id?: string | number; name?: string; address?: { street?: string | null; city?: string | null } | null; thumbnailUrl?: string | null; status?: string;
+  id?: string | number; name?: string; publicName?: string | null; address?: { street?: string | null; line1?: string | null; city?: string | null; postalCode?: string | null; country?: string | null } | null;
+  latitude?: number | null; longitude?: number | null; thumbnailUrl?: string | null; status?: string;
   channels?: { platform?: string; externalId?: string; active?: boolean }[];
   amenities?: { amenityKey?: string; name?: string }[];
   content?: { title?: string | null; summary?: string | null; description?: string | null; space?: string | null; houseRules?: string | null; transit?: string | null; gettingAround?: string | null; amenities?: string[] } | null;
   details?: { propertyType?: string | null; roomTypeCategory?: string | null; bedrooms?: number | null; bathrooms?: string | number | null; beds?: number | null; personCapacity?: number | null;
     checkInTimeStart?: string | null; checkInTimeEnd?: string | null; checkOutTime?: string | null; minNights?: number | null; maxNights?: number | null;
     wifiNetwork?: string | null; wifiPassword?: string | null; directions?: string | null } | null;
+  photos?: Photo[];
 };
+export type RepullMeta = { id: string; channels: string[]; lat?: number; lng?: number; images: { id: string; url: string; caption: string }[]; imported: string[]; synced_at: string };
 
 const txt = (v: unknown, max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const pos = (v: unknown) => { const n = typeof v === "string" ? Number(v) : v; return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null; };
+const coord = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max && v !== 0 ? v : undefined);
 /** "15:00", "3 PM" or 15 → "15:00". */
 function hour(v: unknown) {
   if (typeof v === "number" && v >= 0 && v <= 23) return `${String(Math.floor(v)).padStart(2, "0")}:00`;
@@ -193,27 +226,30 @@ function profilePatch(l: Listing) {
   const c = l.content ?? {}, d = l.details ?? {};
   const room = (d.roomTypeCategory ?? "").toLowerCase().replace(/\s+/g, "_");
   return {
-    essentials: { listing_title: txt(c.title, 120), summary: txt(c.description, 5000) ?? txt([c.summary, c.space].filter(Boolean).join("\n\n"), 5000),
+    essentials: { listing_title: txt(c.title, 120) ?? txt(l.publicName, 120), summary: txt(c.description, 5000) ?? txt([c.summary, c.space].filter(Boolean).join("\n\n"), 5000),
       type: ROOM[room] ?? null, bedrooms: typeof d.bedrooms === "number" ? d.bedrooms : null, beds: pos(d.beds), bathrooms: pos(d.bathrooms), sleeps: pos(d.personCapacity) },
     arrival: { checkin_from: hour(d.checkInTimeStart), checkin_until: hour(d.checkInTimeEnd), checkout_by: hour(d.checkOutTime),
       arrival_steps: txt(d.directions), wifi_name: txt(d.wifiNetwork, 200), wifi_password: txt(d.wifiPassword, 200) },
-    location: { getting_there: txt(c.transit) ?? txt(c.gettingAround) },
+    location: { postcode: txt(l.address?.postalCode, 12), country: txt(l.address?.country, 60), getting_there: txt(c.transit) ?? txt(c.gettingAround) },
     amenities: { list: [...amen], extra: other.length ? [...new Set(other)].join(", ").slice(0, 300) : null },
     rules: { pets, house_rules: txt(c.houseRules) },
     general: { min_stay: pos(d.minNights), max_stay: pos(d.maxNights) },
   };
 }
 
-/** Brings Repull listings in as properties, linking ones that already exist with the same name (e.g. added by hand or from Hostaway). */
-async function syncListings(accountId: string, key: string) {
-  const listings = await all<Listing>(key, "/v1/listings", { include: "content,details,amenities" }, 2000);
+const photoId = (url: string) => createHash("sha1").update(url.split("?")[0]).digest("hex").slice(0, 16);
+
+/** Brings Repull listings in as properties, linking ones that already exist with the same name (added by hand or imported before). */
+export async function syncListings(accountId: string, key: string) {
+  const listings = await all<Listing>(key, "/v1/listings", { include: "content,details,amenities,photos" }, 2000);
   const s = await db();
   let added = 0, linked = 0, fields = 0;
+  const photos: { id: string; name: string; waiting: number }[] = [];
   for (const l of listings) {
     if (l.id === undefined || l.status === "archived") continue;
     const rid = String(l.id);
-    const name = (txt(l.name, 120) || txt(l.content?.title, 120) || `Listing ${rid}`)!;
-    const city = txt(l.address?.city, 80) ?? "", address = txt(l.address?.street, 200) ?? "";
+    const name = (txt(l.name, 120) || txt(l.publicName, 120) || txt(l.content?.title, 120) || `Listing ${rid}`)!;
+    const city = txt(l.address?.city, 80) ?? "", address = txt(l.address?.line1 ?? l.address?.street, 200) ?? "";
     let [p] = await s<{ id: string }[]>`select id from properties where account_id = ${accountId} and repull_id = ${rid}`;
     if (!p) {
       [p] = await s<{ id: string }[]>`select id from properties where account_id = ${accountId} and repull_id is null and lower(trim(name)) = ${name.toLowerCase()} limit 1`;
@@ -227,11 +263,88 @@ async function syncListings(accountId: string, key: string) {
     } else {
       await s`update properties set city = case when city = '' then ${city} else city end, address = case when address = '' then ${address} else address end where id = ${p.id}`;
     }
-    const prev = ((await rawProfile(p.id)).repull ?? {}) as Record<string, unknown>;
-    fields += await fillProfile(p.id, profilePatch(l), { repull: { ...prev, id: rid, channels: (l.channels ?? []).filter((c) => c.active !== false).map((c) => c.platform).filter(Boolean), thumbnail: l.thumbnailUrl ?? null, synced_at: new Date().toISOString() } });
+    const prev = ((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>;
+    const images = (l.photos ?? []).filter((x) => typeof x.url === "string" && /^https:\/\//.test(x.url))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((x) => ({ id: photoId(x.url!), url: x.url!, caption: (x.caption ?? "").slice(0, 200) }));
+    const meta: RepullMeta = {
+      id: rid, channels: (l.channels ?? []).filter((c) => c.active !== false).map((c) => (c.platform ?? "").toLowerCase()).filter(Boolean),
+      lat: coord(l.latitude, 90) ?? prev.lat, lng: coord(l.longitude, 180) ?? prev.lng,
+      images: l.photos ? images : prev.images ?? [], imported: prev.imported ?? [], synced_at: new Date().toISOString(),
+    };
+    fields += await fillProfile(p.id, profilePatch(l), { repull: meta });
+    const waiting = meta.images.filter((i) => !meta.imported.includes(i.id)).length;
+    if (waiting) photos.push({ id: p.id, name, waiting });
   }
   if (added) await syncQuantity(accountId);
-  return { listings: listings.length, added, linked, fields };
+  return { listings: listings.length, added, linked, fields, photos };
+}
+
+/* ---------- photos ---------- */
+
+const MAX_PHOTOS = 40;
+const MAX_BYTES = 15 * 1024 * 1024;
+
+/** Download one picture and make it a sensible size for the web. */
+async function fetchPhoto(url: string): Promise<{ data: Buffer; type: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "follow" });
+    if (!res.ok) return null;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!/^image\/(jpeg|jpg|png|webp)$/.test(type)) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > MAX_BYTES) return null;
+    try {
+      const sharp = (await import("sharp")).default;
+      const out = await sharp(buf).rotate().resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      return { data: out, type: "image/jpeg" };
+    } catch {
+      return buf.length <= 4 * 1024 * 1024 ? { data: buf, type: type === "image/jpg" ? "image/jpeg" : type } : null;
+    }
+  } catch { return null; }
+}
+
+/**
+ * Copies a listing's photos from Repull into TrustiHost, a batch at a time so each request stays short.
+ * Photos already copied are never copied again, even if the host deleted them here.
+ */
+export async function importRepullPhotos(accountId: string, propertyId: string) {
+  const s = await pdb();
+  const [p] = await s<{ id: string }[]>`select id from properties where id = ${propertyId} and account_id = ${accountId}`;
+  if (!p) throw new HttpError(404, "That listing doesn't exist.");
+  const meta = (await rawProfile(propertyId)).repull as RepullMeta | undefined;
+  if (!meta?.images) return { added: 0, left: 0, failed: 0 };
+  meta.imported ??= [];
+  const todo = meta.images.filter((i) => !meta.imported.includes(i.id));
+  const [{ n, top }] = await s<{ n: number; top: number }[]>`select count(*)::int as n, coalesce(max(position), -1)::int as top from property_photos where property_id = ${propertyId}`;
+  const room = Math.max(0, MAX_PHOTOS - n);
+  const batch = todo.slice(0, Math.min(8, room));
+  const got = await Promise.all(batch.map((i) => fetchPhoto(i.url)));
+  let added = 0, failed = 0, at = top + 1;
+  for (const [k, img] of batch.entries()) {
+    const g = got[k];
+    if (g) {
+      await s`insert into property_photos (key, property_id, position, data, type, caption, source)
+        values (${randomBytes(12).toString("hex")}, ${propertyId}, ${at++}, ${g.data}, ${g.type}, ${img.caption}, ${"repull:" + img.id})`;
+      added++;
+    } else failed++;
+    meta.imported.push(img.id);
+  }
+  if (!room) for (const i of todo) meta.imported.push(i.id); // no room left: skip the rest rather than waiting for ever
+  await fillProfile(propertyId, {}, { repull: meta });
+  const left = room ? meta.images.filter((i) => !meta.imported.includes(i.id)).length : 0;
+  return { added, left, failed };
+}
+
+/** Copies every waiting photo for the host (used after automatic syncs, a few listings at a time). */
+async function importWaitingPhotos(accountId: string, list: { id: string }[], budgetMs = 60_000) {
+  const start = Date.now();
+  for (const p of list) {
+    for (let round = 0; round < 6 && Date.now() - start < budgetMs; round++) {
+      const r = await importRepullPhotos(accountId, p.id).catch(() => ({ left: 0 }));
+      if (!r.left) break;
+    }
+    if (Date.now() - start >= budgetMs) break;
+  }
 }
 
 /* ---------- reservations ---------- */
@@ -244,50 +357,139 @@ type Reservation = {
 };
 
 const CHANNELS: [RegExp, string][] = [[/airbnb/i, "airbnb"], [/booking/i, "booking"], [/vrbo|homeaway/i, "vrbo"], [/expedia/i, "expedia"], [/google/i, "google"], [/plum/i, "plumguide"], [/direct|website|owner/i, "direct"]];
-const channelOf = (r: Reservation) => CHANNELS.find(([re]) => re.test(r.source || r.platform || ""))?.[1] ?? "other";
+export const repullChannel = (v?: string | null) => CHANNELS.find(([re]) => re.test(v || ""))?.[1] ?? "other";
+const SITE_NAMES: Record<string, string> = { airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia", plumguide: "Plum Guide", direct: "direct", google: "Google" };
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const nice = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-async function syncReservations(accountId: string, key: string) {
+async function syncReservations(accountId: string, key: string, announce: boolean) {
   const props = await accountProperties(accountId);
   const byRepull = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
+  const names = new Map(props.map((p) => [p.id, p.name]));
   if (!byRepull.size) return { imported: 0, removed: 0, skipped: 0 };
   const t = await channelDb(accountId);
   const today = new Date().toISOString().slice(0, 10);
   const rows = await all<Reservation>(key, "/v1/reservations", { check_out_after: addDays(today, -60) }, 10000);
+  const notes: { kind: "new" | "cancelled"; r: Reservation; propertyId: string; name: string | null }[] = [];
   let imported = 0, removed = 0, skipped = 0;
   for (const r of rows) {
     const propertyId = byRepull.get(String(r.listingId));
     const ci = r.checkIn?.slice(0, 10), co = r.checkOut?.slice(0, 10);
     if (!propertyId || !ci || !co || co <= ci) { skipped++; continue; }
     const ext = String(r.id);
-    if (r.status === "cancelled" || r.status === "pending") {
-      removed += (await t`delete from bookings where property_id = ${propertyId} and source = 'repull' and external_id = ${ext}`).count;
-      continue;
-    }
     const g = r.primaryGuest ?? {};
     const name = (txt(r.guestName, 120) ?? txt([g.firstName, g.lastName].filter(Boolean).join(" "), 120));
+    if (r.status === "cancelled" || r.status === "pending") {
+      const gone = (await t`delete from bookings where property_id = ${propertyId} and source = 'repull' and external_id = ${ext} and kind = 'booking'`).count;
+      removed += gone;
+      if (gone && r.status === "cancelled" && co >= today) notes.push({ kind: "cancelled", r, propertyId, name });
+      continue;
+    }
     const owner = /owner/i.test(r.source || r.platform || "");
     const guests = r.occupancy?.total ?? ((r.occupancy?.adults ?? 0) + (r.occupancy?.children ?? 0) || null);
     const total = r.financials?.totalPrice ?? (r.totalPrice ? Number(r.totalPrice) : null);
     const currency = (r.financials?.currency ?? r.currency ?? null)?.toUpperCase().slice(0, 3) ?? null;
-    await t`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, guests, total, currency, guest_email, guest_phone)
-      values (${propertyId}, ${channelOf(r)}, 'repull', ${ext}, ${ci}, ${co}, ${owner ? "blocked" : "booking"}, ${name}, ${guests}, ${Number.isFinite(total) ? total : null}, ${currency},
+    const [row] = await t<{ inserted: boolean }[]>`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, guests, total, currency, guest_email, guest_phone)
+      values (${propertyId}, ${repullChannel(r.source || r.platform)}, 'repull', ${ext}, ${ci}, ${co}, ${owner ? "blocked" : "booking"}, ${name}, ${guests}, ${Number.isFinite(total) ? total : null}, ${currency},
         ${txt(g.email, 160)}, ${txt(g.phone, 40)})
       on conflict (property_id, source, external_id) do update set channel = excluded.channel, check_in = excluded.check_in, check_out = excluded.check_out, kind = excluded.kind,
         guest_name = excluded.guest_name, guests = excluded.guests, total = excluded.total, currency = excluded.currency,
-        guest_email = coalesce(excluded.guest_email, bookings.guest_email), guest_phone = coalesce(excluded.guest_phone, bookings.guest_phone), updated_at = now()`;
+        guest_email = coalesce(excluded.guest_email, bookings.guest_email), guest_phone = coalesce(excluded.guest_phone, bookings.guest_phone), updated_at = now()
+      returning (xmax = 0) as inserted`;
+    if (row?.inserted && !owner && co >= today) notes.push({ kind: "new", r, propertyId, name });
     imported++;
   }
+  // Repull is now the source for these homes: bookings imported earlier from Hostaway are replaced by Repull's.
+  await t`delete from bookings where source = 'hostaway' and property_id = any(${[...byRepull.values()]})`;
+  if (announce && notes.length) {
+    const to = await hostsOf(accountId);
+    for (const n of notes.slice(0, 25)) {
+      const site = SITE_NAMES[repullChannel(n.r.source || n.r.platform)] ?? "a booking site";
+      const when = `${nice(n.r.checkIn.slice(0, 10))} – ${nice(n.r.checkOut.slice(0, 10))}`;
+      await send(accountId, to, n.kind === "new"
+        ? { kind: "channel_booking", url: "/channels", dedupe: `repull:new:${n.r.id}`, title: `New ${site} booking: ${names.get(n.propertyId) ?? "listing"}`, body: `${n.name || "A guest"}, ${when}.` }
+        : { kind: "channel_booking", url: "/channels", dedupe: `repull:cancel:${n.r.id}`, title: `Cancelled on ${site}: ${names.get(n.propertyId) ?? "listing"}`, body: `${n.name || "A guest"}, ${when}. The dates are free again.` },
+      ).catch(() => undefined);
+    }
+  }
   return { imported, removed, skipped };
+}
+
+/* ---------- calendar: tell the booking sites about stays booked elsewhere ---------- */
+
+const BLOCKS_SCHEMA = `
+create table if not exists repull_blocks (
+  property_id uuid not null,
+  night date not null,
+  primary key (property_id, night)
+);`;
+const blocksReady = new WeakMap<object, Promise<void>>();
+
+/**
+ * Nights taken by stays that didn't come through Repull (direct and website bookings, blocks added in TrustiHost,
+ * other sites' calendar links) are closed on the listing through Repull, which passes them to Airbnb, Booking.com
+ * and Vrbo. Nights we closed that are free again are reopened. Only nights TrustiHost closed are ever reopened.
+ */
+/** After a booking is added, changed or removed here: close or reopen those nights on the linked booking sites straight away. */
+export function pushCalendarSoon(accountId: string) {
+  after(() => pushCalendar(accountId).then(() => undefined).catch((e) => console.error("repull calendar push failed", accountId, e)));
+}
+
+export async function pushCalendar(accountId: string, key?: string) {
+  key ??= repullKey(await getAccount(accountId));
+  if (!key) return { closed: 0, opened: 0, failed: 0 };
+  const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
+  if (!props.length) return { closed: 0, opened: 0, failed: 0 };
+  const t = await channelDb(accountId);
+  if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
+  await blocksReady.get(t);
+  const today = new Date().toISOString().slice(0, 10), last = addDays(today, 729);
+  const ids = props.map((p) => p.id);
+  const stays = await t<{ property_id: string; channel: string; source: string; check_in: string; check_out: string }[]>`
+    select property_id, channel, source, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out from bookings
+    where property_id = any(${ids}) and source not in ('repull', 'hostaway') and kind in ('booking', 'blocked') and check_out > ${today}`;
+  const have = await t<{ property_id: string; night: string }[]>`select property_id, to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = any(${ids}) and night >= ${today}`;
+  await t`delete from repull_blocks where night < ${today}`;
+  let closed = 0, opened = 0, failed = 0;
+  for (const p of props) {
+    const linked = (((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>).channels ?? [];
+    const want = new Set<string>();
+    for (const b of stays) {
+      if (b.property_id !== p.id) continue;
+      // A calendar link from a site Repull already manages for this home: that site has the stay itself.
+      if (b.source === "ical" && linked.some((c) => repullChannel(c) === b.channel)) continue;
+      for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= last; d = addDays(d, 1)) want.add(d);
+    }
+    const had = new Set(have.filter((h) => h.property_id === p.id).map((h) => h.night));
+    const close = [...want].filter((d) => !had.has(d)).sort(), open = [...had].filter((d) => !want.has(d)).sort();
+    try {
+      for (let i = 0; i < close.length; i += 365) {
+        const dates = close.slice(i, i + 365);
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: { dates, available: false } });
+        await t`insert into repull_blocks ${t(dates.map((night) => ({ property_id: p.id, night })))} on conflict do nothing`;
+        closed += dates.length;
+      }
+      for (let i = 0; i < open.length; i += 365) {
+        const dates = open.slice(i, i + 365);
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: { dates, available: true } });
+        await t`delete from repull_blocks where property_id = ${p.id} and night = any(${dates})`;
+        opened += dates.length;
+      }
+    } catch (e) { failed++; console.error("repull calendar push failed", p.id, e); }
+  }
+  return { closed, opened, failed };
 }
 
 /* ---------- the whole sync ---------- */
 
 const running = new Map<string, Promise<RepullSync>>();
-export type RepullSync = { listings: number; added: number; linked: number; fields: number; imported: number; removed: number; skipped: number };
+export type RepullSync = { listings: number; added: number; linked: number; fields: number; photos: { id: string; name: string; waiting: number }[]; imported: number; removed: number; skipped: number; closed: number };
 
-/** Listings then reservations. Runs once at a time per host; a second call waits for the first. */
-export function syncRepull(accountId: string): Promise<RepullSync> {
+/**
+ * Listings, reservations, then the calendar. Runs once at a time per host; a second call waits for the first.
+ * `copyPhotos` also copies waiting photos (for background syncs; the Listings page copies them with progress instead).
+ */
+export function syncRepull(accountId: string, copyPhotos = false): Promise<RepullSync> {
   const busy = running.get(accountId);
   if (busy) return busy;
   const job = (async () => {
@@ -297,10 +499,12 @@ export function syncRepull(accountId: string): Promise<RepullSync> {
     const s = await db();
     try {
       const l = await syncListings(accountId, key);
-      const r = await syncReservations(accountId, key);
+      const r = await syncReservations(accountId, key, !!a!.repull_synced_at);
+      const c = await pushCalendar(accountId, key).catch((e) => { console.error("repull calendar push failed", e); return { closed: 0 }; });
       await s`update accounts set repull_synced_at = now(), repull_error = null where id = ${accountId}`;
-      if (!a!.repull_webhook_id) await ensureWebhook(accountId);
-      return { ...l, ...r };
+      if (!a!.repull_webhook_id?.startsWith(HOOK_V)) await ensureWebhook(accountId);
+      if (copyPhotos && l.photos.length) await importWaitingPhotos(accountId, l.photos);
+      return { ...l, ...r, closed: c.closed };
     } catch (e) {
       await s`update accounts set repull_error = ${(e as Error).message.slice(0, 300)} where id = ${accountId}`;
       throw e;
@@ -315,5 +519,12 @@ export async function staleRepullAccounts(minutes = 25) {
   const s = await db();
   const rows = await s<Account[]>`select * from accounts where (repull_api_key_enc is not null or is_owner)
     and (repull_synced_at is null or repull_synced_at < now() - make_interval(mins => ${minutes}))`;
+  return rows.filter((a) => repullConfigured(a)).map((a) => a.id);
+}
+
+/** Every host with Repull set up (for the inbox check). */
+export async function repullAccounts() {
+  const s = await db();
+  const rows = await s<Account[]>`select * from accounts where repull_api_key_enc is not null or is_owner`;
   return rows.filter((a) => repullConfigured(a)).map((a) => a.id);
 }

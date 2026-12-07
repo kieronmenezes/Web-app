@@ -195,7 +195,7 @@ export async function linkTwilio(accountId: string): Promise<LinkResult> {
 
 const bare = (v: string | undefined) => e164((v || "").replace(/^whatsapp:/, ""));
 
-/** Guesses which home a guest is staying at from their phone number (maintenance reports and Hostaway bookings). */
+/** Guesses which home a guest is staying at from their phone number (maintenance reports and booking-site messages). */
 async function guessProperty(t: Sql, phone: string): Promise<string | null> {
   const digits = phone.replace(/\D/g, "").slice(-10);
   if (digits.length < 9) return null;
@@ -208,7 +208,7 @@ async function guessProperty(t: Sql, phone: string): Promise<string | null> {
     const [h] = await t<{ property_id: string }[]>`select property_id::text from inbox_threads
       where property_id is not null and regexp_replace(coalesce(guest_phone, ''), '\\D', '', 'g') like ${"%" + digits} order by check_in desc nulls last limit 1`;
     if (h) return h.property_id;
-  } catch { /* no Hostaway inbox for this host */ }
+  } catch { /* no inbox for this host */ }
   return null;
 }
 

@@ -46,7 +46,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     features: [
       "One calendar for every listing, synced across booking sites so there are no double bookings",
       "Change prices and minimum stays once, everywhere",
-      "Works alongside Hostaway, or on its own",
+      "Connects straight to Airbnb, Booking.com and Vrbo",
       "New bookings create cleaning jobs and guest messages automatically",
     ],
   },

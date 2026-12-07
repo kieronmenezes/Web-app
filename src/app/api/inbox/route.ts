@@ -2,13 +2,13 @@ import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { inboxDb, requireInbox, syncHostawayInbox } from "@/lib/inbox";
+import { inboxDb, requireInbox, syncInbox } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * The Unified Inbox: conversations, newest first. Pulls fresh activity from Hostaway in the background
+ * The Unified Inbox: conversations, newest first. Pulls fresh activity from Repull in the background
  * when the last pull is more than a minute old, so the list is instant and then catches up.
  *   ?filter=all | unread | stays (arriving or staying now) | archived    ?q= guest, property or message text
  */
@@ -16,9 +16,9 @@ export const GET = handle(async (req: Request) => {
   const me = await requireStaff();
   await requireInbox(me.account_id);
   const t = await inboxDb(me.account_id);
-  const [sync] = await t<{ synced_at: Date | null; error: string | null }[]>`select synced_at, error from inbox_sync where source = 'hostaway'`;
+  const [sync] = await t<{ synced_at: Date | null; error: string | null }[]>`select synced_at, error from inbox_sync where source = 'repull'`;
   const age = sync?.synced_at ? Date.now() - new Date(sync.synced_at).getTime() : Infinity;
-  if (age > 60_000) after(() => syncHostawayInbox(me.account_id, sync?.synced_at ? 1 : 3).catch((e) => console.error("inbox sync failed", e)));
+  if (age > 60_000) after(() => syncInbox(me.account_id, sync?.synced_at ? 1 : 3).catch((e) => console.error("inbox sync failed", e)));
 
   const q = new URL(req.url).searchParams;
   const filter = q.get("filter") || "all";
@@ -32,13 +32,13 @@ export const GET = handle(async (req: Request) => {
       reservation_status, guests, last_message_at, last_preview, last_incoming, archived,
       (last_incoming and (seen_at is null or seen_at < last_message_at)) as unread
     from inbox_threads
-    where ${filter === "archived" ? t`archived` : t`not archived`}
+    where source = 'repull' and ${filter === "archived" ? t`archived` : t`not archived`}
       and ${filter === "unread" ? t`last_incoming and (seen_at is null or seen_at < last_message_at)` : t`true`}
       and ${filter === "stays" ? t`check_out >= current_date and check_in <= current_date + 7` : t`true`}
       and ${term ? t`(lower(guest_name) like ${like} or property_id = any(${matchingProps}) or exists (select 1 from inbox_messages m where m.thread_id = inbox_threads.id and lower(m.body) like ${like}))` : t`true`}
       and last_message_at is not null
     order by last_message_at desc limit 200`;
-  const [{ unread }] = await t<{ unread: number }[]>`select count(*)::int as unread from inbox_threads where not archived and last_incoming and (seen_at is null or seen_at < last_message_at)`;
+  const [{ unread }] = await t<{ unread: number }[]>`select count(*)::int as unread from inbox_threads where source = 'repull' and not archived and last_incoming and (seen_at is null or seen_at < last_message_at)`;
   return json({
     threads: rows.map((r) => ({ ...r, property: r.property_id ? names.get(r.property_id as string) ?? null : null })),
     unread,

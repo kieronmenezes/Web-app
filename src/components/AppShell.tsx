@@ -90,7 +90,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
-    // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, ... via Hostaway).
+    // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, Vrbo through Repull).
     { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp"), children: inboxItems(me, services) },
     // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
     { href: "/staff/properties", label: "Listings", icon: "properties", match: starts("/staff/properties"), children: listingItems() },

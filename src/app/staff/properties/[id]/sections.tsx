@@ -4,7 +4,7 @@ import { api, shrinkPhoto } from "@/components/client";
 import { Ic } from "@/components/AppShell";
 import { TOPICS, type Field, type Knowledge, type ProfileData, type Tab } from "@/lib/property-profile";
 
-export type Home = { id: string; name: string; slug: string; city: string; address: string; notes: string; active: boolean; hostaway: boolean; code: string | null; kind: "property" | "room"; building: string };
+export type Home = { id: string; name: string; slug: string; city: string; address: string; notes: string; active: boolean; repull: boolean; sites: string[]; code: string | null; kind: "property" | "room"; building: string };
 export type Photo = { key: string; url: string; caption: string };
 type Secret = { set: true; hint: string };
 const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };

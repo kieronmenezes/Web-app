@@ -4,7 +4,8 @@ import { handle, json, bad, str, slugify } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
 import { tenantDb } from "@/lib/tenant";
 import { channelDb } from "@/lib/channels";
-import { coverKeys, photoUrl } from "@/lib/property-profile-server";
+import { coverKeys, pdb, photoUrl } from "@/lib/property-profile-server";
+import { repullChannel } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,11 @@ export const GET = handle(async () => {
       const c = await channelDb(me.account_id);
       const feeds = await c<{ property_id: string; channel: string }[]>`select distinct property_id, channel from calendar_feeds where property_id = any(${ids})`;
       const used = await c<{ property_id: string; channel: string }[]>`select distinct property_id, channel from bookings where property_id = any(${ids}) and kind = 'booking' and check_out > current_date - 120`;
-      for (const r of [...feeds, ...used]) { if (!chans.has(r.property_id)) chans.set(r.property_id, new Set()); chans.get(r.property_id)!.add(r.channel); }
+      // Sites linked through Repull (Airbnb, Booking.com, Vrbo) count as linked even before their first booking.
+      const pq = await pdb();
+      const linked = (await pq<{ property_id: string; ch: string[] | null }[]>`select property_id, data->'repull'->'channels' as ch from property_profiles where property_id = any(${ids})`)
+        .flatMap((r) => (Array.isArray(r.ch) ? r.ch : []).map((x) => ({ property_id: r.property_id, channel: repullChannel(x) })));
+      for (const r of [...feeds, ...used, ...linked]) { if (!chans.has(r.property_id)) chans.set(r.property_id, new Set()); chans.get(r.property_id)!.add(r.channel); }
       const up = await c<{ property_id: string; check_in: string; guest_name: string | null; channel: string }[]>`
         select distinct on (property_id) property_id, to_char(check_in, 'YYYY-MM-DD') as check_in, guest_name, channel from bookings
         where property_id = any(${ids}) and kind = 'booking' and check_out > current_date order by property_id, check_in`;

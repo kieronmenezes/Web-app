@@ -2,12 +2,12 @@ import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
-import { USABLE, getAccount } from "@/lib/billing";
-import { inboxEnabled, syncHostawayInbox } from "@/lib/inbox";
+import { USABLE } from "@/lib/billing";
+import { syncInbox } from "@/lib/inbox";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
 import { monthlyStatements } from "@/lib/landlords";
-import { staleRepullAccounts, syncRepull } from "@/lib/repull";
+import { repullAccounts, staleRepullAccounts, syncRepull } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -29,7 +29,7 @@ export const GET = handle(async (req: Request) => {
   let repull = 0;
   for (const id of await staleRepullAccounts(25).catch(() => [] as string[])) {
     if (Date.now() - started > 200_000) break;
-    try { await syncRepull(id); repull++; } catch (e) { console.error("repull sync failed for", id, e); }
+    try { await syncRepull(id, true); repull++; } catch (e) { console.error("repull sync failed for", id, e); }
   }
   // Cleans: pick up new and cancelled bookings, then morning summaries for cleaners and "still no cleaner" reminders for hosts.
   let cleaning = 0;
@@ -43,10 +43,11 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 280_000) break;
     try { await monthlyStatements(a.id); } catch (e) { console.error("landlord statements failed for", a.id, e); }
   }
-  // Keep the Unified Inbox fresh even when nobody has it open (TrustiHost's own Hostaway inbox for now).
+  // Keep the Unified Inbox fresh even when nobody has it open (a backup for Repull's instant updates).
   let inbox = 0;
-  for (const a of await s<{ id: string }[]>`select id from accounts where is_owner`) {
-    try { if (inboxEnabled(await getAccount(a.id))) inbox += (await syncHostawayInbox(a.id, 1)).messages; } catch (e) { console.error("inbox sync failed for", a.id, e); }
+  for (const id of await repullAccounts().catch(() => [] as string[])) {
+    if (Date.now() - started > 290_000) break;
+    try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { console.error("inbox sync failed for", id, e); }
   }
   return json({ accounts: accounts.length, synced, repull, inbox, cleaning });
 });

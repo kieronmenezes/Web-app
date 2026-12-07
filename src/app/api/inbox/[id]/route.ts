@@ -8,14 +8,14 @@ export const maxDuration = 30;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** One conversation with its messages. Marks it read, and pulls any newer messages from Hostaway first. */
+/** One conversation with its messages. Marks it read, and pulls any newer messages from Repull first. */
 export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireStaff();
   await requireInbox(me.account_id);
   const { id } = await ctx.params;
   if (!UUID.test(id)) bad("Conversation not found.", 404);
   const t = await inboxDb(me.account_id);
-  const [th] = await t<{ messages_synced_at: Date | null }[]>`select messages_synced_at from inbox_threads where id = ${id}`;
+  const [th] = await t<{ messages_synced_at: Date | null }[]>`select messages_synced_at from inbox_threads where id = ${id} and source = 'repull'`;
   if (!th) bad("Conversation not found.", 404);
   const fresh = new URL(req.url).searchParams.get("fresh") === "1";
   if (fresh || !th.messages_synced_at || Date.now() - new Date(th.messages_synced_at).getTime() > 20_000) {

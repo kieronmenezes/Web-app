@@ -1,17 +1,20 @@
 import { HttpError } from "./errors";
 import { channelDb, accountProperties } from "./channels";
 import { getAccount, type Account } from "./billing";
-import { accessToken, hostawayConfigured, hostawayCreds, HOSTAWAY_API } from "./hostaway";
+import { randomUUID } from "node:crypto";
+import { repull, repullChannel, repullConfigured, repullKey } from "./repull";
+import { hostsOf, send } from "./notifications";
 
 /**
- * Unified Inbox: guest conversations pulled from Hostaway (for now) into the host's own database, so the inbox loads
- * instantly and keeps its history. Later, Airbnb, Booking.com and others will feed the same tables directly.
+ * Unified Inbox: guest conversations from Airbnb, Booking.com, Vrbo and the rest, through Repull, copied into the
+ * host's own database so the inbox loads instantly and keeps its history. Replies go back through Repull on the
+ * conversation's own channel.
  */
 
 const INBOX_SCHEMA = `
 create table if not exists inbox_threads (
   id uuid primary key default gen_random_uuid(),
-  source text not null,                 -- hostaway (later: airbnb, booking, ...)
+  source text not null,                 -- repull (older rows: hostaway)
   external_id text not null,
   property_id uuid,
   listing_ref text,
@@ -65,71 +68,41 @@ export async function inboxDb(accountId: string): Promise<Sql> {
   return t;
 }
 
-/**
- * While TrustiHost is in production mode the inbox is switched on for TrustiHost's own account only, reading its
- * Hostaway inbox. Other hosts keep the "coming soon" page until the direct Airbnb/Booking.com connections are built.
- */
-export const inboxEnabled = (a: Account | null | undefined) => !!a?.is_owner && hostawayConfigured(a);
+const SRC = "repull";
+
+/** The inbox is on for any host who has connected Repull. */
+export const inboxEnabled = (a: Account | null | undefined) => repullConfigured(a);
 
 export async function requireInbox(accountId: string) {
   const a = await getAccount(accountId);
-  if (!a?.is_owner) throw new HttpError(403, "The Unified Inbox isn't switched on for your account yet.");
-  if (!hostawayConfigured(a)) throw new HttpError(400, "Connect Hostaway first: add the Hostaway Account ID and API key.");
-  return a;
+  if (!repullConfigured(a)) throw new HttpError(400, "Link Airbnb, Booking.com or Vrbo first: open the Channel Manager, then Site links, and connect Repull.");
+  return a!;
 }
 
-/* ---------- Hostaway ---------- */
+/* ---------- Repull ---------- */
 
-const tokens = new Map<string, { token: string; at: number }>();
-async function token(a: Account) {
-  const hit = tokens.get(a.id);
-  if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.token;
-  const t = await accessToken(hostawayCreds(a));
-  tokens.set(a.id, { token: t, at: Date.now() });
-  return t;
-}
+type Page<T> = { data?: T[]; pagination?: { nextCursor?: string | null; hasMore?: boolean } };
+type Conversation = { id: string | number; platform?: string | null; listingId?: string | number | null; reservationId?: string | number | null; subject?: string | null;
+  lastMessageAt?: string | null; lastMessagePreview?: string | null; unreadCount?: number };
+type Message = { id: string | number; direction?: "inbound" | "outbound"; status?: string | null; statusReason?: string | null; senderType?: string | null; senderName?: string | null;
+  channel?: string | null; body?: string | null; attachments?: { url?: string | null; imageUrl?: string | null; contentType?: string | null; filename?: string | null }[]; isAutomated?: boolean; sentAt?: string | null };
+type Detail = { guest?: { displayName?: string | null; avatarUrl?: string | null; contacts?: { type?: string; value?: string; isPrimary?: boolean }[] } | null };
 
-async function ha<T>(a: Account, path: string, init?: RequestInit): Promise<T> {
-  const call = async () => fetch(`${HOSTAWAY_API}${path}`, { ...init, headers: { Authorization: `Bearer ${await token(a)}`, "Cache-control": "no-cache", ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
-  let res = await call();
-  if (res.status === 401 || res.status === 403) { tokens.delete(a.id); res = await call(); } // token expired or revoked
-  if (res.status === 429) throw new HttpError(503, "Hostaway is limiting requests right now. Try again in a minute.");
-  if (!res.ok) throw new HttpError(502, `Hostaway didn't respond normally (status ${res.status}).`);
-  const data = (await res.json()) as { status?: string; result?: T; message?: string };
-  if (data.status && data.status !== "success") throw new HttpError(502, `Hostaway said: ${String(data.message || data.status).slice(0, 200)}`);
-  return data.result as T;
-}
-
-type HaReservation = { id?: number | string; listingMapId?: number | string; channelName?: string; guestName?: string; guestFirstName?: string; guestLastName?: string;
-  guestEmail?: string; phone?: string; guestPicture?: string; arrivalDate?: string; departureDate?: string; status?: string; numberOfGuests?: number };
-type HaConversation = { id: number | string; listingMapId?: number | string; reservationId?: number | string; recipientName?: string; guestName?: string;
-  recipientEmail?: string; recipientPicture?: string; messageSentOn?: string | null; messageReceivedOn?: string | null; latestActivityOn?: string | null;
-  updatedOn?: string | null; isArchived?: number | boolean; Reservation?: HaReservation | null; reservation?: HaReservation | null };
-type HaMessage = { id: number | string; body?: string | null; isIncoming?: number | boolean; status?: string; insertedOn?: string; date?: string | null;
-  sentChannelDate?: string | null; createdOn?: string; communicationType?: string; imagesUrls?: string[] | null; attachments?: { url?: string; name?: string }[] | null };
-
-const CHANNELS: [RegExp, string][] = [[/airbnb/i, "airbnb"], [/booking/i, "booking"], [/vrbo|homeaway/i, "vrbo"], [/expedia/i, "expedia"], [/google/i, "google"], [/direct|website|manual|owner|hostaway/i, "direct"]];
-const channelOf = (name?: string) => CHANNELS.find(([re]) => re.test(name || ""))?.[1] ?? "other";
-
-/** Hostaway sends "2026-12-03 10:15:41" in UTC, without a zone. */
 function when(v?: string | null): Date | null {
   if (!v) return null;
-  const s = /[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : v.replace(" ", "T") + "Z";
-  const d = new Date(s);
+  const d = new Date(v);
   return isNaN(d.getTime()) ? null : d;
 }
-const latest = (...ds: (Date | null)[]) => ds.filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
 const clean = (s: string | null | undefined, n = 20000) => (s ?? "").replace(/\r\n/g, "\n").trim().slice(0, n);
-const isTrue = (v: unknown) => v === true || v === 1 || v === "1";
 
 const syncing = new Map<string, Promise<SyncResult>>();
 export type SyncResult = { threads: number; updated: number; messages: number };
 
 /**
- * Pulls the newest conversations (pages of 100) and the messages of any conversation with new activity.
+ * Pulls the most recently active conversations (pages of 100) and the messages of any conversation with new activity.
  * Runs once at a time per account.
  */
-export function syncHostawayInbox(accountId: string, pages = 1): Promise<SyncResult> {
+export function syncInbox(accountId: string, pages = 1): Promise<SyncResult> {
   const running = syncing.get(accountId);
   if (running) return running;
   const p = doSync(accountId, pages).finally(() => syncing.delete(accountId));
@@ -139,91 +112,119 @@ export function syncHostawayInbox(accountId: string, pages = 1): Promise<SyncRes
 
 async function doSync(accountId: string, pages: number): Promise<SyncResult> {
   const a = await requireInbox(accountId);
+  const key = repullKey(a)!;
   const t = await inboxDb(accountId);
   try {
     const props = await accountProperties(accountId);
-    const byListing = new Map(props.filter((p) => p.hostaway_id).map((p) => [String(p.hostaway_id), p.id]));
+    const byListing = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
+    const [prev] = await t<{ synced_at: Date | null }[]>`select synced_at from inbox_sync where source = ${SRC}`;
+    const first = !prev?.synced_at;
     let threads = 0, updated = 0, messages = 0;
     const stale: string[] = [];
+    let cursor: string | undefined;
     for (let page = 0; page < pages; page++) {
-      const list = (await ha<HaConversation[]>(a, `/conversations?limit=100&offset=${page * 100}&includeResources=1`)) ?? [];
-      for (const c of list) {
+      const res = await repull<Page<Conversation>>(key, "GET", "/v1/conversations", { query: { limit: 100, order: "recent", cursor } });
+      for (const c of res.data ?? []) {
         threads++;
-        const r = c.Reservation ?? c.reservation ?? null;
         const ext = String(c.id);
-        const listing = String(c.listingMapId ?? r?.listingMapId ?? "");
-        const guest = clean(c.recipientName || c.guestName || r?.guestName || [r?.guestFirstName, r?.guestLastName].filter(Boolean).join(" ") || "Guest", 120);
-        const last = latest(when(c.messageReceivedOn), when(c.messageSentOn), when(c.latestActivityOn));
-        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null }[]>`
-          insert into inbox_threads (source, external_id, property_id, listing_ref, reservation_ref, guest_name, guest_email, guest_phone, guest_picture, channel,
-            check_in, check_out, reservation_status, guests, last_message_at, archived)
-          values ('hostaway', ${ext}, ${byListing.get(listing) ?? null}, ${listing || null}, ${c.reservationId != null ? String(c.reservationId) : null}, ${guest},
-            ${clean(c.recipientEmail || r?.guestEmail, 200) || null}, ${clean(r?.phone, 40) || null}, ${clean(c.recipientPicture || r?.guestPicture, 500) || null},
-            ${r ? channelOf(r.channelName) : null}, ${r?.arrivalDate?.slice(0, 10) || null}, ${r?.departureDate?.slice(0, 10) || null}, ${r?.status ?? null},
-            ${r?.numberOfGuests ?? null}, ${last}, ${isTrue(c.isArchived)})
-          on conflict (source, external_id) do update set property_id = excluded.property_id, listing_ref = excluded.listing_ref, reservation_ref = excluded.reservation_ref,
-            guest_name = excluded.guest_name, guest_email = coalesce(excluded.guest_email, inbox_threads.guest_email), guest_phone = coalesce(excluded.guest_phone, inbox_threads.guest_phone),
-            guest_picture = coalesce(excluded.guest_picture, inbox_threads.guest_picture), channel = coalesce(excluded.channel, inbox_threads.channel),
+        const listing = c.listingId != null ? String(c.listingId) : "";
+        const resv = c.reservationId != null ? String(c.reservationId) : null;
+        // Guest and stay details come from the reservation Repull already gave us (in the bookings table).
+        const [b] = resv ? await t<{ guest_name: string | null; guest_email: string | null; guest_phone: string | null; check_in: string; check_out: string; guests: number | null; channel: string }[]>`
+          select guest_name, guest_email, guest_phone, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, channel
+          from bookings where source = 'repull' and external_id = ${resv} limit 1` : [];
+        const last = when(c.lastMessageAt);
+        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null }[]>`
+          insert into inbox_threads (source, external_id, property_id, listing_ref, reservation_ref, guest_name, guest_email, guest_phone, channel,
+            check_in, check_out, reservation_status, guests, last_message_at, last_preview)
+          values (${SRC}, ${ext}, ${byListing.get(listing) ?? null}, ${listing || null}, ${resv}, ${clean(b?.guest_name, 120) || null},
+            ${b?.guest_email ?? null}, ${b?.guest_phone ?? null}, ${b?.channel ?? repullChannel(c.platform)},
+            ${b?.check_in ?? null}, ${b?.check_out ?? null}, ${resv ? (b ? "confirmed" : null) : "inquiry"}, ${b?.guests ?? null}, ${last}, ${clean(c.lastMessagePreview, 300) || null})
+          on conflict (source, external_id) do update set property_id = coalesce(excluded.property_id, inbox_threads.property_id), listing_ref = excluded.listing_ref,
+            reservation_ref = coalesce(excluded.reservation_ref, inbox_threads.reservation_ref),
+            guest_name = coalesce(excluded.guest_name, inbox_threads.guest_name), guest_email = coalesce(excluded.guest_email, inbox_threads.guest_email),
+            guest_phone = coalesce(excluded.guest_phone, inbox_threads.guest_phone), channel = coalesce(excluded.channel, inbox_threads.channel),
             check_in = coalesce(excluded.check_in, inbox_threads.check_in), check_out = coalesce(excluded.check_out, inbox_threads.check_out),
             reservation_status = coalesce(excluded.reservation_status, inbox_threads.reservation_status), guests = coalesce(excluded.guests, inbox_threads.guests),
-            last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at), archived = excluded.archived
-          returning id, last_message_at, messages_synced_at`;
-        // Only fetch messages for conversations with activity since we last looked (or never fetched).
-        if (!row.messages_synced_at || (last && last > row.messages_synced_at)) stale.push(row.id);
-        else continue;
-        updated++;
+            last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
+          returning id, last_message_at, messages_synced_at, guest_name`;
+        if (!row.messages_synced_at || !row.guest_name || (last && last > row.messages_synced_at)) { stale.push(row.id); updated++; }
       }
-      if (list.length < 100) break;
+      cursor = res.pagination?.nextCursor ?? undefined;
+      if (!res.pagination?.hasMore || !cursor) break;
     }
-    // Fetch messages a few at a time, newest conversations first, so a first sync doesn't hammer Hostaway.
+    // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
     const queue = order.map((x) => x.id).slice(0, 120);
-    const workers = Array.from({ length: 4 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t); });
+    const workers = Array.from({ length: 4 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first); });
     await Promise.all(workers);
-    await t`insert into inbox_sync (source, synced_at, error) values ('hostaway', now(), null) on conflict (source) do update set synced_at = now(), error = null`;
+    await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
     return { threads, updated, messages };
   } catch (e) {
-    await t`insert into inbox_sync (source, synced_at, error) values ('hostaway', now(), ${String((e as Error).message).slice(0, 300)})
+    await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), ${String((e as Error).message).slice(0, 300)})
       on conflict (source) do update set synced_at = now(), error = excluded.error`.catch(() => {});
     throw e;
   }
 }
 
-/** Fetches one conversation's newest messages (up to 200) from Hostaway. Returns how many were new. */
-export async function syncThreadMessages(accountId: string, threadId: string, a?: Account, t?: Sql): Promise<number> {
+/** Fetches one conversation's newest messages (up to 200) from Repull. Returns how many were new. `announce` notifies the team of new guest messages. */
+export async function syncThreadMessages(accountId: string, threadId: string, a?: Account, t?: Sql, announce = false): Promise<number> {
   a ??= await requireInbox(accountId);
   t ??= await inboxDb(accountId);
-  const [th] = await t<{ external_id: string }[]>`select external_id from inbox_threads where id = ${threadId} and source = 'hostaway'`;
+  const key = repullKey(a)!;
+  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null }[]>`
+    select external_id, guest_name, guest_picture, property_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) return 0;
   const started = new Date();
-  const all: HaMessage[] = [];
-  for (let offset = 0; offset < 200; offset += 100) {
-    const page = (await ha<HaMessage[]>(a, `/conversations/${encodeURIComponent(th.external_id)}/messages?limit=100&offset=${offset}`)) ?? [];
-    all.push(...page);
-    if (page.length < 100) break;
+  const all: Message[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 2; i++) {
+    const page = await repull<Page<Message>>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`, { query: { limit: 100, order: "desc", cursor } });
+    all.push(...(page.data ?? []));
+    cursor = page.pagination?.nextCursor ?? undefined;
+    if (!page.pagination?.hasMore || !cursor) break;
+  }
+  // A guest's name and picture for conversations without a booking (enquiries).
+  if (!th.guest_name || !th.guest_picture) {
+    try {
+      const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
+      const g = d?.guest;
+      const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
+      const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
+      const guestName = clean(g?.displayName, 120) || all.find((m) => m.direction === "inbound" && m.senderName)?.senderName?.slice(0, 120) || null;
+      await t`update inbox_threads set guest_name = coalesce(guest_name, ${guestName}), guest_picture = coalesce(guest_picture, ${g?.avatarUrl ?? null}),
+        guest_email = coalesce(guest_email, ${email}), guest_phone = coalesce(guest_phone, ${phone}) where id = ${threadId}`;
+    } catch (e) { console.warn("repull conversation details unavailable", th.external_id, (e as Error).message); }
   }
   let added = 0;
+  const fresh: string[] = [];
   for (const m of all) {
-    const at = when(m.date) ?? when(m.sentChannelDate) ?? when(m.insertedOn) ?? when(m.createdOn);
+    const at = when(m.sentAt);
     const body = clean(m.body);
-    const files = [...(m.imagesUrls ?? []).map((url) => ({ url })), ...(m.attachments ?? []).filter((x) => x?.url).map((x) => ({ url: x.url, name: x.name }))];
+    const files = (m.attachments ?? []).map((x) => ({ url: x.url || x.imageUrl, name: x.filename ?? undefined, type: x.contentType ?? undefined })).filter((x) => !!x.url && /^https:\/\//.test(x.url!));
     if (!at || (!body && !files.length)) continue;
-    const ext = String(m.id);
-    if (!isTrue(m.isIncoming)) {
-      // A reply sent from TrustiHost was stored straight away; adopt Hostaway's copy of it rather than showing it twice.
-      await t`update inbox_messages set external_id = ${ext} where id = (
-          select id from inbox_messages where thread_id = ${threadId} and not incoming and sender is not null and body = ${body}
-            and abs(extract(epoch from sent_at - ${at}::timestamptz)) < 900 and external_id <> ${ext}
-            and not exists (select 1 from inbox_messages x where x.thread_id = ${threadId} and x.external_id = ${ext})
-          order by sent_at desc limit 1)`;
-    }
-    const r = await t`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, attachments)
-      values (${threadId}, ${ext}, ${isTrue(m.isIncoming)}, ${body}, ${at}, ${m.communicationType ?? null}, ${m.status ?? null}, ${t.json(files)})
+    const incoming = m.direction === "inbound";
+    // A reply sent from here was saved straight away (possibly before Repull gave it an id): match it up instead of showing it twice.
+    if (!incoming) await t`update inbox_messages set external_id = ${String(m.id)} where id = (
+        select id from inbox_messages where thread_id = ${threadId} and not incoming and sender is not null and body = ${body}
+          and external_id <> ${String(m.id)} and abs(extract(epoch from sent_at - ${at})) < 900
+          and not exists (select 1 from inbox_messages x where x.thread_id = ${threadId} and x.external_id = ${String(m.id)})
+        order by sent_at desc limit 1)`;
+    const r = await t<{ inserted: boolean }[]>`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, attachments)
+      values (${threadId}, ${String(m.id)}, ${incoming}, ${body}, ${at}, ${m.channel ?? null}, ${m.status === "failed" ? `failed: ${clean(m.statusReason, 200)}` : m.status ?? null}, ${t.json(files)})
       on conflict (thread_id, external_id) do update set body = excluded.body, status = excluded.status, attachments = excluded.attachments
       returning (xmax = 0) as inserted`;
-    if (r[0]?.inserted) added++;
+    if (r[0]?.inserted) { added++; if (incoming && Date.now() - at.getTime() < 3 * 86400_000) fresh.push(body || "Sent a photo"); }
   }
   await refreshThread(t, threadId, started);
+  if (announce && fresh.length) {
+    const [x] = await t<{ guest_name: string | null; channel: string | null }[]>`select guest_name, channel from inbox_threads where id = ${threadId}`;
+    const site = ({ airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia" } as Record<string, string>)[x?.channel ?? ""] ?? "a booking site";
+    await send(accountId, await hostsOf(accountId), {
+      kind: "guest_message", url: `/inbox?c=${threadId}`, dedupe: `inbox:${threadId}:${all[0]?.id}`,
+      title: `${x?.guest_name || "A guest"} on ${site}`, body: fresh[0].slice(0, 160),
+    }).catch(() => undefined);
+  }
   return added;
 }
 
@@ -232,22 +233,30 @@ async function refreshThread(t: Sql, threadId: string, syncedAt?: Date) {
   await t`update inbox_threads th set
       last_preview = m.body, last_incoming = m.incoming, last_message_at = greatest(th.last_message_at, m.sent_at),
       messages_synced_at = coalesce(${syncedAt ?? null}::timestamptz, th.messages_synced_at)
-    from (select body, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc limit 1) m
+    from (select case when body = '' then 'Photo' else body end as body, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc limit 1) m
     where th.id = ${threadId}`;
   if (syncedAt) await t`update inbox_threads set messages_synced_at = ${syncedAt} where id = ${threadId} and messages_synced_at is distinct from ${syncedAt}`;
 }
 
-/** Sends a reply to the guest through Hostaway (which delivers it on the booking site's own messaging). */
-export async function sendHostawayMessage(accountId: string, threadId: string, body: string, staffName: string) {
+type Sent = { id?: string | null; status?: string; contentRewritten?: boolean; deliveredContent?: string | null; channel?: string | null };
+
+/**
+ * Sends a reply to the guest through Repull, on the conversation's own channel (Airbnb, Booking.com, Vrbo, ...).
+ * Airbnb removes links, emails and phone numbers: when it does, the message stored is what the guest actually received.
+ */
+export async function sendMessage(accountId: string, threadId: string, body: string, staffName: string) {
   const a = await requireInbox(accountId);
   const t = await inboxDb(accountId);
-  const [th] = await t<{ external_id: string }[]>`select external_id from inbox_threads where id = ${threadId} and source = 'hostaway'`;
+  const [th] = await t<{ external_id: string }[]>`select external_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) throw new HttpError(404, "Conversation not found.");
-  const sent = await ha<HaMessage>(a, `/conversations/${encodeURIComponent(th.external_id)}/messages`, { method: "POST", body: JSON.stringify({ body, communicationType: "channel" }) });
-  const ext = sent?.id != null ? String(sent.id) : `local-${Date.now()}`;
+  const sent = await repull<Sent>(repullKey(a)!, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`,
+    { body: { message: body }, headers: { "Idempotency-Key": randomUUID() } });
+  const text = sent?.contentRewritten && sent.deliveredContent ? sent.deliveredContent : body;
+  const ext = sent?.id ? String(sent.id) : `local-${Date.now()}`;
   await t`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, sender)
-    values (${threadId}, ${ext}, false, ${body}, now(), 'channel', ${sent?.status ?? "sent"}, ${staffName})
-    on conflict (thread_id, external_id) do update set sender = excluded.sender`;
+    values (${threadId}, ${ext}, false, ${text}, now(), ${sent?.channel ?? null}, ${sent?.status ?? "sent"}, ${staffName})
+    on conflict (thread_id, external_id) do update set sender = excluded.sender, body = excluded.body`;
   await t`update inbox_threads set seen_at = now() where id = ${threadId}`;
   await refreshThread(t, threadId);
+  return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued" };
 }

@@ -149,7 +149,7 @@ function amenitiesOf(d: ProfileData) {
   return [...new Set(out)];
 }
 const coords = (d: ProfileData) => {
-  const lat = num(d.hostaway?.lat), lng = num(d.hostaway?.lng);
+  const lat = num(d.repull?.lat ?? d.hostaway?.lat), lng = num(d.repull?.lng ?? d.hostaway?.lng); // older listings kept Hostaway's map position
   return lat !== null && lng !== null && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
 };
 

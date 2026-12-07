@@ -906,6 +906,17 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .ios-act { display: inline-flex; gap: 6px; align-items: center; background: var(--ios-fill); color: var(--accent); text-decoration: none; font-weight: 600; font-size: .86rem; border-radius: 999px; padding: 7px 12px }
 .ib-page .ios-card.done { gap: 10px }
 .ib-page .ios-card h3 { font-size: 1.05rem }
+/* The conversation panel sits beside menus, so it lays out by its own width, not the window's. */
+.ib-job { container-type: inline-size }
+@container (max-width: 720px) {
+  .ib-body { grid-template-columns: 1fr }
+  .ib-info { display: none; border-left: 0 }
+  .ib-info-btn { display: inline-flex }
+  .ib-body.show-info { grid-template-columns: 1fr 280px } .ib-body.show-info .ib-info { display: flex; border-left: 1px solid var(--ios-sep) }
+}
+@container (max-width: 560px) {
+  .ib-body.show-info { grid-template-columns: 1fr } .ib-body.show-info .ib-convo { display: none } .ib-body.show-info .ib-info { border-left: 0 }
+}
 @media (max-width: 1180px) {
   .ib-body { grid-template-columns: 1fr }
   .ib-info { display: none; border-left: 0 }

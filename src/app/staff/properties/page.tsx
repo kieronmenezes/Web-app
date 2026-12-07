@@ -6,7 +6,7 @@ import StaffGate, { type Account, type Me, type Services } from "@/components/St
 import { Ic, useSubGroups } from "@/components/AppShell";
 import { api } from "@/components/client";
 
-type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null; kind: "property" | "room"; building: string;
+type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; repull_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null; kind: "property" | "room"; building: string;
   cover: string | null; channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
 type Repeat = { property: string; category: string; n: number };
 
@@ -26,7 +26,7 @@ const VIEWS: Record<string, { title: (n: string) => string; about: (n: string) =
   live: { title: () => "Shown to guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can find with their QR code or stay code. These are the ones on your bill.`, test: (p) => p.active },
   hidden: { title: () => "Hidden from guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can't find and you don't pay for. Show one again any time and its QR code starts working straight away.`, test: (p) => !p.active },
   notes: { title: () => "Needs notes", about: (n) => `The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These ${n} don't have any yet.`, test: (p) => !p.notes.trim() },
-  unlinked: { title: () => "No booking sites linked", about: (n) => `These ${n} aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.`, test: (p) => !p.channels.length && !p.hostaway_id },
+  unlinked: { title: () => "No booking sites linked", about: (n) => `These ${n} aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.`, test: (p) => !p.channels.length && !p.repull_id },
 };
 const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
@@ -90,8 +90,8 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   async function sync() {
     setSyncing(true); setSyncMsg("");
     try {
-      const r = await api<{ total: number; added: number; updated: number; fields: number; photos: { id: string; name: string; waiting: number }[] }>("/api/staff/properties/sync", { method: "POST" });
-      const head = `Synced ${r.total} Hostaway ${r.total === 1 ? "listing" : "listings"}: ${r.added} added, ${r.updated} updated, ${r.fields} details filled in.`;
+      const r = await api<{ listings: number; added: number; linked: number; fields: number; imported: number; photos: { id: string; name: string; waiting: number }[] }>("/api/staff/properties/sync", { method: "POST" });
+      const head = `Found ${r.listings} ${r.listings === 1 ? "listing" : "listings"}: ${r.added} added, ${r.linked} matched to ones you had, ${r.fields} details filled in, ${r.imported} bookings brought in.`;
       setSyncMsg(head); load();
       let copied = 0, failed = 0;
       for (const [i, p] of r.photos.entries()) {
@@ -131,14 +131,8 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
       <div className="pp-banner"><Ic n="link" /><div><b>Prevent double bookings</b><p>{unlinked} {unlinked === 1 ? `${one} isn't` : `${many} aren't`} linked to a booking site yet. Link them so a booking on one site blocks the dates everywhere.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
     ) : null}
 
-    {me.is_admin && !account.isOwner && <HostawayConnect account={account} onChange={refresh} />}
-    {!services.hostaway && me.is_admin && account.isOwner && (
-      <div className="banner">
-        <p><b>Hostaway isn&apos;t connected yet.</b> This version of the site is missing: {services.hostawayCheck?.missing.join(" and ") || "HOSTAWAY_ACCOUNT_ID and HOSTAWAY_API_KEY"}.</p>
-        <p style={{ marginTop: 6 }}>{services.hostawayCheck?.found.length
-          ? <>Hostaway settings it can see: {services.hostawayCheck.found.join(", ")}. Rename the one that&apos;s wrong in Vercel so the names match exactly, then redeploy.</>
-          : <>It can&apos;t see any Hostaway settings. In Vercel, check they&apos;re saved for <b>Production</b>, then go to Deployments → ⋯ → Redeploy.</>}</p>
-      </div>
+    {me.is_admin && !services.repull && (
+      <div className="pp-banner"><Ic n="link" /><div><b>Bring in your Airbnb listings</b><p>Link Airbnb, Booking.com or Vrbo to import every listing with its photos, bookings and guest messages.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
     )}
     {kind === "room" && (() => {
       const bs = building ? bqr.filter((b) => b.name.toLowerCase() === building.toLowerCase()) : bqr;
@@ -165,7 +159,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     <div className="pp-bar">
       <button className={`pp-filter${filters ? " on" : ""}`} onClick={() => setFilters(!filters)} aria-expanded={filters}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filter{(view !== "all" || town || building) && <b className="pp-dot" />}</button>
       <span className="grow" />
-      {me.is_admin && services.hostaway && <button className="pp-ghost" disabled={syncing} onClick={sync}>{syncing ? "Syncing…" : "Sync from Hostaway"}</button>}
+      {me.is_admin && services.repull && <button className="pp-ghost" disabled={syncing} onClick={sync}>{syncing ? "Importing…" : "Import from Airbnb"}</button>}
       {me.is_admin && <button className="pp-add" onClick={() => setAdding(!adding)}>{adding ? "Close" : kind === "room" ? "+ Add rooms" : kind === "all" ? "+ Add listing" : "+ Add property"}</button>}
     </div>
     {filters && <div className="pp-chips">{chips.map(([href, label]) => <Link key={href} href={href} className="chip" aria-pressed={href === current}>{label}</Link>)}</div>}
@@ -206,7 +200,6 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
               </Link>
               <span className="pp-sites">
                 {SITES.map((x) => { const on = p.channels.includes(x.key); return <i key={x.key} className={on ? "on" : ""} style={on ? { background: x.color } : undefined} title={`${x.name}: ${on ? "linked" : "not linked"}`}>{x.letter}</i>; })}
-                {p.hostaway_id && <i className="on" style={{ background: "#f28c28" }} title="Imported from Hostaway">H</i>}
               </span>
               {me.is_admin && <ShowToggle p={p} onChange={load} />}
               <Link className="pp-chev" href={`/staff/properties/${p.id}`} aria-label={`Open ${p.name}`}><Ic n="chev" s={18} /></Link>
@@ -366,37 +359,3 @@ function BulkBar({ ids, list, onDone, onClear }: { ids: string[]; list: Prop[]; 
   );
 }
 
-function HostawayConnect({ account, onChange }: { account: Account; onChange: () => void }) {
-  const [open, setOpen] = useState(!account.hostawayConnected);
-  const [id, setId] = useState(account.hostawayAccountId ?? "");
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const save = async (body: Record<string, unknown>) => {
-    setBusy(true); setErr("");
-    try { await api("/api/staff/hostaway", { body }); setKey(""); setOpen(false); onChange(); }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  };
-  if (account.hostawayConnected && !open) return (
-    <div className="row small muted">
-      <span>Hostaway connected (Account ID {account.hostawayAccountId}).</span>
-      <button className="btn small" onClick={() => setOpen(true)}>Change</button>
-      <button className="btn small" disabled={busy} onClick={() => save({ disconnect: true })}>Disconnect</button>
-    </div>
-  );
-  return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); save({ accountId: id, apiKey: key }); }}>
-      <h3>Connect Hostaway</h3>
-      <p className="muted small">Import your listings automatically. In Hostaway, go to Settings → Hostaway API → Create, then copy the Account ID and API key here. Your key is stored encrypted and is never shown again.</p>
-      <div className="row">
-        <div className="field" style={{ flex: "0 1 200px" }}><label htmlFor="ha-id">Account ID</label><input id="ha-id" type="text" inputMode="numeric" value={id} onChange={(e) => setId(e.target.value)} /></div>
-        <div className="field grow"><label htmlFor="ha-key">API key</label><input id="ha-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></div>
-      </div>
-      {err && <p className="callout">{err}</p>}
-      <div className="row">
-        <button className="btn primary" disabled={busy || !id.trim() || !key.trim()}>{busy ? "Saving…" : "Save and connect"}</button>
-        {account.hostawayConnected && <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>}
-      </div>
-    </form>
-  );
-}

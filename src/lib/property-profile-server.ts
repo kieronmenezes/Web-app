@@ -40,7 +40,7 @@ export async function pdb() {
 export async function ownProperty(accountId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) bad("That listing doesn't exist.", 404);
   const s = await pdb();
-  const [p] = await s<{ id: string; name: string; slug: string; city: string; address: string; notes: string; hostaway_id: string | null; active: boolean; code: string | null; kind: string; building: string }[]>`
+  const [p] = await s<{ id: string; name: string; slug: string; city: string; address: string; notes: string; repull_id: string | null; active: boolean; code: string | null; kind: string; building: string }[]>`
     select * from properties where id = ${id} and account_id = ${accountId}`;
   if (!p) bad("That listing doesn't exist.", 404);
   return p;
@@ -129,9 +129,9 @@ export async function saveTab(propertyId: string, tabKey: string, values: Record
 }
 
 /**
- * Fill in settings from another system (Hostaway). Only empty fields are filled, so anything the host has
+ * Fill in settings from another system (Airbnb and the rest, through Repull). Only empty fields are filled, so anything the host has
  * typed in TrustiHost is kept. Lists (amenities) gain any missing items. Values that don't fit a field are skipped.
- * `extra` is stored as-is under its own keys (e.g. data.hostaway).
+ * `extra` is stored as-is under its own keys (e.g. data.repull).
  */
 export async function fillProfile(propertyId: string, patch: Record<string, Record<string, unknown>>, extra: ProfileData = {}) {
   const data = await rawProfile(propertyId);

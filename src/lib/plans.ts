@@ -15,11 +15,11 @@ export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string
   },
   {
     key: "pro", name: "Pro", pence: 1900, tagline: "Run your turnovers and maintenance in one place.",
-    portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Hostaway sync", "Unlimited team members"], buyable: true,
+    portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "Unlimited team members"], buyable: true,
   },
   {
     key: "complete", name: "Complete", pence: 2900, tagline: "Everything, including guest messaging.",
-    portals: ["channels", "maintenance", "cleaning", "connect"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Hostaway sync", "AI-drafted guest replies", "Priority support"], buyable: true,
+    portals: ["channels", "maintenance", "cleaning", "connect"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "AI-drafted guest replies", "Priority support"], buyable: true,
   },
 ];
 

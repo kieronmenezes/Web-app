@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 
-/** Encrypts small secrets (a host's Hostaway API key) before they're stored. Key derived from SESSION_SECRET. */
+/** Encrypts small secrets (a host's Repull API key) before they're stored. Key derived from SESSION_SECRET. */
 function key() {
   const s = process.env.SESSION_SECRET;
   if (!s) throw new Error("SESSION_SECRET is not set");

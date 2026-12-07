@@ -19,6 +19,8 @@ export const KINDS = {
   invoice_received: { label: "A cleaner sends you an invoice", side: "host", text: true },
   statement_due: { label: "A landlord statement needs amounts", side: "host", text: false },
   site_booking: { label: "A guest books or asks to book on your website", side: "host", text: true },
+  channel_booking: { label: "A booking comes in or is cancelled on Airbnb, Booking.com or Vrbo", side: "host", text: false },
+  guest_message: { label: "A guest messages you on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },

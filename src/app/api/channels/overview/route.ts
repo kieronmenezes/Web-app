@@ -5,7 +5,6 @@ import { accountProperties, channelDb, dedupe, feedToken, findConflicts, syncAcc
 import { addDays } from "@/lib/ical";
 import { siteOrigin } from "@/lib/domains";
 import { getAccount } from "@/lib/billing";
-import { hostawayConfigured } from "@/lib/hostaway";
 import { coverKeys, nightlyRates, photoUrl } from "@/lib/property-profile-server";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +37,7 @@ export const GET = handle(async (req: Request) => {
   const properties = await Promise.all(props.map(async (p) => {
     const token = await feedToken(p.id);
     return {
-      id: p.id, name: p.name, city: p.city, active: p.active, fromHostaway: !!p.hostaway_id, fromRepull: !!p.repull_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
+      id: p.id, name: p.name, city: p.city, active: p.active, fromRepull: !!p.repull_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
       exportLinks: PLATFORMS.map((pl) => ({ channel: pl.key, url: `${origin}/api/ical/${token}/${pl.key}.ics` })),
       feeds: feeds.filter((f) => f.property_id === p.id).map((f) => ({ ...f, url: f.url.replace(/([?&](?:t|s|token|key)=)[^&]+/gi, "$1…") })),
     };
@@ -47,6 +46,5 @@ export const GET = handle(async (req: Request) => {
     from, days, properties, rates,
     bookings: bookings.map((b) => ({ ...b, conflict: clash.has(b.id) })),
     stats: { listings: props.length, connections: feeds.length, upcoming, conflicts: clash.size, failing: feeds.filter((f) => f.last_status === "error").length },
-    hostaway: hostawayConfigured(account),
   });
 });

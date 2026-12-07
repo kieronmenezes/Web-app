@@ -282,7 +282,7 @@ function Hero() {
       </div>
       <div className="ax-works">
         <span>Works with</span>
-        <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Google Calendar", "Hostaway", "iCal"]} />
+        <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Plum Guide", "Google Calendar", "iCal"]} />
       </div>
     </section>
   );

@@ -22,7 +22,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const diff = (a: string, b: string) => Math.round((new Date(b + "T00:00:00Z").getTime() - new Date(a + "T00:00:00Z").getTime()) / 86400000);
 const nice = (s: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
-const channelName = (k: string) => PLATFORMS.find((p) => p.key === k)?.name ?? (k === "direct" ? "Direct" : k === "hostaway" ? "Hostaway" : k);
+const siteKey = (k: string) => (/booking/i.test(k) ? "booking" : /vrbo|homeaway/i.test(k) ? "vrbo" : /plum/i.test(k) ? "plumguide" : k.toLowerCase());
+const channelName = (k: string) => PLATFORMS.find((p) => p.key === k)?.name ?? ({ direct: "Direct", plumguide: "Plum Guide" } as Record<string, string>)[k] ?? k;
 const colorOf = (k: string) => (k === "direct" ? "#2b8a72" : PLATFORMS.find((p) => p.key === k)?.color ?? "#7a6a9b");
 const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
@@ -139,7 +140,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
     [Number(data.general?.min_stay) > 0, "Set a minimum stay", "availability", "general"],
     [!!home.notes.trim() || (data.knowledge?.length ?? 0) > 0, "Teach the guest assistant", "knowledge"],
     [!!data.cancellation?.direct, "Choose a cancellation policy", "policies"],
-    [linked.size > 0 || home.hostaway, "Link a booking site", "channels"],
+    [linked.size > 0 || home.sites.length > 0, "Link a booking site", "channels"],
   ];
   const done = steps.filter((s) => s[0]).length;
 
@@ -158,18 +159,18 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
       <section className="pd-card">
         <div className="pd-card-head"><div><h2>Booking sites</h2><p className="muted">Sites linked to this listing. A booking on one blocks the dates on the others.</p></div>
           <Link className="pd-link" href={`/channels?view=connections#p-${home.id}`}>Manage links</Link></div>
-        {home.hostaway && <div className="pd-site"><i style={{ background: "#f28c28" }}>H</i><div className="grow"><b>Hostaway</b><small className="muted">Imported from Hostaway. Bookings come in with guest names and prices.</small></div><em className="pd-pill green">Connected</em></div>}
+        {home.sites.map((k) => <div key={k} className="pd-site"><i style={{ background: colorOf(siteKey(k)) }}>{channelName(siteKey(k))[0]}</i><div className="grow"><b>{channelName(siteKey(k))}</b><small className="muted">Linked through Repull. Bookings, guest messages and photos come in by themselves, and dates booked elsewhere are blocked here.</small></div><em className="pd-pill green">Connected</em></div>)}
         {ov === null ? <p className="muted small">Loading…</p> : ov.feeds.map((f) => (
           <div key={f.id} className="pd-site"><i style={{ background: colorOf(f.channel) }}>{channelName(f.channel)[0]}</i>
             <div className="grow"><b>{channelName(f.channel)}</b><small className="muted">{f.last_status === "error" ? f.last_error : `${f.event_count} booking${f.event_count === 1 ? "" : "s"} and blocks found`}{f.last_synced_at ? ` · checked ${ago(f.last_synced_at)}` : ""}</small></div>
             <em className={`pd-pill ${f.last_status === "error" ? "red" : f.last_status === "ok" ? "green" : "grey"}`}>{f.last_status === "error" ? "Not syncing" : f.last_status === "ok" ? "Connected" : "Waiting"}</em>
           </div>
         ))}
-        {ov && ov.feeds.length === 0 && !home.hostaway && <p className="muted small">No booking sites linked yet.</p>}
+        {ov && ov.feeds.length === 0 && !home.sites.length && <p className="muted small">No booking sites linked yet.</p>}
         <div className="pd-reach">
           <span className="pd-reach-ic"><Ic n="grow" s={20} /></span>
           <div className="grow"><b>Reach more guests on other sites</b><p className="muted small">Link the sites this listing is listed on so their bookings show in your calendar and dates can't be booked twice.</p></div>
-          <div className="pd-reach-btns">{PLATFORMS.filter((p) => ["airbnb", "booking", "vrbo"].includes(p.key) && !linked.has(p.key)).map((p) => (
+          <div className="pd-reach-btns">{PLATFORMS.filter((p) => ["airbnb", "booking", "vrbo"].includes(p.key) && !linked.has(p.key) && !home.sites.some((k) => siteKey(k) === p.key)).map((p) => (
             <Link key={p.key} href={`/channels?view=connections#p-${home.id}`} className="pd-chipbtn">+ {p.name}</Link>
           ))}</div>
         </div>
@@ -212,7 +213,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
         <div className="pd-card-head"><div><h2>Delete this listing</h2><p className="muted">Removes the listing with all its reports, chats, photos and settings. Its QR code stops working. This can&apos;t be undone.</p></div>
           {!del && <button className="pd-btn danger" onClick={() => setDel(true)}>Delete…</button>}</div>
         {del && <div className="pd-btns">
-          {home.hostaway && <p className="small">It came from Hostaway, so it will come back the next time you sync. To keep it away, hide it instead.</p>}
+          {home.repull && <p className="small">It comes from your linked booking site, so it will come back the next time it syncs. To keep it away, hide it instead.</p>}
           <button className="pd-btn danger" disabled={delBusy} onClick={async () => {
             setDelBusy(true);
             try { await api(`/api/staff/properties/${home.id}`, { method: "DELETE" }); router.push("/staff/properties"); } catch (e) { setErr((e as Error).message); setDelBusy(false); }

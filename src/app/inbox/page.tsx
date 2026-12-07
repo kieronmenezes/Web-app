@@ -52,7 +52,7 @@ function Inbox({ meName }: { meName: string }) {
   const load = useCallback(() => api<List>(`/api/inbox?filter=${filter}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message)), [filter, q]);
   useEffect(() => { const t = setTimeout(load, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
   useEffect(() => poll(load, 15000), [load]);
-  // The first visit pulls from Hostaway in the background: check back shortly so conversations appear.
+  // The first visit pulls from Repull in the background: check back shortly so conversations appear.
   useEffect(() => { if (data?.sync.running) { const t = setTimeout(load, 4000); return () => clearTimeout(t); } }, [data, load]);
   useEffect(() => { const id = new URLSearchParams(window.location.search).get("c"); if (id) setSelected(id); }, []);
   const select = useCallback((id: string | null) => {
@@ -72,11 +72,11 @@ function Inbox({ meName }: { meName: string }) {
         <div className="ib-head">
           <div className="row" style={{ alignItems: "center" }}>
             <h1>Channel Manager Inbox</h1>
-            <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages from Hostaway" title="Get new messages from Hostaway">
+            <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages" title="Get new messages">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
             </button>
           </div>
-          <p className="ux-src"><span className="ux-ha">Hostaway</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
+          <p className="ux-src"><span className="ux-ha">Airbnb · Booking.com · Vrbo</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
             <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />
@@ -88,8 +88,8 @@ function Inbox({ meName }: { meName: string }) {
         {err && <p className="callout" style={{ margin: "0 12px" }}>{err}</p>}
         {rows === null ? <p className="muted ib-empty">Loading…</p> : rows.length === 0 ? (
           <div className="ib-empty"><span className="ib-empty-ic">{data?.sync.running ? <span className="spin" /> : "✓"}</span>
-            <b>{data?.sync.running ? "Bringing in your Hostaway messages…" : q ? "No matches" : filter === "unread" ? "All caught up" : "No conversations"}</b>
-            <span className="muted small">{data?.sync.running ? "This takes a minute the first time." : q ? "Try another word." : "New guest messages from Hostaway appear here."}</span></div>
+            <b>{data?.sync.running ? "Bringing in your guest messages…" : q ? "No matches" : filter === "unread" ? "All caught up" : "No conversations"}</b>
+            <span className="muted small">{data?.sync.running ? "This takes a minute the first time." : q ? "Try another word." : "New messages from Airbnb, Booking.com and Vrbo appear here."}</span></div>
         ) : (
           <div className="ib-rows" role="list">
             {rows.map((r) => {
@@ -113,7 +113,7 @@ function Inbox({ meName }: { meName: string }) {
       <section className="ib-detail">
         {selected ? <Conversation key={selected} id={selected} meName={meName} onClose={() => select(null)} onChange={load} />
           : <div className="ib-none"><span className="ios-icon" style={{ background: "#0a84ff", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
-            <b>Every guest message, one inbox</b><span className="muted small">Pick a conversation. Replies go back through Hostaway to Airbnb, Booking.com and the rest.</span></div>}
+            <b>Every guest message, one inbox</b><span className="muted small">Pick a conversation. Replies go straight back to the guest on Airbnb, Booking.com or Vrbo.</span></div>}
       </section>
     </div>
   );
@@ -153,7 +153,11 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   async function send() {
     const body = text.trim(); if (!body || busy) return;
     setBusy(true); setErr("");
-    try { await api(`/api/inbox/${id}/messages`, { body: { text: body } }); setText(""); await load(); onChange(); }
+    try {
+      const r = await api<{ rewritten?: boolean; delivered?: string; queued?: boolean }>(`/api/inbox/${id}/messages`, { body: { text: body } }); setText(""); await load(); onChange();
+      if (r.rewritten) setErr(`${cn} doesn't allow links, email addresses or phone numbers in messages, so they were taken out. The guest received: “${r.delivered}”`);
+      else if (r.queued) setErr(`${cn} is busy, so your message is queued and will be delivered in the next few minutes.`);
+    }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function patch(body: Record<string, unknown>) { try { await api(`/api/inbox/${id}`, { method: "PATCH", body }); onChange(); if (body.unread) onClose(); else load(); } catch (e) { setErr((e as Error).message); } }
@@ -205,7 +209,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
                 {busy ? <span className="spin" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
               </button>
             </div>
-            <span className="muted small ux-hint">Sent through Hostaway to the guest on {cn}. Ctrl/⌘ + Enter to send.</span>
+            <span className="muted small ux-hint">Goes to the guest on {cn}. Ctrl/⌘ + Enter to send.</span>
           </div>
         </div>
         <aside className="ib-info">
@@ -215,7 +219,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {st && <div className="ios-cell"><span className="k">Stay</span><span className="v">{st.dates} <span className="muted small">({st.label.toLowerCase()})</span></span></div>}
             {t.guests ? <div className="ios-cell"><span className="k">Guests</span><span className="v">{t.guests}</span></div> : null}
             {t.reservation_status && <div className="ios-cell"><span className="k">Status</span><span className="v" style={{ textTransform: "capitalize" }}>{t.reservation_status.replace(/_/g, " ")}</span></div>}
-            {t.reservation_ref && <div className="ios-cell"><span className="k">Hostaway</span><span className="v mono">#{t.reservation_ref}</span></div>}
+            {t.reservation_ref && <div className="ios-cell"><span className="k">Booking ref</span><span className="v mono">#{t.reservation_ref}</span></div>}
             {t.guest_phone && <div className="ios-cell"><span className="k">Phone</span><a className="v" href={`tel:${t.guest_phone}`}>{t.guest_phone}</a></div>}
             {t.guest_email && <div className="ios-cell"><span className="k">Email</span><span className="v small">{t.guest_email}</span></div>}
             {d.property?.code && <div className="ios-cell"><span className="k">Stay code</span><span className="v mono">{d.property.code}</span></div>}
@@ -225,11 +229,11 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {d.issues.map((i) => <Link key={i.id} className="ios-cell link" href={`/staff?issue=${i.id}`}>MX-{String(i.ref).padStart(4, "0")} · {i.title}</Link>)}
           </div>}
           <div className="ios-group">
-            <button className="ios-cell link" onClick={() => load(true)}>Check Hostaway for new messages</button>
+            <button className="ios-cell link" onClick={() => load(true)}>Check for new messages</button>
             <button className="ios-cell link" onClick={() => patch({ unread: true })}>Mark as unread</button>
             <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>
           </div>
-          <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes in Hostaway.</p>
+          <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes on {cn}.</p>
         </aside>
       </div>
     </div>
