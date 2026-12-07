@@ -5,7 +5,7 @@ import { decrypt } from "./crypto";
 import { getAccount, type Account } from "./billing";
 import { HttpError } from "./errors";
 import { mainOrigin } from "./domains";
-import { e164 } from "./phone";
+import { e164, PHONE_HELP } from "./phone";
 import { hostsOf, send } from "./notifications";
 
 /**
@@ -330,7 +330,7 @@ export async function sendTemplate(accountId: string, target: { threadId?: strin
   if (target.threadId) [th] = await t<{ id: string; phone: string }[]>`select id, phone from wa_threads where id = ${target.threadId}`;
   else {
     const phone = e164(target.phone);
-    if (!phone) throw new HttpError(400, "Enter the guest's mobile number with the country code, like +44 7700 900123.");
+    if (!phone) throw new HttpError(400, PHONE_HELP);
     [th] = await t<{ id: string; phone: string }[]>`insert into wa_threads (phone, name) values (${phone}, ${(target.name || "").trim().slice(0, 120)})
       on conflict (phone) do update set name = case when wa_threads.name = '' then excluded.name else wa_threads.name end returning id, phone`;
   }

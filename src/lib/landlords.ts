@@ -8,7 +8,7 @@ import { channelDb } from "./channels";
 import { cookieDomain } from "./domains";
 import { getAccount } from "./billing";
 import { twilio, twilioReady, portalUrl } from "./alerts";
-import { e164 } from "./phone";
+import { e164, PHONE_HELP } from "./phone";
 import { hostsOf, send } from "./notifications";
 import { instalments } from "./instalments";
 
@@ -165,7 +165,7 @@ function fields(b: Record<string, unknown>, cur?: Landlord) {
   const email = (b.email !== undefined ? str(b.email, 160, "Email", false) : cur?.email ?? "").toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad("That email doesn't look right.");
   const phone = (b.phone !== undefined ? str(b.phone, 30, "Mobile", false) : cur?.phone ?? "").replace(/[\s-]/g, "");
-  if (phone && !e164(phone)) bad("Enter the mobile number in international format, like +447700900123.");
+  if (phone && !e164(phone)) bad(PHONE_HELP);
   const currency = ["GBP", "EUR", "USD"].includes(b.currency as string) ? (b.currency as string) : cur?.currency ?? "GBP";
   const flag = (k: "see_cleaning" | "see_maintenance") => (typeof b[k] === "boolean" ? (b[k] as boolean) : cur?.[k] ?? false);
   return { name: b.name !== undefined ? str(b.name, 120, "Name") : cur!.name, email, phone, fee: Math.round(fee * 100) / 100, currency, cleaning: flag("see_cleaning"), maintenance: flag("see_maintenance") };

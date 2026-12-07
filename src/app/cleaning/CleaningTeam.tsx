@@ -76,7 +76,7 @@ export default function CleaningTeam({ me, onClose }: { me: Me; onClose: () => v
                 </>}
               </div>}
               {mobile?.id === p.id && <form className="cl-person-acts" onSubmit={async (e) => { e.preventDefault(); if (await patch(p, { phone: mobile.value })) setMobile(null); }}>
-                <input type="tel" autoFocus aria-label={`Mobile number for ${p.name}`} placeholder="+447700900123" value={mobile.value} onChange={(e) => setMobile({ id: p.id, value: e.target.value })} style={{ flex: "1 1 180px", minWidth: 0 }} />
+                <input type="tel" autoFocus aria-label={`Mobile number for ${p.name}`} placeholder="07700 900123" value={mobile.value} onChange={(e) => setMobile({ id: p.id, value: e.target.value })} style={{ flex: "1 1 180px", minWidth: 0 }} />
                 <button className="ios-act">Save</button><button type="button" className="ios-act" onClick={() => setMobile(null)}>Cancel</button>
               </form>}
             </div>
@@ -104,7 +104,7 @@ function AddCleaner({ onMade, onCancel }: { onMade: (c: { id: string; name: stri
         <div className="field grow"><label htmlFor="cc-e">Email (their sign-in)</label><input id="cc-e" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="bookings@company.co.uk" /></div>
       </div>
       <div className="row">
-        <div className="field grow"><label htmlFor="cc-p">Mobile <span className="muted">(they can sign in to the app with this)</span></label><input id="cc-p" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+447700900123" /></div>
+        <div className="field grow"><label htmlFor="cc-p">Mobile <span className="muted">(they can sign in to the app with this)</span></label><input id="cc-p" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="07700 900123" /></div>
         <div className="field grow"><label htmlFor="cc-w">Password</label>
           <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
             <input id="cc-w" type="text" className="mono" autoComplete="off" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={{ flex: 1, minWidth: 0 }} />

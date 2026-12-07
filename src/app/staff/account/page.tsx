@@ -32,7 +32,7 @@ function Account({ me, refresh }: { me: Me; refresh: () => void }) {
       <h3>Details</h3>
       <div className="field"><label htmlFor="ac-n">Name</label><input id="ac-n" type="text" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field"><label htmlFor="ac-e">Email (your sign-in)</label><input id="ac-e" type="text" value={me.email} disabled /></div>
-      <div className="field"><label htmlFor="ac-p">Mobile for job texts</label><input id="ac-p" type="tel" value={phone} placeholder="+447700900123" onChange={(e) => setPhone(e.target.value)} /></div>
+      <div className="field"><label htmlFor="ac-p">Mobile for job texts</label><input id="ac-p" type="tel" value={phone} placeholder="07700 900123" onChange={(e) => setPhone(e.target.value)} /></div>
       <button className="ios-btn" style={{ alignSelf: "flex-start" }} disabled={busy}>Save</button>
     </form>
     <form className="ios-card" onSubmit={(e) => { e.preventDefault(); if (pw !== pw2) { setErr("The two passwords don't match."); return; } save({ password: pw }, "Password changed."); }}>

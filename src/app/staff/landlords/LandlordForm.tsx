@@ -28,7 +28,7 @@ export function LandlordForm({ properties, existing, onCancel, onSaved }: { prop
       <div className="inv-grid">
         <label className="field"><span className="label">Name</span><input value={f.name} onChange={(e) => up("name", e.target.value)} placeholder="Sarah Jones" /></label>
         <label className="field"><span className="label">Email (their sign-in)</span><input type="email" value={f.email} onChange={(e) => up("email", e.target.value)} /></label>
-        <label className="field"><span className="label">Mobile (optional)</span><input type="tel" value={f.phone} placeholder="+447700900123" onChange={(e) => up("phone", e.target.value)} /></label>
+        <label className="field"><span className="label">Mobile (optional)</span><input type="tel" value={f.phone} placeholder="07700 900123" onChange={(e) => up("phone", e.target.value)} /></label>
         <label className="field"><span className="label">Your fee, % of every stay</span><input inputMode="decimal" value={f.fee_percent} onChange={(e) => up("fee_percent", e.target.value)} /></label>
         <label className="field"><span className="label">Currency</span><select value={f.currency} onChange={(e) => up("currency", e.target.value)}><option value="GBP">£ Pound</option><option value="EUR">€ Euro</option><option value="USD">$ Dollar</option></select></label>
       </div>

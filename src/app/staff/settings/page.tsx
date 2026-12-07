@@ -62,9 +62,9 @@ function SettingsForm({ me }: { me: Me }) {
 
       <section className="panel">
         <h3>Shown to guests</h3>
-        <div className="field"><label htmlFor="st-contact">Contact number</label><input id="st-contact" type="tel" disabled={!can} value={f.contactPhone} onChange={set("contactPhone")} placeholder="+44 20 7946 0000" />
+        <div className="field"><label htmlFor="st-contact">Contact number</label><input id="st-contact" type="tel" disabled={!can} value={f.contactPhone} onChange={set("contactPhone")} placeholder="020 7946 0000" />
           <span className="muted small">Shown on the report page so guests can call you for anything that isn&apos;t maintenance.</span></div>
-        <div className="field"><label htmlFor="st-emerg">Urgent maintenance number</label><input id="st-emerg" type="tel" disabled={!can} value={f.emergencyPhone} onChange={set("emergencyPhone")} placeholder="+44 7700 900123" />
+        <div className="field"><label htmlFor="st-emerg">Urgent maintenance number</label><input id="st-emerg" type="tel" disabled={!can} value={f.emergencyPhone} onChange={set("emergencyPhone")} placeholder="07700 900123" />
           <span className="muted small">For urgent problems that aren&apos;t a 999 emergency, like a flood or a lock-out. The assistant gives this number when something can&apos;t wait.</span></div>
       </section>
 

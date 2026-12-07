@@ -124,7 +124,7 @@ function Setup({ needsCode, done }: { needsCode: boolean; done: () => void }) {
       {needsCode && <div className="field"><label htmlFor="sc">Setup code</label><input id="sc" type="password" value={f.setupCode} onChange={set("setupCode")} /><span className="muted small">The SETUP_CODE value from the app&apos;s settings.</span></div>}
       <div className="field"><label htmlFor="nm">Your name</label><input id="nm" type="text" autoComplete="name" value={f.name} onChange={set("name")} /></div>
       <div className="field"><label htmlFor="em2">Email</label><input id="em2" type="email" autoComplete="username" value={f.email} onChange={set("email")} /></div>
-      <div className="field"><label htmlFor="mob">Mobile number for alerts</label><input id="mob" type="tel" placeholder="+447700900123" value={f.phone} onChange={set("phone")} /></div>
+      <div className="field"><label htmlFor="mob">Mobile number for alerts</label><input id="mob" type="tel" placeholder="07700 900123" value={f.phone} onChange={set("phone")} /></div>
       <div className="field"><label htmlFor="pw2">Password (10+ characters)</label><input id="pw2" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} /></div>
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy}>{busy ? "Creating…" : "Create admin account"}</button>

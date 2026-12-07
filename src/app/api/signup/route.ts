@@ -1,3 +1,4 @@
+import { e164, PHONE_HELP } from "@/lib/phone";
 import { db } from "@/lib/db";
 import { hashPassword, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
@@ -14,11 +15,11 @@ export const POST = handle(async (req: Request) => {
   const company = str(body.company, 100, "Business name");
   const name = str(body.name, 80, "Your name");
   const email = str(body.email, 200, "Email").toLowerCase();
-  const phone = str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "");
+  const typed = str(body.phone, 30, "Mobile number", false);
+  const phone = typed ? e164(typed) ?? bad(PHONE_HELP) : "";
   const password = str(body.password, 200, "Password");
   if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
   if (password.length < 10) bad("Use a password of at least 10 characters.");
-  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter your mobile in international format, like +447700900123.");
   if (body.terms !== true) bad("Please accept the terms to continue.");
   const plan = buyablePlan(body.plan) ?? bad("Choose the Pro or Complete package.");
   const interval = isInterval(body.billing) ? body.billing : "month";

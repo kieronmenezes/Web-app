@@ -30,7 +30,7 @@ export const POST = handle(async (req: Request) => {
   if (!token) bad("Enter your Twilio auth token.");
   if (!/^[0-9a-zA-Z]{32}$/.test(token)) bad("The auth token is 32 letters and numbers. Copy it from the Twilio Console home page.");
   const number = e164(String(b.number ?? "").replace(/^whatsapp:/, ""));
-  if (!number) bad("Enter your WhatsApp business number with the country code, like +44 7700 900123.");
+  if (!number) bad("That doesn't look like a phone number. Type your WhatsApp business number like 07700 900123, or with its country code if it isn't a UK number.");
   await checkTwilio({ sid, token });
   const s = await db();
   const [other] = await s`select 1 from accounts where wa_number = ${number} and id <> ${me.account_id}`;

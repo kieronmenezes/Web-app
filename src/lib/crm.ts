@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { e164, PHONE_HELP } from "./phone";
 import { bad } from "./http";
 import { tenantDb } from "./tenant";
 import { channelDb } from "./channels";
@@ -65,13 +66,7 @@ const PLACEHOLDER = /^(reserved|not available|blocked|airbnb \(not available\)|g
 const nameKey = (n: string) => n.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 export const cleanEmail = (e: string | null | undefined) => { const v = (e ?? "").trim().toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : ""; };
 export function cleanPhone(p: string | null | undefined) {
-  const raw = (p ?? "").trim();
-  if (!raw) return "";
-  let d = raw.replace(/[^\d+]/g, "");
-  if (d.startsWith("00")) d = "+" + d.slice(2);
-  if (d.startsWith("07") && d.length === 11) d = "+44" + d.slice(1);
-  if (!d.startsWith("+") && d.length >= 10) d = "+" + d;
-  return /^\+\d{8,15}$/.test(d) ? d : "";
+  return e164(p) ?? "";
 }
 
 type Rec = { name: string; email: string; phone: string; bookingId?: string; requestId?: string };
@@ -237,7 +232,7 @@ export async function saveGuest(accountId: string, id: string | null, b: Record<
   const email = clip(b.email, 160);
   if (email && !cleanEmail(email)) bad("That email address doesn't look right.");
   const phone = clip(b.phone, 30);
-  if (phone && !cleanPhone(phone)) bad("Enter the phone number with its country code, e.g. +44 7700 900123.");
+  if (phone && !cleanPhone(phone)) bad(PHONE_HELP);
   const birthday = clip(b.birthday, 10);
   if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) bad("Enter the birthday as a date.");
   const tags = Array.isArray(b.tags) ? [...new Set((b.tags as unknown[]).map((x) => clip(x, 30)).filter(Boolean))].slice(0, 12) : [];

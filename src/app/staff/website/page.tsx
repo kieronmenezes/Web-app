@@ -145,7 +145,7 @@ function Design({ d, put, reload, setMsg, setErr }: { d: Data; put: (b: unknown,
       <div className="inv-grid">
         <label className="field"><span className="label">Email</span><input type="email" value={s.email} onChange={(e) => up("email", e.target.value)} /></label>
         <label className="field"><span className="label">Phone</span><input type="tel" value={s.phone} onChange={(e) => up("phone", e.target.value)} /></label>
-        <label className="field"><span className="label">WhatsApp number (optional)</span><input type="tel" value={s.whatsapp} onChange={(e) => up("whatsapp", e.target.value)} placeholder="+447700900123" /></label>
+        <label className="field"><span className="label">WhatsApp number (optional)</span><input type="tel" value={s.whatsapp} onChange={(e) => up("whatsapp", e.target.value)} placeholder="07700 900123" /></label>
         <label className="field"><span className="label">Instagram (optional)</span><input value={s.instagram} onChange={(e) => up("instagram", e.target.value)} placeholder="yourname" /></label>
       </div>
     </section>

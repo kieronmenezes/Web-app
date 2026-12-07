@@ -69,7 +69,7 @@ function AddForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
         <div className="field grow"><label htmlFor="te">Email (their sign-in)</label><input id="te" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
       </div>
       <div className="row">
-        <div className="field grow"><label htmlFor="tp">Mobile for alerts</label><input id="tp" type="tel" placeholder="+447700900123" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+        <div className="field grow"><label htmlFor="tp">Mobile for alerts</label><input id="tp" type="tel" placeholder="07700 900123" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
         <div className="field grow"><label htmlFor="tw">Starting password (10+ characters)</label><input id="tw" type="text" autoComplete="off" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
       </div>
       {!f.maintenanceOnly && <label className="check"><input type="checkbox" checked={f.isCleaner} onChange={(e) => setF({ ...f, isCleaner: e.target.checked })} /> Cleaner (does turnover cleans; sees their cleans in the Cleaning Portal)</label>}

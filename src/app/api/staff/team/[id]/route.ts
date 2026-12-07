@@ -1,3 +1,4 @@
+import { e164, PHONE_HELP } from "@/lib/phone";
 import { db } from "@/lib/db";
 import { requireStaff, hashPassword } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
@@ -14,8 +15,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const [cur] = await s`select * from technicians where id = ${id} and account_id = ${me.account_id}`;
   if (!cur) bad("That team member doesn't exist.", 404);
   const name = body.name !== undefined ? str(body.name, 80, "Name") : cur.name;
-  let phone = body.phone !== undefined ? str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "") : cur.phone;
-  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
+  const typed = body.phone !== undefined ? str(body.phone, 30, "Mobile number", false) : null;
+  let phone = typed === null ? cur.phone : typed ? e164(typed) ?? bad(PHONE_HELP) : "";
   const receiveAlerts = typeof body.receiveAlerts === "boolean" ? body.receiveAlerts : cur.receive_alerts;
   const isAdmin = me.is_admin && typeof body.isAdmin === "boolean" ? body.isAdmin : cur.is_admin;
   const active = me.is_admin && typeof body.active === "boolean" ? body.active : cur.active;

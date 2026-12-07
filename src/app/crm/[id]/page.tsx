@@ -156,7 +156,7 @@ function Details({ d, reload, setErr }: { d: Data; reload: (d: Data, msg: string
     <h2>Details</h2>
     <label className="field"><span className="label">Name</span><input required value={f.name} onChange={(e) => up("name", e.target.value)} /></label>
     <label className="field"><span className="label">Email</span><input type="email" value={f.email} onChange={(e) => up("email", e.target.value)} /></label>
-    <label className="field"><span className="label">Phone</span><input type="tel" value={f.phone} onChange={(e) => up("phone", e.target.value)} placeholder="+44 7700 900123" /></label>
+    <label className="field"><span className="label">Phone</span><input type="tel" value={f.phone} onChange={(e) => up("phone", e.target.value)} placeholder="07700 900123" /></label>
     <label className="field"><span className="label">Birthday</span><input type="date" value={f.birthday} onChange={(e) => up("birthday", e.target.value)} /></label>
     <div className="field"><span className="label">Tags</span>
       <div className="crm-chips">{allTags.map((t) => <button type="button" key={t} className="ios-pill" aria-pressed={f.tags.includes(t)} onClick={() => toggle(t)}>{t}</button>)}</div>

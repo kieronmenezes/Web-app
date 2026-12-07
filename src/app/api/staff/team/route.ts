@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { e164, PHONE_HELP } from "@/lib/phone";
 import { requireStaff, hashPassword } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { tenantDb } from "@/lib/tenant";
@@ -29,12 +30,12 @@ export const POST = handle(async (req: Request) => {
   const body = await req.json().catch(() => ({}));
   const name = str(body.name, 80, "Name");
   const email = str(body.email, 200, "Email").toLowerCase();
-  const phone = str(body.phone, 30, "Mobile number", false).replace(/[\s-]/g, "");
+  const typed = str(body.phone, 30, "Mobile number", false);
+  const phone = typed ? e164(typed) ?? bad(PHONE_HELP) : "";
   const cleaningOnly = body.cleaningOnly === true;
   const maintenanceOnly = !cleaningOnly && body.maintenanceOnly === true;
   const ownJobsOnly = maintenanceOnly && body.ownJobsOnly === true;
   if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
-  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
   const s = await db();
   const same = await s<{ account_id: string; cleaning_only: boolean; maintenance_only: boolean; password_hash: string }[]>`
     select account_id, cleaning_only, maintenance_only, password_hash from technicians where lower(email) = ${email} order by active desc, last_login_at desc nulls last`;

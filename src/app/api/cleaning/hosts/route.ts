@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { e164, PHONE_HELP } from "@/lib/phone";
 import { hashPassword, requireStaff, switchLogin } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { hostLogins } from "@/lib/crew-hosts";
@@ -27,8 +28,8 @@ export const PATCH = handle(async (req: Request) => {
   }
   if (b.name !== undefined || b.phone !== undefined) {
     const name = b.name !== undefined ? str(b.name, 80, "Name") : null;
-    const phone = b.phone !== undefined ? str(b.phone, 30, "Mobile number", false).replace(/[\s-]/g, "") : null;
-    if (phone && !/^\+[1-9]\d{6,14}$/.test(phone)) bad("Enter the mobile number in international format, like +447700900123.");
+    const typed = b.phone !== undefined ? str(b.phone, 30, "Mobile number", false) : null;
+    const phone = typed === null ? null : typed ? e164(typed) ?? bad(PHONE_HELP) : "";
     await s`update technicians set name = coalesce(${name}, name), phone = coalesce(${phone}, phone) where id = any(${ids})`;
   }
   return json({ ok: true });

@@ -148,7 +148,7 @@ function NewChat({ onClose, onStarted }: { onClose: () => void; onStarted: (id: 
     <div className="ib-job">
       <header className="ib-bar"><button className="ib-back" onClick={onClose} aria-label="Back">‹ WhatsApp</button><div className="grow"><h2>New WhatsApp chat</h2></div></header>
       <div className="wa-newchat">
-        <div className="field"><label htmlFor="wa-to">Guest&apos;s mobile number</label><input id="wa-to" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 7700 900123" /></div>
+        <div className="field"><label htmlFor="wa-to">Guest&apos;s mobile number</label><input id="wa-to" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07700 900123" /></div>
         <div className="field"><label htmlFor="wa-nm">Name (optional)</label><input id="wa-nm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest's name" /></div>
         <TemplatePicker busy={busy} onSend={send} intro="WhatsApp only lets businesses start a chat with an approved template. Once the guest replies, you can write freely for 24 hours." />
         {err && <p className="callout small">{err}</p>}

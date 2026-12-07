@@ -61,7 +61,7 @@ export default function WhatsAppConnect({ onChange }: { onChange?: () => void })
           <div className="field"><label htmlFor="wa-sid">Twilio Account SID</label><input id="wa-sid" autoComplete="off" spellCheck={false} value={sid} onChange={(e) => setSid(e.target.value.trim())} placeholder="AC…" /></div>
           <div className="field"><label htmlFor="wa-token">Twilio Auth Token</label><input id="wa-token" type="password" autoComplete="new-password" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value.trim())} placeholder={st.connected ? "Leave blank to keep the saved one" : "32 letters and numbers"} />
             <span className="muted small">Stored encrypted. Nobody can see it again, including you.</span></div>
-          <div className="field"><label htmlFor="wa-num">WhatsApp business number</label><input id="wa-num" type="tel" value={num} onChange={(e) => setNum(e.target.value)} placeholder="+44 7700 900123" />
+          <div className="field"><label htmlFor="wa-num">WhatsApp business number</label><input id="wa-num" type="tel" value={num} onChange={(e) => setNum(e.target.value)} placeholder="07700 900123" />
             <span className="muted small">The number guests message, as set up in Twilio → Messaging → Senders → WhatsApp senders.</span></div>
           <div className="row" style={{ gap: 8 }}>
             <button className="btn primary small" disabled={busy}>{busy ? "Checking with Twilio…" : st.connected ? "Save changes" : "Connect WhatsApp"}</button>
