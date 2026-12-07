@@ -13,6 +13,7 @@ import type { Me, Account, Services } from "./StaffGate";
 /* ---------- icons ---------- */
 const X: Record<string, React.ReactNode> = {
   ...ICONS,
+  star: <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   bed: <><path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11.5" r="1.8" /></>,
   properties: <><path d="M4 21V5.5L12 3v18" /><path d="M12 8.5h8V21" /><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2M2.5 21h19" /></>,
@@ -91,7 +92,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   const items: Item[] = [
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, Vrbo through Repull).
-    { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp"), children: inboxItems(me, services) },
+    { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp", "/reviews"), children: inboxItems(me, services) },
     // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
     { href: "/staff/properties", label: "Listings", icon: "properties", match: starts("/staff/properties"), children: listingItems() },
     ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
@@ -122,6 +123,7 @@ function inboxItems(me: Me, services: Services): Item[] {
   return [
     ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp Messages", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
     { href: "/inbox", label: "Channel Manager Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox") },
+    { href: "/reviews", label: "Reviews", icon: "star", badge: "reviews", soon: !services.inbox, match: starts("/reviews") },
   ];
 }
 
@@ -160,7 +162,7 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
       ],
     };
   }
-  if (starts("/inbox", "/whatsapp")(path)) return { title: "Inbox", groups: [{ items: inboxItems(me, services) }] };
+  if (starts("/inbox", "/whatsapp", "/reviews")(path)) return { title: "Inbox", groups: [{ items: inboxItems(me, services) }] };
   if (starts("/cleaning")(path)) return {
     title: "Cleaning",
     groups: [

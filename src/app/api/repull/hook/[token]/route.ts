@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { handle, json } from "@/lib/http";
 import { syncRepull } from "@/lib/repull";
 import { syncInbox } from "@/lib/inbox";
+import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ token: 
     id = host.id;
   }
   const messages = /message|inquiry|conversation/.test(event);
-  const bookings = !messages || /inquiry/.test(event) || !event;
+  const reviews = /review/.test(event);
+  const bookings = (!messages && !reviews) || /inquiry/.test(event) || !event;
   // A booking request answered or expired changes the label on its conversation too.
   const inbox = messages || /reservation/.test(event);
   after(async () => {
@@ -41,6 +43,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ token: 
       try { await requireCleaningPlan(id); await generateCleans(id); } catch { /* no cleaning plan */ }
     }
     if (inbox) { try { await syncInbox(id, 1); } catch (e) { console.error("repull inbox update failed", id, e); } }
+    if (reviews) { try { await syncReviews(id, 1); } catch (e) { console.error("repull reviews update failed", id, e); } }
   });
   return json({ ok: true });
 });

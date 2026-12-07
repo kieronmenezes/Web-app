@@ -33,11 +33,11 @@ const API = (process.env.REPULL_API_BASE || "https://api.repull.dev").replace(/\
 const ENV_NAMES = ["REPULL_API_KEY", "REPULL_KEY", "REPULL_SECRET_KEY", "REPULL_TOKEN"];
 const HOOK_EVENTS = ["reservation.created", "reservation.updated", "reservation.cancelled", "reservation.request.created", "reservation.request.updated",
   "reservation.alteration.created", "reservation.alteration.responded",
-  "reservation.message.received", "reservation.message.sent", "reservation.message.updated", "conversation.message.status_changed", "inquiry.created", "inquiry.updated",
+  "reservation.message.received", "reservation.message.sent", "reservation.message.updated", "conversation.message.status_changed", "inquiry.created", "inquiry.updated", "review.created", "review.responded",
   "listing.created", "listing.updated", "listing.deleted", "listing.suspended", "listing.reactivated",
   "account.created", "account.disconnected", "account.import.completed", "account.units.added", "connect.session.completed"];
 /** Stored before the webhook id so an older webhook (fewer events) is replaced with the current list. */
-const HOOK_V = "v3:";
+const HOOK_V = "v4:";
 
 /** Booking-site amenity names → TrustiHost's amenity list. Anything unmatched goes in "Anything else". */
 export const AMENITIES: [RegExp, string][] = [

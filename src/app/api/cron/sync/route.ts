@@ -4,6 +4,7 @@ import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
 import { USABLE } from "@/lib/billing";
 import { syncInbox } from "@/lib/inbox";
+import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
 import { monthlyStatements } from "@/lib/landlords";
@@ -48,6 +49,7 @@ export const GET = handle(async (req: Request) => {
   for (const id of await repullAccounts().catch(() => [] as string[])) {
     if (Date.now() - started > 290_000) break;
     try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { console.error("inbox sync failed for", id, e); }
+    try { await syncReviews(id, 1); } catch (e) { console.error("reviews sync failed for", id, e); }
   }
   return json({ accounts: accounts.length, synced, repull, inbox, cleaning });
 });

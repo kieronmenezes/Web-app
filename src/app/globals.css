@@ -2809,3 +2809,33 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .ib-quote > div { display: flex; justify-content: space-between; gap: 12px }
 .ib-answer { max-height: 62vh; overflow-y: auto }
 .ib-answer input[type=date], .ib-answer input[type=number], .ib-answer textarea, .ib-answer select { background: var(--ios-fill); border: 0; border-radius: 12px; padding: 10px 12px; font-size: 1rem; color: inherit }
+
+/* Reviews (Inbox → Reviews) */
+.rv-page { gap: 14px }
+.rv-head { display: flex; flex-direction: column; gap: 10px }
+.rv-head h1 { margin: 0 }
+.rv-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.rv-avg { font-size: 1.6rem }
+.rv-stars { position: relative; display: inline-block; color: #d9d9de; letter-spacing: 1px; line-height: 1; white-space: nowrap }
+.rv-stars-on { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: #f5a623 }
+.rv-list { display: flex; flex-direction: column; gap: 12px }
+.rv-card { gap: 10px; padding: 18px }
+.rv-card.focus { box-shadow: 0 0 0 3px rgb(10 122 61 / .35), var(--ios-shadow) }
+.rv-top { display: flex; gap: 12px; align-items: center }
+.rv-top .grow { display: flex; flex-direction: column }
+.rv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right }
+.rv-text { margin: 0; white-space: pre-wrap; line-height: 1.5 }
+.rv-cats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .86rem }
+.rv-private { background: #fff8e6; border-radius: 12px; padding: 10px 12px; font-size: .9rem }
+.rv-private p, .rv-reply p { margin: 4px 0 0; white-space: pre-wrap }
+.rv-reply { background: var(--ios-fill); border-radius: 12px; padding: 10px 12px; font-size: .92rem; border-left: 3px solid var(--accent) }
+.rv-write { display: flex; flex-direction: column; gap: 10px }
+.rv-write label { display: flex; flex-direction: column; gap: 6px }
+.rv-write textarea, .rv-write input[type=text] { width: 100%; font: inherit }
+.rv-write .row, .rv-card > .row { display: flex; gap: 8px; flex-wrap: wrap }
+.rv-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+.rv-pick button[role=radio] { border: 0; background: none; font-size: 1.7rem; line-height: 1; padding: 2px 3px; color: #d9d9de; cursor: pointer; min-width: 36px; min-height: 36px }
+.rv-pick button[role=radio].on { color: #f5a623 }
+.rv-due { color: #c4261b; font-weight: 700 }
+.rv-empty { align-items: flex-start }
+@media (prefers-color-scheme: dark) { .rv-private { background: rgb(245 166 35 / .14) } }

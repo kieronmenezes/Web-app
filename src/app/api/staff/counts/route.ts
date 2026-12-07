@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { tenantDb } from "@/lib/tenant";
 import { requireInbox, inboxDb } from "@/lib/inbox";
+import { reviewsToDo } from "@/lib/reviews";
 import { cdb } from "@/lib/connect";
 import { unreadFor } from "@/lib/crew-messages";
 import { unreadCount } from "@/lib/notifications";
@@ -44,6 +45,11 @@ export const GET = handle(async () => {
       const t = await inboxDb(me.account_id);
       const [r] = await t<{ n: number }[]>`select count(*)::int as n from inbox_threads where not archived and last_incoming and (seen_at is null or seen_at < last_message_at)`;
       return r.n;
+    }),
+    safe("reviews", async () => {
+      if (me.cleaning_only || me.maintenance_only) return 0;
+      await requireInbox(me.account_id);
+      return reviewsToDo(me.account_id);
     }),
     safe("connect", async () => {
       if (!me.is_admin || me.cleaning_only) return 0;
