@@ -27,7 +27,7 @@ export const GET = handle(async (req: Request) => {
   }
   // Repull (Airbnb, Booking.com, Vrbo, ...): a backup for the instant updates, in case one was missed.
   let repull = 0;
-  for (const id of await staleRepullAccounts(25).catch(() => [] as string[])) {
+  for (const id of await staleRepullAccounts(8).catch(() => [] as string[])) {
     if (Date.now() - started > 200_000) break;
     try { await syncRepull(id, true); repull++; } catch (e) { console.error("repull sync failed for", id, e); }
   }

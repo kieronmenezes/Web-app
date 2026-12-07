@@ -7,7 +7,6 @@ import StaffGate, { type Me } from "@/components/StaffGate";
 import { Ic } from "@/components/AppShell";
 import { api, ago } from "@/components/client";
 import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
-import RepullPanel from "./RepullPanel";
 
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type Prop = { id: string; name: string; city: string; active: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
@@ -88,7 +87,7 @@ function ChannelManager({ me }: { me: Me }) {
 
     {data.properties.length === 0 ? (
       <><div className="empty">No listings yet. Link your Airbnb, Booking.com or Vrbo account below to bring them in, or add them on the <Link href="/staff/properties">Listings page</Link>.</div>
-      {me.is_admin && <div className="mc-conn"><RepullPanel onChange={load} /></div>}</>
+      {me.is_admin && <div className="mc-conn"><section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Your Repull key and linked booking site accounts are managed in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section></div>}</>
     ) : view === "calendar" ? (
       <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
     ) : (
@@ -294,7 +293,7 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   useEffect(() => { const h = window.location.hash.slice(1); if (h) document.getElementById(h)?.scrollIntoView({ block: "start" }); }, []);
   return (
     <div className="list mc-conn" style={{ gap: 12 }}>
-      {me.is_admin && <RepullPanel onChange={reload} />}
+      {me.is_admin && <section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Your Repull key and linked booking site accounts are managed in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section>}
       <h3 className="mc-conn-h">Calendar links</h3>
       <p className="muted small">For sites not linked above. Each platform needs two links swapped: paste the platform&apos;s calendar link here so TrustiHost sees its bookings, and paste the TrustiHost link into the platform so it blocks dates booked elsewhere.</p>
       {data.properties.map((p) => <PropertyConnections key={p.id} p={p} me={me} reload={reload} />)}

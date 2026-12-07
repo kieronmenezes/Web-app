@@ -132,7 +132,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     ) : null}
 
     {me.is_admin && !services.repull && (
-      <div className="pp-banner"><Ic n="link" /><div><b>Bring in your Airbnb listings</b><p>Link Airbnb, Booking.com or Vrbo to import every listing with its photos, bookings and guest messages.</p></div><Link href="/channels?view=connections" className="pp-banner-btn">Link sites</Link></div>
+      <div className="pp-banner"><Ic n="link" /><div><b>Bring in your Airbnb listings</b><p>Link Airbnb, Booking.com or Vrbo to import every listing with its photos, bookings and guest messages.</p></div><Link href="/staff/integrations" className="pp-banner-btn">Link sites</Link></div>
     )}
     {kind === "room" && (() => {
       const bs = building ? bqr.filter((b) => b.name.toLowerCase() === building.toLowerCase()) : bqr;

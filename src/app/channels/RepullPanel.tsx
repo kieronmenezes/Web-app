@@ -4,15 +4,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api, ago } from "@/components/client";
 
 type Conn = { id: string; provider: string; status: string; name: string | null; avatar: string | null; since: string | null };
-type Status = { configured: false } | { configured: true; fromEnv: boolean; connections: Conn[]; problem: string | null; syncedAt: string | null; live: boolean };
-type Sync = { listings: number; added: number; linked: number; imported: number; removed: number };
+export type RepullStats = { listings: number; linked: number; bookings: number; blockedNights: number; closedNights: number; conversations: number; unread: number; inboxAt: string | null };
+export type Status = { configured: false } | { configured: true; fromEnv: boolean; connections: Conn[]; problem: string | null; syncedAt: string | null; live: boolean; stats: RepullStats | null };
+type Sync = { listings: number; added: number; linked: number; imported: number; removed: number; blocked?: number };
 
 const SITES: [string, string][] = [["airbnb", "Airbnb"], ["booking", "Booking.com"], ["vrbo", "Vrbo"], ["plumguide", "Plum Guide"]];
 const siteName = (p: string) => SITES.find(([k]) => k === p)?.[1] ?? p.replace(/(^|[-_ ])\w/g, (m) => m.toUpperCase()).replace(/[-_]/g, " ");
-const summary = (r: Sync) => `${r.listings} listing${r.listings === 1 ? "" : "s"} found${r.added ? `, ${r.added} added` : ""}${r.linked ? `, ${r.linked} matched to homes you already had` : ""}. ${r.imported} reservation${r.imported === 1 ? "" : "s"} imported${r.removed ? `, ${r.removed} cancelled removed` : ""}.`;
+const summary = (r: Sync) => `${r.listings} listing${r.listings === 1 ? "" : "s"} found${r.added ? `, ${r.added} added` : ""}${r.linked ? `, ${r.linked} matched to homes you already had` : ""}. ${r.imported} reservation${r.imported === 1 ? "" : "s"} imported${r.removed ? `, ${r.removed} cancelled removed` : ""}.${r.blocked ? ` ${r.blocked} night${r.blocked === 1 ? "" : "s"} closed on the booking sites copied to your calendar.` : ""}`;
 
 /** Connect Airbnb, Booking.com, Vrbo and more through Repull (admins only). */
-export default function RepullPanel({ onChange }: { onChange: () => void }) {
+export default function RepullPanel({ onChange, onStatus }: { onChange: () => void; onStatus?: (s: Status) => void }) {
   const router = useRouter();
   const sp = useSearchParams();
   const [st, setSt] = useState<Status | null>(null);
@@ -23,7 +24,7 @@ export default function RepullPanel({ onChange }: { onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const back = useRef(sp.get("repull") === "back");
 
-  const load = useCallback(() => api<Status>("/api/channels/repull").then(setSt).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => api<Status>("/api/channels/repull").then((s) => { setSt(s); onStatus?.(s); }).catch((e) => setErr(e.message)), []); // eslint-disable-line react-hooks/exhaustive-deps
   async function act(label: string, body: Record<string, unknown>, done?: (r: never) => string) {
     setBusy(label); setErr(""); setMsg("");
     try { const r = await api<never>("/api/channels/repull", { body }); if (done) setMsg(done(r)); await load(); onChange(); return r; }
@@ -33,7 +34,7 @@ export default function RepullPanel({ onChange }: { onChange: () => void }) {
     load();
     if (back.current) { // just came back from Repull's sign-in page: bring the new listings and bookings in
       back.current = false;
-      router.replace("/channels?view=connections", { scroll: false });
+      router.replace(window.location.pathname, { scroll: false });
       act("sync", { action: "sync" }, (r: Sync) => `Booking site linked. ${summary(r)}`);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +85,7 @@ export default function RepullPanel({ onChange }: { onChange: () => void }) {
         </div>
         <p className="muted small">
           {st.syncedAt ? `Last imported ${ago(st.syncedAt)}. ` : "Not imported yet. "}
-          {st.live ? "Instant updates are on, with a check every 30 minutes as a backup." : "Checked every 30 minutes."}
+          {st.live ? "New bookings and messages arrive instantly. Everything is also checked every 10 minutes." : "Checked every 10 minutes."}
         </p>
         {st.problem && <p className="callout">{st.problem}</p>}
         {!st.fromEnv && <>

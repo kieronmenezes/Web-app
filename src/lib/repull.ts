@@ -30,10 +30,12 @@ import { mainOrigin } from "./domains";
 const API = (process.env.REPULL_API_BASE || "https://api.repull.dev").replace(/\/$/, ""); // REPULL_API_BASE is only for tests
 const ENV_NAMES = ["REPULL_API_KEY", "REPULL_KEY", "REPULL_SECRET_KEY", "REPULL_TOKEN"];
 const HOOK_EVENTS = ["reservation.created", "reservation.updated", "reservation.cancelled", "reservation.request.created", "reservation.request.updated",
+  "reservation.alteration.created", "reservation.alteration.responded",
   "reservation.message.received", "reservation.message.sent", "reservation.message.updated", "conversation.message.status_changed", "inquiry.created", "inquiry.updated",
-  "listing.created", "listing.updated", "listing.deleted", "account.created", "account.disconnected", "connect.session.completed"];
+  "listing.created", "listing.updated", "listing.deleted", "listing.suspended", "listing.reactivated",
+  "account.created", "account.disconnected", "account.import.completed", "account.units.added", "connect.session.completed"];
 /** Stored before the webhook id so an older webhook (fewer events) is replaced with the current list. */
-const HOOK_V = "v2:";
+const HOOK_V = "v3:";
 
 /** Booking-site amenity names → TrustiHost's amenity list. Anything unmatched goes in "Anything else". */
 export const AMENITIES: [RegExp, string][] = [
@@ -480,10 +482,57 @@ export async function pushCalendar(accountId: string, key?: string) {
   return { closed, opened, failed };
 }
 
+/* ---------- calendar: bring in nights closed on the booking sites ---------- */
+
+type Day = { date?: string; available?: boolean; availableUnits?: number | null };
+const CAL = "cal:";
+
+/**
+ * Nights closed on the listing itself (blocked by hand on Airbnb, Booking.com or Vrbo, or held by a booking site)
+ * that no reservation explains are added to the TrustiHost calendar as blocked dates, so it matches the booking sites.
+ * Nights TrustiHost closed itself are left out, so nothing loops. Runs for the next 12 months.
+ */
+export async function pullCalendar(accountId: string, key: string) {
+  const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
+  if (!props.length) return { blocked: 0 };
+  const t = await channelDb(accountId);
+  if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
+  await blocksReady.get(t);
+  const today = new Date().toISOString().slice(0, 10), to = addDays(today, 365);
+  let blocked = 0;
+  for (const p of props) {
+    let days: Day[];
+    try {
+      const r = await repull<{ days?: Day[]; data?: Day[] }>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { query: { from: today, to } });
+      days = r?.days ?? r?.data ?? [];
+    } catch (e) { console.error("repull calendar read failed", p.id, (e as Error).message); continue; }
+    const covered = new Set<string>();
+    const stays = await t<{ check_in: string; check_out: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
+      from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
+    for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= to; d = addDays(d, 1)) covered.add(d);
+    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`) covered.add(r.night);
+    const shut = days.filter((d) => d.date && (d.available === false || d.availableUnits === 0)).map((d) => d.date!.slice(0, 10)).filter((d) => !covered.has(d)).sort();
+    // Consecutive closed nights become one block.
+    const ranges: { from: string; to: string }[] = [];
+    for (const d of shut) { const last = ranges.at(-1); if (last && last.to === d) last.to = addDays(d, 1); else ranges.push({ from: d, to: addDays(d, 1) }); }
+    const linked = (((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>).channels ?? [];
+    const channel = repullChannel(linked[0] ?? "airbnb");
+    const keep = ranges.map((r) => CAL + r.from);
+    await t`delete from bookings where property_id = ${p.id} and source = 'repull' and external_id like ${CAL + "%"} and check_out > ${today} and not (external_id = any(${keep}))`;
+    for (const r of ranges) {
+      await t`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, note)
+        values (${p.id}, ${channel}, 'repull', ${CAL + r.from}, ${r.from}, ${r.to}, 'blocked', 'Closed on the booking site')
+        on conflict (property_id, source, external_id) do update set check_out = excluded.check_out, channel = excluded.channel, kind = 'blocked', updated_at = now()`;
+    }
+    blocked += shut.length;
+  }
+  return { blocked };
+}
+
 /* ---------- the whole sync ---------- */
 
 const running = new Map<string, Promise<RepullSync>>();
-export type RepullSync = { listings: number; added: number; linked: number; fields: number; photos: { id: string; name: string; waiting: number }[]; imported: number; removed: number; skipped: number; closed: number };
+export type RepullSync = { listings: number; added: number; linked: number; fields: number; photos: { id: string; name: string; waiting: number }[]; imported: number; removed: number; skipped: number; closed: number; blocked: number };
 
 /**
  * Listings, reservations, then the calendar. Runs once at a time per host; a second call waits for the first.
@@ -501,10 +550,11 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
       const l = await syncListings(accountId, key);
       const r = await syncReservations(accountId, key, !!a!.repull_synced_at);
       const c = await pushCalendar(accountId, key).catch((e) => { console.error("repull calendar push failed", e); return { closed: 0 }; });
+      const cal = await pullCalendar(accountId, key).catch((e) => { console.error("repull calendar read failed", e); return { blocked: 0 }; });
       await s`update accounts set repull_synced_at = now(), repull_error = null where id = ${accountId}`;
       if (!a!.repull_webhook_id?.startsWith(HOOK_V)) await ensureWebhook(accountId);
       if (copyPhotos && l.photos.length) await importWaitingPhotos(accountId, l.photos);
-      return { ...l, ...r, closed: c.closed };
+      return { ...l, ...r, closed: c.closed, blocked: cal.blocked };
     } catch (e) {
       await s`update accounts set repull_error = ${(e as Error).message.slice(0, 300)} where id = ${accountId}`;
       throw e;

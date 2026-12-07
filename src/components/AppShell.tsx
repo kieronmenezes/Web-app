@@ -97,6 +97,8 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
+    // Airbnb, Booking.com and Vrbo (through Repull) and WhatsApp: keys, linked accounts and what's syncing.
+    ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
     p("cleaning", { badge: "crew" }),
     p("connect", { badge: "connect" }),

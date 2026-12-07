@@ -171,7 +171,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
           <span className="pd-reach-ic"><Ic n="grow" s={20} /></span>
           <div className="grow"><b>Reach more guests on other sites</b><p className="muted small">Link the sites this listing is listed on so their bookings show in your calendar and dates can't be booked twice.</p></div>
           <div className="pd-reach-btns">{PLATFORMS.filter((p) => ["airbnb", "booking", "vrbo"].includes(p.key) && !linked.has(p.key) && !home.sites.some((k) => siteKey(k) === p.key)).map((p) => (
-            <Link key={p.key} href={`/channels?view=connections#p-${home.id}`} className="pd-chipbtn">+ {p.name}</Link>
+            <Link key={p.key} href="/staff/integrations" className="pd-chipbtn">+ {p.name}</Link>
           ))}</div>
         </div>
       </section>

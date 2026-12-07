@@ -2774,3 +2774,20 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .rp > .row { flex-wrap: wrap; align-items: flex-start }
 .rp > .row .grow { min-width: 220px }
 .rp > .linkish { align-self: flex-start }
+
+/* Integrations */
+.ig-head h1 { margin: 2px 0 4px }
+.ig-head p { max-width: 62ch; margin: 0 }
+.ig-sec { display: flex; flex-direction: column; gap: 12px }
+.ig-sec-h { display: flex; gap: 12px; align-items: center }
+.ig-sec-h h2 { margin: 0; font-size: 1.2rem }
+.ig-sec-h p { margin: 0 }
+.ig-logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; color: #fff; background: #ff5a5f; flex: none }
+.ig-logo.wa { background: #25d366 }
+.ig-sync { background: var(--surface); border-radius: 18px; box-shadow: var(--ios-shadow); padding: 16px 18px; display: flex; flex-direction: column; gap: 4px }
+.ig-sync h3 { margin: 0 0 6px; font-size: 1rem }
+.ig-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ios-sep) }
+.ig-row p { margin: 2px 0 0 }
+.ig-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ios-sep); flex: none; align-self: flex-start; margin-top: 6px }
+.ig-dot.ok { background: #2b8a72 }
+@media (max-width: 600px) { .ig-row { flex-wrap: wrap } .ig-row .btn { margin-left: 22px } }
