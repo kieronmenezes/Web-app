@@ -120,10 +120,13 @@ export async function repull<T>(cred: Cred | string, method: string, path: strin
     // Logged without the key or query values that could hold guest details: the path and the reason are enough to debug.
     detail = detail.replace(/repull(\.dev)?/gi, "the connection");
     console.warn(`repull ${ws ? `[ws ${ws}] ` : ""}${method} ${path} failed: ${res.status}${code ? ` ${code}` : ""}${detail ? ` - ${String(detail).slice(0, 200)}` : ""}`);
+    if (res.status === 403 && /insufficient_access|reauth/i.test(code))
+      throw new HttpError(403, "The Airbnb connection needs to be signed in again before TrustiHost can do this. Go to Integrations → Booking sites and tap “Sign in again”, then try once more.");
+    if (res.status === 409) throw Object.assign(new HttpError(409, String(detail || "That has already changed on the booking site.").slice(0, 300)), { code });
     if (res.status === 401 || (res.status === 403 && !/inactive/i.test(code + detail)))
       throw new HttpError(400, "The booking-site connection isn't working right now. Please try again later, or contact TrustiHost support.");
     if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive.").slice(0, 300));
-    if (res.status === 422 && detail) throw new HttpError(422, String(detail).slice(0, 300));
+    if (res.status === 422 && detail) throw Object.assign(new HttpError(422, String(detail).slice(0, 300)), { code });
     throw new HttpError(502, `The booking sites didn't accept that (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`);
   }
 }

@@ -23,7 +23,7 @@ const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter
 /** What kind of conversation this is, from the booking behind it. */
 const STATUS: Record<string, [string, string]> = {
   inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#2b8a72"],
-  cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"],
+  cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"], preapproved: ["Pre-approved", "#2f855a"],
 };
 const status = (k: string | null) => (k ? STATUS[k] ?? [k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), "#718096"] : null);
 const isImage = (a: { url: string; type?: string }) => (a.type ?? "").startsWith("image") || /\.(jpe?g|png|gif|webp|heic)(\?|$)/i.test(a.url);
@@ -185,6 +185,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
       </header>
       <div className={`ib-body${info ? " show-info" : ""}`}>
         <div className="ib-convo">
+          {(t.channel === "airbnb" || t.channel === "vrbo") && (t.reservation_status === "request" || t.reservation_status === "inquiry") &&
+            <Answer id={id} t={t} site={cn} done={async (msg) => { await load(); onChange(); setErr(msg); }} />}
           <div className="ib-chat" ref={chat} aria-live="polite">
             {d.messages.length === 0 && <div className="ib-day">No messages in this conversation yet.</div>}
             {d.messages.map((m) => {
@@ -243,6 +245,81 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes on {cn}.</p>
         </aside>
       </div>
+    </div>
+  );
+}
+
+const REASONS: [string, string][] = [
+  ["dates_not_available", "The dates aren't available"], ["not_comfortable", "I'm not comfortable with this booking"],
+  ["listing_not_ready", "The listing isn't ready for guests"], ["different_dates_needed", "I need the guest to pick different dates"],
+  ["spam", "This request is spam"], ["other", "Another reason (explain in the message)"],
+];
+
+/** Accept / decline a booking request, or pre-approve an enquiry, without leaving the inbox. */
+function Answer({ id, t, site, done }: { id: string; t: Detail["thread"]; site: string; done: (msg: string) => Promise<void> }) {
+  const [step, setStep] = useState<"" | "accept" | "decline" | "preapprove">("");
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const vrbo = t.channel === "vrbo";
+  const max = vrbo ? 250 : 500;
+  const first = t.guest_name.split(/\s+/)[0] || "The guest";
+  const dates = t.check_in && t.check_out ? `${day(t.check_in)} – ${day(t.check_out)}` : null;
+  const request = t.reservation_status === "request";
+  const reasons = vrbo ? REASONS.slice(0, 1) : REASONS;
+
+  async function go(action: string) {
+    setBusy(true);
+    try {
+      await api(`/api/inbox/${id}/answer`, { body: { action, reason, message } });
+      setStep("");
+      await done(action === "accept" ? `Accepted. ${site} is confirming the booking; it will appear in your calendar in a moment.`
+        : action === "decline" ? `Declined. ${site} has sent your message to ${first}.`
+        : `Pre-approved. ${first} can now book those dates on ${site} without waiting for you.`);
+    } catch (e) {
+      // Shown by the conversation too, because the request may have changed (answered on the site, expired) and this panel then goes.
+      await done((e as Error).message);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="ib-answer" role="region" aria-label={request ? "Booking request" : "Enquiry"}>
+      {step === "" && <>
+        <p>{request
+          ? <><b>{first} wants to book</b>{dates ? ` ${dates}` : ""}{t.guests ? ` · ${t.guests} guest${t.guests === 1 ? "" : "s"}` : ""}. {site} cancels requests that aren't answered within 24 hours.</>
+          : <><b>{first} is asking</b>{dates ? ` about ${dates}` : ""}. Pre-approving lets them book at your listed price without waiting for you.</>}</p>
+        <div className="row">
+          {request ? <>
+            <button className="ios-btn" onClick={() => setStep("accept")}>Accept</button>
+            <button className="ios-btn ghost" onClick={() => { setStep("decline"); setReason(vrbo ? "dates_not_available" : ""); }}>Decline</button>
+          </> : <button className="ios-btn" onClick={() => setStep("preapprove")}>Pre-approve</button>}
+        </div>
+      </>}
+      {(step === "accept" || step === "preapprove") && <>
+        <p>{step === "accept" ? <>Accept {first}&apos;s booking{dates ? ` for ${dates}` : ""}? It becomes a confirmed {site} booking.</>
+          : <>Pre-approve {first}{dates ? ` for ${dates}` : ""}? They can then book straight away at your listed price.</>}</p>
+        <div className="row">
+          <button className="ios-btn" disabled={busy} onClick={() => go(step)}>{busy ? <span className="spin" /> : step === "accept" ? "Yes, accept" : "Yes, pre-approve"}</button>
+          <button className="ios-btn ghost" disabled={busy} onClick={() => setStep("")}>Not now</button>
+        </div>
+      </>}
+      {step === "decline" && <>
+        <label className="small"><b>Why are you declining?</b> {site} asks for a reason.
+          <select value={reason} onChange={(e) => setReason(e.target.value)} disabled={vrbo}>
+            {!vrbo && <option value="">Choose a reason…</option>}
+            {reasons.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+        {vrbo && <span className="muted small">Vrbo only allows this reason here. For any other reason, decline in the Vrbo app.</span>}
+        <label className="small"><b>Message to {first}</b> ({site} sends it with the decline)
+          <textarea rows={3} maxLength={max} value={message} placeholder="Sorry, those dates are no longer available." onChange={(e) => setMessage(e.target.value)} />
+        </label>
+        <span className="muted small">{message.length}/{max}</span>
+        <div className="row">
+          <button className="ios-btn danger" disabled={busy || !reason || !message.trim()} onClick={() => go("decline")}>{busy ? <span className="spin" /> : "Decline request"}</button>
+          <button className="ios-btn ghost" disabled={busy} onClick={() => setStep("")}>Back</button>
+        </div>
+      </>}
     </div>
   );
 }

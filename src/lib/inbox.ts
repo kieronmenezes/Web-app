@@ -149,7 +149,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
           select guest_name, guest_email, guest_phone, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, channel
           from bookings where source = 'repull' and external_id = ${resv} limit 1` : [];
         const last = when(c.lastMessageAt);
-        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null; detail_v: number }[]>`
+        const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null; detail_v: number; reservation_status: string | null }[]>`
           insert into inbox_threads (source, external_id, property_id, listing_ref, reservation_ref, guest_name, guest_email, guest_phone, channel,
             check_in, check_out, reservation_status, guests, last_message_at, last_preview)
           values (${SRC}, ${ext}, ${byListing.get(listing) ?? null}, ${listing || null}, ${resv}, ${clean(b?.guest_name, 120) || null},
@@ -160,13 +160,15 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
             guest_name = coalesce(excluded.guest_name, inbox_threads.guest_name), guest_email = coalesce(excluded.guest_email, inbox_threads.guest_email),
             guest_phone = coalesce(excluded.guest_phone, inbox_threads.guest_phone), channel = coalesce(excluded.channel, inbox_threads.channel),
             check_in = coalesce(excluded.check_in, inbox_threads.check_in), check_out = coalesce(excluded.check_out, inbox_threads.check_out),
-            reservation_status = coalesce(excluded.reservation_status, inbox_threads.reservation_status), guests = coalesce(excluded.guests, inbox_threads.guests),
+            reservation_status = case when inbox_threads.reservation_status = 'preapproved' and excluded.reservation_status = 'inquiry' then 'preapproved'
+              else coalesce(excluded.reservation_status, inbox_threads.reservation_status) end, guests = coalesce(excluded.guests, inbox_threads.guests),
             last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
-          returning id, last_message_at, messages_synced_at, guest_name, detail_v`;
+          returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
         const fresh = !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
         if (fresh) { stale.push(row.id); updated++; }
-        if (resv && !b && fresh && lookups++ < 60) await reservationInfo(t, key, row.id, resv);
+        // Open booking requests are re-checked each time: the guest may have withdrawn, or it may have expired.
+        if (resv && !b && (fresh || row.reservation_status === "request") && lookups++ < 60) await reservationInfo(t, key, row.id, resv);
       }
       cursor = res.pagination?.nextCursor ?? undefined;
       if (!res.pagination?.hasMore || !cursor) break;
@@ -297,4 +299,63 @@ export async function sendMessage(accountId: string, threadId: string, body: str
   await t`update inbox_threads set seen_at = now() where id = ${threadId}`;
   await refreshThread(t, threadId);
   return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued" };
+}
+
+export const DECLINE_REASONS = ["dates_not_available", "not_comfortable", "listing_not_ready", "different_dates_needed", "spam", "other"] as const;
+type Answer = { action: "accept" } | { action: "decline"; reason: string; message: string } | { action: "preapprove" };
+
+/** Accept or decline a booking request, or pre-approve an enquiry, on Airbnb / Vrbo. Returns the conversation's new status. */
+export async function answerRequest(accountId: string, threadId: string, ans: Answer): Promise<{ status: string }> {
+  const a = await requireInbox(accountId);
+  const t = await inboxDb(accountId);
+  const key = (await repullCred(a))!;
+  const [th] = await t<{ external_id: string; reservation_ref: string | null; reservation_status: string | null; channel: string | null }[]>`
+    select external_id, reservation_ref, reservation_status, channel from inbox_threads where id = ${threadId} and source = ${SRC}`;
+  if (!th) throw new HttpError(404, "Conversation not found.");
+  const site = th.channel === "vrbo" ? "Vrbo" : "Airbnb";
+  if (th.channel !== "airbnb" && th.channel !== "vrbo") throw new HttpError(400, "Only Airbnb and Vrbo have booking requests and pre-approvals.");
+  const headers = { "Idempotency-Key": randomUUID() };
+  let next: string;
+  try {
+    if (ans.action === "preapprove") {
+      if (th.reservation_status !== "inquiry") throw new HttpError(409, "Only an enquiry can be pre-approved.");
+      await repull(key, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/pre-approval`, { body: {}, headers });
+      next = "preapproved";
+    } else {
+      if (th.reservation_status !== "request" || !th.reservation_ref) throw new HttpError(409, "This conversation has no booking request waiting for an answer.");
+      const path = `/v1/reservations/${encodeURIComponent(th.reservation_ref)}/${ans.action}`;
+      if (ans.action === "accept") {
+        await repull(key, "POST", path, { headers });
+        next = "confirmed";
+      } else {
+        const message = clean(ans.message, 600).trim();
+        if (!(DECLINE_REASONS as readonly string[]).includes(ans.reason)) throw new HttpError(400, "Please choose a reason.");
+        if (th.channel === "vrbo" && ans.reason !== "dates_not_available") throw new HttpError(400, "Vrbo only lets you decline here because the dates aren't available. For other reasons, decline in the Vrbo app.");
+        if (!message) throw new HttpError(400, `Please write a short message to the guest. ${site} sends it with the decline.`);
+        const max = th.channel === "vrbo" ? 250 : 500;
+        if (message.length > max) throw new HttpError(400, `The message can be at most ${max} characters on ${site}.`);
+        await repull(key, "POST", path, { body: { reason: ans.reason, message }, headers });
+        next = "declined";
+      }
+    }
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? "";
+    if ((e as HttpError).status === 409 && code) {
+      // It changed on the booking site (answered there, withdrawn or expired): show what it is now.
+      if (th.reservation_ref) await reservationInfo(t, key, threadId, th.reservation_ref);
+      const [now] = await t<{ reservation_status: string | null }[]>`select reservation_status from inbox_threads where id = ${threadId}`;
+      const st = now?.reservation_status;
+      const msg = /expired/.test(code) || st === "expired" ? `This request has expired on ${site}, so it can't be answered any more.`
+        : /already_booked/.test(code) || st === "confirmed" ? `This is already a confirmed booking on ${site}.`
+        : st === "declined" ? `This request was already declined on ${site}.`
+        : st === "cancelled" ? `The guest withdrew this request on ${site}.`
+        : `This was already answered on ${site}. The conversation now shows where it stands.`;
+      throw new HttpError(409, msg);
+    }
+    if ((e as HttpError).status === 422 && /channel_not_supported|pms_write_unsupported/.test(code)) throw new HttpError(422, `This booking can't be answered from TrustiHost. Please answer it in the ${site} app.`);
+    throw e;
+  }
+  await t`update inbox_threads set reservation_status = ${next}, seen_at = now() where id = ${threadId}`;
+  console.info(`inbox ${ans.action} done`, threadId);
+  return { status: next };
 }

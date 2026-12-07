@@ -32,11 +32,15 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ token: 
   }
   const messages = /message|inquiry|conversation/.test(event);
   const bookings = !messages || /inquiry/.test(event) || !event;
+  // A booking request answered or expired changes the label on its conversation too.
+  const inbox = messages || /reservation/.test(event);
   after(async () => {
-    if (messages) { try { await syncInbox(id, 1); } catch (e) { console.error("repull inbox update failed", id, e); } }
-    if (!bookings) return;
-    try { await syncRepull(id, true); } catch (e) { console.error("repull update failed", id, e); return; }
-    try { await requireCleaningPlan(id); await generateCleans(id); } catch { /* no cleaning plan */ }
+    // Bookings first, so the inbox sees an accepted request as a booking.
+    if (bookings) {
+      try { await syncRepull(id, true); } catch (e) { console.error("repull update failed", id, e); }
+      try { await requireCleaningPlan(id); await generateCleans(id); } catch { /* no cleaning plan */ }
+    }
+    if (inbox) { try { await syncInbox(id, 1); } catch (e) { console.error("repull inbox update failed", id, e); } }
   });
   return json({ ok: true });
 });

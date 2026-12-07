@@ -2795,3 +2795,11 @@ a.ll-ins-row:hover { background: var(--sunk) }
 .bs-site { align-items: center; gap: 12px }
 .bs-logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; background: var(--accent); flex: none }
 @media (max-width: 600px) { .bs-site { flex-wrap: wrap } .bs-site .grow { flex-basis: calc(100% - 50px) } }
+
+/* Inbox: answer a booking request / pre-approve an enquiry */
+.ib-answer { margin: 12px 14px 0; padding: 12px 14px; border-radius: 14px; background: rgb(43 108 176 / .08); border: 1px solid rgb(43 108 176 / .22); display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto }
+.ib-answer p { margin: 0; line-height: 1.4 }
+.ib-answer .row { display: flex; gap: 8px; flex-wrap: wrap }
+.ib-answer label { display: flex; flex-direction: column; gap: 6px }
+.ib-answer select, .ib-answer textarea { width: 100%; font: inherit }
+.ios-btn.danger { background: #c53030; color: #fff }
