@@ -2973,3 +2973,27 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-login b { overflow-wrap: anywhere }
 .bl-form { display: flex; flex-direction: column; gap: 10px }
 .bl-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start }
+
+/* Bills: bank connection (Enable Banking) */
+.bk-card { display: flex; flex-direction: column; gap: 10px }
+.bk-head { display: flex; gap: 12px; align-items: flex-start }
+.bk-head p { margin: 2px 0 0 }
+.bk-icon { font-size: 24px; line-height: 1 }
+.bk-conn { border-top: 1px solid var(--ios-sep, rgba(0,0,0,.08)); padding-top: 10px; display: flex; flex-direction: column; gap: 8px }
+.bk-line { display: flex; gap: 10px; align-items: flex-start }
+.bk-line .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.bk-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bl-paid, #1f8a4c); margin-top: 5px; flex: none }
+.bk-dot.warn { background: var(--bl-problem, #d98a00) } .bk-dot.bad { background: var(--bl-unpaid, #d93636) }
+.bk-warn { color: #a86a00 }
+.bk-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px }
+.bk-steps code { overflow-wrap: anywhere; font-size: 12px; background: var(--ios-fill); padding: 1px 4px; border-radius: 4px }
+.bk-tx { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--ios-fill); border-radius: 12px }
+.bk-tx li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--ios-sep, rgba(0,0,0,.06)) }
+.bk-tx li:last-child { border-bottom: 0 }
+.bk-tx .grow { display: flex; flex-direction: column; min-width: 0 } .bk-tx .grow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bk-list { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; border-radius: 12px; background: var(--ios-fill) }
+.bk-list button { display: flex; gap: 10px; align-items: center; padding: 10px 12px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--ios-sep, rgba(0,0,0,.06)); font: inherit; color: inherit; cursor: pointer; min-height: 48px }
+.bk-list button:last-child { border-bottom: 0 }
+.bk-list img, .bk-picked img { border-radius: 8px; object-fit: contain; background: #fff }
+.bk-logo { width: 28px; height: 28px; border-radius: 8px; background: #dde3ea; display: grid; place-items: center; font-weight: 700; flex: none }
+.bk-picked { display: flex; gap: 12px; align-items: center }

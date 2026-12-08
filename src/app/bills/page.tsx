@@ -47,6 +47,7 @@ function Board() {
   const [editing, setEditing] = useState<Bill | "new" | null>(null);
   const load = useCallback(() => api<Resp>(`/api/bills?m=${month}`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message)), [month]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { const f = () => load(); window.addEventListener("bills:reload", f); return () => window.removeEventListener("bills:reload", f); }, [load]);
   const go = (m: string) => router.replace(`/bills?m=${m}`, { scroll: false });
 
   const places = useMemo(() => [...new Set((d?.bills ?? []).map((b) => b.place))].sort(), [d]);
@@ -77,6 +78,8 @@ function Board() {
           <Tile cls="bl-problem" label="Problems" n={d.totals.problem.n} amount={d.totals.problem.amount} on={filter === "problem"} onClick={() => setFilter(filter === "problem" ? "all" : "problem")} />
           <div className="bl-tile bl-total"><span>This month</span><b>{gbp(d.totals.all) || "£0.00"}</b><small>{d.bills.length} bill{d.bills.length === 1 ? "" : "s"}</small></div>
         </div>
+
+        <BankCard />
 
         {d.bills.length > 0 && <div className="bl-filters">
           <div className="ib-filters" role="group" aria-label="Show">
@@ -162,7 +165,8 @@ function Row({ b, month, open, toggle, onEdit, onChange }: { b: Bill; month: str
             <label className="field grow"><span className="label">Note</span><input value={note} maxLength={500} placeholder={b.status === "problem" ? "What happened? e.g. direct debit declined" : "Optional"} onChange={(e) => setNote(e.target.value)} /></label>
             <button className="btn small" disabled={busy || (amount === (b.amount != null ? String(b.amount) : "") && note === b.note)} onClick={() => mark(b.status)}>Save</button>
           </div>
-          {b.updated_by && <p className="muted small">Last updated by {b.updated_by}.</p>}
+          {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank.</p>
+            : b.updated_by && <p className="muted small">Last updated by {b.updated_by}.</p>}
           {err && <p className="callout small">{err}</p>}
           <div className="bl-tools">
             {b.has_login && <button className="ios-btn" onClick={reveal}>{login ? "Hide login" : "🔑 Show login"}</button>}
@@ -228,6 +232,162 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
           {bill ? <button className="ap-link" style={{ color: "#9b2c2c" }} onClick={stop}>Stop tracking</button> : <span />}
           <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : bill ? "Save" : "Add bill"}</button>
         </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- Open Banking (Enable Banking) ---------- */
+
+type Conn = { id: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
+  accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number;
+  recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null }[] };
+type BankResp = { ready: boolean; setup: { problem: string | null; redirect: string } | null; connections: Conn[] };
+type BankOpt = { name: string; logo: string | null; business: boolean; personal: boolean; beta: boolean };
+
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - +new Date(iso)) / 60000);
+  return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`;
+};
+const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** Link the bank account that pays the bills; payments to a bill's supplier mark it paid. Read-only: no money can move. */
+function BankCard() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const [d, setD] = useState<BankResp | null>(null);
+  const [picking, setPicking] = useState<string | null>(null); // "" = new, or the bank to reconnect
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [msg, setMsg] = useState("");
+  const [showTx, setShowTx] = useState<string | null>(null);
+  const load = useCallback(() => api<BankResp>("/api/bank").then(setD).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const back = params?.get("bank"), backMsg = params?.get("bank_msg");
+  const banner = back === "connected" ? { ok: true, text: "Bank connected. We'll check your payments every few hours and mark bills paid when we spot them." }
+    : back === "error" ? { ok: false, text: backMsg || "The bank wasn't connected. Please try again." } : null;
+  const clearBanner = () => { const q = new URLSearchParams(params?.toString()); q.delete("bank"); q.delete("bank_msg"); router.replace(`/bills${q.size ? `?${q}` : ""}`, { scroll: false }); };
+
+  async function check(c: Conn) {
+    setBusy(c.id); setErr(""); setMsg("");
+    try {
+      const r = await api<{ added: number; matched: number }>(`/api/bank/${c.id}/sync`, { method: "POST" });
+      setMsg(`${c.bank}: ${r.added} new payment${r.added === 1 ? "" : "s"}${r.matched ? `, ${r.matched} bill${r.matched === 1 ? "" : "s"} marked paid` : ""}.`);
+      load(); router.refresh();
+      window.dispatchEvent(new Event("bills:reload"));
+    } catch (e) { setErr((e as Error).message); load(); } finally { setBusy(""); }
+  }
+  async function remove(c: Conn) {
+    if (!confirm(`Disconnect ${c.bank}? We'll stop checking its payments. Bills already marked stay as they are.`)) return;
+    setBusy(c.id); setErr("");
+    try { await api(`/api/bank/${c.id}`, { method: "DELETE" }); load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+
+  if (!d) return null;
+  if (!d.ready) {
+    if (!d.setup) return null; // not switched on for this site yet
+    return (
+      <section className="ios-card bk-card">
+        <div className="bk-head"><span className="bk-icon" aria-hidden="true">🏦</span><div className="grow"><b>Connect a bank (set-up needed)</b>
+          <p className="muted small">Bank connections use Enable Banking. Only you, as the site owner, can see this.</p></div></div>
+        <ol className="bk-steps small">
+          <li>In Enable Banking&apos;s control panel, create an application and download its private key (.pem file).</li>
+          <li>Add this as an allowed redirect URL: <code>{d.setup.redirect || "<your site>/api/bank/callback"}</code></li>
+          <li>In Vercel, add <code>ENABLE_BANKING_APP_ID</code> (the application ID) and <code>ENABLE_BANKING_PRIVATE_KEY</code> (the whole .pem file), then redeploy.</li>
+        </ol>
+        {d.setup.problem && <p className="muted small">Right now: {d.setup.problem}</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="ios-card bk-card">
+      {banner && <p className={`callout small${banner.ok ? " ok" : ""}`}>{banner.text} <button className="ap-link small" onClick={clearBanner}>OK</button></p>}
+      <div className="bk-head">
+        <span className="bk-icon" aria-hidden="true">🏦</span>
+        <div className="grow"><b>{d.connections.length ? "Your bank" : "Connect your bank"}</b>
+          <p className="muted small">We read payments out of the account and mark a bill green when we see it paid. Read-only: no money can ever be moved.</p></div>
+        {d.connections.length === 0 && <button className="btn primary small" onClick={() => setPicking("")}>Connect</button>}
+      </div>
+      {d.connections.map((c) => {
+        const expired = c.status === "expired";
+        const soon = !expired && c.valid_until && +new Date(c.valid_until) - Date.now() < 7 * 86400_000;
+        return (
+          <div key={c.id} className={`bk-conn${expired ? " bad" : ""}`}>
+            <div className="bk-line">
+              <span className={`bk-dot${expired ? " bad" : soon ? " warn" : ""}`} aria-hidden="true" />
+              <div className="grow">
+                <b>{c.bank}</b>
+                <span className="muted small">{c.accounts.map((a) => `${a.name}${a.number ? ` ••${a.number}` : ""}`).join(", ") || "No accounts shared"}</span>
+                <span className="small">{expired ? "Access has expired. Reconnect to keep checking payments."
+                  : `${c.last_sync ? `Checked ${ago(c.last_sync)}` : "Not checked yet"}${c.matched ? ` · ${c.matched} payment${c.matched === 1 ? "" : "s"} matched to bills` : ""}`}</span>
+                {!expired && c.valid_until && <span className={`small ${soon ? "bk-warn" : "muted"}`}>Access until {longDay(c.valid_until)}{soon ? " (reconnect soon)" : ""}</span>}
+                {c.last_error && !expired && <span className="small bk-warn">{c.last_error}</span>}
+              </div>
+            </div>
+            <div className="bl-tools">
+              {expired || soon ? <button className="ios-btn" onClick={() => setPicking(c.bank)}>Reconnect</button>
+                : <button className="ios-btn" disabled={busy === c.id} onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>}
+              {c.recent.length > 0 && <button className="ios-btn" onClick={() => setShowTx(showTx === c.id ? null : c.id)}>{showTx === c.id ? "Hide payments" : "Recent payments"}</button>}
+              <button className="ap-link small" style={{ color: "#9b2c2c" }} disabled={busy === c.id} onClick={() => remove(c)}>Disconnect</button>
+            </div>
+            {showTx === c.id && <ul className="bk-tx">
+              {c.recent.map((x, i) => <li key={i}>
+                <span className="grow"><b>{x.counterparty || x.description || "Payment"}</b><span className="muted small">{x.booked_on ? day(x.booked_on) : ""}{x.bill ? ` · ✓ ${x.bill}` : " · not a bill we know"}</span></span>
+                <b>{gbp(Math.abs(x.amount))}</b>
+              </li>)}
+            </ul>}
+          </div>
+        );
+      })}
+      {d.connections.length > 0 && <button className="ap-link small" onClick={() => setPicking("")}>+ Connect another bank</button>}
+      {msg && <p className="callout small ok">{msg}</p>}
+      {err && <p className="callout small">{err}</p>}
+      {picking !== null && <PickBank preset={picking} onClose={() => setPicking(null)} />}
+    </section>
+  );
+}
+
+function PickBank({ preset, onClose }: { preset: string; onClose: () => void }) {
+  const [banks, setBanks] = useState<BankOpt[] | null>(null);
+  const [q, setQ] = useState(preset);
+  const [pick, setPick] = useState<BankOpt | null>(null);
+  const [type, setType] = useState<"personal" | "business">("business");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  useEffect(() => {
+    api<{ banks: BankOpt[] }>("/api/bank/banks").then((r) => { setBanks(r.banks); const p = r.banks.find((b) => b.name === preset); if (p) setPick(p); }).catch((e) => setErr(e.message));
+  }, [preset]);
+  useEffect(() => { if (pick) setType(pick.business && !pick.personal ? "business" : !pick.business ? "personal" : type); }, [pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = (banks ?? []).filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 60);
+  async function go() {
+    if (!pick) return;
+    setBusy(true); setErr("");
+    try { const r = await api<{ url: string }>("/api/bank/connect", { body: { bank: pick.name, psu_type: type } }); window.location.href = r.url; }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  return (
+    <Sheet title="Connect your bank" sub="You'll sign in on your bank's own app or website. We never see your bank password." onClose={onClose}>
+      <div className="bl-form">
+        {!pick ? <>
+          <label className="field"><span className="label">Find your bank</span><input value={q} autoFocus onChange={(e) => setQ(e.target.value)} placeholder="e.g. Monzo, Barclays, Starling" /></label>
+          {!banks ? <p className="muted small">{err || "Loading banks…"}</p> : list.length === 0 ? <p className="muted small">No bank matches “{q}”.</p> : (
+            <div className="bk-list">{list.map((b) => <button key={b.name} onClick={() => setPick(b)}>
+              {b.logo ? <img src={b.logo} alt="" width={28} height={28} /> : <span className="bk-logo" aria-hidden="true">{b.name[0]}</span>}
+              <span className="grow">{b.name}</span>{b.beta && <span className="muted small">beta</span>}</button>)}</div>)}
+        </> : <>
+          <div className="bk-picked">
+            {pick.logo ? <img src={pick.logo} alt="" width={36} height={36} /> : <span className="bk-logo" aria-hidden="true">{pick.name[0]}</span>}
+            <b className="grow">{pick.name}</b><button className="ap-link small" onClick={() => setPick(null)}>Change</button>
+          </div>
+          {pick.business && pick.personal && <div className="ib-filters" role="group" aria-label="Account type">
+            <button aria-pressed={type === "business"} onClick={() => setType("business")}>Business account</button>
+            <button aria-pressed={type === "personal"} onClick={() => setType("personal")}>Personal account</button>
+          </div>}
+          <ul className="bk-steps small">
+            <li>We can see balances and payments for the accounts you choose. We can&apos;t move money.</li>
+            <li>Banks ask you to confirm again every 90 days. We&apos;ll remind you.</li>
+            <li>You can disconnect at any time here or in your bank&apos;s app.</li>
+          </ul>
+          {err && <p className="callout small">{err}</p>}
+          <button className="btn primary" disabled={busy} onClick={go}>{busy ? "Opening your bank…" : `Continue to ${pick.name}`}</button>
+        </>}
       </div>
     </Sheet>
   );

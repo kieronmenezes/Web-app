@@ -1,0 +1,405 @@
+import { createHmac, createPrivateKey, randomBytes, sign as rsaSign, timingSafeEqual } from "crypto";
+import { encrypt, decrypt } from "./crypto";
+import { HttpError } from "./errors";
+import { mainOrigin } from "./domains";
+import { billsDb, dueIn } from "./bills";
+import { hostsOf, send } from "./notifications";
+
+/**
+ * Open Banking through Enable Banking (read-only account information). The host links the bank account that pays
+ * their bills; every few hours we read its recent payments and, when one matches a bill's supplier, mark that bill
+ * paid (green) with the amount and date. A payment the bank sends back (a returned direct debit) marks it as a problem.
+ *
+ * Set ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY (the .pem file Enable Banking gives you) in Vercel, and add
+ * <your site>/api/bank/callback as a redirect URL on the Enable Banking application.
+ */
+
+const API = () => (process.env.ENABLE_BANKING_API_BASE || "https://api.enablebanking.com").replace(/\/$/, "");
+export const BANK_CALLBACK = "/api/bank/callback";
+export const redirectUrl = () => `${mainOrigin()}${BANK_CALLBACK}`;
+
+function privateKey() {
+  let pem = (process.env.ENABLE_BANKING_PRIVATE_KEY || "").trim();
+  if (!pem) return null;
+  if (!pem.includes("-----BEGIN")) pem = Buffer.from(pem, "base64").toString("utf8"); // pasted as base64
+  pem = pem.replace(/\\n/g, "\n"); // pasted on one line
+  try { return createPrivateKey(pem); } catch { return null; }
+}
+export function bankReady() {
+  return !!(process.env.ENABLE_BANKING_APP_ID?.trim() && privateKey());
+}
+export function bankSetupProblem(): string | null {
+  if (!process.env.ENABLE_BANKING_APP_ID?.trim()) return "ENABLE_BANKING_APP_ID isn't set.";
+  if (!process.env.ENABLE_BANKING_PRIVATE_KEY?.trim()) return "ENABLE_BANKING_PRIVATE_KEY isn't set.";
+  if (!privateKey()) return "ENABLE_BANKING_PRIVATE_KEY isn't a valid private key. Paste the whole .pem file, including the BEGIN and END lines.";
+  return null;
+}
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+let cached: { jwt: string; exp: number } | null = null;
+function token() {
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && cached.exp - 60 > now) return cached.jwt;
+  const key = privateKey(), kid = process.env.ENABLE_BANKING_APP_ID?.trim();
+  if (!key || !kid) throw new HttpError(503, "Bank connections aren't set up yet.");
+  const body = `${b64({ typ: "JWT", alg: "RS256", kid })}.${b64({ iss: "enablebanking.com", aud: "api.enablebanking.com", iat: now, exp: now + 3600 })}`;
+  const jwt = `${body}.${rsaSign("RSA-SHA256", Buffer.from(body), key).toString("base64url")}`;
+  cached = { jwt, exp: now + 3600 };
+  return jwt;
+}
+
+export type Psu = { ip?: string; agent?: string } | null;
+export class BankError extends Error { constructor(public status: number, message: string, public expired = false) { super(message); } }
+
+async function eb<T>(method: string, path: string, body?: unknown, psu?: Psu): Promise<T> {
+  const headers: Record<string, string> = { authorization: `Bearer ${token()}`, accept: "application/json" };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  // When the host is here in person, banks let us read more often.
+  if (psu?.ip) headers["psu-ip-address"] = psu.ip;
+  if (psu?.agent) headers["psu-user-agent"] = psu.agent.slice(0, 300);
+  let res: Response;
+  try {
+    res = await fetch(API() + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
+  } catch {
+    throw new BankError(502, "Couldn't reach Enable Banking. Please try again.");
+  }
+  const text = await res.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!res.ok) {
+    const d = (data ?? {}) as { message?: string; error?: string; detail?: unknown };
+    const raw = `${d.error ?? ""} ${d.message ?? ""} ${typeof d.detail === "string" ? d.detail : ""}`.trim();
+    const expired = /EXPIRED_SESSION|CLOSED_SESSION|REVOKED|session.*(expired|closed|not authori[sz]ed)/i.test(raw + text.slice(0, 300));
+    if (res.status === 429) throw new BankError(429, "The bank asked us to slow down. We'll try again later.");
+    if (expired) throw new BankError(401, "The bank connection has expired. Please reconnect.", true);
+    if (res.status === 401 || res.status === 403) throw new BankError(res.status, "Enable Banking didn't accept our app details. Check ENABLE_BANKING_APP_ID and the private key.");
+    console.error("Enable Banking", method, path, res.status, text.slice(0, 500));
+    throw new BankError(res.status, raw ? `The bank said: ${raw.slice(0, 200)}` : `Enable Banking returned an error (${res.status}).`);
+  }
+  return data as T;
+}
+
+/* ---------- banks ---------- */
+
+export type Aspsp = { name: string; country: string; logo?: string; psu_types?: string[]; maximum_consent_validity?: number; beta?: boolean };
+let banks: { at: number; list: Aspsp[] } | null = null;
+export async function ukBanks(): Promise<Aspsp[]> {
+  if (banks && Date.now() - banks.at < 3_600_000) return banks.list;
+  const r = await eb<{ aspsps?: Aspsp[] }>("GET", "/aspsps?country=GB");
+  const list = (r.aspsps ?? []).map((a) => ({ name: a.name, country: a.country, logo: a.logo, psu_types: a.psu_types, maximum_consent_validity: a.maximum_consent_validity, beta: a.beta }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  banks = { at: Date.now(), list };
+  return list;
+}
+
+/* ---------- storage ---------- */
+
+const SCHEMA = `
+create table if not exists bank_connections (
+  id uuid primary key default gen_random_uuid(),
+  bank text not null,
+  country text not null default 'GB',
+  psu_type text not null default 'personal',
+  session_enc text not null,              -- Enable Banking session id, encrypted
+  accounts jsonb not null default '[]',   -- [{ uid, name, number, currency }]
+  status text not null default 'active',  -- active | expired
+  valid_until timestamptz,
+  last_sync timestamptz,
+  last_error text not null default '',
+  reminded_at timestamptz,
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists bank_transactions (
+  id uuid primary key default gen_random_uuid(),
+  connection_id uuid not null references bank_connections(id) on delete cascade,
+  account_uid text not null,
+  tx_key text not null,
+  booked_on date,
+  amount numeric(12,2) not null,          -- negative when money left the account
+  currency text not null default 'GBP',
+  counterparty text not null default '',
+  description text not null default '',
+  bill_id uuid,                           -- the bill this payment was matched to
+  period date,
+  created_at timestamptz not null default now(),
+  unique (connection_id, account_uid, tx_key)
+);
+create table if not exists bank_pending (
+  nonce text primary key,
+  bank text not null,
+  country text not null,
+  psu_type text not null,
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table bill_periods add column if not exists source text not null default '';
+`;
+type Sql = Awaited<ReturnType<typeof billsDb>>;
+const ready = new WeakMap<object, Promise<void>>();
+async function bankDb(accountId: string): Promise<Sql> {
+  const t = await billsDb(accountId);
+  if (!ready.has(t)) ready.set(t, t.unsafe(SCHEMA).then(() => undefined).catch((e) => { ready.delete(t); throw e; }));
+  await ready.get(t);
+  return t;
+}
+
+/* ---------- connecting ---------- */
+
+// The bank sends the host back to the main site with our `state`; it says which TrustiHost account this is for.
+const stateKey = () => createHmac("sha256", "trustihost-bank-state:" + (process.env.SESSION_SECRET || "")).update("k").digest();
+const signState = (s: string) => createHmac("sha256", stateKey()).update(s).digest("base64url").slice(0, 32);
+export function readState(state: string | null): { accountId: string; nonce: string } | null {
+  const [accountId, nonce, mac] = (state || "").split(".");
+  if (!accountId || !nonce || !mac || !/^[0-9a-f-]{36}$/i.test(accountId)) return null;
+  const want = Buffer.from(signState(`${accountId}.${nonce}`)), got = Buffer.from(mac);
+  return want.length === got.length && timingSafeEqual(want, got) ? { accountId, nonce } : null;
+}
+
+/** Starts linking a bank: returns the bank's sign-in page to send the host to. */
+export async function startConnect(accountId: string, bank: string, psuType: string, who: string, psu: Psu) {
+  const list = await ukBanks();
+  const a = list.find((x) => x.name === bank);
+  if (!a) throw new HttpError(400, "Pick your bank from the list.");
+  const type = psuType === "business" && (a.psu_types ?? ["personal", "business"]).includes("business") ? "business" : "personal";
+  const t = await bankDb(accountId);
+  await t`delete from bank_pending where created_at < now() - interval '1 day'`;
+  const nonce = randomBytes(16).toString("base64url");
+  await t`insert into bank_pending (nonce, bank, country, psu_type, created_by) values (${nonce}, ${a.name}, ${a.country}, ${type}, ${who})`;
+  // Ask for as long as the bank allows (UK banks: usually 90 days), at most 180 days.
+  const secs = Math.min(a.maximum_consent_validity || 90 * 86400, 180 * 86400);
+  const validUntil = new Date(Date.now() + secs * 1000 - 60_000).toISOString();
+  const r = await eb<{ url: string }>("POST", "/auth", {
+    access: { valid_until: validUntil }, aspsp: { name: a.name, country: a.country }, psu_type: type,
+    state: `${accountId}.${nonce}.${signState(`${accountId}.${nonce}`)}`, redirect_url: redirectUrl(),
+  }, psu);
+  if (!r?.url) throw new HttpError(502, "Enable Banking didn't give us the bank's sign-in page.");
+  return r.url;
+}
+
+type SessionAccount = { uid?: string; account_id?: { iban?: string; other?: { identification?: string } }; name?: string; details?: string; product?: string; currency?: string; usage?: string };
+const lastDigits = (s: string | undefined) => (s ? s.replace(/\s/g, "").slice(-4) : "");
+
+/** The bank sent the host back with a code: turn it into a connection. */
+export async function finishConnect(accountId: string, nonce: string, code: string) {
+  const t = await bankDb(accountId);
+  const [p] = await t<{ bank: string; country: string; psu_type: string; created_by: string }[]>`delete from bank_pending where nonce = ${nonce} returning bank, country, psu_type, created_by`;
+  if (!p) throw new HttpError(400, "That bank link has already been used or is too old. Please try connecting again.");
+  const s = await eb<{ session_id: string; accounts?: SessionAccount[]; access?: { valid_until?: string } }>("POST", "/sessions", { code });
+  if (!s?.session_id) throw new HttpError(502, "The bank didn't confirm the connection. Please try again.");
+  const accounts = (s.accounts ?? []).filter((x) => x.uid).map((x) => ({
+    uid: x.uid!, name: x.name || x.product || x.details || "Account", number: lastDigits(x.account_id?.iban || x.account_id?.other?.identification), currency: x.currency || "GBP",
+  }));
+  const validUntil = s.access?.valid_until ? new Date(s.access.valid_until) : null;
+  const [c] = await t<{ id: string }[]>`insert into bank_connections (bank, country, psu_type, session_enc, accounts, valid_until, created_by)
+    values (${p.bank}, ${p.country}, ${p.psu_type}, ${encrypt(s.session_id)}, ${t.json(accounts)}, ${validUntil && !isNaN(+validUntil) ? validUntil : null}, ${p.created_by}) returning id`;
+  // Close any older, expired connection to the same bank: this one replaces it.
+  const old = await t<{ id: string; session_enc: string }[]>`select id, session_enc from bank_connections where bank = ${p.bank} and id <> ${c.id} and status = 'expired'`;
+  for (const o of old) { await closeSession(o.session_enc); await t`delete from bank_connections where id = ${o.id}`; }
+  return c.id;
+}
+
+async function closeSession(enc: string) {
+  const id = decrypt(enc);
+  if (id) await eb("DELETE", `/sessions/${encodeURIComponent(id)}`).catch(() => {});
+}
+
+export async function disconnect(accountId: string, id: string) {
+  const t = await bankDb(accountId);
+  const [c] = await t<{ session_enc: string }[]>`select session_enc from bank_connections where id = ${id}`;
+  if (!c) throw new HttpError(404, "Bank connection not found.");
+  if (bankReady()) await closeSession(c.session_enc);
+  await t`delete from bank_connections where id = ${id}`; // its payments go too; bills already marked stay marked
+}
+
+export type Connection = { id: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
+  accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number; recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null }[] };
+
+export async function connections(accountId: string): Promise<Connection[]> {
+  const t = await bankDb(accountId);
+  const rows = await t<{ id: string; bank: string; status: string; valid_until: Date | null; last_sync: Date | null; last_error: string; accounts: Connection["accounts"] }[]>`
+    select id, bank, status, valid_until, last_sync, last_error, accounts from bank_connections order by created_at`;
+  const out: Connection[] = [];
+  for (const r of rows) {
+    const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from bank_transactions where connection_id = ${r.id} and bill_id is not null`;
+    const recent = await t<{ booked_on: string | null; amount: string; counterparty: string; description: string; bill: string | null }[]>`
+      select to_char(x.booked_on, 'YYYY-MM-DD') as booked_on, x.amount, x.counterparty, x.description,
+        case when b.id is null then null else b.service || ' · ' || b.place end as bill
+      from bank_transactions x left join bill_accounts b on b.id = x.bill_id
+      where x.connection_id = ${r.id} and x.amount < 0 order by x.booked_on desc nulls last, x.created_at desc limit 8`;
+    out.push({ id: r.id, bank: r.bank, status: r.status, valid_until: r.valid_until?.toISOString() ?? null, last_sync: r.last_sync?.toISOString() ?? null,
+      last_error: r.last_error, accounts: r.accounts, matched: n, recent: recent.map((x) => ({ ...x, amount: Number(x.amount) })) });
+  }
+  return out;
+}
+
+/* ---------- reading payments ---------- */
+
+type RawTx = {
+  entry_reference?: string; transaction_id?: string; transaction_amount?: { amount?: string; currency?: string }; credit_debit_indicator?: string;
+  creditor?: { name?: string }; debtor?: { name?: string }; remittance_information?: string[] | string; booking_date?: string; value_date?: string;
+  transaction_date?: string; status?: string; bank_transaction_code?: { description?: string };
+};
+const MAX_PAGES = 20;
+
+/** Reads new payments for one connection and matches them to bills. `psu` is set when the host pressed "Check now". */
+export async function syncConnection(accountId: string, id: string, psu: Psu = null) {
+  const t = await bankDb(accountId);
+  const [c] = await t<{ id: string; session_enc: string; accounts: Connection["accounts"]; last_sync: Date | null; status: string }[]>`
+    select id, session_enc, accounts, last_sync, status from bank_connections where id = ${id}`;
+  if (!c) throw new HttpError(404, "Bank connection not found.");
+  if (c.status === "expired") throw new HttpError(409, "This bank connection has expired. Reconnect it to keep bills up to date.");
+  const from = new Date(c.last_sync ? +c.last_sync - 7 * 86400_000 : Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
+  let added = 0;
+  try {
+    for (const acc of c.accounts) {
+      let path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}`;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const r = await eb<{ transactions?: RawTx[]; continuation_key?: string | null }>("GET", path, undefined, psu);
+        for (const x of r.transactions ?? []) added += await store(t, c.id, acc.uid, x);
+        if (!r.continuation_key) break;
+        path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}&continuation_key=${encodeURIComponent(r.continuation_key)}`;
+      }
+    }
+  } catch (e) {
+    if (e instanceof BankError) {
+      await t`update bank_connections set last_error = ${e.message}, status = ${e.expired ? "expired" : "active"} where id = ${c.id}`;
+      if (e.expired) await remind(accountId, c.id, true);
+    }
+    throw e;
+  }
+  await t`update bank_connections set last_sync = now(), last_error = '' where id = ${c.id}`;
+  const matched = await matchBills(accountId);
+  return { added, matched };
+}
+
+async function store(t: Sql, connectionId: string, uid: string, x: RawTx) {
+  if (x.status && !/^(BOOK|booked)$/i.test(x.status)) return 0; // only money that has actually moved
+  const n = Number(x.transaction_amount?.amount);
+  if (!Number.isFinite(n)) return 0;
+  const out = x.credit_debit_indicator === "DBIT";
+  const amount = out ? -Math.abs(n) : Math.abs(n);
+  const party = (out ? x.creditor?.name : x.debtor?.name) || "";
+  const rem = x.remittance_information;
+  const description = (Array.isArray(rem) ? rem.filter(Boolean).join(" ") : rem || "") || x.bank_transaction_code?.description || "";
+  const date = x.booking_date || x.value_date || x.transaction_date || null;
+  const key = x.entry_reference || x.transaction_id || `${date}|${amount}|${party}|${description}`.slice(0, 300);
+  const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description)
+    values (${connectionId}, ${uid}, ${key.slice(0, 300)}, ${date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : null}, ${amount},
+      ${x.transaction_amount?.currency || "GBP"}, ${party.slice(0, 200)}, ${description.slice(0, 500)})
+    on conflict (connection_id, account_uid, tx_key) do nothing`;
+  return r.count;
+}
+
+/* ---------- matching payments to bills ---------- */
+
+const STOP = new Set(["ltd", "limited", "plc", "llp", "the", "and", "co", "uk", "group", "services", "service", "energy", "water", "council", "dd", "direct", "debit", "payment", "bill", "bills", "account", "online", "mobile", "broadband"]);
+export const words = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** How sure we are that this payment is for this bill: 0 means not at all. */
+export function score(bill: { supplier: string; account_ref: string; service: string }, tx: { counterparty: string; description: string }) {
+  const hay = `${tx.counterparty} ${tx.description}`;
+  const flat = squash(hay);
+  let s = 0;
+  const ref = squash(bill.account_ref);
+  if (ref.length >= 5 && flat.includes(ref)) s += 3;
+  const sup = squash(bill.supplier);
+  if (sup.length >= 4 && flat.includes(sup)) s += 2;
+  else {
+    const w = words(bill.supplier);
+    const have = new Set(words(hay));
+    if (w.length && w.some((x) => have.has(x) || (x.length >= 5 && flat.includes(x)))) s += 2;
+  }
+  if (!s && /council\s*tax/i.test(bill.service) && /council|borough|ctax|c\.?\s*tax/i.test(hay)) s += 1;
+  return s;
+}
+
+const addMonths = (m: string, by: number) => { const [y, mm] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mm - 1 + by, 1)); return d.toISOString().slice(0, 10); };
+const daysBetween = (a: string, b: string) => Math.abs(+new Date(a + "T00:00:00Z") - +new Date(b + "T00:00:00Z")) / 86400_000;
+
+/**
+ * Marks bills paid from matching payments out of the account. A payment counts for the month whose due date is closest
+ * (within 25 days). We never overwrite a month the host has marked paid or a problem; a refund of a matched payment within
+ * three weeks (a returned direct debit) marks that month as a problem.
+ */
+export async function matchBills(accountId: string) {
+  const t = await bankDb(accountId);
+  const bills = await t<{ id: string; supplier: string; account_ref: string; service: string; place: string; frequency: string; first_due: string | null; created_at: Date; amount: string | null }[]>`
+    select id, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount from bill_accounts where active`;
+  if (!bills.length) return 0;
+  const txs = await t<{ id: string; booked_on: string; amount: string; counterparty: string; description: string }[]>`
+    select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description from bank_transactions
+    where bill_id is null and booked_on is not null and booked_on > now() - interval '120 days' order by booked_on`;
+  let marked = 0;
+  for (const x of txs) {
+    const amount = Number(x.amount);
+    const cands = bills.map((b) => ({ b, s: score(b, x) })).filter((c) => c.s > 0);
+    if (!cands.length) continue;
+    // Prefer the strongest name match, then the closest usual amount.
+    cands.sort((p, q) => q.s - p.s || Math.abs(Math.abs(amount) - Number(p.b.amount ?? Math.abs(amount))) - Math.abs(Math.abs(amount) - Number(q.b.amount ?? Math.abs(amount))));
+    const b = cands[0].b;
+    if (amount < 0) {
+      let best: { period: string; gap: number } | null = null;
+      for (const by of [-1, 0, 1]) {
+        const period = addMonths(x.booked_on.slice(0, 7), by);
+        const due = dueIn(b, period);
+        if (!due) continue;
+        const gap = daysBetween(due, x.booked_on);
+        if (gap <= 25 && (!best || gap < best.gap)) best = { period, gap };
+      }
+      if (!best) continue;
+      const pay = Math.abs(amount);
+      const note = `Matched to a bank payment to ${x.counterparty || "the supplier"} on ${x.booked_on}.`;
+      const [done] = await t<{ id: string }[]>`
+        insert into bill_periods (account_id, period, status, amount, note, paid_on, updated_by, source)
+        values (${b.id}, ${best.period}, 'paid', ${pay}, ${note}, ${x.booked_on}, 'Bank', 'bank')
+        on conflict (account_id, period) do update set status = 'paid', amount = excluded.amount, note = excluded.note, paid_on = excluded.paid_on,
+          updated_by = 'Bank', source = 'bank', updated_at = now()
+        where bill_periods.status = 'unpaid'
+        returning id`;
+      await t`update bank_transactions set bill_id = ${b.id}, period = ${best.period} where id = ${x.id}`;
+      if (done) marked++;
+    } else {
+      // Money back from a supplier we paid recently, for the same amount: the payment bounced.
+      const [paid] = await t<{ period: string }[]>`
+        select to_char(period, 'YYYY-MM-DD') as period from bank_transactions
+        where bill_id = ${b.id} and amount = ${-amount} and booked_on between ${x.booked_on}::date - 21 and ${x.booked_on}::date order by booked_on desc limit 1`;
+      if (!paid) continue;
+      await t`update bill_periods set status = 'problem', paid_on = null, updated_by = 'Bank', source = 'bank', updated_at = now(),
+        note = ${`The bank sent this payment back on ${x.booked_on}. Check with ${b.supplier || "the supplier"}.`}
+        where account_id = ${b.id} and period = ${paid.period} and source = 'bank'`;
+      await t`update bank_transactions set bill_id = ${b.id}, period = ${paid.period} where id = ${x.id}`;
+      marked++;
+    }
+  }
+  return marked;
+}
+
+/* ---------- reminders and the cron ---------- */
+
+async function remind(accountId: string, id: string, expired: boolean) {
+  const t = await bankDb(accountId);
+  const [c] = await t<{ bank: string }[]>`update bank_connections set reminded_at = now() where id = ${id} and reminded_at is null returning bank`;
+  if (!c) return;
+  await send(accountId, await hostsOf(accountId), {
+    kind: "bank_reconnect", title: expired ? `Reconnect ${c.bank}` : `${c.bank} needs reconnecting soon`,
+    body: expired ? "The bank connection has expired, so bills won't be marked paid automatically until you reconnect it."
+      : "Banks ask you to confirm access every 90 days. Reconnect it in Bills so payments keep being checked.",
+    url: "/bills?bank=1",
+  });
+}
+
+/** Run by the cron: reads each connected bank about every 6 hours (banks allow 4 reads a day without the host). */
+export async function syncBanks(accountId: string) {
+  if (!bankReady()) return 0;
+  const t = await bankDb(accountId);
+  const due = await t<{ id: string; valid_until: Date | null }[]>`
+    select id, valid_until from bank_connections where status = 'active' and (last_sync is null or last_sync < now() - interval '6 hours')`;
+  let n = 0;
+  for (const c of due) {
+    if (c.valid_until && +c.valid_until - Date.now() < 7 * 86400_000) await remind(accountId, c.id, false);
+    try { await syncConnection(accountId, c.id); n++; } catch (e) { if (!(e instanceof BankError || e instanceof HttpError)) console.error("bank sync failed", e); }
+  }
+  return n;
+}
