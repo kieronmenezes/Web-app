@@ -95,7 +95,7 @@ function SecretInput({ id, value, onChange, label }: { id: string; value: string
   const [show, setShow] = useState(false);
   return (
     <span className="ob-secret">
-      <input id={id} type={show ? "text" : "password"} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+      <input id={id} type={show ? "text" : "password"} autoComplete="new-password" data-1p-ignore data-lpignore="true" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
       <button type="button" onClick={() => setShow(!show)} aria-label={show ? `Hide ${label}` : `Show ${label}`}><Icon name={show ? "eyeoff" : "eye"} /></button>
     </span>
   );

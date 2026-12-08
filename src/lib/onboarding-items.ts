@@ -185,16 +185,19 @@ export const ITEMS: Item[] = [
 
   /* ---------------- Bills & meters ---------------- */
   {
-    key: "utilities", section: "bills", kind: "form", title: "Bill providers", short: "Who supplies each service and who pays",
+    // Online account logins are kept with the bills, so the whole item is encrypted like door codes.
+    key: "utilities", section: "bills", kind: "form", sensitive: true, title: "Bill providers", short: "Who supplies each service, who pays and the online login, kept encrypted",
     rows: {
       rows: ["Electricity", "Gas", "Water", "Council tax / business rates", "Broadband", "TV licence"],
       fields: [
         { key: "supplier", label: "Supplier", type: "text" },
         { key: "account", label: "Account number", type: "text" },
         { key: "payer", label: "Who pays", type: "select", options: ["Host", "Landlord", "Included in rent", "Not applicable"] },
+        { key: "login", label: "Login email or username", type: "text", placeholder: "bills@yourcompany.co.uk" },
+        { key: "password", label: "Login password", type: "secret" },
       ],
     },
-    why: "When the host takes over the bills, suppliers need the account numbers and a meter reading on the handover date.",
+    why: "When the host takes over the bills, suppliers need the account numbers and a meter reading on the handover date. With the online login you can check bills and send readings without chasing anyone. Logins and passwords are stored encrypted, and only admins on your account can see them.",
   },
   {
     key: "meters", section: "bills", kind: "form", files: "optional", title: "Meter readings", short: "Readings on handover day, with a photo",
