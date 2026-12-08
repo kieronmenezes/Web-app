@@ -2922,3 +2922,54 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-sites button[aria-pressed="true"] i { background: #fff }
 .ib-sites .n { font-size: .72rem; background: #e5484d; color: #fff; border-radius: 999px; padding: 0 6px; min-width: 18px; text-align: center }
 .ib-sites button[aria-pressed="true"] .n { background: #fff; color: var(--site, var(--ink)) }
+
+/* Bills portal: green paid, red not paid, amber problem */
+.bl-page { --bl-paid: #1f8a4c; --bl-unpaid: #d93636; --bl-problem: #d98a00 }
+.bl-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap }
+.bl-head h1 { margin: 0 }
+.bl-month { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.bl-month > button { border: 0; background: var(--ios-fill); width: 36px; height: 36px; border-radius: 50%; font-size: 1.3rem; cursor: pointer; color: var(--ink) }
+.bl-month b { font-size: 1.15rem; min-width: 150px; text-align: center }
+.bl-month .bl-today { width: auto; border-radius: 999px; padding: 0 14px; font: 600 .85rem var(--ios-font) }
+.bl-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.bl-tile { border: 1px solid var(--ios-sep); background: var(--surface); border-radius: 16px; padding: 12px 14px; text-align: left; display: flex; flex-direction: column; gap: 2px; cursor: pointer; color: var(--ink); font: inherit }
+.bl-tile span { font-size: .85rem; font-weight: 600; display: inline-flex; gap: 6px; align-items: center }
+.bl-tile span i { width: 10px; height: 10px; border-radius: 50% }
+.bl-tile b { font-size: 1.6rem; line-height: 1.1 }
+.bl-tile small { color: var(--muted); font-size: .8rem }
+.bl-tile.bl-paid span i { background: var(--bl-paid) } .bl-tile.bl-paid b { color: var(--bl-paid) }
+.bl-tile.bl-unpaid span i { background: var(--bl-unpaid) } .bl-tile.bl-unpaid b { color: var(--bl-unpaid) }
+.bl-tile.bl-problem span i { background: var(--bl-problem) } .bl-tile.bl-problem b { color: var(--bl-problem) }
+.bl-tile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink) inset }
+.bl-total { cursor: default; background: var(--ios-fill); border-color: transparent }
+@media (max-width: 640px) { .bl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.bl-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.bl-filters .ib-filters { margin: 0; padding: 0; flex: 1 1 auto }
+.ios .bl-filters select { padding: 8px 12px; font-size: .9rem; border-radius: 10px }
+.bl-group h2 { font-size: 1.05rem; margin: 6px 4px 8px }
+.bl-row { border-bottom: 1px solid var(--ios-sep) } .bl-row:last-child { border-bottom: 0 }
+.bl-sum { display: flex; gap: 12px; align-items: center; width: 100%; border: 0; background: none; padding: 12px 14px 12px 0; text-align: left; cursor: pointer; font: inherit; color: var(--ink) }
+.bl-bar { width: 5px; align-self: stretch; border-radius: 0 4px 4px 0; flex: none }
+.bl-paid .bl-bar { background: var(--bl-paid) } .bl-unpaid .bl-bar { background: var(--bl-unpaid) } .bl-problem .bl-bar { background: var(--bl-problem) }
+.bl-main { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.bl-when { color: var(--muted) } .bl-when.late { color: var(--bl-unpaid); font-weight: 700 }
+.bl-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none }
+.bl-pill { font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: #fff }
+.bl-pill.bl-paid { background: var(--bl-paid) } .bl-pill.bl-unpaid { background: var(--bl-unpaid) } .bl-pill.bl-problem { background: var(--bl-problem) }
+.bl-more { padding: 4px 14px 14px 17px; display: flex; flex-direction: column; gap: 10px }
+.bl-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.bl-marks button { border: 2px solid var(--ios-sep); background: var(--surface); border-radius: 12px; padding: 10px 8px; font: 700 .88rem var(--ios-font); cursor: pointer; display: inline-flex; gap: 7px; align-items: center; justify-content: center; color: var(--ink) }
+.bl-marks button i { width: 12px; height: 12px; border-radius: 50%; flex: none }
+.bl-marks .bl-paid i { background: var(--bl-paid) } .bl-marks .bl-unpaid i { background: var(--bl-unpaid) } .bl-marks .bl-problem i { background: var(--bl-problem) }
+.bl-marks .bl-paid[aria-pressed="true"] { background: var(--bl-paid); border-color: var(--bl-paid); color: #fff }
+.bl-marks .bl-unpaid[aria-pressed="true"] { background: var(--bl-unpaid); border-color: var(--bl-unpaid); color: #fff }
+.bl-marks .bl-problem[aria-pressed="true"] { background: var(--bl-problem); border-color: var(--bl-problem); color: #fff }
+.bl-marks button[aria-pressed="true"] i { background: #fff }
+.bl-fields { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap }
+.bl-fields .field { margin: 0; min-width: 120px } .bl-fields .field.grow { flex: 1 1 200px }
+.bl-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.bl-login { background: var(--ios-fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px }
+.bl-login div { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap } .bl-login .ap-link { padding: 0 }
+.bl-login b { overflow-wrap: anywhere }
+.bl-form { display: flex; flex-direction: column; gap: 10px }
+.bl-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start }

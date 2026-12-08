@@ -111,8 +111,10 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     p("cleaning", { badge: "crew" }),
     p("connect", { badge: "connect" }),
     p("onboarding"),
+    // Bills hold amounts and supplier logins, so only admins see them.
+    ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "onboarding"];
+  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "onboarding", "bills"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };

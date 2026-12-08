@@ -1,7 +1,7 @@
 /** The TrustiHost portals shown in the switcher, in order. Ones that aren't live open a "coming soon" page. */
 export type PortalKey =
   | "inbox" | "maintenance" | "cleaning" | "connect" | "channels"
-  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding";
+  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding" | "bills";
 
 export const PORTALS: { key: PortalKey; name: string; short: string; href: string; live: boolean; blurb: string; features: string[] }[] = [
   {
@@ -109,6 +109,16 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
       "Door codes, key safe and Wi-Fi collected once and kept encrypted",
       "Bill providers, handover meter readings, inventory and key contacts",
       "Approve each item, ask for changes, then add the property in one tap",
+    ],
+  },
+  {
+    key: "bills", name: "Bills", short: "Bills", href: "/bills", live: true,
+    blurb: "Every property's bills in one place, month by month: green when paid, red when not, amber when something's gone wrong.",
+    features: [
+      "Bill providers from onboarding brought in automatically, with their online logins kept encrypted",
+      "See at a glance which bills are paid, unpaid or declined this month",
+      "Amounts, due dates and notes for every bill, at every property",
+      "A reminder when a bill passes its due date without being paid",
     ],
   },
 ];

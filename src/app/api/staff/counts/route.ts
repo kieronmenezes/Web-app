@@ -9,6 +9,7 @@ import { unreadFor } from "@/lib/crew-messages";
 import { unreadCount } from "@/lib/notifications";
 import { unreadWhatsApp } from "@/lib/whatsapp";
 import { unpaidFor } from "@/lib/invoices";
+import { overdueCount } from "@/lib/bills";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export const GET = handle(async () => {
       if (sites.other.total) out.inbox_has_other = sites.other.total;
       return r.n;
     }),
+    safe("bills", async () => (me.is_admin && !me.cleaning_only && !me.maintenance_only ? overdueCount(me.account_id) : 0)),
     safe("reviews", async () => {
       if (me.cleaning_only || me.maintenance_only) return 0;
       await requireInbox(me.account_id);

@@ -9,6 +9,7 @@ import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
 import { monthlyStatements } from "@/lib/landlords";
+import { overdueAlerts } from "@/lib/bills";
 import { repullAccounts, staleRepullAccounts, syncRepull } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,8 @@ export const GET = handle(async (req: Request) => {
   for (const a of accounts) {
     if (Date.now() - started > 280_000) break;
     try { await monthlyStatements(a.id); } catch (e) { console.error("landlord statements failed for", a.id, e); }
+    // Bills: tell the host once about each bill past its due date that isn't marked as paid.
+    try { await overdueAlerts(a.id); } catch (e) { console.error("bill reminders failed for", a.id, e); }
   }
   // Keep the Unified Inbox fresh even when nobody has it open (a backup for Repull's instant updates).
   let inbox = 0;

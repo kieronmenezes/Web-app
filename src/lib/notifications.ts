@@ -22,6 +22,7 @@ export const KINDS = {
   channel_booking: { label: "A booking comes in or is cancelled on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   guest_message: { label: "A guest messages you on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   guest_review: { label: "A guest leaves a review on Airbnb, Booking.com, Vrbo or Expedia", side: "host", text: false },
+  bill_due: { label: "A bill is past its due date and not marked as paid", side: "host", text: false },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },
