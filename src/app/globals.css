@@ -3257,3 +3257,12 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .as .as-main .hero-band h1 { background: none; color: #fff; -webkit-text-fill-color: #fff }
 @media (max-width: 1099px) { .as .as-mtop { background: radial-gradient(220px 90px at 50% -30px, rgb(79 240 176 / .28), transparent 70%), rgb(4 19 11 / .95) !important;
   backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 1px 0 rgb(79 240 176 / .2), 0 10px 30px -18px rgb(0 0 0 / .5) } }
+/* Sign-in: switch between the team and landlord sign-ins */
+.au-switch { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; text-decoration: none; color: var(--au-ink, #eef6ea);
+  border: 1px solid rgb(255 255 255 / .1); background: rgb(255 255 255 / .04); transition: border-color .2s, box-shadow .2s, background .2s }
+.au-switch span { flex: 1; display: flex; flex-direction: column; gap: 2px }
+.au-switch b { font-size: .95rem } .au-switch small { color: var(--au-mint, #4ff0b0); font-weight: 600; font-size: .86rem }
+.au-switch i { font-style: normal; color: var(--au-mint, #4ff0b0); font-size: 1.2rem; transition: transform .2s }
+.au-switch:hover { border-color: rgb(79 240 176 / .45); background: rgb(79 240 176 / .06); box-shadow: 0 0 24px -10px rgb(79 240 176 / .7) }
+.au-switch:hover i { transform: translateX(3px) }
+.au a.au-switch { color: var(--au-ink) }

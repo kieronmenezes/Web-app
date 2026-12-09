@@ -123,6 +123,7 @@ function Login({ done }: { done: () => void }) {
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="muted small">Forgotten your password? Ask your host to set a new one.</p>
+      <a className="au-switch" href="/landlord"><span><b>Are you a landlord?</b><small>Sign in to the Landlord Portal</small></span><i aria-hidden="true">→</i></a>
     </form>
   );
 }

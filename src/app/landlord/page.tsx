@@ -33,6 +33,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         {err && <p className="callout" role="alert">{err}</p>}
         <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted small">Forgotten your password, or not set one up yet? Ask your property manager to send you a new link.</p>
+        <a className="au-switch" href="/staff"><span><b>Host or team member?</b><small>Sign in to TrustiHost</small></span><i aria-hidden="true">→</i></a>
       </form>
     </AuthShell>
   );
