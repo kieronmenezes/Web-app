@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me, type Services } from "@/components/StaffGate";
 import { Ic, useSubGroups } from "@/components/AppShell";
 import { api } from "@/components/client";
+import { CopyLink, buildingLink, copyText, reportLink, useGuestOrigin } from "@/components/GuestLink";
 
 type Prop = { id: string; name: string; slug: string; city: string; address: string; notes: string; repull_id: string | null; active: boolean; recent_issues: number; open_issues: number; code?: string | null; kind: "property" | "room"; building: string;
   cover: string | null; channels: string[]; next: { check_in: string; guest_name: string | null; channel: string } | null };
@@ -58,6 +59,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
   const [bqr, setBqr] = useState<{ name: string; slug: string; code: string; rooms: number }[]>([]);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const origin = useGuestOrigin();
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
 
   const load = useCallback(() => api<{ properties: Prop[]; repeats: Repeat[] }>("/api/staff/properties")
@@ -121,7 +123,12 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
       <div className="pp-title">
         <h1>{building || town || (view === "all" ? (kind === "all" ? "All listings" : Title) : v.title(many))}</h1>
         <p className="muted">{building ? `Your rooms at ${building}.` : town ? `Your ${many} in ${town}.` : kind === "room" && view === "all" ? "Rooms you let out one at a time, like in a hotel, B&B or guest house. Each room has its own guest page and QR code, and appears in your Channel Manager calendar." : kind === "property" && view === "all" ? "Whole apartments and houses you let out. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect." : v.about(many)}</p>
-        <p className="pp-links small"><Link href="/channels">Open the calendar</Link><Link href="/staff">Maintenance jobs</Link>{me.is_admin && <Link href="/connect?tab=pass">Pass on a booking</Link>}</p>
+        <p className="pp-links small"><Link href="/channels">Open the calendar</Link><Link href="/staff">Maintenance jobs</Link>{me.is_admin && <Link href="/connect?tab=pass">Pass on a booking</Link>}
+          {origin && shown.some((p) => p.active) && <button type="button" className="linkish" onClick={async () => {
+            const live = shown.filter((p) => p.active);
+            const ok = await copyText(live.map((p) => `${p.name}: ${reportLink(origin, p.slug)}`).join("\n"));
+            setToast(ok ? `Copied the guest report links for ${live.length} ${live.length === 1 ? one : many}. Paste them into your welcome book, messages or notes.` : "Couldn't copy. Open a listing to copy its link.");
+          }}>Copy all guest report links</button>}</p>
       </div>
     </header>
 
@@ -144,6 +151,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
           <span className="grow"><b>{b.name}</b><span className="muted small">{b.rooms} room{b.rooms === 1 ? "" : "s"} · Stay code <b className="mono">{b.code}</b></span></span>
           <a className="btn small" href={`/api/qr/building/${b.slug}?download`}>QR code</a>
           <a className="btn small" href={`/sign/building/${b.slug}`} target="_blank" rel="noopener">Print sign</a>
+          <CopyLink url={origin ? buildingLink(origin, b.slug) : ""} />
         </div>)}
       </section>;
     })()}
@@ -201,6 +209,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
               <span className="pp-sites">
                 {SITES.map((x) => { const on = p.channels.includes(x.key); return <i key={x.key} className={on ? "on" : ""} style={on ? { background: x.color } : undefined} title={`${x.name}: ${on ? "linked" : "not linked"}`}>{x.letter}</i>; })}
               </span>
+              {p.active && <CopyLink url={origin ? reportLink(origin, p.slug) : ""} className="pp-copy" label="Copy link" title={origin ? `Guest report link: ${reportLink(origin, p.slug)}` : undefined} />}
               {me.is_admin && <ShowToggle p={p} onChange={load} />}
               <Link className="pp-chev" href={`/staff/properties/${p.id}`} aria-label={`Open ${p.name}`}><Ic n="chev" s={18} /></Link>
             </div>

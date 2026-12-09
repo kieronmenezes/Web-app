@@ -26,6 +26,12 @@ export function siteOrigin(subdomain: string | null | undefined): string {
   return subdomain && root ? `https://${subdomain}.${root}` : mainOrigin();
 }
 
+/** Where guest pages (/p/…, /b/…) live for a host: their own address if switched on, otherwise the main site. Same address the QR codes use. */
+export function guestOrigin(subdomain: string | null | undefined, req?: Request): string {
+  if (rootDomain() && subdomain) return siteOrigin(subdomain);
+  return (process.env.APP_URL || (req ? new URL(req.url).origin : "") || mainOrigin()).replace(/\/$/, "");
+}
+
 export function requestHost(req: Request): string {
   return (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
 }

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
 import ComingSoon from "@/components/ComingSoon";
 import { api, ago, poll } from "@/components/client";
+import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
@@ -167,6 +168,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
   const [text, setText] = useState("");
+  const origin = useGuestOrigin();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState(false);
   const chat = useRef<HTMLDivElement>(null);
@@ -240,6 +242,17 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           </div>
           <div className="ib-compose">
             {err && <p className="callout small">{err}</p>}
+            {d.property && origin && (() => {
+              const link = reportLink(origin, d.property.slug);
+              return <div className="ib-quick" role="group" aria-label="Insert">
+                <button type="button" disabled={text.includes(link)} title={link} onClick={() => {
+                  const first = (t.guest_name ?? "").split(" ")[0];
+                  const line = `If anything isn't working during your stay${first ? `, ${first}` : ""}, you can report it here and we'll get it sorted quickly: ${link}`;
+                  setText((cur) => cur.trim() ? `${cur.trimEnd()}\n\n${line}` : line);
+                  requestAnimationFrame(() => { const el = document.querySelector<HTMLTextAreaElement>(".ib-input textarea"); if (el) { el.style.height = "38px"; el.style.height = Math.min(160, el.scrollHeight) + "px"; el.focus(); } });
+                }}>🔧 Add report-a-problem link</button>
+              </div>;
+            })()}
             <div className="ib-input">
               <textarea aria-label={`Reply to ${t.guest_name}`} placeholder={`Reply on ${cn}…`} value={text} rows={1}
                 onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; }}
@@ -262,6 +275,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {t.guest_phone && <div className="ios-cell"><span className="k">Phone</span><a className="v" href={`tel:${t.guest_phone}`}>{t.guest_phone}</a></div>}
             {t.guest_email && <div className="ios-cell"><span className="k">Email</span><span className="v small">{t.guest_email}</span></div>}
             {d.property?.code && <div className="ios-cell"><span className="k">Stay code</span><span className="v mono">{d.property.code}</span></div>}
+            {d.property && origin && <div className="ios-cell"><span className="k">Report link</span><span className="v"><CopyLink url={reportLink(origin, d.property.slug)} className="btn small" /></span></div>}
           </div>
           {d.issues.length > 0 && <div className="ios-group">
             <div className="ios-cell"><b>Open maintenance at this listing</b></div>

@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { handle, bad } from "@/lib/http";
-import { rootDomain, siteOrigin } from "@/lib/domains";
+import { guestOrigin } from "@/lib/domains";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ slug: st
   const s = await db();
   const [p] = await s<{ slug: string; subdomain: string | null }[]>`select p.slug, a.subdomain from properties p join accounts a on a.id = p.account_id where p.slug = ${slug}`;
   if (!p) bad("Property not found.", 404);
-  const origin = rootDomain() && p.subdomain ? siteOrigin(p.subdomain) : (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
+  const origin = guestOrigin(p.subdomain, req);
   const png = await QRCode.toBuffer(`${origin}/p/${slug}`, { width: 900, margin: 2, errorCorrectionLevel: "M" });
   const download = new URL(req.url).searchParams.has("download");
   return new Response(new Uint8Array(png), {

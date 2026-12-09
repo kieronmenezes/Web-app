@@ -3357,3 +3357,14 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 }
 @container (max-width: 400px) { .mx-track li:not(.now) span { display: none } }
 @media (prefers-reduced-motion: reduce) { .mx-track li.now i, .mx-win-ic, .mx-sheet, .mx-win { animation: none } .mx-fix::after { display: none } }
+
+/* Guest report links */
+.gl-box { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px }
+.gl-box input { flex: 1 1 240px; min-width: 0; font: 600 .9rem ui-monospace, SFMono-Regular, Menlo, monospace; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid rgb(15 154 100 / .3); background: rgb(79 240 176 / .07); color: var(--ink) }
+.gl-box input:focus { outline: none; border-color: #0f9a64; box-shadow: 0 0 0 3px rgb(79 240 176 / .22) }
+.pp-copy { flex: none; border: 1px solid rgb(15 154 100 / .3); background: rgb(255 255 255 / .8); color: #0b7a4e; border-radius: 999px; padding: 6px 12px;
+  font: 700 .78rem var(--ios-font, system-ui); cursor: pointer; white-space: nowrap; transition: background .15s, box-shadow .15s, color .15s }
+.pp-copy:hover:not(:disabled) { background: linear-gradient(135deg, #12b072, #0b7a4e); color: #fff; border-color: transparent; box-shadow: 0 0 0 3px rgb(79 240 176 / .18) }
+.pp-copy:disabled { opacity: .45 }
+.pp-links .linkish { font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; font-size: inherit }

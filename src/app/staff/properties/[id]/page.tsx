@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { Ic } from "@/components/AppShell";
 import { api, ago } from "@/components/client";
+import { LinkBox, reportLink, useGuestOrigin } from "@/components/GuestLink";
 import { PLATFORMS } from "@/lib/channels-client";
 import { SECTIONS, type Knowledge, type ProfileData } from "@/lib/property-profile";
 import { KnowledgeHub, Photos, TabForm, type Home, type Photo } from "./sections";
@@ -124,6 +125,7 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
   const [building, setBuilding] = useState(home.building);
   const [msg, setMsg] = useState(""), [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
+  const origin = useGuestOrigin();
   const [del, setDel] = useState(false), [delBusy, setDelBusy] = useState(false);
   useEffect(() => { api<Overview>(`/api/channels/overview?days=7`).then((r) => setOv(r.properties.find((p) => p.id === home.id) ?? null)).catch(() => {}); }, [home.id]);
   const patch = async (body: Record<string, unknown>, ok: string) => {
@@ -200,7 +202,8 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
         <img src={`/api/qr/${home.slug}`} alt={`QR code for ${home.name}`} width={150} height={150} />
         <div className="grow">
           <h2>Guest help page</h2>
-          <p className="muted">Guests scan this QR code{home.code ? <> or type stay code <b className="mono">{home.code}</b> at /report</> : null} to report a problem or ask the assistant for help.</p>
+          <p className="muted">Guests scan this QR code{home.code ? <> or type stay code <b className="mono">{home.code}</b> at /report</> : null} to report a problem or ask the assistant for help. Or send them this link. It opens the same page:</p>
+          <LinkBox url={origin ? reportLink(origin, home.slug) : ""} name={home.name} />
           <div className="pd-btns">
             <a className="pd-btn" href={`/api/qr/${home.slug}?download`}>Download QR code</a>
             <a className="pd-btn" href={`/sign/${home.slug}`} target="_blank" rel="noreferrer">Printable sign</a>
