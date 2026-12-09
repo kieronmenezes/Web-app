@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { checkPassword, hashPrint, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { accountForRequest } from "@/lib/domains";
+import { needsMfa, sendCode, trustedAt } from "@/lib/mfa";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,14 @@ export const POST = handle(async (req: Request) => {
   const main = mine.find((r) => !r.cleaning_only && !r.maintenance_only);
   const first = main ?? mine[0];
   const crew = main ? [] : mine.filter((r) => r.maintenance_only === first.maintenance_only).map((r) => r.id);
+  // Hosts: the first sign-in confirms their email with a code, then a new code once a week (this browser is remembered between).
+  if (needsMfa(first)) {
+    const at = await trustedAt(first.id, hashPrint(first.password_hash));
+    if (!at) return json({ mfa: true, ...(await sendCode(first.id)) });
+    await startSession(first.id, req, undefined, at);
+    await s`update technicians set last_login_at = now() where id = ${first.id}`;
+    return json({ ok: true });
+  }
   await startSession(first.id, req, crew.length ? { via: "password", email, ids: crew, fps: [...new Set(mine.filter((r) => crew.includes(r.id)).map((r) => hashPrint(r.password_hash)))] } : undefined);
   await s`update technicians set last_login_at = now() where id = ${first.id}`;
   return json({ ok: true });

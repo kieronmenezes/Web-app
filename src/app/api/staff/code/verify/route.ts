@@ -28,7 +28,9 @@ export const POST = handle(async (req: Request) => {
   if (!people.length) bad(here ? `This number isn't on ${here.name}'s team.` : "This number isn't on a TrustiHost team.", 403);
   // A cleaner or maintenance company that works for several hosts: one code opens every host's login with this number.
   const first = people[0];
-  await startSession(first.id, req, (first.cleaning_only || first.maintenance_only) && !here ? { via: "phone", phone: phone! } : undefined);
+  const crew = first.cleaning_only || first.maintenance_only;
+  // A texted code proves the phone, which counts as this week's check for a host login too.
+  await startSession(first.id, req, crew && !here ? { via: "phone", phone: phone! } : undefined, crew ? undefined : Date.now());
   const m = await db();
   await m`update technicians set last_login_at = now() where id = ${first.id}`;
   return json({ ok: true });

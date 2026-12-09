@@ -15,14 +15,23 @@ function Signup() {
   const params = useSearchParams();
   const [plan, setPlan] = useState(buyablePlan(params.get("plan"))?.key ?? "pro");
   const chosen = PLANS.find((p) => p.key === plan)!;
-  const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", website: "", terms: false });
+  const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", password2: "", website: "", terms: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy("Creating your account…");
-    try { await api("/api/signup", { body: { ...f, plan, billing: "month" } }); window.location.href = "/staff"; }
+    e.preventDefault(); setErr("");
+    const missing = ([["company", "Business name"], ["name", "Your name"], ["email", "Email"], ["password", "Password"], ["password2", "Confirm password"]] as const).filter(([k]) => !String(f[k]).trim()).map(([, l]) => l);
+    if (missing.length) { setErr(`Please fill in: ${missing.join(", ")}.`); return; }
+    if (f.password.length < 10) { setErr("Use a password of at least 10 characters."); return; }
+    if (f.password !== f.password2) { setErr("The two passwords don't match. Type the same password in both boxes."); return; }
+    setBusy("Creating your account…");
+    try {
+      const r = await api<{ email: string }>("/api/signup", { body: { ...f, plan, billing: "month" } });
+      // Next: sign in, and the first sign-in emails a code to confirm the address.
+      window.location.href = `/staff?welcome=1&email=${encodeURIComponent(r.email)}`;
+    }
     catch (x) { setErr((x as Error).message); setBusy(""); }
   }
 
@@ -37,21 +46,26 @@ function Signup() {
             <p>Sign up free and get your own private portal. Then connect your properties.</p>
           </div>
 
-          <form className="panel" onSubmit={submit}>
+          <form className="panel" onSubmit={submit} noValidate>
+            <p className="muted small" style={{ margin: 0 }}>Fields marked <span className="req">*</span> are required.</p>
             <div className="field"><span className="flabel">Your package</span>
               <div className="seg" role="group" aria-label="Package" style={{ alignSelf: "flex-start" }}>
                 {PLANS.filter((p) => p.buyable).map((p) => <button key={p.key} type="button" aria-pressed={plan === p.key} onClick={() => setPlan(p.key)}>{p.name}</button>)}
               </div>
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}. Free while sign-ups are open.</span>
             </div>
-            <div className="field"><label htmlFor="co">Business name</label><input id="co" type="text" autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
-            <div className="field"><label htmlFor="nm">Your name</label><input id="nm" type="text" autoComplete="name" value={f.name} onChange={set("name")} /></div>
-            <div className="field"><label htmlFor="em">Email (you&apos;ll sign in with this)</label><input id="em" type="email" autoComplete="email" value={f.email} onChange={set("email")} /></div>
-            <div className="field"><label htmlFor="ph">Mobile for alerts</label><input id="ph" type="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder="07700 900123" /></div>
-            <div className="field"><label htmlFor="pw">Password (10+ characters)</label><input id="pw" type="password" autoComplete="new-password" value={f.password} onChange={set("password")} /></div>
+            <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
+            <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>
+            <div className="field"><label htmlFor="em">Email <span className="req" aria-hidden="true">*</span></label><input id="em" type="email" required autoComplete="email" value={f.email} onChange={set("email")} placeholder="you@yourbusiness.co.uk" />
+              <span className="muted small">Use a real email you can open. You&apos;ll sign in with it, and we&apos;ll email you a code to confirm it.</span></div>
+            <div className="field"><label htmlFor="ph">Mobile for alerts <span className="muted small">(optional)</span></label><input id="ph" type="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder="07700 900123" /></div>
+            <div className="field"><label htmlFor="pw">Password <span className="req" aria-hidden="true">*</span></label><input id="pw" type="password" required minLength={10} autoComplete="new-password" value={f.password} onChange={set("password")} />
+              <span className={`small ${f.password && f.password.length < 10 ? "su-bad" : "muted"}`}>At least 10 characters.</span></div>
+            <div className="field"><label htmlFor="pw2">Confirm password <span className="req" aria-hidden="true">*</span></label><input id="pw2" type="password" required autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={!!f.password2 && f.password2 !== f.password} />
+              {f.password2 && <span className={`small ${f.password2 === f.password ? "su-good" : "su-bad"}`}>{f.password2 === f.password ? "✓ Passwords match" : "Passwords don't match yet"}</span>}</div>
             <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
             <label className="check" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={f.terms} onChange={set("terms")} style={{ marginTop: 4 }} />
-              <span>I agree to the TrustiHost terms.</span></label>
+              <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span></span></label>
             {err && <p className="callout">{err}</p>}
             <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : "Create my free account"}</button>
           </form>

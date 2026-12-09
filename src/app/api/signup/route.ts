@@ -1,6 +1,7 @@
 import { e164, PHONE_HELP } from "@/lib/phone";
 import { db } from "@/lib/db";
-import { hashPassword, startSession } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth";
+import { domainTakesMail, mfaOn } from "@/lib/mfa";
 import { handle, json, bad, str } from "@/lib/http";
 import { buyablePlan, isInterval, periodPence } from "@/lib/plans";
 import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
@@ -8,7 +9,7 @@ import { provisionTenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-/** A new host creates their account. Sign-ups are free for now: no card, no trial, straight into an empty portal. */
+/** A new host creates their account. Sign-ups are free for now: no card, no trial. They then sign in (with an emailed code the first time). */
 export const POST = handle(async (req: Request) => {
   const body = await req.json().catch(() => ({}));
   if (body.website) bad("Sign-up failed.", 400); // hidden field that only bots fill in
@@ -18,8 +19,10 @@ export const POST = handle(async (req: Request) => {
   const typed = str(body.phone, 30, "Mobile number", false);
   const phone = typed ? e164(typed) ?? bad(PHONE_HELP) : "";
   const password = str(body.password, 200, "Password");
-  if (!/^\S+@\S+\.\S+$/.test(email)) bad("Enter a valid email address.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) bad("Enter a valid email address.");
   if (password.length < 10) bad("Use a password of at least 10 characters.");
+  if (typeof body.password2 !== "string" || body.password2 !== password) bad("The two passwords don't match. Type the same password in both boxes.");
+  if (!(await domainTakesMail(email))) bad("That email address can't receive email. Check it's typed correctly, as we'll send you a code to confirm it.");
   if (body.terms !== true) bad("Please accept the terms to continue.");
   const plan = buyablePlan(body.plan) ?? bad("Choose the Pro or Complete package.");
   const interval = isInterval(body.billing) ? body.billing : "month";
@@ -35,6 +38,6 @@ export const POST = handle(async (req: Request) => {
     return { techId: t.id, accountId: a.id };
   });
   await provisionTenantDb(techId.accountId); // the host's own database; falls back to the shared one if the server won't allow it
-  await startSession(techId.techId, req);
-  return json({ ok: true }, 201);
+  // No session yet: they sign in next, and the first sign-in emails a code to confirm the address is theirs.
+  return json({ ok: true, email, verify: mfaOn() }, 201);
 });

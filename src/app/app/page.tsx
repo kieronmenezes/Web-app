@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/client";
+import { isMfa, type MfaStart } from "@/components/EmailCode";
 import { isNativeApp, markAppMode } from "@/components/app-mode";
 
 /** Where to go after opening: the page asked for, else cleaners to their cleans and hosts (Home Screen app) to their portal. */
@@ -31,21 +32,28 @@ export default function AppHome() {
 }
 
 function SignIn() {
-  const [mode, setMode] = useState<"phone" | "code" | "email">("phone");
+  const [mode, setMode] = useState<"phone" | "code" | "email" | "mail">("phone");
+  const [mfa, setMfa] = useState<MfaStart | null>(null);
   const [phone, setPhone] = useState(""), [code, setCode] = useState("");
   const [email, setEmail] = useState(""), [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const codeBox = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (mode === "code") codeBox.current?.focus(); }, [mode]);
+  useEffect(() => { if (mode === "code" || mode === "mail") codeBox.current?.focus(); }, [mode]);
   const done = async () => { const r = await api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").catch(() => ({ me: null })); window.location.replace(landing(r.me)); };
   const run = (f: () => Promise<void>) => async (e?: React.FormEvent) => {
     e?.preventDefault(); setBusy(true); setErr("");
     try { await f(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   const sendCode = run(async () => { await api("/api/staff/code", { body: { phone } }); setCode(""); setMode("code"); setNote(`We've texted a 6-digit code to ${phone}.`); });
+  const verifyMail = run(async () => { await api("/api/staff/login/verify", { body: { ticket: mfa?.ticket, code } }); await done(); });
+  const resendMail = run(async () => { const r = await api<MfaStart>("/api/staff/login/resend", { body: { ticket: mfa?.ticket } }); setMfa(r); setCode(""); setNote(`We've sent a new code to ${r.to}. Use the newest email.`); });
   const verify = run(async () => { await api("/api/staff/code/verify", { body: { phone, code } }); await done(); });
   const login = run(async () => {
-    try { await api("/api/staff/login", { body: { email, password: pw } }); }
+    try {
+      const r = await api("/api/staff/login", { body: { email, password: pw } });
+      // Hosts: a code is emailed the first time, then once a week.
+      if (isMfa(r)) { setMfa(r); setCode(""); setNote(`We've emailed a 6-digit code to ${r.to}.`); setMode("mail"); return; }
+    }
     catch (x) {
       // A landlord using the app's sign-in: take them to their own portal.
       if (await api("/api/landlord/login", { body: { email, password: pw } }).then(() => true).catch(() => false)) { window.location.replace("/landlord"); return; }
@@ -77,6 +85,20 @@ function SignIn() {
         <div className="ap-row">
           <button type="button" className="ap-link" onClick={() => { setErr(""); setMode("phone"); }}>Change number</button>
           <button type="button" className="ap-link" disabled={busy} onClick={() => sendCode()}>Send a new code</button>
+        </div>
+      </form>}
+
+      {mode === "mail" && <form onSubmit={verifyMail}>
+        <h1>Check your email</h1>
+        <p className="ap-sub">{note} It expires in 10 minutes. Can&apos;t see it? Check your spam folder.</p>
+        <label htmlFor="ap-mcode">6-digit code</label>
+        <input id="ap-mcode" ref={codeBox} className="ap-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••"
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+        {err && <p className="ap-err" role="alert">{err}</p>}
+        <button className="ap-btn" disabled={busy || code.length !== 6}>{busy ? "Checking…" : "Sign in"}</button>
+        <div className="ap-row">
+          <button type="button" className="ap-link" onClick={() => { setErr(""); setPw(""); setMode("email"); }}>Back</button>
+          <button type="button" className="ap-link" disabled={busy} onClick={() => resendMail()}>Send a new code</button>
         </div>
       </form>}
 

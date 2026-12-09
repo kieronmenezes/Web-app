@@ -2997,3 +2997,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-list img, .bk-picked img { border-radius: 8px; object-fit: contain; background: #fff }
 .bk-logo { width: 28px; height: 28px; border-radius: 8px; background: #dde3ea; display: grid; place-items: center; font-weight: 700; flex: none }
 .bk-picked { display: flex; gap: 12px; align-items: center }
+
+/* Sign-up and sign-in: required-field stars, password match, code box */
+.req { color: #c62828; font-weight: 700 }
+.su-good { color: #1f8a4c } .su-bad { color: #c62828 }
+.code-input { font-size: 28px; letter-spacing: 10px; text-align: center; font-variant-numeric: tabular-nums }

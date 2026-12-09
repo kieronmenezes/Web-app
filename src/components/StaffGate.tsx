@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 import AppShell from "./AppShell";
+import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
 import { api } from "./client";
 import { isAppMode } from "./app-mode";
 
@@ -88,23 +89,37 @@ function Paused({ me, account }: { me: Me; account: Account }) {
 
 function Login({ done }: { done: () => void }) {
   const [email, setEmail] = useState(""); const [pw, setPw] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState<MfaStart | null>(null);
+  const [welcome, setWelcome] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("email")) setEmail(q.get("email")!.slice(0, 200));
+    if (q.get("welcome")) setWelcome(true);
+    if (q.has("email") || q.has("welcome")) { q.delete("email"); q.delete("welcome"); window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : "")); }
+  }, []);
+  if (code) return <EmailCode start={code} first={welcome} onDone={done} onBack={() => { setCode(null); setPw(""); setBusy(false); }} />;
   return (
     <form className="panel" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setErr("");
-      try { await api("/api/staff/login", { body: { email, password: pw } }); done(); } catch (x) {
+      try {
+        const r = await api("/api/staff/login", { body: { email, password: pw } });
+        if (isMfa(r)) { setCode(r); setBusy(false); return; }
+        done();
+      } catch (x) {
         // A landlord using this sign-in by mistake: take them to their own portal.
         if (await api("/api/landlord/login", { body: { email, password: pw } }).then(() => true).catch(() => false)) { window.location.href = "/landlord"; return; }
         setErr((x as Error).message); setBusy(false);
       }
     }}>
       <span className="label">TrustiHost team</span>
-      <h1>Sign in</h1>
+      <h1>{welcome ? "Your account is ready" : "Sign in"}</h1>
+      {welcome && <p className="callout ok">Sign in with the password you just chose. We&apos;ll email you a code to confirm your email address.</p>}
       <div className="field"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-      <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+      <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus={welcome} /></div>
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="muted small">Forgotten your password? Ask your host to set a new one.</p>
-      <p className="muted small">New to TrustiHost? <a href="/hosts">Start a 30-day free trial</a></p>
+      <p className="muted small">New to TrustiHost? <a href="/signup">Create a free account</a></p>
     </form>
   );
 }

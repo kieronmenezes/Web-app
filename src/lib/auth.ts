@@ -7,6 +7,7 @@ import { HttpError, ConfigError } from "./errors";
 import { getAccount, isUsable, syncAccount } from "./billing";
 import { cookieDomain } from "./domains";
 import { e164 } from "./phone";
+import { MFA_MS, needsMfa } from "./mfa";
 export { HttpError, ConfigError };
 
 const COOKIE = "th_staff";
@@ -40,8 +41,9 @@ export async function checkPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function startSession(techId: string, req?: Request, proof?: Proof) {
-  const token = await new SignJWT({ sub: techId, ...(proof ? { proof } : {}) })
+/** `mfa`: when this sign-in last passed an email code (hosts need one every 7 days). */
+export async function startSession(techId: string, req?: Request, proof?: Proof, mfa?: number) {
+  const token = await new SignJWT({ sub: techId, ...(proof ? { proof } : {}), ...(mfa ? { mfa } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
@@ -73,6 +75,11 @@ export async function currentStaff(): Promise<Staff | null> {
       select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.maintenance_only, t.own_jobs_only, t.account_id, a.name as account_name, a.is_owner
       from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
     const me = rows[0] ?? null;
+    // Hosts confirm a code from their email once a week; after 7 days they're signed out until they do.
+    if (me && needsMfa(me)) {
+      const at = Number(payload.mfa);
+      if (!Number.isFinite(at) || Date.now() - at > MFA_MS) return null;
+    }
     if ((me?.cleaning_only || me?.maintenance_only) && payload.proof) {
       const links = await linkedLogins(payload.proof as Proof, me.maintenance_only ? "maintenance" : "cleaning");
       if (links.includes(me.id) && links.length > 1) me.links = links;
@@ -112,7 +119,7 @@ export async function switchLogin(me: Staff, to: string, req?: Request) {
   if (!me.links?.includes(to)) throw new HttpError(404, "That host isn't one of yours.");
   const token = (await cookies()).get(COOKIE)?.value;
   const { payload } = await jwtVerify(token!, key());
-  await startSession(to, req, payload.proof as Proof);
+  await startSession(to, req, payload.proof as Proof, typeof payload.mfa === "number" ? payload.mfa : undefined);
   const s = await db();
   await s`update technicians set last_login_at = now() where id = ${to}`;
 }
