@@ -80,7 +80,7 @@ function ChannelManager({ me }: { me: Me }) {
       </div>
       <button className="mc-add" onClick={() => setAdding({})}>Add booking</button>
     </div>
-    {s.conflicts > 0 && <p className="callout bad"><b>Double booking:</b> {s.conflicts} stays overlap on the same home. They&apos;re outlined in red. Cancel or move one on its booking site.</p>}
+    {s.conflicts > 0 && <p className="callout bad"><b>Double booking:</b> {s.conflicts} stays overlap on the same home. They&apos;re outlined in red. Cancel or move one on its booking site{me.is_admin ? <>, or let <Link href="/best-bookings"><b>Best bookings</b></Link> pick which to keep and pass the rest on</> : null}.</p>}
     {s.failing > 0 && <p className="callout">{s.failing} booking site link{s.failing > 1 ? "s aren't" : " isn't"} syncing. <button className="linkish" onClick={() => setView("connections")}>See what went wrong</button></p>}
     {msg && <p className="callout ok">{msg}</p>}
     {err && <p className="callout">{err}</p>}

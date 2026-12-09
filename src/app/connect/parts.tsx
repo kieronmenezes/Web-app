@@ -75,9 +75,10 @@ function Stepper({ label, value, set, min = 0, max = 20 }: { label: string; valu
 
 /* ---------------- pass a booking on ---------------- */
 
-export function NewListing({ cities, onClose, onDone }: { cities: string[]; onClose: () => void; onDone: (ref: string) => void }) {
-  const [f, setF] = useState({ reason: "duplicate", city: cities[0] ?? "", area: "", checkIn: "", checkOut: "", type: "", budget: "", notes: "" });
-  const [adults, setAdults] = useState(2), [children, setChildren] = useState(0), [bedrooms, setBedrooms] = useState(1);
+export type ListingPrefill = { checkIn?: string; checkOut?: string; city?: string; adults?: number; budget?: string; notes?: string; reason?: string };
+export function NewListing({ cities, onClose, onDone, initial }: { cities: string[]; onClose: () => void; onDone: (ref: string) => void; initial?: ListingPrefill }) {
+  const [f, setF] = useState({ reason: initial?.reason ?? "duplicate", city: initial?.city || cities[0] || "", area: "", checkIn: initial?.checkIn ?? "", checkOut: initial?.checkOut ?? "", type: "", budget: initial?.budget ?? "", notes: initial?.notes ?? "" });
+  const [adults, setAdults] = useState(initial?.adults ?? 2), [children, setChildren] = useState(0), [bedrooms, setBedrooms] = useState(1);
   const [needs, setNeeds] = useState<string[]>([]);
   const [fee, setFee] = useState(10);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");

@@ -3368,3 +3368,71 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .pp-copy:hover:not(:disabled) { background: linear-gradient(135deg, #12b072, #0b7a4e); color: #fff; border-color: transparent; box-shadow: 0 0 0 3px rgb(79 240 176 / .18) }
 .pp-copy:disabled { opacity: .45 }
 .pp-links .linkish { font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; font-size: inherit }
+
+/* =====================================================================
+   Best bookings: one home, many listings — keep the best stays, pass on the rest
+   ===================================================================== */
+.bb { display: flex; flex-direction: column; gap: 18px }
+.bb-head { display: flex; gap: 18px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap }
+.bb-head > div { max-width: 720px } .bb-head p { margin: 6px 0 0 }
+.bb-kicker { font: 700 .72rem var(--ios-font, system-ui); letter-spacing: .12em; text-transform: uppercase; color: #0f9a64 }
+.bb-head h1 { margin: 2px 0 0 }
+.bb-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
+.bb-sum > div { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 18px; background: rgb(255 255 255 / .75); border: 1px solid var(--ios-sep, #e5e5e5); box-shadow: var(--ng-shadow, none) }
+.bb-sum b { font: 800 1.6rem/1.1 Sora, var(--ios-font, system-ui); font-variant-numeric: tabular-nums } .bb-sum span { font-size: .8rem; color: var(--muted); font-weight: 600 }
+.bb-sum .warn b { color: #c2610c } .bb-sum .good { background: linear-gradient(160deg, #0a2618, #06281a); border-color: rgb(79 240 176 / .35) } .bb-sum .good b { color: #4ff0b0 } .bb-sum .good span { color: rgb(255 255 255 / .7) }
+.bb-empty { display: flex; flex-direction: column; gap: 16px; padding: 22px; border-radius: 22px; background: rgb(255 255 255 / .75); border: 1px solid var(--ios-sep, #e5e5e5); max-width: 760px }
+.bb-steps { display: grid; gap: 10px } .bb-steps div { display: flex; gap: 12px; align-items: flex-start }
+.bb-steps b { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #06281a; color: #4ff0b0; box-shadow: 0 0 0 3px rgb(79 240 176 / .18) }
+.bb-home { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 24px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, rgb(79 240 176 / .6), rgb(15 154 100 / .12) 45%, rgb(79 240 176 / .4)) border-box; border: 1px solid transparent; box-shadow: var(--ng-shadow, 0 8px 24px -16px rgb(0 0 0 / .3)) }
+.bb-home-head { display: flex; gap: 12px; align-items: center } .bb-home-head .grow { display: flex; flex-direction: column; min-width: 0 } .bb-home h2 { margin: 0; font: 700 1.3rem Sora, var(--ios-font, system-ui) }
+.bb-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.bb-tiles > div { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 16px; background: rgb(11 31 21 / .035); position: relative; overflow: hidden }
+.bb-tiles > div::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, #94a3b8) }
+.bb-tiles .keep { --c: #0f9a64 } .bb-tiles .pass { --c: #f08a24 } .bb-tiles .gain { --c: #4ff0b0; background: #06281a; color: #fff } .bb-tiles .gain small, .bb-tiles .gain span { color: rgb(255 255 255 / .65) } .bb-tiles .gain b { color: #4ff0b0 }
+.bb-tiles span { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.bb-tiles b { font: 800 1.2rem Sora, var(--ios-font, system-ui) } .bb-tiles small { font-size: .78rem; color: var(--muted) }
+
+.bb-tl { display: grid; grid-template-columns: 150px 1fr; border-radius: 16px; overflow: hidden; border: 1px solid var(--ios-sep, #e5e5e5); background: #fbfdfb }
+.bb-tl-names { display: flex; flex-direction: column; border-right: 1px solid var(--ios-sep, #e5e5e5); background: #fff; z-index: 1 }
+.bb-tl-corner { height: 44px; border-bottom: 1px solid var(--ios-sep, #e5e5e5) }
+.bb-tl-name { height: 40px; display: flex; align-items: center; padding: 0 12px; font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--ios-sep, #eee) }
+.bb-tl-name.best { background: #06281a; color: #4ff0b0; font-weight: 800 }
+.bb-tl-scroll { overflow-x: auto; scrollbar-width: thin }
+.bb-tl-grid { position: relative; background-image: linear-gradient(90deg, rgb(11 31 21 / .05) 1px, transparent 1px); background-size: 30px 100% }
+.bb-tl-days { height: 44px; display: flex; align-items: flex-end; position: relative; border-bottom: 1px solid var(--ios-sep, #e5e5e5) }
+.bb-tl-days span { flex: none; text-align: center; font-size: .7rem; color: var(--muted); padding-bottom: 5px; font-variant-numeric: tabular-nums } .bb-tl-days span.we { color: var(--ink); font-weight: 700 }
+.bb-tl-days em { position: absolute; top: 5px; font: 700 .72rem var(--ios-font, system-ui); font-style: normal; color: #0f9a64; padding-left: 6px; text-transform: uppercase; letter-spacing: .06em }
+.bb-tl-lane { height: 40px; position: relative; border-bottom: 1px solid var(--ios-sep, #eee) }
+.bb-tl-lane.best { background: linear-gradient(90deg, rgb(79 240 176 / .08), rgb(79 240 176 / .02)) }
+.bb-bar { position: absolute; top: 6px; height: 28px; border-radius: 9px; display: flex; align-items: center; padding: 0 8px; font-size: .74rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default }
+.bb-bar.keep, .bb-bar.fixed { background: linear-gradient(135deg, #18c47f, #0b7a4e); color: #fff; box-shadow: 0 4px 12px -6px rgb(15 154 100 / .8) }
+.bb-tl-lane.best .bb-bar { box-shadow: 0 0 0 1px rgb(79 240 176 / .6), 0 0 14px -2px rgb(79 240 176 / .7) }
+.bb-bar.pass { background: repeating-linear-gradient(135deg, #fff1e0 0 6px, #ffe4c4 6px 12px); color: #9a4a00; border: 1px dashed #f08a24 }
+.bb-bar.block { background: repeating-linear-gradient(135deg, #eef0f2 0 6px, #e2e5e9 6px 12px); color: #5b6470 }
+
+.bb-list-head { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+.bb-rows { display: flex; flex-direction: column; gap: 8px }
+.bb-row { display: grid; grid-template-columns: 92px minmax(0, 1.2fr) minmax(0, 1fr) 96px minmax(0, 1.6fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--ios-sep, #eee); background: #fff }
+.bb-row.pass { background: #fffaf3; border-color: rgb(240 138 36 / .35) }
+.bb-badge { justify-self: start; font: 800 .74rem var(--ios-font, system-ui); padding: 5px 10px; border-radius: 999px; white-space: nowrap }
+.bb-row.keep .bb-badge, .bb-row.fixed .bb-badge { background: #dcf5e9; color: #0b7a4e } .bb-row.pass .bb-badge { background: #f08a24; color: #fff; box-shadow: 0 0 0 3px rgb(240 138 36 / .18) }
+.bb-who, .bb-when { display: flex; flex-direction: column; min-width: 0 } .bb-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .bb-when b { white-space: nowrap }
+.bb-who i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 1px }
+.bb-amt { display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 10px; background: rgb(11 31 21 / .04); border: 1px solid transparent; font-weight: 700 }
+.bb-amt:focus-within { border-color: #0f9a64; box-shadow: 0 0 0 3px rgb(79 240 176 / .2); background: #fff }
+.bb-amt input { width: 100%; min-width: 0; border: 0; background: none; font: 700 .92rem var(--ios-font, system-ui); padding: 8px 0; outline: none; font-variant-numeric: tabular-nums }
+.bb-why { color: var(--muted) } .bb-row.pass .bb-why { color: #9a4a00 }
+.bb-go { justify-self: end; text-decoration: none; padding: 9px 14px; font-size: .86rem }
+.bb-veil { position: fixed; inset: 0; z-index: 80; background: rgb(4 19 11 / .45); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px }
+.bb-sheet { margin: 0; width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto }
+.bb-search { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--ios-sep, #e5e5e5); font: inherit }
+.bb-picks { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto }
+.bb-picks label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--ios-sep, #eee); cursor: pointer }
+.bb-picks label.on { border-color: rgb(15 154 100 / .5); background: rgb(79 240 176 / .08) }
+@media (max-width: 899px) {
+  .bb-sum { grid-template-columns: repeat(2, 1fr) } .bb-tiles { grid-template-columns: 1fr }
+  .bb-tl { grid-template-columns: 96px 1fr } .bb-tl-name { font-size: .74rem; padding: 0 8px }
+  .bb-row { grid-template-columns: auto 1fr; grid-template-areas: "badge go" "who who" "when amt" "why why"; gap: 8px }
+  .bb-badge { grid-area: badge } .bb-who { grid-area: who } .bb-when { grid-area: when } .bb-amt { grid-area: amt } .bb-why { grid-area: why } .bb-go { grid-area: go }
+}

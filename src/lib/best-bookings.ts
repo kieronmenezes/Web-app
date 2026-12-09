@@ -1,0 +1,207 @@
+import { db } from "./db";
+import { bad, str } from "./http";
+import { accountProperties, channelDb } from "./channels";
+
+/**
+ * Best bookings: one real home is often listed several times (duplicate Airbnb listings), so bookings on the copies
+ * can overlap. For each home this picks the set of stays that don't overlap and earn the most, and marks the rest
+ * to pass on to other hosts through Host Connect.
+ */
+
+const SCHEMA = `
+create table if not exists home_groups (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null,
+  name text not null,
+  changeover numeric(10,2) not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists home_groups_account_idx on home_groups(account_id);
+alter table properties add column if not exists home_group uuid;
+`;
+let ready: Promise<unknown> | null = null;
+async function gdb() {
+  const s = await db();
+  ready ??= s.unsafe(SCHEMA).catch((e) => { ready = null; throw e; });
+  await ready;
+  return s;
+}
+
+// Booking-site amounts typed in by the host live here (shared with landlord statements).
+const MONEY_SCHEMA = `create table if not exists booking_money (booking_id uuid primary key, total numeric(12,2), guest_name text, updated_at timestamptz not null default now());`;
+
+export type Decision = "keep" | "pass" | "fixed";
+export type PlanStay = {
+  id: string; listing_id: string; listing: string; channel: string; guest: string; guests: number | null;
+  check_in: string; check_out: string; nights: number; amount: number | null; estimated: boolean; guide: number | null; value: number;
+  decision: Decision; why: string; editable: boolean;
+};
+export type PlanBlock = { id: string; listing_id: string; check_in: string; check_out: string; note: string };
+export type Plan = {
+  id: string; name: string; changeover: number; city: string;
+  listings: { id: string; name: string }[];
+  stays: PlanStay[]; blocks: PlanBlock[];
+  keep: { count: number; total: number; nights: number }; pass: { count: number; total: number };
+  gain: number; clashes: number;
+};
+
+const nightsOf = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const ukToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const overlaps = (a: { check_in: string; check_out: string }, b: { check_in: string; check_out: string }) => a.check_in < b.check_out && b.check_in < a.check_out;
+const NOT_A_GUEST = /^(reserved|not available|blocked|airbnb \(not available\))$/i;
+
+/**
+ * Weighted interval scheduling: the set of non-overlapping stays with the biggest total value.
+ * A guest can check in on the day the last one checks out. Ties go to fewer, longer stays, then earlier bookings.
+ */
+export function bestSet<T extends { id: string; check_in: string; check_out: string; value: number; nights: number }>(items: T[]): Set<string> {
+  const xs = [...items].sort((a, b) => a.check_out.localeCompare(b.check_out) || a.check_in.localeCompare(b.check_in) || a.id.localeCompare(b.id));
+  const n = xs.length;
+  // p[i]: how many stays (from the start) end on or before stay i starts.
+  const p = xs.map((x) => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m].check_out <= x.check_in) lo = m + 1; else hi = m; } return lo; });
+  const best: { v: number; nights: number; k: number }[] = [{ v: 0, nights: 0, k: 0 }];
+  const better = (a: { v: number; nights: number; k: number }, b: { v: number; nights: number; k: number }) =>
+    a.v > b.v + 0.004 || (Math.abs(a.v - b.v) <= 0.004 && (a.nights > b.nights || (a.nights === b.nights && a.k < b.k)));
+  const took: boolean[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = best[Math.min(p[i], i)];
+    const withIt = { v: prev.v + xs[i].value, nights: prev.nights + xs[i].nights, k: prev.k + 1 };
+    const without = best[i];
+    took[i] = better(withIt, without);
+    best.push(took[i] ? withIt : without);
+  }
+  const keep = new Set<string>();
+  for (let i = n - 1; i >= 0;) { if (took[i]) { keep.add(xs[i].id); i = Math.min(p[i], i) - 1; } else i--; }
+  return keep;
+}
+
+type Row = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null;
+  total: string | null; m_total: string | null; m_guest: string | null; note: string | null; created_at: string };
+
+export async function plans(accountId: string) {
+  const s = await gdb();
+  const props = await s<{ id: string; name: string; city: string; home_group: string | null; active: boolean }[]>`
+    select id::text, name, city, home_group::text, active from properties where account_id = ${accountId} order by name`;
+  const groups = await s<{ id: string; name: string; changeover: string }[]>`select id::text, name, changeover from home_groups where account_id = ${accountId} order by name`;
+  const today = ukToday();
+  const t = await channelDb(accountId);
+  await t.unsafe(MONEY_SCHEMA);
+  const grouped = props.filter((p) => p.home_group && groups.some((g) => g.id === p.home_group));
+  const rows = grouped.length ? await t<Row[]>`
+    select b.id::text, b.property_id::text, b.channel, b.source, to_char(b.check_in, 'YYYY-MM-DD') as check_in, to_char(b.check_out, 'YYYY-MM-DD') as check_out, b.kind,
+      b.guest_name, b.guests, b.total, m.total as m_total, m.guest_name as m_guest, b.note, b.created_at::text as created_at
+    from bookings b left join booking_money m on m.booking_id = b.id
+    where b.property_id::text = any(${grouped.map((p) => p.id)}) and b.check_out > ${today}::date and b.check_in < (${today}::date + 548)
+    order by b.check_in` : [];
+
+  // A guide price for stays whose booking site doesn't say what they paid: the average nightly rate of the stays that do.
+  const known = rows.filter((r) => r.kind === "booking" && (r.m_total ?? r.total) !== null);
+  const knownNights = known.reduce((a, r) => a + nightsOf(r.check_in, r.check_out), 0);
+  const accountRate = knownNights ? known.reduce((a, r) => a + Number(r.m_total ?? r.total), 0) / knownNights : 0;
+
+  const out: Plan[] = groups.map((g) => {
+    const listings = props.filter((p) => p.home_group === g.id);
+    const ids = new Set(listings.map((l) => l.id));
+    const name = new Map(listings.map((l) => [l.id, l.name]));
+    const mine = rows.filter((r) => ids.has(r.property_id));
+    const changeover = Number(g.changeover) || 0;
+    // Dates the host blocked in TrustiHost (owner stay, repairs) can't be sold at all.
+    const blocks: PlanBlock[] = mine.filter((r) => r.kind === "blocked" && r.source === "manual")
+      .map((r) => ({ id: r.id, listing_id: r.property_id, check_in: r.check_in, check_out: r.check_out, note: r.note ?? "Blocked" }));
+    const bookings = mine.filter((r) => r.kind === "booking");
+    const gKnown = bookings.filter((r) => (r.m_total ?? r.total) !== null);
+    const gNights = gKnown.reduce((a, r) => a + nightsOf(r.check_in, r.check_out), 0);
+    const rate = gNights ? gKnown.reduce((a, r) => a + Number(r.m_total ?? r.total), 0) / gNights : accountRate;
+    const madeAt = new Map(bookings.map((r) => [r.id, r.created_at]));
+    const stays: PlanStay[] = bookings.map((r) => {
+      const nights = nightsOf(r.check_in, r.check_out);
+      const raw = r.m_total ?? r.total;
+      const amount = raw === null ? null : Number(raw);
+      const est = amount === null ? (rate ? Math.round(rate * nights) : null) : amount;
+      const guest = r.m_guest || (r.guest_name && !NOT_A_GUEST.test(r.guest_name) ? r.guest_name : "") || "Guest";
+      return {
+        id: r.id, listing_id: r.property_id, listing: name.get(r.property_id) ?? "", channel: r.channel, guest, guests: r.guests,
+        check_in: r.check_in, check_out: r.check_out, nights, amount, estimated: amount === null, guide: amount === null ? est : null,
+        // With no price at all, prefer more nights.
+        value: est === null ? nights : est - changeover,
+        decision: "keep", why: "", editable: r.source !== "manual" || amount === null,
+      };
+    });
+    // Guests already staying, and stays that clash with blocked dates, are settled before choosing.
+    const started = stays.filter((x) => x.check_in <= today);
+    for (const x of stays) {
+      if (x.check_in <= today) { x.decision = "fixed"; x.why = "Guest already staying"; continue; }
+      const blk = blocks.find((b) => overlaps(b, x));
+      if (blk) { x.decision = "pass"; x.why = `Clashes with blocked dates (${blk.note})`; continue; }
+      const st = started.find((y) => overlaps(y, x));
+      if (st) { x.decision = "pass"; x.why = `Clashes with ${st.guest}, who is already staying`; }
+    }
+    const open = stays.filter((x) => x.decision === "keep");
+    const keep = bestSet(open);
+    for (const x of open) {
+      if (keep.has(x.id)) continue;
+      x.decision = "pass";
+      const winners = open.filter((y) => keep.has(y.id) && overlaps(x, y));
+      x.why = winners.length ? `Overlaps ${winners.map((w) => `${w.guest} (${w.nights} night${w.nights === 1 ? "" : "s"})`).join(" and ")}, which earn${winners.length === 1 ? "s" : ""} more` : "Earns less than the stays around it";
+    }
+    for (const x of open) if (keep.has(x.id) && open.some((y) => y !== x && overlaps(x, y))) x.why = "Earns the most for these dates";
+    // For comparison: keeping whichever booking came in first.
+    let firstCome = 0; const taken: PlanStay[] = [];
+    for (const x of [...open].sort((a, b) => (madeAt.get(a.id) ?? "").localeCompare(madeAt.get(b.id) ?? "") || a.check_in.localeCompare(b.check_in))) if (!taken.some((y) => overlaps(x, y))) { taken.push(x); firstCome += x.value; }
+    const kept = stays.filter((x) => x.decision !== "pass"), passed = stays.filter((x) => x.decision === "pass");
+    const worth = (x: PlanStay) => x.amount ?? x.guide ?? 0;
+    return {
+      id: g.id, name: g.name, changeover, city: listings.find((l) => l.city)?.city ?? "", listings: listings.map((l) => ({ id: l.id, name: l.name })),
+      stays: stays.sort((a, b) => a.check_in.localeCompare(b.check_in)), blocks,
+      keep: { count: kept.length, total: Math.round(kept.reduce((a, x) => a + worth(x), 0)), nights: kept.reduce((a, x) => a + x.nights, 0) },
+      pass: { count: passed.length, total: Math.round(passed.reduce((a, x) => a + worth(x), 0)) },
+      gain: Math.max(0, Math.round(open.filter((x) => keep.has(x.id)).reduce((a, x) => a + x.value, 0) - firstCome)), clashes: open.filter((x) => open.some((y) => y !== x && overlaps(x, y))).length,
+    };
+  });
+  // Listings not in a home yet, with a hint when they already have overlapping bookings (likely the same home).
+  const loose = props.filter((p) => !grouped.includes(p));
+  return { plans: out, loose: loose.map((p) => ({ id: p.id, name: p.name, city: p.city, active: p.active })) };
+}
+
+async function ownedListings(accountId: string, raw: unknown) {
+  const ids = (Array.isArray(raw) ? raw : []).map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  const mine = new Set((await accountProperties(accountId)).map((p) => p.id));
+  const ok = [...new Set(ids)].filter((x) => mine.has(x));
+  if (ok.length < 1) bad("Choose at least one listing.");
+  return ok;
+}
+function changeoverOf(v: unknown) {
+  if (v === undefined || v === null || String(v).trim() === "") return 0;
+  const n = Number(String(v).replace(/[£$€,\s]/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n > 10000) bad("Enter the cost of each changeover as a number, like 60.");
+  return Math.round(n * 100) / 100;
+}
+
+export async function createGroup(accountId: string, b: Record<string, unknown>) {
+  const s = await gdb();
+  const name = str(b.name, 80, "Home name");
+  const ids = await ownedListings(accountId, b.listingIds);
+  const [g] = await s<{ id: string }[]>`insert into home_groups (account_id, name, changeover) values (${accountId}, ${name}, ${changeoverOf(b.changeover)}) returning id::text`;
+  await s`update properties set home_group = ${g.id} where account_id = ${accountId} and id::text = any(${ids})`;
+  return g.id;
+}
+
+export async function updateGroup(accountId: string, id: string, b: Record<string, unknown>) {
+  const s = await gdb();
+  const [g] = await s`select 1 from home_groups where id::text = ${id} and account_id = ${accountId}`;
+  if (!g) bad("Home not found.", 404);
+  if (b.name !== undefined) await s`update home_groups set name = ${str(b.name, 80, "Home name")} where id::text = ${id}`;
+  if (b.changeover !== undefined) await s`update home_groups set changeover = ${changeoverOf(b.changeover)} where id::text = ${id}`;
+  if (b.listingIds !== undefined) {
+    const ids = await ownedListings(accountId, b.listingIds);
+    await s`update properties set home_group = null where account_id = ${accountId} and home_group::text = ${id} and not (id::text = any(${ids}))`;
+    await s`update properties set home_group = ${id} where account_id = ${accountId} and id::text = any(${ids})`;
+  }
+}
+
+export async function deleteGroup(accountId: string, id: string) {
+  const s = await gdb();
+  const [g] = await s`delete from home_groups where id::text = ${id} and account_id = ${accountId} returning id`;
+  if (!g) bad("Home not found.", 404);
+  await s`update properties set home_group = null where account_id = ${accountId} and home_group::text = ${id}`;
+}

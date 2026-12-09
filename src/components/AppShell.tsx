@@ -109,7 +109,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
     p("cleaning", { badge: "crew" }),
-    p("connect", { badge: "connect" }),
+    p("connect", { badge: "connect", match: starts("/connect", "/best-bookings") }),
     p("onboarding"),
     // Bills hold amounts and supplier logins, so only admins see them.
     ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
@@ -219,14 +219,15 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
       ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
     ] }],
   };
-  if (path === "/connect" && me.is_admin) {
-    const tab = (t: string): Item["match"] => (_p, q) => (q.get("tab") ?? "find") === t;
+  if ((path === "/connect" || path === "/best-bookings") && me.is_admin) {
+    const tab = (t: string): Item["match"] => (p, q) => p === "/connect" && (q.get("tab") ?? "find") === t;
     return {
       title: "Host Connect",
       groups: [
         { title: "Bookings", items: [
           { href: "/connect?tab=find", label: "Find bookings", icon: "find", match: tab("find") },
-          { href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap", match: tab("pass"), badge: "connect" },
+          { href: "/best-bookings", label: "Best bookings", icon: "grow", match: (p) => p === "/best-bookings" },
+          { href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap", match: (p, q) => p === "/connect" && (q.get("tab") ?? "find") === "pass", badge: "connect" },
           { href: "/connect?tab=offers", label: "My offers", icon: "send", match: tab("offers") },
         ] },
         { title: "You", items: [{ href: "/connect?tab=profile", label: "Profile", icon: "user", match: tab("profile") }] },

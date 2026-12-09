@@ -6,7 +6,7 @@ import { api, ago } from "@/components/client";
 import { Icon, Sheet } from "@/app/onboarding/kit";
 import { RULES, LISTING_TEXT, OFFER_TEXT, money, nights, type ListingStatus, type OfferStatus } from "@/lib/connect-shared";
 import MyProfile from "./profile";
-import { HostProfileSheet, Dates, Host, Guests, NewListing, OfferForm, Thread, Review, Report, ReasonTag, type HostCard, type PubListing, type Home } from "./parts";
+import { HostProfileSheet, Dates, Host, Guests, NewListing, OfferForm, Thread, Review, Report, ReasonTag, type HostCard, type PubListing, type Home, type ListingPrefill } from "./parts";
 
 type Tab = "find" | "pass" | "offers" | "profile";
 type Profile = { display_name: string; bio: string; cities: string[]; tagline: string; host_type: string } | null;
@@ -192,7 +192,13 @@ type MyOffer = { id: string; listing_id: string; headline: string; location: str
 type MyListing = PubListing & { offers: MyOffer[]; guestLink: string | null; guest: { name: string } | null; guest_first: string; accepted_offer: string | null; guest_invited_at: string | null };
 
 function Pass({ cities }: { cities: string[] }) {
-  const [d, setD] = useState<MyListing[] | null>(null), [err, setErr] = useState(""), [creating, setCreating] = useState(false), [open, setOpen] = useState<string | null>(null), [msg, setMsg] = useState("");
+  // Opened from Best bookings with a stay to pass on: start the form with its details filled in.
+  const sp = useSearchParams();
+  const [prefill] = useState<ListingPrefill | undefined>(() => sp?.get("new") === "1" ? {
+    checkIn: sp.get("checkIn") ?? undefined, checkOut: sp.get("checkOut") ?? undefined, city: sp.get("city") ?? undefined,
+    adults: Number(sp.get("adults")) > 0 ? Math.min(30, Number(sp.get("adults"))) : undefined, budget: sp.get("budget") ?? undefined, notes: sp.get("notes") ?? undefined, reason: "duplicate",
+  } : undefined);
+  const [d, setD] = useState<MyListing[] | null>(null), [err, setErr] = useState(""), [creating, setCreating] = useState(!!prefill), [open, setOpen] = useState<string | null>(null), [msg, setMsg] = useState("");
   const load = useCallback(() => api<{ listings: MyListing[] }>("/api/connect/listings").then((r) => { setD(r.listings); setErr(""); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const current = d?.find((l) => l.id === open);
@@ -228,7 +234,7 @@ function Pass({ cities }: { cities: string[] }) {
           })}
         </div>
       )}
-      {creating && <NewListing cities={cities} onClose={() => setCreating(false)} onDone={(ref) => { setCreating(false); setMsg(`${ref} is live. Hosts in the area have been told.`); load(); }} />}
+      {creating && <NewListing cities={cities} initial={prefill} onClose={() => setCreating(false)} onDone={(ref) => { setCreating(false); setMsg(`${ref} is live. Hosts in the area have been told.`); load(); }} />}
       {current && <MyListingSheet l={current} onClose={() => setOpen(null)} onChange={load} />}
     </>
   );
