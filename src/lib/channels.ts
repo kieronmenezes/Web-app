@@ -204,7 +204,7 @@ export async function syncAccountFeeds(accountId: string, olderThanMinutes = 25,
 
 /** The same stay seen twice (e.g. from Airbnb's calendar link and from Repull) is shown once, keeping the fuller record. */
 export function dedupe<T extends { property_id: string; channel: string; check_in: string; check_out: string; source: string }>(rows: T[]): T[] {
-  const rank = (r: T) => (r.source === "hostaway" || r.source === "repull" ? 0 : r.source === "manual" ? 1 : 2);
+  const rank = (r: T) => (r.source === "hostaway" || r.source === "repull" || r.source === "hospitable" ? 0 : r.source === "manual" ? 1 : 2);
   const seen = new Map<string, T>();
   for (const r of [...rows].sort((a, b) => rank(a) - rank(b))) {
     const k = `${r.property_id}|${r.channel}|${r.check_in}|${r.check_out}`;

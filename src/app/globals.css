@@ -3436,3 +3436,12 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
   .bb-row { grid-template-columns: auto 1fr; grid-template-areas: "badge go" "who who" "when amt" "why why"; gap: 8px }
   .bb-badge { grid-area: badge } .bb-who { grid-area: who } .bb-when { grid-area: when } .bb-amt { grid-area: amt } .bb-why { grid-area: why } .bb-go { grid-area: go }
 }
+
+/* Hospitable connection (Integrations) */
+.hz { display: flex; flex-direction: column; gap: 12px }
+.hz-stat { display: flex; gap: 12px; align-items: flex-start } .hz-stat p { margin: 2px 0 0 }
+.hz-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--muted) }
+.hz-steps b { color: var(--ink) }
+.ig-logo.hz-logo { background: linear-gradient(135deg, #e5484d, #b31e3a); color: #fff }
+.hz-tag { display: inline-block; vertical-align: 3px; margin-left: 6px; font: 800 .66rem var(--ios-font, system-ui); letter-spacing: .08em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px; background: #06281a; color: #4ff0b0; box-shadow: 0 0 0 2px rgb(79 240 176 / .2) }

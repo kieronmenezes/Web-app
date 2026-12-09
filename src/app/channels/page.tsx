@@ -238,7 +238,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
       <dl className="facts">
         <dt>Listing</dt><dd>{prop?.name}</dd>
-        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "repull" ? "" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
+        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "repull" ? "" : b.source === "hospitable" ? " (from Hospitable)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
         <dt>Check-in</dt><dd>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</dd>
         <dt>Check-out</dt><dd>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {nights} night{nights === 1 ? "" : "s"}</dd>
         {b.guests ? <><dt>Guests</dt><dd>{b.guests}</dd></> : null}
