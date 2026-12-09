@@ -843,9 +843,9 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .ib-filters button.hot .n { background: #ff3b30; color: #fff }
 .ib-rows { overflow-y: auto; flex: 1; min-height: 0; padding: 4px 8px 8px }
 .ib-row { display: flex; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 10px; border-radius: 14px; cursor: pointer; font: inherit; color: inherit; position: relative; transition: background .15s }
-.ib-row + .ib-row::before { content: ""; position: absolute; top: 0; left: 62px; right: 10px; border-top: 1px solid var(--ios-sep) }
+.ib-rowwrap + .ib-rowwrap .ib-row::before { content: ""; position: absolute; top: 0; left: 62px; right: 10px; border-top: 1px solid var(--ios-sep) }
 .ib-row:hover { background: rgb(118 118 128 / .07) }
-.ib-row[aria-current="true"] { background: #0b2a17; color: #fff } .ib-row[aria-current="true"]::before, .ib-row[aria-current="true"] + .ib-row::before { display: none }
+.ib-row[aria-current="true"] { background: #0b2a17; color: #fff } .ib-row[aria-current="true"]::before, .ib-rowwrap:has(.ib-row[aria-current="true"]) + .ib-rowwrap .ib-row::before { display: none }
 .ib-row[aria-current="true"] .ib-l2, .ib-row[aria-current="true"] .ib-l3, .ib-row[aria-current="true"] time, .ib-row[aria-current="true"] .ios-pill.plain { color: rgb(255 255 255 / .72) }
 .ib-av { position: relative; flex: 0 0 auto }
 .ib-sev { position: absolute; right: -3px; top: -3px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fbfcf9 }
@@ -3266,3 +3266,94 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .au-switch:hover { border-color: rgb(79 240 176 / .45); background: rgb(79 240 176 / .06); box-shadow: 0 0 24px -10px rgb(79 240 176 / .7) }
 .au-switch:hover i { transform: translateX(3px) }
 .au a.au-switch { color: var(--au-ink) }
+
+/* =====================================================================
+   Maintenance inbox: lanes, quick "Fixed", progress tracker, fix sheet
+   ===================================================================== */
+.ib-rowwrap { position: relative }
+.ib-rowwrap.can-fix .ib-row { padding-right: 84px }
+.ib-qfix { position: absolute; right: 10px; bottom: 12px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgb(15 154 100 / .35);
+  background: rgb(255 255 255 / .85); color: #0b7a4e; border-radius: 999px; padding: 5px 10px 5px 8px; font: 700 .78rem var(--ios-font); cursor: pointer;
+  box-shadow: 0 0 0 0 rgb(79 240 176 / 0); transition: background .18s, color .18s, box-shadow .18s, transform .12s }
+.ib-qfix:hover, .ib-qfix:focus-visible { background: linear-gradient(135deg, #12b072, #0b7a4e); color: #fff; border-color: transparent; box-shadow: 0 6px 18px -6px rgb(15 154 100 / .7), 0 0 0 3px rgb(79 240 176 / .2) }
+.ib-qfix:active { transform: scale(.95) }
+.ib-rowwrap:has(.ib-row[aria-current="true"]) .ib-qfix { background: rgb(79 240 176 / .14); color: #4ff0b0; border-color: rgb(79 240 176 / .45) }
+
+.mx-lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.mx-lane { display: flex; flex-direction: column; align-items: flex-start; gap: 0; border: 1px solid var(--ios-sep); background: rgb(255 255 255 / .7); border-radius: 14px;
+  padding: 9px 11px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); position: relative; overflow: hidden; transition: border-color .18s, box-shadow .18s, transform .12s }
+.mx-lane::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--lane, #0f9a64); opacity: .75 }
+.mx-lane.waiting { --lane: #f08a24 } .mx-lane.active { --lane: #0f9a64 } .mx-lane.reply { --lane: #3a7bff }
+.mx-lane b { font: 800 1.45rem/1.1 Sora, var(--ios-font); font-variant-numeric: tabular-nums }
+.mx-lane span { font-size: .74rem; font-weight: 600; color: var(--muted) }
+.mx-lane:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -12px rgb(6 40 26 / .35) }
+.mx-lane[aria-pressed="true"] { background: linear-gradient(160deg, #0a2618, #06281a); color: #fff; border-color: rgb(79 240 176 / .4); box-shadow: 0 0 0 3px rgb(79 240 176 / .14), 0 10px 24px -12px rgb(6 40 26 / .6) }
+.mx-lane[aria-pressed="true"] span { color: rgb(255 255 255 / .7) } .mx-lane[aria-pressed="true"] b { color: #4ff0b0 }
+
+.mx-dock { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--ios-sep);
+  background: linear-gradient(180deg, rgb(255 255 255 / .9), rgb(244 250 246 / .85)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px) }
+.mx-track { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; flex: 1 1 100%; min-width: 0 }
+.mx-track li { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; font-size: .76rem; font-weight: 600; color: var(--muted); position: relative }
+.mx-track li + li { flex: 1 1 auto } .mx-track li + li::before { content: ""; flex: 1 1 24px; min-width: 8px; height: 2px; border-radius: 2px; background: var(--ios-sep); margin-right: 2px }
+.mx-track li.done + li::before, .mx-track li.done + li.now::before { background: linear-gradient(90deg, #0f9a64, #4ff0b0) }
+.mx-track i { font-style: normal; flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; font-weight: 800;
+  background: var(--ios-fill); color: var(--muted) }
+.mx-track li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mx-track li.done i { background: #0f9a64; color: #fff }
+.mx-track li.now { color: var(--ink) }
+.mx-track li.now i { background: #06281a; color: #4ff0b0; box-shadow: 0 0 0 3px rgb(79 240 176 / .25), 0 0 14px rgb(79 240 176 / .55); animation: mx-pulse 2.2s ease-in-out infinite }
+@keyframes mx-pulse { 50% { box-shadow: 0 0 0 5px rgb(79 240 176 / .12), 0 0 20px rgb(79 240 176 / .7) } }
+.mx-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto }
+.mx-step { border: 1px solid rgb(6 40 26 / .14); background: #fff; color: var(--ink); border-radius: 999px; padding: 10px 16px; font: 700 .9rem var(--ios-font); cursor: pointer; transition: border-color .18s, box-shadow .18s }
+.mx-step:hover { border-color: rgb(15 154 100 / .5); box-shadow: 0 0 0 3px rgb(79 240 176 / .16) }
+.mx-step:disabled, .mx-fix:disabled { opacity: .5; cursor: default }
+.mx-fix { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px; padding: 10px 20px; cursor: pointer;
+  font: 800 .95rem var(--ios-font); color: #fff; background: linear-gradient(135deg, #18c47f, #0b7a4e 70%); position: relative; overflow: hidden;
+  box-shadow: 0 10px 24px -10px rgb(15 154 100 / .8), inset 0 1px 0 rgb(255 255 255 / .25); transition: transform .12s, box-shadow .18s }
+.mx-fix::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .35) 50%, transparent 70%); transform: translateX(-100%); transition: transform .6s }
+.mx-fix:not(:disabled):hover::after { transform: translateX(100%) }
+.mx-fix:not(:disabled):hover { box-shadow: 0 14px 30px -10px rgb(15 154 100 / .9), 0 0 0 4px rgb(79 240 176 / .2) }
+.mx-fix:not(:disabled):active { transform: scale(.97) }
+.mx-fix.big { width: 100%; padding: 15px 20px; font-size: 1.05rem; border-radius: 16px }
+
+.mx-sheet { margin: 14px 18px 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 22px; animation: ng-in .35s cubic-bezier(.2,.8,.2,1);
+  background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, rgb(79 240 176 / .9), rgb(15 154 100 / .25) 50%, rgb(79 240 176 / .6)) border-box; border: 1.5px solid transparent;
+  box-shadow: 0 20px 50px -24px rgb(6 40 26 / .45), 0 0 0 6px rgb(79 240 176 / .08) }
+.mx-sheet, .mx-win { scroll-margin-top: 90px }
+.mx-sheet-head { display: flex; gap: 12px; align-items: flex-start } .mx-sheet-head .grow { display: flex; flex-direction: column; gap: 2px } .mx-sheet h3 { margin: 0; font: 700 1.1rem Sora, var(--ios-font) }
+.mx-x { border: 0; background: var(--ios-fill); width: 32px; height: 32px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; color: var(--ink); flex: 0 0 auto }
+.mx-picks { display: flex; flex-wrap: wrap; gap: 6px }
+.mx-picks button { border: 1px solid var(--ios-sep); background: rgb(11 31 21 / .03); border-radius: 12px; padding: 9px 13px; font: 600 .86rem var(--ios-font); cursor: pointer; color: var(--ink); transition: border-color .15s, box-shadow .15s }
+.mx-picks button:hover { border-color: rgb(15 154 100 / .45) }
+.mx-picks button[aria-pressed="true"] { background: #06281a; color: #4ff0b0; border-color: rgb(79 240 176 / .5); box-shadow: 0 0 0 3px rgb(79 240 176 / .15) }
+.mx-sheet .field { margin: 0 } .mx-sheet textarea { min-height: 0 }
+.mx-photos { display: flex; gap: 8px; flex-wrap: wrap }
+.mx-photos .ph { position: relative; width: 76px; height: 76px } .mx-photos .ph img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px }
+.mx-photos .ph .x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #0b1f15; color: #fff; cursor: pointer }
+.mx-cam { flex: 1 1 200px; min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px dashed rgb(15 154 100 / .45); border-radius: 14px;
+  color: #0b7a4e; font-weight: 700; cursor: pointer; background: rgb(79 240 176 / .06); transition: background .15s }
+.mx-cam:hover { background: rgb(79 240 176 / .14) }
+.mx-more { align-self: flex-start; border: 0; background: none; color: var(--accent); font: 600 .86rem var(--ios-font); cursor: pointer; padding: 2px 0 }
+
+.mx-win { margin: 14px 18px 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 18px; border-radius: 22px; color: #fff;
+  background: radial-gradient(120% 90% at 50% 0%, rgb(79 240 176 / .3), transparent 60%), linear-gradient(160deg, #0a2618, #04130b); animation: ng-in .4s cubic-bezier(.2,.8,.2,1);
+  box-shadow: 0 0 0 1px rgb(79 240 176 / .25), 0 24px 50px -24px rgb(6 40 26 / .7) }
+.mx-win b { font: 700 1.35rem Sora, var(--ios-font) } .mx-win > span:not(.mx-win-ic) { color: rgb(255 255 255 / .72); font-size: .92rem }
+.mx-win .row { margin-top: 10px; justify-content: center; flex-wrap: wrap; gap: 8px }
+.mx-win .mx-step { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mx-win .ios-btn.ghost { background: rgb(255 255 255 / .1); color: #fff }
+.mx-win-ic { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: #06281a; background: linear-gradient(135deg, #7dffc9, #18c47f);
+  box-shadow: 0 0 0 6px rgb(79 240 176 / .15), 0 0 30px rgb(79 240 176 / .6); animation: mx-pop .5s cubic-bezier(.2,1.6,.4,1) }
+.mx-win-ic.small { width: 34px; height: 34px; flex: 0 0 auto; box-shadow: 0 0 0 4px rgb(79 240 176 / .14); animation: none }
+@keyframes mx-pop { from { transform: scale(.3); opacity: 0 } }
+
+@media (max-width: 899px) {
+  .mx-dock { padding: 10px 14px; gap: 10px }
+  .mx-track { flex-basis: 100% }
+  .mx-track li span { font-size: .7rem }
+  .mx-acts { width: 100%; margin: 0 } .mx-acts > * { flex: 1 }
+  .mx-fix { padding: 13px 18px }
+  .mx-sheet, .mx-win { margin: 12px 12px 0 }
+}
+@container (max-width: 400px) { .mx-track li:not(.now) span { display: none } }
+@media (prefers-reduced-motion: reduce) { .mx-track li.now i, .mx-win-ic, .mx-sheet, .mx-win { animation: none } .mx-fix::after { display: none } }

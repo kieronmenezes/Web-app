@@ -63,6 +63,7 @@ function Queue({ me }: { me: Me }) {
   const router = useRouter();
   const params = useSearchParams();
   const selected = params.get("issue");
+  const startFix = params.get("fix") === "1";
   const [view, setView] = useState<"open" | "closed">("open");
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -99,11 +100,11 @@ function Queue({ me }: { me: Me }) {
     return list;
   }, [open, view, filter, q, me]);
 
-  const select = useCallback((id: string | null) => {
+  const select = useCallback((id: string | null, fix = false) => {
     // A job at another host this person works for: move to their login there first (the page reloads on that host).
     const row = id ? rows?.find((r) => r.id === id) : null;
-    if (id && row?.as && row.as !== me.id) { window.location.href = `/staff?issue=${id}&as=${row.as}`; return; }
-    router.replace(id ? `/staff?issue=${id}` : "/staff", { scroll: false });
+    if (id && row?.as && row.as !== me.id) { window.location.href = `/staff?issue=${id}&as=${row.as}${fix ? "&fix=1" : ""}`; return; }
+    router.replace(id ? `/staff?issue=${id}${fix ? "&fix=1" : ""}` : "/staff", { scroll: false });
     if (id && window.innerWidth < 900) window.scrollTo(0, 0);
   }, [router, rows, me.id]);
 
@@ -135,8 +136,13 @@ function Queue({ me }: { me: Me }) {
               <button aria-pressed={view === "closed"} onClick={() => setView("closed")}>Closed</button>
             </div>
           </div>
+          {view === "open" && <div className="mx-lanes" role="group" aria-label="Jump to">
+            {([["waiting", "Waiting", counts.waiting], ["active", "In progress", counts.active], ["reply", "Needs reply", counts.reply]] as [Filter, string, number][]).map(([k, l, n]) => (
+              <button key={k} className={`mx-lane ${k}`} aria-pressed={filter === k} onClick={() => setFilter(filter === k ? "all" : k)}><b>{n}</b><span>{l}</span></button>
+            ))}
+          </div>}
           {view === "open" && <div className="ib-stats">
-            <span><b>{counts.waiting}</b> waiting</span><span><b>{counts.active}</b> in progress</span>
+            <span><b>{stats?.fixed ?? "–"}</b> fixed <small>30d</small></span>
             <span><b>{stats?.fixed_by_ai ?? "–"}</b> fixed by AI <small>30d</small></span><span><b>{stats?.avg_rating ?? "–"}</b>★ rating</span>
           </div>}
           <div className="ios-search">
@@ -157,13 +163,14 @@ function Queue({ me }: { me: Me }) {
             <span className="muted small">{q ? "Try another word." : view === "open" ? "New reports appear here as soon as guests send them." : "Fixed jobs appear here."}</span></div>
         ) : (
           <div className="ib-rows" role="list">
-            {shown.map((r) => <Item key={r.id} r={r} me={me} current={r.id === selected} onClick={() => select(r.id)} />)}
+            {shown.map((r) => <Item key={r.id} r={r} me={me} current={r.id === selected} onClick={() => select(r.id)} onFix={() => select(r.id, true)} />)}
           </div>
         )}
-        <p className="muted small ib-keys">Tip: press <kbd>J</kbd> / <kbd>K</kbd> to move between jobs.</p>
+        <p className="muted small ib-keys">Tip: tap <b>✓ Fixed</b> on a job to close it, or press <kbd>J</kbd> / <kbd>K</kbd> to move between jobs.</p>
       </aside>
       <section className="ib-detail">
-        {selected ? <JobDetail key={selected} id={selected} me={me} onChange={load} onClose={() => select(null)} />
+        {selected ? <JobDetail key={selected} id={selected} me={me} startFix={startFix} onChange={load} onClose={() => select(null)}
+          next={view === "open" ? shown.find((r) => r.id !== selected && r.status !== "fixed" && r.status !== "resolved") ?? null : null} onNext={(id) => select(id)} />
           : <div className="ib-none"><span className="ios-icon" style={{ background: "#0b2a17", width: 64, height: 64 }}><Glyph d="M4 5h16v11H8l-4 4z" size={32} /></span>
               <b>Choose a job</b><span className="muted">See the photos, what the guest tried, and reply. Replies are translated for the guest.</span></div>}
       </section>
@@ -171,11 +178,13 @@ function Queue({ me }: { me: Me }) {
   );
 }
 
-function Item({ r, me, current, onClick }: { r: Row; me: Me; current: boolean; onClick: () => void }) {
+function Item({ r, me, current, onClick, onFix }: { r: Row; me: Me; current: boolean; onClick: () => void; onFix: () => void }) {
+  const open = r.status !== "fixed" && r.status !== "resolved";
   const when = r.status === "escalated" && r.escalated_at ? waited(r.escalated_at) : ago(r.last_at ?? r.closed_at ?? r.updated_at);
   const preview = r.last_text ? `${r.last_role === "guest" ? "" : r.last_role === "ai" ? "Assistant: " : r.last_role === "staff" ? "Team: " : ""}${r.last_text}` : r.guest_name;
   return (
-    <button role="listitem" className={`ib-row${r.needs_reply ? " unread" : ""}`} aria-current={current} onClick={onClick}>
+    <div role="listitem" className={`ib-rowwrap${open ? " can-fix" : ""}`}>
+    <button className={`ib-row${r.needs_reply ? " unread" : ""}`} aria-current={current} onClick={onClick}>
       <span className="ib-av"><CatIcon category={r.category} />{r.severity !== "routine" && r.status !== "fixed" && r.status !== "resolved" && <span className={`ib-sev ${r.severity}`} title={r.severity} />}</span>
       <span className="ib-main">
         <span className="ib-l1"><b>{r.title}</b><time>{when}</time></span>
@@ -192,17 +201,20 @@ function Item({ r, me, current, onClick }: { r: Row; me: Me; current: boolean; o
       </span>
       {r.needs_reply && <span className="ib-dot" aria-label="Needs a reply" />}
     </button>
+    {open && <button className="ib-qfix" onClick={onFix} aria-label={`Mark “${r.title}” as fixed`} title="Mark as fixed"><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={16} /><span>Fixed</span></button>}
+    </div>
   );
 }
 
-function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange: () => void; onClose: () => void }) {
+function JobDetail({ id, me, startFix, onChange, onClose, next: nextJob, onNext }: { id: string; me: Me; startFix?: boolean; onChange: () => void; onClose: () => void; next: Row | null; onNext: (id: string) => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [team, setTeam] = useState<Tech[]>([]);
   const [err, setErr] = useState("");
   const [actionErr, setActionErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
-  const [fixing, setFixing] = useState(false);
+  const [fixing, setFixing] = useState(!!startFix);
+  const [justFixed, setJustFixed] = useState(false);
   const [info, setInfo] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -248,11 +260,13 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
   const stage = closed ? "closing" : d.status === "assigned" || d.status === "on_the_way" ? "active" : "waiting";
   const replies = QUICK_REPLIES.filter((r) => r.when === "any" || r.when === stage || (stage === "active" && r.when === "closing"));
 
-  // The one obvious next step for this job.
+  // The one obvious next step before fixing (Mark as fixed is always on screen next to it).
   const next = closed ? null
     : !d.assignedTechId || d.status === "escalated" || d.status === "troubleshooting" ? { label: mineJob ? "Start job" : "Take this job", run: () => act("assign", { techId: me.id }) }
     : d.status === "assigned" ? { label: "I'm on the way", run: () => act("status", { status: "on_the_way" }) }
-    : { label: "Mark fixed", run: async () => { setFixing(true); return true; } };
+    : null;
+  const step = closed ? 3 : d.status === "on_the_way" ? 2 : d.status === "assigned" ? 1 : 0;
+  const STEPS = ["Reported", "Taken", "On the way", "Fixed"];
 
   const facts = (
     <div className="ib-info">
@@ -284,7 +298,6 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
             {team.map((t) => <option key={t.id} value={t.id}>{t.id === me.id ? "Me" : t.name} · {t.open_jobs} open</option>)}
           </select></label>}
         {(d.status === "assigned" || d.status === "on_the_way") && <button className="ios-cell link" disabled={busy} onClick={() => act("status", { status: "escalated" })}>Put back in the queue</button>}
-        {next?.label !== "Mark fixed" && <button className="ios-cell link good" disabled={busy} onClick={() => setFixing(true)}>Mark fixed…</button>}
       </div>}
       {(report.length > 0 || (d.videos ?? []).length > 0) && <div className="ios-group pad">
         <span className="k">From the guest</span>
@@ -306,14 +319,34 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
         <span className={`ios-pill st-${d.status}`}>{STATUS_LABEL[d.status]}</span>
         {d.severity !== "routine" && !closed && <span className={`ios-pill ${d.severity === "emergency" ? "red" : "amber"}`}>{d.severity === "emergency" ? "Emergency" : "Urgent"}</span>}
         <button className="ib-info-btn" aria-pressed={info} onClick={() => setInfo(!info)}>Details</button>
-        {next && <button className="ios-btn" disabled={busy} onClick={next.run}>{next.label}</button>}
       </header>
+      <div className="mx-dock">
+        <ol className="mx-track" aria-label="Job progress">
+          {STEPS.map((l, i) => <li key={l} className={i < step ? "done" : i === step ? "now" : ""} aria-current={i === step ? "step" : undefined}><i>{i < step || (closed && i === 3) ? "✓" : i + 1}</i><span>{l}</span></li>)}
+        </ol>
+        {!closed && <div className="mx-acts">
+          {next && <button className="mx-step" disabled={busy} onClick={next.run}>{next.label} →</button>}
+          {!fixing && <button className="mx-fix" disabled={busy} onClick={() => setFixing(true)}><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={20} /> Mark as fixed</button>}
+        </div>}
+      </div>
       {actionErr && <p className="callout">{actionErr}</p>}
 
       <div className={`ib-body${info ? " show-info" : ""}`}>
         <div className="ib-convo">
-          {fixing && !closed && <FixForm busy={busy} onCancel={() => setFixing(false)} onSubmit={async (form) => { if (await act("fix", undefined, form)) setFixing(false); }} />}
-          {closed && (
+          {fixing && !closed && <FixForm busy={busy} category={d.category} onCancel={() => setFixing(false)} onSubmit={async (form) => { if (await act("fix", undefined, form)) { setFixing(false); setJustFixed(true); } }} />}
+          {closed && justFixed && (
+            <section className="mx-win" role="status" ref={(el) => { el?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}>
+              <span className="mx-win-ic"><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={30} /></span>
+              <b>Job fixed</b>
+              <span>{d.guestName.split(" ")[0]} has been told and asked to rate the fix.</span>
+              <div className="row">
+                {nextJob ? <button className="mx-step" onClick={() => onNext(nextJob.id)}>Next job: {nextJob.title} →</button>
+                  : <button className="mx-step" onClick={onClose}>Back to the inbox</button>}
+                <button className="ios-btn ghost" onClick={() => setJustFixed(false)}>See the job</button>
+              </div>
+            </section>
+          )}
+          {closed && !justFixed && (
             <section className="ios-card done">
               <b>{d.status === "resolved" ? "Fixed by the guest with AI help" : "Fixed"}{d.closedAt ? ` · ${ago(d.closedAt)}` : ""}</b>
               {d.fixNote && <p style={{ whiteSpace: "pre-wrap" }}>{d.fixNote}</p>}
@@ -340,7 +373,7 @@ function JobDetail({ id, me, onChange, onClose }: { id: string; me: Me; onChange
             {d.aiPending && <div className="bub ai"><div className="who">TrustiHost assistant</div><span className="typing"><i /><i /><i /></span></div>}
             <div ref={chatEnd} />
           </div>
-          {!closed && (
+          {!closed && !fixing && (
             <div className="ib-compose">
               <div className="ib-quick" role="group" aria-label="Quick replies">
                 {replies.map((r) => <button key={r.label} disabled={busy} title={r.text} onClick={() => { setText(r.text); box.current?.focus(); }}>{r.label}</button>)}
@@ -386,22 +419,35 @@ function SiteCard({ site, mine }: { site: Site; mine: boolean }) {
   );
 }
 
-function FixForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => void; onSubmit: (f: FormData) => void }) {
+const FIX_PICKS: [string, string][] = [
+  ["Repaired", "Repaired the fault and tested it works."],
+  ["Replaced a part", "Replaced the faulty part and tested it works."],
+  ["Reset / restarted", "Reset it and checked it's working normally."],
+  ["Unblocked / cleaned", "Cleared the blockage and checked it drains properly."],
+  ["Adjusted / tightened", "Adjusted and tightened it, now working properly."],
+  ["No fault found", "Checked it over and found no fault. Working normally."],
+];
+
+function FixForm({ busy, category, onCancel, onSubmit }: { busy: boolean; category: string; onCancel: () => void; onSubmit: (f: FormData) => void }) {
   const [note, setNote] = useState(""); const [parts, setParts] = useState(""); const [cost, setCost] = useState("");
+  const [more, setMore] = useState(false); const [pick, setPick] = useState("");
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]); const [err, setErr] = useState("");
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
   return (
-    <section className="ios-card">
-      <h3>Proof of fix</h3>
-      <div className="field"><label htmlFor="fx-note">What did you do?</label><textarea id="fx-note" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Replaced the shower cartridge, tested hot water for 5 minutes." /></div>
-      <div className="row">
-        <div className="field grow"><label htmlFor="fx-parts">Parts used</label><input id="fx-parts" type="text" maxLength={500} value={parts} onChange={(e) => setParts(e.target.value)} placeholder="Optional" /></div>
-        <div className="field" style={{ flex: "0 1 140px" }}><label htmlFor="fx-cost">Cost</label><input id="fx-cost" type="text" inputMode="decimal" maxLength={12} value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" /></div>
+    <section className="mx-sheet" ref={ref} aria-label="Mark as fixed">
+      <div className="mx-sheet-head">
+        <span className="mx-win-ic small"><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={18} /></span>
+        <div className="grow"><h3>Mark as fixed</h3><span className="muted small">Tap what you did, add a photo, done. The guest is told straight away.</span></div>
+        <button className="mx-x" onClick={onCancel} aria-label="Cancel">×</button>
       </div>
-      <div className="field"><span className="flabel">&quot;After&quot; photos</span>
-        <div className="photos">
-          {photos.map((p, i) => <div className="ph" key={p.url}><img src={p.url} alt={`After photo ${i + 1}`} /><button className="x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos(photos.filter((x) => x !== p))}>×</button></div>)}
-          {photos.length < 4 && <label className="addph" htmlFor="fx-photo">+ Add photo</label>}
-        </div>
+      <div className="mx-picks" role="group" aria-label="What did you do?">
+        {FIX_PICKS.map(([l, t]) => <button key={l} aria-pressed={pick === l} onClick={() => { setPick(l); setNote(t); }}>{l}</button>)}
+      </div>
+      <div className="field"><label htmlFor="fx-note">What did you do? *</label><textarea id="fx-note" rows={2} maxLength={2000} value={note} onChange={(e) => { setNote(e.target.value); setPick(""); }} placeholder={`e.g. Fixed the ${category.toLowerCase()} problem and tested it.`} /></div>
+      <div className="mx-photos">
+        {photos.map((p, i) => <div className="ph" key={p.url}><img src={p.url} alt={`After photo ${i + 1}`} /><button className="x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos(photos.filter((x) => x !== p))}>×</button></div>)}
+        {photos.length < 4 && <label className="mx-cam" htmlFor="fx-photo"><Glyph d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" size={22} /><span>{photos.length ? "Add another" : "Add an \u201cafter\u201d photo"}</span></label>}
         <input id="fx-photo" type="file" accept="image/*" capture="environment" multiple hidden onChange={async (e) => {
           const files = Array.from(e.target.files ?? []).slice(0, 4 - photos.length); e.target.value = "";
           const next = [...photos];
@@ -409,14 +455,15 @@ function FixForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => 
           setPhotos(next);
         }} />
       </div>
+      {more ? <div className="row">
+        <div className="field grow"><label htmlFor="fx-parts">Parts used</label><input id="fx-parts" type="text" maxLength={500} value={parts} onChange={(e) => setParts(e.target.value)} placeholder="Optional" /></div>
+        <div className="field" style={{ flex: "0 1 140px" }}><label htmlFor="fx-cost">Cost</label><input id="fx-cost" type="text" inputMode="decimal" maxLength={12} value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" /></div>
+      </div> : <button className="mx-more" onClick={() => setMore(true)}>+ Add parts or cost (optional)</button>}
       {err && <p className="callout">{err}</p>}
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn good" disabled={busy || !note.trim()} onClick={() => {
-          const f = new FormData(); f.set("note", note); f.set("parts", parts); f.set("cost", cost);
-          photos.forEach((p, i) => f.append("photos", p.blob, `after-${i + 1}.jpg`)); onSubmit(f);
-        }}>Mark fixed</button>
-      </div>
+      <button className="mx-fix big" disabled={busy || !note.trim()} onClick={() => {
+        const f = new FormData(); f.set("note", note); f.set("parts", parts); f.set("cost", cost);
+        photos.forEach((p, i) => f.append("photos", p.blob, `after-${i + 1}.jpg`)); onSubmit(f);
+      }}><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={20} /> {busy ? "Saving…" : note.trim() ? "Confirm fixed" : "Tap what you did first"}</button>
     </section>
   );
 }
