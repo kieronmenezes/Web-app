@@ -3108,3 +3108,152 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ap-link { color: #4ff0b0 }
 .ap-err { background: rgb(255 92 92 / .12); color: #ffc9c9; border: 1px solid rgb(255 110 110 / .35) }
 .ap-btn:disabled { opacity: 1; background: rgb(255 255 255 / .07); color: rgb(226 238 220 / .45); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1) }
+
+/* =====================================================================
+   Next-gen portal look (light). Applies to everything inside the signed-in app shell (.as).
+   Dark glass sidebar with a mint glow, a soft light canvas, frosted cards, Sora headings, emerald gradient buttons.
+   ===================================================================== */
+.as { --ng-mint: #4ff0b0; --ng-emerald: #0f9a64; --ng-deep: #06281a; --ng-ink: #0b1f15; --ng-glass: rgb(255 255 255 / .72); --ng-edge: rgb(15 60 38 / .08);
+  --ng-shadow: 0 1px 2px rgb(6 40 26 / .04), 0 12px 32px -16px rgb(6 40 26 / .22);
+  --bg: #f3f6f2; --surface: #ffffff; --accent: #0b7a4e; --accent-soft: #dcf5e9; --ink: var(--ng-ink); --line: #dde6dd;
+  --ios-shadow: var(--ng-shadow); --ios-blue: #0b7a4e; --ios-fill: rgb(11 31 21 / .055); --ios-sep: rgb(11 31 21 / .08);
+  --side-bg: #04130b; --side-bg2: #0a2618; --gold: var(--ng-mint);
+  position: relative; isolation: isolate }
+/* The canvas: soft aurora and a faint dot grid, fixed behind the pages */
+.as::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(900px 520px at 12% -6%, rgb(79 240 176 / .16), transparent 62%), radial-gradient(800px 600px at 100% 0%, rgb(169 191 132 / .22), transparent 60%),
+    radial-gradient(700px 500px at 60% 110%, rgb(43 214 160 / .10), transparent 60%), linear-gradient(180deg, #f6f9f5, #eef3ee) }
+.as::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(rgb(11 31 21 / .07) 1px, transparent 1px); background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 70%); mask-image: linear-gradient(180deg, #000, transparent 70%) }
+.as-main { background: transparent }
+
+/* Sidebar: deep glass with a glow at the top */
+.as-side { background: radial-gradient(260px 220px at 30% -40px, rgb(79 240 176 / .22), transparent 70%), radial-gradient(240px 260px at 110% 105%, rgb(169 191 132 / .16), transparent 70%),
+  linear-gradient(180deg, var(--side-bg2), var(--side-bg) 60%); box-shadow: 1px 0 0 rgb(79 240 176 / .14), 12px 0 40px -24px rgb(0 0 0 / .5) }
+.as-search { border-color: rgb(255 255 255 / .1); background: rgb(255 255 255 / .04); transition: border-color .2s, box-shadow .2s, background .2s }
+.as-search:hover { background: rgb(255 255 255 / .07); border-color: rgb(79 240 176 / .35); box-shadow: 0 0 20px -8px rgb(79 240 176 / .5) }
+.as-search kbd { color: var(--ng-mint) }
+.as-hl { background: linear-gradient(120deg, rgb(79 240 176 / .2), rgb(169 191 132 / .08)); box-shadow: inset 0 0 0 1px rgb(79 240 176 / .3), 0 8px 24px -14px rgb(79 240 176 / .6) }
+.as-hl:hover, .as-hl[aria-current="page"] { background: linear-gradient(120deg, rgb(79 240 176 / .3), rgb(169 191 132 / .14)) }
+.as-hl .as-ico { color: var(--ng-mint) }
+.as-link { transition: background .18s, color .18s, box-shadow .18s }
+.as-link:hover { background: rgb(255 255 255 / .06) }
+.as-link[aria-current="page"] { background: linear-gradient(90deg, rgb(79 240 176 / .18), rgb(79 240 176 / .04) 80%); color: #fff;
+  box-shadow: inset 2px 0 0 var(--ng-mint), inset 0 0 0 1px rgb(79 240 176 / .12) }
+.as-link[aria-current="page"] .as-ico { color: var(--ng-mint); filter: drop-shadow(0 0 6px rgb(79 240 176 / .6)) }
+.as-pill { color: #03140b; background: linear-gradient(120deg, #4ff0b0, #a9e08f) }
+.as-count, .as-dot { background: linear-gradient(160deg, #ff5f57, #e5383b); box-shadow: 0 0 12px -2px rgb(255 80 80 / .6) }
+.as-group-items { border-left-color: rgb(79 240 176 / .14) }
+.as-foot { border-top-color: rgb(255 255 255 / .08) }
+.as-avatar { border-color: rgb(79 240 176 / .6); background: linear-gradient(150deg, #e8fff5, #c9f0dc); color: var(--ng-deep); box-shadow: 0 0 14px -4px rgb(79 240 176 / .7) }
+.as-me small { color: var(--ng-mint) }
+.as-mark { background: linear-gradient(150deg, #4ff0b0, #a9e08f); color: #03140b }
+@media (max-width: 899px) { .as-mtop { background: rgb(4 19 11 / .82) !important; backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 1px 0 rgb(79 240 176 / .16) } }
+.as.as-app .as-tabs { background: rgb(4 19 11 / .86); border-top-color: rgb(79 240 176 / .2) }
+.as-tabs a.on { color: var(--ng-mint) } .as-tabs a.on svg { filter: drop-shadow(0 0 6px rgb(79 240 176 / .6)) }
+
+/* Type */
+.as h1, .as h2, .as .ios h1, .as .ios h2 { font-family: "Sora", var(--display); letter-spacing: -.03em; color: var(--ng-ink) }
+.as h1 { font-weight: 700 } .as h2 { font-weight: 650 }
+.as h3, .as .ios h3 { font-family: "Sora", var(--display); font-weight: 600; letter-spacing: -.02em }
+.as .label { color: var(--ng-emerald); letter-spacing: .12em; font-weight: 800 }
+
+/* Cards: frosted glass with a hairline edge */
+.as .panel, .as .ios-card, .as .ios .panel, .as .ios-group { background: var(--ng-glass); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / .7); box-shadow: inset 0 0 0 1px var(--ng-edge), var(--ng-shadow) }
+.as .ios-card, .as .ios .panel { border-radius: 22px }
+.as .ios-group { border-radius: 18px }
+.as .ios-cell.link:hover, .as .ios-cell:is(button):hover { background: rgb(15 154 100 / .06) }
+.as .hero-band { background: radial-gradient(500px 220px at 0% 0%, rgb(79 240 176 / .35), transparent 70%), linear-gradient(130deg, #06281a, #0c3d27 55%, #335a35); color: #eaf6ee;
+  border: 1px solid rgb(79 240 176 / .18); box-shadow: 0 20px 50px -28px rgb(6 40 26 / .8) }
+.as .hero-band h1 { color: #fff } .as .hero-band p { color: rgb(234 246 238 / .8) } .as .hero-band .label { color: var(--ng-mint); opacity: 1 }
+
+/* Buttons */
+.as .btn.primary, .as .ios-btn:not(.ghost):not(.danger) { background: linear-gradient(120deg, #0b6b45, #10a06a 60%, #2cc487); border-color: transparent; color: #fff;
+  box-shadow: 0 8px 22px -10px rgb(15 154 100 / .7), inset 0 1px 0 rgb(255 255 255 / .22); transition: transform .15s var(--spring, ease), box-shadow .2s, filter .2s }
+.as .btn.primary:hover:not(:disabled), .as .ios-btn:not(.ghost):not(.danger):hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 12px 28px -10px rgb(15 154 100 / .8), inset 0 1px 0 rgb(255 255 255 / .22) }
+.as .btn:not(.primary):not(.warn):not(.good):not(.danger):not(.pl-danger):not(.plan-cta):not(.lux-cta):not(.lux-ghost) { background: rgb(255 255 255 / .7); border-color: var(--ng-edge); backdrop-filter: blur(8px) }
+.as .btn:not(.primary):not(.warn):not(.good):not(.danger):not(.pl-danger):not(.plan-cta):not(.lux-cta):not(.lux-ghost):hover { border-color: rgb(15 154 100 / .35); background: #fff }
+.as .ios-btn.ghost { background: rgb(255 255 255 / .7); box-shadow: inset 0 0 0 1px var(--ng-edge) }
+
+/* Inputs: clean fields with an emerald glow on focus */
+.as input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus-visible, .as textarea:focus-visible, .as select:focus-visible {
+  outline: 0; box-shadow: 0 0 0 3px rgb(15 154 100 / .18), 0 0 22px -8px rgb(79 240 176 / .8) }
+
+/* Filters and segmented controls */
+.as .ib-filters button[aria-pressed="true"], .as .seg button[aria-pressed="true"], .as .ios-seg button[aria-pressed="true"] {
+  background: linear-gradient(120deg, #06281a, #0d4a2f); color: #fff; box-shadow: 0 6px 16px -8px rgb(6 40 26 / .7), inset 0 0 0 1px rgb(79 240 176 / .2) }
+.as .ib-filters button { transition: background .18s, box-shadow .18s }
+.as .ib-filters button:not([aria-pressed="true"]):hover { background: rgb(15 154 100 / .1) }
+
+/* Callouts */
+.as .callout { border: 1px solid rgb(168 95 0 / .18) }
+.as .callout.ok { background: linear-gradient(120deg, rgb(79 240 176 / .14), rgb(169 191 132 / .12)); border-color: rgb(15 154 100 / .25) }
+
+/* Search palette and menus: glass */
+.as-pal-wrap { background: rgb(3 15 9 / .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px) }
+.as-pal, .as-menu { background: rgb(255 255 255 / .86); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); border: 1px solid rgb(255 255 255 / .8) }
+.as-pal-list button[aria-selected="true"] { background: linear-gradient(90deg, rgb(79 240 176 / .2), rgb(79 240 176 / .04)); box-shadow: inset 2px 0 0 var(--ng-emerald) }
+
+/* Thin, quiet scrollbars */
+.as * { scrollbar-width: thin; scrollbar-color: rgb(11 31 21 / .18) transparent }
+.as-side, .as-side * { scrollbar-color: rgb(255 255 255 / .14) transparent }
+
+@media (prefers-reduced-motion: reduce) { .as .btn.primary, .as .ios-btn { transition: none } }
+
+/* Next-gen, second pass: the pieces individual pages style themselves */
+.as .mc-add, .as .pp-add, .as .cl-go, .as .pd-btn.primary { background: linear-gradient(120deg, #0b6b45, #10a06a 60%, #2cc487); color: #fff; border-color: transparent;
+  box-shadow: 0 8px 22px -10px rgb(15 154 100 / .7), inset 0 1px 0 rgb(255 255 255 / .22); transition: transform .15s, box-shadow .2s, filter .2s }
+.as .mc-add:hover:not(:disabled), .as .pp-add:hover:not(:disabled), .as .cl-go:hover:not(:disabled), .as .pd-btn.primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px) }
+.as :is(.hc-chips button[aria-pressed=true], .crm-chips .ios-pill[aria-pressed="true"], .find-page .chip, .cl-steps button.on, .pd-secnav button.on) {
+  background: linear-gradient(120deg, #06281a, #0d4a2f); color: #fff; box-shadow: 0 6px 16px -8px rgb(6 40 26 / .7), inset 0 0 0 1px rgb(79 240 176 / .2) }
+.as :is(.progress span, .pd-bar span) { background: linear-gradient(90deg, #10a06a, #4ff0b0); box-shadow: 0 0 12px -2px rgb(79 240 176 / .7) }
+.as :is(.mc-day.today span, .tl-day.today b, .pd-day.today .pd-dn) { background: linear-gradient(120deg, #0b6b45, #10a06a); box-shadow: 0 0 14px -3px rgb(16 160 106 / .8) }
+
+/* Second menu column: frosted */
+@media (min-width: 1100px) {
+  .as-sub { background: rgb(255 255 255 / .62); backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); border-right: 1px solid rgb(11 31 21 / .07); box-shadow: 8px 0 30px -24px rgb(6 40 26 / .4) }
+  .as-sub h2 { font-family: "Sora", var(--display) }
+  .as-sub h3 { color: var(--ng-emerald); letter-spacing: .12em }
+  .as-sub .as-link:hover { background: rgb(15 154 100 / .07) }
+  .as-sub .as-link[aria-current="page"] { background: linear-gradient(90deg, rgb(79 240 176 / .26), rgb(79 240 176 / .06)); color: var(--ng-deep); box-shadow: inset 2px 0 0 var(--ng-emerald) }
+  .as-sub .as-link[aria-current="page"] .as-ico { color: var(--ng-emerald) }
+}
+
+/* Page titles: a quiet ink-to-emerald sheen */
+.as-main h1 { background: linear-gradient(100deg, var(--ng-ink) 30%, #0b7a4e 75%, #2cc487); -webkit-background-clip: text; background-clip: text; color: transparent }
+.as-main .hero-band h1, .as-main .au h1 { background: none; color: #fff }
+
+/* Warning strips and stat tiles */
+.as .banner { background: linear-gradient(120deg, rgb(255 236 200 / .85), rgb(255 246 228 / .75)); border: 1px solid rgb(168 95 0 / .16); backdrop-filter: blur(10px); box-shadow: var(--ng-shadow) }
+.as :is(.bl-tile, .ob-stat, .ob-tile) { background: var(--ng-glass); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / .75); box-shadow: inset 0 0 0 1px var(--ng-edge), var(--ng-shadow); transition: transform .18s, box-shadow .2s }
+.as :is(.bl-tile, .ob-tile):hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgb(15 154 100 / .22), 0 18px 40px -20px rgb(6 40 26 / .35) }
+.as .bl-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor, 0 0 24px -8px currentColor }
+.as .ios-icon { box-shadow: 0 8px 18px -8px rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .3) }
+
+/* Inputs and selects on glass */
+.as :is(input[type=text], input[type=search], input[type=tel], input[type=email], input[type=number], input[type=date], input:not([type]), textarea, select):not(.code-real) {
+  background-color: rgb(255 255 255 / .75); box-shadow: inset 0 0 0 1px rgb(11 31 21 / .08) }
+.as .as-pal-in input, .as .as-pal-in input:focus-visible { background: none; box-shadow: none }
+
+/* Next-gen, third pass: bolder */
+.as::before { background: radial-gradient(1000px 560px at 8% -8%, rgb(79 240 176 / .26), transparent 60%), radial-gradient(900px 620px at 100% -4%, rgb(169 191 132 / .32), transparent 58%),
+  radial-gradient(800px 520px at 55% 115%, rgb(43 214 160 / .16), transparent 60%), linear-gradient(180deg, #f4f8f3, #ecf2ec) }
+.as-main h1 { width: fit-content; max-width: 100%; background: linear-gradient(100deg, #06281a 0%, #0b6b45 55%, #19b77a 100%); -webkit-background-clip: text; background-clip: text; color: transparent }
+/* Cards: a thin glowing gradient edge */
+.as :is(.panel, .ios-card, .ios-group, .bl-tile, .ob-stat, .ob-tile) { border: 1px solid transparent;
+  background: linear-gradient(rgb(255 255 255 / .94), rgb(252 254 252 / .9)) padding-box,
+    linear-gradient(140deg, rgb(79 240 176 / .65), rgb(255 255 255 / .5) 38%, rgb(11 31 21 / .06) 62%, rgb(169 191 132 / .55)) border-box;
+  box-shadow: 0 1px 2px rgb(6 40 26 / .04), 0 16px 40px -22px rgb(6 40 26 / .3) }
+.as .ios-group .ios-group, .as .panel .panel { background: rgb(255 255 255 / .6); border-color: rgb(11 31 21 / .06) }
+/* Pages fade up gently as they open */
+@keyframes ng-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+.as-main > * > * { animation: ng-in .45s cubic-bezier(.2, .7, .2, 1) both }
+@media (prefers-reduced-motion: reduce) { .as-main > * > * { animation: none } }
+/* Bills: status bars glow */
+.as .bl-paid .bl-bar { box-shadow: 0 0 12px rgb(31 138 76 / .6) } .as .bl-unpaid .bl-bar { box-shadow: 0 0 12px rgb(217 54 54 / .6) } .as .bl-problem .bl-bar { box-shadow: 0 0 12px rgb(217 138 0 / .6) }
+.as .as-main h1, .as .as-main .ios h1 { width: fit-content; max-width: 100%; background: linear-gradient(100deg, #06281a 0%, #0b6b45 50%, #19b77a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent }
+.as .as-main .hero-band h1 { background: none; color: #fff; -webkit-text-fill-color: #fff }
+@media (max-width: 1099px) { .as .as-mtop { background: radial-gradient(220px 90px at 50% -30px, rgb(79 240 176 / .28), transparent 70%), rgb(4 19 11 / .95) !important;
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 1px 0 rgb(79 240 176 / .2), 0 10px 30px -18px rgb(0 0 0 / .5) } }
