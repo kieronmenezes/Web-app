@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/components/client";
 import { CHANNEL, cash, dayLabel, monthLabel } from "@/components/StatementPaper";
-import { LandlordNav, Top, type Me, type Stay } from "./shared";
+import { LANDLORD_FOOT, LANDLORD_PITCH, LandlordNav, Top, type Me, type Stay } from "./shared";
+import AuthShell from "@/components/AuthShell";
 
 type Data = { me: Me | null; homes?: { id: string; name: string; city: string }[]; stays?: Stay[] };
 type Sts = { current: { month: string; gross: number; fee: number; net: number; stays: number; currency: string }; statements: { month: string; gross: number; fee: number; net: number; stays: number; currency: string; sent_at: string }[] };
@@ -22,18 +23,18 @@ function SignIn({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
-    <main className="ll-page">
-      <form className="ios-card ll-login" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/api/landlord/login", { body: { email, password: pw } }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
+    <AuthShell pitch={LANDLORD_PITCH} foot={LANDLORD_FOOT}>
+      <form className="panel" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/api/landlord/login", { body: { email, password: pw } }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
         <span className="label">Landlord Portal</span>
         <h1>Sign in</h1>
-        <p className="muted small">See who&apos;s staying at your home, what each stay paid, and your monthly statements.</p>
+        <p className="muted">See who&apos;s staying at your home, what each stay paid, and your monthly statements.</p>
         <div className="field"><label htmlFor="ll-e">Email</label><input id="ll-e" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
         <div className="field"><label htmlFor="ll-p">Password</label><input id="ll-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         {err && <p className="callout" role="alert">{err}</p>}
-        <button className="ios-btn cl-big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted small">Forgotten your password, or not set one up yet? Ask your property manager to send you a new link.</p>
       </form>
-    </main>
+    </AuthShell>
   );
 }
 

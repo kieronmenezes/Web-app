@@ -1,4 +1,5 @@
 "use client";
+import type { Pitch } from "@/components/AuthShell";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/components/client";
@@ -34,3 +35,11 @@ export function LandlordNav({ me, at }: { me: Me; at: string }) {
   const items: [string, string][] = [["/landlord", "Home"], ["/landlord/insights", "Insights"], ...(me.see_cleaning ? [["/landlord/cleaning", "Cleaning"] as [string, string]] : []), ...(me.see_maintenance ? [["/landlord/maintenance", "Maintenance"] as [string, string]] : [])];
   return <nav className="pp-kinds ll-nav" aria-label="Landlord Portal">{items.map(([href, label]) => <Link key={href} href={href} aria-current={href === at ? "page" : undefined}>{label}</Link>)}</nav>;
 }
+
+/* The landlord sign-in screens */
+export const LANDLORD_PITCH: Pitch = {
+  chip: "Landlord Portal", title: "Your home, your income.", glow: "Always in plain sight.",
+  feats: [["Who's staying", "Current and upcoming stays at your home"], ["What each stay paid", "Every booking, fee and payout, line by line"],
+    ["Monthly statements", "Sent to you when each month closes"], ["Cleaning & maintenance", "See the work done to keep your home right"]],
+};
+export const LANDLORD_FOOT = "Private to you · Only you and your property manager can see this";

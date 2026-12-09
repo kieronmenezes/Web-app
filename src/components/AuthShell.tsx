@@ -4,7 +4,15 @@ import Link from "next/link";
  * The sign-in and sign-up screens: dark, glassy and calm, with a slow glow behind.
  * Anything inside (forms built from .panel / .field / .btn) picks up the look from the .au styles.
  */
-export default function AuthShell({ children, alt, pitch = true }: { children: React.ReactNode; alt?: { href: string; text: string; cta: string }; pitch?: boolean }) {
+export type Pitch = { chip: string; title: string; glow: string; feats: [string, string][] };
+const HOSTS: Pitch = {
+  chip: "Property operations, in one place", title: "Every stay, every guest, every job.", glow: "One calm dashboard.",
+  feats: [["Channel manager", "Airbnb, Booking.com, Vrbo and direct, all synced"], ["Unified inbox", "Every guest message, answered in one place"],
+    ["Cleaning & maintenance", "Jobs assigned, tracked and photographed"], ["Bills & landlords", "Paid, due and statements, without the spreadsheets"]],
+};
+
+export default function AuthShell({ children, alt, pitch = HOSTS, foot = "Protected with email verification · Your data stays private" }:
+  { children: React.ReactNode; alt?: { href: string; text: string; cta: string }; pitch?: Pitch | false; foot?: string }) {
   return (
     <div className="au">
       <div className="au-bg" aria-hidden="true"><i className="au-orb a" /><i className="au-orb b" /><i className="au-orb c" /><i className="au-grid" /></div>
@@ -18,19 +26,14 @@ export default function AuthShell({ children, alt, pitch = true }: { children: R
       <div className={`au-main${pitch ? "" : " solo"}`}>
         {pitch && (
           <section className="au-pitch" aria-label="About TrustiHost">
-            <span className="au-chip"><i aria-hidden="true" />Property operations, in one place</span>
-            <h2>Every stay, every guest, every job. <span>One calm dashboard.</span></h2>
-            <ul className="au-feats">
-              <li><b>Channel manager</b><span>Airbnb, Booking.com, Vrbo and direct, all synced</span></li>
-              <li><b>Unified inbox</b><span>Every guest message, answered in one place</span></li>
-              <li><b>Cleaning &amp; maintenance</b><span>Jobs assigned, tracked and photographed</span></li>
-              <li><b>Bills &amp; landlords</b><span>Paid, due and statements, without the spreadsheets</span></li>
-            </ul>
+            <span className="au-chip"><i aria-hidden="true" />{pitch.chip}</span>
+            <h2>{pitch.title} <span>{pitch.glow}</span></h2>
+            <ul className="au-feats">{pitch.feats.map(([b, t]) => <li key={b}><b>{b}</b><span>{t}</span></li>)}</ul>
           </section>
         )}
         <div className="au-card">{children}</div>
       </div>
-      <footer className="au-foot"><span className="au-lock" aria-hidden="true" />Protected with email verification · Your data stays private</footer>
+      <footer className="au-foot"><span className="au-lock" aria-hidden="true" />{foot}</footer>
     </div>
   );
 }
