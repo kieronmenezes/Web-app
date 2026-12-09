@@ -5,7 +5,7 @@ import { api, ago } from "@/components/client";
 
 type Conn = { id: string; provider: string; status: string; name: string | null; avatar: string | null; since: string | null };
 export type SiteStats = { listings: number; linked: number; bookings: number; blockedNights: number; closedNights: number; conversations: number; unread: number; inboxAt: string | null };
-type Owner = { keySaved: boolean; fromEnv: boolean } | null;
+type Owner = { keySaved: boolean; fromEnv: boolean; platform?: boolean } | null;
 export type Status =
   | { configured: false; available: boolean; owner: Owner }
   | { configured: true; available: true; owner: Owner; connections: Conn[]; problem: string | null; syncedAt: string | null; live: boolean; stats: SiteStats | null };
@@ -66,7 +66,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
       </div>
 
       {!st.available ? (
-        <p className="callout">Booking-site connections aren&apos;t switched on for TrustiHost yet. Please contact TrustiHost support.</p>
+        <p className="callout">The Connect buttons for Airbnb, Booking.com and Vrbo aren&apos;t switched on yet. You can still pull your data in with your own Repull API key below.</p>
       ) : (<>
         <div className="bs-list">
           {SITES.map((site) => {
@@ -103,28 +103,44 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
           {st.problem && <p className="callout">{st.problem}</p>}
         </>}
       </>)}
-      {st.owner && <PlatformKey owner={st.owner} busy={busy} act={act} />}
+      {st.owner && <RepullKey owner={st.owner} busy={busy} act={act} />}
       {msg && <p className="callout ok" role="status">{msg}</p>}
       {err && <p className="callout">{err}</p>}
     </section>
   );
 }
 
-/** TrustiHost's own account only: the platform key every host's connection runs on. */
-function PlatformKey({ owner, busy, act }: { owner: NonNullable<Owner>; busy: string; act: (label: string, body: Record<string, unknown>, done?: (r: never) => string) => Promise<unknown> }) {
-  const [open, setOpen] = useState(!owner.keySaved && !owner.fromEnv);
+/** The Repull API key: paste it, TrustiHost checks it and imports listings, bookings, calendar and messages. */
+function RepullKey({ owner, busy, act }: { owner: NonNullable<Owner>; busy: string; act: (label: string, body: Record<string, unknown>, done?: (r: never) => string) => Promise<unknown> }) {
   const [key, setKey] = useState("");
-  return (<>
-    <button className="linkish small" onClick={() => setOpen(!open)}>{open ? "Hide platform settings" : "Platform settings (TrustiHost only)"}</button>
-    {open && <div className="rp-key">
-      <p className="muted small" style={{ margin: 0 }}>Only TrustiHost&apos;s own account sees this. Hosts connect their sites with the buttons above and never see the provider or this key.</p>
-      {owner.fromEnv ? <p className="small" style={{ margin: 0 }}>The Repull key is set in the server settings (REPULL_API_KEY).</p>
-        : owner.keySaved ? <div className="rp-btns"><span className="small">A Repull key is saved.</span><button className="btn small" disabled={!!busy} onClick={() => confirm("Remove the Repull key? Every host's booking sites stop updating until a key is added again.") && act("rm", { action: "remove-key" }, () => "Key removed.")}>Remove key</button></div>
-        : <form className="rp-key" onSubmit={(e) => { e.preventDefault(); act("key", { action: "save-key", key }, () => "Key saved. Hosts can now connect their booking sites.").then((r) => r && setKey("")); }}>
-            <label className="field"><span className="label">Repull API key</span>
-              <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key" required /></label>
-            <button className="btn primary" disabled={!!busy || !key.trim()}>{busy === "key" ? "Checking…" : "Save key"}</button>
-          </form>}
-    </div>}
-  </>);
+  const [replace, setReplace] = useState(false);
+  const saved = (r: { sync?: Sync | { error: string } }) => !r.sync ? "Key saved."
+    : "error" in r.sync ? `Key saved, but the first import didn't finish: ${r.sync.error}` : `Key saved and data pulled from Repull. ${summary(r.sync)}`;
+  const form = (
+    <form className="rk-form" onSubmit={(e) => { e.preventDefault(); act("key", { action: "save-key", key }, saved as (r: never) => string).then((r) => { if (r) { setKey(""); setReplace(false); } }); }}>
+      <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your Repull API key" aria-label="Repull API key" required />
+      <button className="mx-fix" disabled={!!busy || key.trim().length < 12}>{busy === "key" ? "Checking and importing…" : "Save key & pull data"}</button>
+      {replace && <button type="button" className="btn" onClick={() => { setReplace(false); setKey(""); }}>Cancel</button>}
+    </form>
+  );
+  return (
+    <div className="rk" id="repull-key">
+      <div className="rk-head">
+        <span className="rk-logo" aria-hidden="true">R</span>
+        <div className="grow">
+          <b>Repull API key</b>
+          <p className="muted small">{owner.platform ? "TrustiHost's platform key. Every host's booking-site connection runs on it." : "Use your own Repull account: paste its API key and TrustiHost pulls in your listings, bookings, calendar and guest messages."} Find the key in your Repull dashboard under API keys. It&apos;s checked, then stored encrypted.</p>
+        </div>
+        {(owner.keySaved || owner.fromEnv) && <span className="pill s-fixed">Key active</span>}
+      </div>
+      {owner.fromEnv && !owner.keySaved ? <p className="small" style={{ margin: 0 }}>The key is set in the server settings (REPULL_API_KEY). Paste one here to use a different key instead.</p> : null}
+      {owner.keySaved && !replace ? (
+        <div className="rp-btns">
+          <button className="mx-fix" disabled={!!busy} onClick={() => act("sync", { action: "sync" }, (r: Sync) => `Pulled from Repull. ${summary(r)}`)}>{busy === "sync" ? "Pulling…" : "Pull data now"}</button>
+          <button className="btn" disabled={!!busy} onClick={() => setReplace(true)}>Replace key</button>
+          <button className="btn" style={{ color: "var(--red)" }} disabled={!!busy} onClick={() => confirm(owner.platform ? "Remove the Repull key? Every host's booking sites stop updating until a key is added again." : "Remove your Repull key? Your bookings stay in the calendar but stop updating.") && act("rm", { action: "remove-key" }, () => "Repull key removed.")}>Remove key</button>
+        </div>
+      ) : form}
+    </div>
+  );
 }

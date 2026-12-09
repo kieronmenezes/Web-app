@@ -3445,3 +3445,12 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ig-logo.hz-logo { background: linear-gradient(135deg, #e5484d, #b31e3a); color: #fff }
 .hz-tag { display: inline-block; vertical-align: 3px; margin-left: 6px; font: 800 .66rem var(--ios-font, system-ui); letter-spacing: .08em; text-transform: uppercase;
   padding: 3px 8px; border-radius: 999px; background: #06281a; color: #4ff0b0; box-shadow: 0 0 0 2px rgb(79 240 176 / .2) }
+
+/* Repull API key (Integrations → Booking sites) */
+.rk { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 14px; border-radius: 16px;
+  background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, rgb(79 240 176 / .7), rgb(15 154 100 / .15) 50%, rgb(79 240 176 / .45)) border-box; border: 1px solid transparent }
+.rk-head { display: flex; gap: 12px; align-items: flex-start } .rk-head p { margin: 2px 0 0 }
+.rk-logo { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #4ff0b0; background: #06281a; box-shadow: 0 0 0 3px rgb(79 240 176 / .18) }
+.rk-form { display: flex; gap: 8px; flex-wrap: wrap }
+.rk-form input { flex: 1 1 240px; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgb(15 154 100 / .3); background: rgb(79 240 176 / .06); font: 600 .92rem ui-monospace, SFMono-Regular, Menlo, monospace }
+.rk-form input:focus { outline: none; border-color: #0f9a64; box-shadow: 0 0 0 3px rgb(79 240 176 / .22) }

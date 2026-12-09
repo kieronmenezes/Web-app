@@ -17,7 +17,8 @@ export const maxDuration = 300;
 export const GET = handle(async () => {
   const me = await requireStaff(true);
   const a = await getAccount(me.account_id);
-  const owner = a?.is_owner ? { keySaved: !!decrypt(a.repull_api_key_enc), fromEnv: repullFromEnv(a) } : null;
+  // The Repull key: TrustiHost's own account holds the platform key; any host admin can also use their own Repull key.
+  const owner = { keySaved: !!decrypt(a?.repull_api_key_enc), fromEnv: repullFromEnv(a), platform: !!a?.is_owner };
   if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner });
   let connections: Awaited<ReturnType<typeof repullConnections>> = [], problem: string | null = null;
   try { connections = await repullConnections(me.account_id); } catch (e) { problem = (e as Error).message; }
@@ -27,11 +28,10 @@ export const GET = handle(async () => {
   });
 });
 
-/** Open a booking site's sign-in, disconnect one, or sync now (admins). Saving the platform key is TrustiHost's own account only. */
+/** Open a booking site's sign-in, disconnect one, sync now, or save / remove a Repull API key (admins). */
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const b = await req.json().catch(() => ({}));
-  if ((b.action === "save-key" || b.action === "remove-key") && !(await getAccount(me.account_id))?.is_owner) bad("Not available.", 403);
   switch (b.action) {
     case "save-key": await saveRepullKey(me.account_id, String(b.key ?? "").trim()); return json({ ok: true, sync: await syncRepull(me.account_id).catch((e) => ({ error: (e as Error).message })) });
     case "remove-key": await removeRepull(me.account_id); return json({ ok: true });

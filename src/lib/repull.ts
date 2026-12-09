@@ -152,7 +152,11 @@ export type Connection = { id?: string; provider?: string; status?: string; exte
 export async function saveRepullKey(accountId: string, key: string) {
   if (!/^[\x21-\x7e]{12,300}$/.test(key)) throw new HttpError(400, "That doesn't look like a Repull API key. Copy it again from your Repull dashboard.");
   ownerKey = null;
-  await repull(key, "GET", "/v1/connect"); // throws a clear message if Repull refuses the key
+  await repull(key, "GET", "/v1/connect").catch((e: unknown) => {
+    // A refused key gets its own message (the general one talks about the booking sites).
+    if (e instanceof HttpError && (e.status === 400 || e.status === 403)) throw new HttpError(400, "Repull didn't accept that API key. Copy it again from your Repull dashboard (API keys) and paste the whole key.");
+    throw e;
+  });
   const s = await db();
   const a = await getAccount(accountId);
   await dropWebhook(a); // an old key's webhook
