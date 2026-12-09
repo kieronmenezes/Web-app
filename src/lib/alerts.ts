@@ -75,8 +75,8 @@ export async function alertNewReport(i: { id: string; ref: number; property: str
   const team = await alertTeam(i.accountId);
   if (!team.newReports && i.severity !== "emergency") return; // this host only wants alerts when the assistant hands over (emergencies always alert)
   const url = portalUrl(jobPath(i.id), team.subdomain);
-  const sms = `TrustiHost ${severityWord(i.severity)} report MX-${i.ref} at ${i.property}: ${i.title}. Check the TrustiHost Maintenance Portal: ${url}`;
-  const speech = `Hello, this is the TrustiHost maintenance bot. ${i.severity === "emergency" ? "This is an emergency. " : ""}A guest at ${i.property} has reported a ${i.category} issue: ${i.title}. You need to check the TrustiHost Maintenance Portal.`;
+  const sms = `TrustiHost ${severityWord(i.severity)} report MX-${i.ref} at ${i.property}: ${i.title}. Open it in TrustiHost: ${url}`;
+  const speech = `Hello, this is the TrustiHost maintenance bot. ${i.severity === "emergency" ? "This is an emergency. " : ""}A guest at ${i.property} has reported a ${i.category} issue: ${i.title}. Please check TrustiHost.`;
   await send(i.accountId, i.id, team.people, sms, team.calls ? speech : null);
 }
 
@@ -92,7 +92,7 @@ export async function alertAssigned(i: { id: string; ref: number; property: stri
   if (!tech.phone) return;
   const team = await alertTeam(i.accountId);
   const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(jobPath(i.id), team.subdomain)}`;
-  const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check the TrustiHost Maintenance Portal.`;
+  const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check TrustiHost.`;
   await send(i.accountId, i.id, [tech], sms, team.calls ? speech : null);
 }
 

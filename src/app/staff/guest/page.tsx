@@ -32,7 +32,7 @@ function GuestView({ account, isAdmin }: { account: Account; isAdmin: boolean })
 
   return (<>
     <div className="field" style={{ gap: 4 }}>
-      <span className="label">Maintenance portal</span>
+      <span className="label">Maintenance</span>
       <h1>Guest maintenance view</h1>
       <p className="muted">This is exactly what your guests see. They scan the QR code in the property, or search for the listing by name, then report the problem with photos or videos. The AI assistant helps first, and anything it can&apos;t fix lands in your Team queue.</p>
     </div>

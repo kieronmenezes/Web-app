@@ -15,7 +15,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "maintenance", name: "Maintenance Portal", short: "Maintenance", href: "/staff", live: true,
+    key: "maintenance", name: "Maintenance", short: "Maintenance", href: "/staff", live: true,
     blurb: "Guest-reported issues, AI troubleshooting and your maintenance team's job queue.",
     features: [],
   },

@@ -128,14 +128,14 @@ export async function switchLogin(me: Staff, to: string, req?: Request) {
  * The signed-in team member. Routes the Cleaning Portal uses pass `cleaning: true` so cleaning-only logins can use them. Unless `allowInactive`, also requires the host's subscription (or free trial)
  * to be running, so an expired account can only reach its billing page.
  */
-/** `maintenance: true` marks routes the Maintenance Portal (and its shared pieces: notifications, account) uses, so maintenance-only logins can reach them. */
+/** `maintenance: true` marks routes Maintenance (and its shared pieces: notifications, account) uses, so maintenance-only logins can reach them. */
 export async function requireStaff(admin = false, opts: { allowInactive?: boolean; cleaning?: boolean; maintenance?: boolean } = {}): Promise<Staff> {
   const me = await currentStaff();
-  if (!me) throw new HttpError(401, "Sign in to the maintenance portal first.");
+  if (!me) throw new HttpError(401, "Please sign in to TrustiHost first.");
   // Cleaning-only logins (e.g. a cleaning company) can reach the Cleaning Portal and nothing else.
   if (me.cleaning_only && !opts.cleaning) throw new HttpError(403, "This login can only use the Cleaning Portal.");
-  // Maintenance-only logins (a handyman or maintenance company) can reach the Maintenance Portal and nothing else.
-  if (me.maintenance_only && !opts.maintenance) throw new HttpError(403, "This login can only use the Maintenance Portal.");
+  // Maintenance-only logins (a handyman or maintenance company) can reach Maintenance and nothing else.
+  if (me.maintenance_only && !opts.maintenance) throw new HttpError(403, "This login can only use Maintenance.");
   if (admin && !me.is_admin) throw new HttpError(403, "Only an admin can do this.");
   if (!opts.allowInactive && !me.is_owner) {
     const a = await getAccount(me.account_id);

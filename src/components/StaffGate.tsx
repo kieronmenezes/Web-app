@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 import AppShell from "./AppShell";
+import AuthShell from "./AuthShell";
 import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
 import { api } from "./client";
 import { isAppMode } from "./app-mode";
@@ -26,7 +27,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   // Cleaning-only logins (e.g. a cleaning company) can only be in the Cleaning Portal.
   const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/") && path !== "/notifications";
   useEffect(() => { if (lockedOut) window.location.replace("/cleaning"); }, [lockedOut]);
-  // Maintenance-only logins (a handyman or maintenance company) can only be in the Maintenance Portal.
+  // Maintenance-only logins (a handyman or maintenance company) can only use Maintenance.
   const maintOut = !!state?.me?.maintenance_only && !["/staff", "/staff/account", "/notifications"].includes(path);
   useEffect(() => { if (maintOut) window.location.replace("/staff"); }, [maintOut]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
@@ -69,7 +70,9 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
       ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
       : <Fragment key={state.me.id}>{children(state.me, state.services, state.account, refresh)}</Fragment>}</AppShell>;
   }
-  return <><Header /><main className="wrap"><div className="col">{state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}</div></main></>;
+  return <AuthShell alt={state.needsSetup ? undefined : { href: "/signup", text: "New to TrustiHost?", cta: "Create an account" }}>
+    {state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}
+  </AuthShell>;
 }
 
 function Paused({ me, account }: { me: Me; account: Account }) {
@@ -111,15 +114,15 @@ function Login({ done }: { done: () => void }) {
         setErr((x as Error).message); setBusy(false);
       }
     }}>
-      <span className="label">TrustiHost team</span>
-      <h1>{welcome ? "Your account is ready" : "Sign in"}</h1>
+      <span className="label">{welcome ? "Account created" : "Welcome back"}</span>
+      <h1>{welcome ? "Your account is ready" : "Sign in to TrustiHost"}</h1>
+      {!welcome && <p className="muted">Your properties, guests and team, all in one place.</p>}
       {welcome && <p className="callout ok">Sign in with the password you just chose. We&apos;ll email you a code to confirm your email address.</p>}
       <div className="field"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus={welcome} /></div>
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="muted small">Forgotten your password? Ask your host to set a new one.</p>
-      <p className="muted small">New to TrustiHost? <a href="/signup">Create a free account</a></p>
     </form>
   );
 }

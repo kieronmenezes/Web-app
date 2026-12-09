@@ -1,4 +1,4 @@
-/* TrustiHost Maintenance Portal. Brand: sage #90A16D, forest #073D1D, white; soft rounded type.
+/* TrustiHost. Brand: sage #90A16D, forest #073D1D, white; soft rounded type.
    One mobile-first column for guests; queue + detail split for the team. */
 :root {
   --brand: #90a16d; --brand-deep: #073d1d; --brand-ink: #ffffff;
@@ -638,7 +638,7 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .with-rail { padding-right: 0; padding-left: 88px }
 }
 
-/* ---------- Maintenance portal sections and the guest view ---------- */
+/* ---------- Maintenance sections and the guest view ---------- */
 .m-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; align-self: flex-start; max-width: 100% }
 .m-tabs::-webkit-scrollbar { display: none }
 .m-tabs a { white-space: nowrap; text-decoration: none; color: var(--muted); font-weight: 800; padding: 8px 14px; border-radius: 10px; font-size: .92rem }
@@ -3002,3 +3002,109 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .req { color: #c62828; font-weight: 700 }
 .su-good { color: #1f8a4c } .su-bad { color: #c62828 }
 .code-input { font-size: 28px; letter-spacing: 10px; text-align: center; font-variant-numeric: tabular-nums }
+
+/* ===== Sign-in and sign-up: dark glass, soft glow ===== */
+.au { --au-bg: #030b06; --au-ink: #eef6ea; --au-muted: rgb(226 238 220 / .64); --au-line: rgb(255 255 255 / .1); --au-glass: rgb(16 36 25 / .55);
+  --au-mint: #4ff0b0; --au-sage: #a9bf84; --au-glow: rgb(79 240 176 / .35);
+  position: relative; min-height: 100dvh; display: flex; flex-direction: column; background: var(--au-bg); color: var(--au-ink); overflow: hidden; isolation: isolate;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-family: var(--body) }
+.au-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none }
+.au-orb { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; will-change: transform }
+.au-orb.a { width: 46vmax; height: 46vmax; left: -12vmax; top: -16vmax; background: radial-gradient(circle, #1f7a4c 0%, transparent 65%); animation: au-drift 22s ease-in-out infinite alternate }
+.au-orb.b { width: 40vmax; height: 40vmax; right: -14vmax; top: 10vh; background: radial-gradient(circle, #2bd6a0 0%, transparent 62%); opacity: .32; animation: au-drift 28s ease-in-out -6s infinite alternate-reverse }
+.au-orb.c { width: 38vmax; height: 38vmax; left: 20vw; bottom: -22vmax; background: radial-gradient(circle, #90a16d 0%, transparent 62%); opacity: .4; animation: au-drift 26s ease-in-out -12s infinite alternate }
+.au-grid { position: absolute; inset: 0; background-image: linear-gradient(rgb(255 255 255 / .045) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .045) 1px, transparent 1px);
+  background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 20%, transparent 75%) }
+@keyframes au-drift { from { transform: translate3d(0, 0, 0) scale(1) } to { transform: translate3d(6vmax, 4vmax, 0) scale(1.12) } }
+@media (prefers-reduced-motion: reduce) { .au-orb { animation: none } }
+
+.au-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px clamp(16px, 4vw, 48px) }
+.au-logo img { height: 27px; width: auto; display: block }
+.au-alt { font-size: .9rem; color: var(--au-muted); text-align: right }
+.au-alt a { color: var(--au-ink); font-weight: 700; text-decoration: none; margin-left: 4px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--au-line); background: rgb(255 255 255 / .04); white-space: nowrap }
+.au-alt a:hover { border-color: rgb(79 240 176 / .5); box-shadow: 0 0 18px -4px var(--au-glow) }
+@media (max-width: 520px) { .au-alt-q { display: none } }
+
+.au-main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 12px clamp(16px, 4vw, 48px) 32px; display: grid; gap: clamp(32px, 6vw, 88px); align-items: center; grid-template-columns: 1fr minmax(0, 460px) }
+.au-main.solo { grid-template-columns: minmax(0, 460px); justify-content: center }
+@media (max-width: 999px) { .au-main { grid-template-columns: minmax(0, 480px); justify-content: center; align-items: start; padding-top: 4px } }
+
+.au-pitch { display: flex; flex-direction: column; gap: 22px; max-width: 560px }
+.au-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 700; letter-spacing: .04em; color: var(--au-mint);
+  padding: 6px 12px; border-radius: 999px; border: 1px solid rgb(79 240 176 / .3); background: rgb(79 240 176 / .07) }
+.au-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--au-mint); box-shadow: 0 0 10px var(--au-mint); animation: au-pulse 2.4s ease-in-out infinite }
+@keyframes au-pulse { 50% { opacity: .35 } }
+.au-pitch h2 { font: 700 clamp(2.1rem, 3.6vw, 3.1rem)/1.08 "Sora", var(--display); letter-spacing: -.03em; color: var(--au-ink) }
+.au-pitch h2 span { display: block; background: linear-gradient(90deg, var(--au-mint), var(--au-sage) 70%); -webkit-background-clip: text; background-clip: text; color: transparent }
+.au-feats { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.au-feats li { padding: 14px 16px; border-radius: 16px; border: 1px solid var(--au-line); background: rgb(255 255 255 / .03); display: flex; flex-direction: column; gap: 4px; backdrop-filter: blur(8px) }
+@media (max-width: 999px) { .au-pitch { display: none } }
+.au-feats b { font: 600 .95rem "Sora", var(--display) } .au-feats span { font-size: .86rem; color: var(--au-muted); line-height: 1.4 }
+
+.au-card { position: relative; border-radius: 26px; padding: clamp(22px, 4vw, 34px); background: var(--au-glass); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 40px 90px -40px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .08); display: flex; flex-direction: column; gap: 18px }
+.au-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, rgb(79 240 176 / .55), rgb(255 255 255 / .08) 35%, rgb(255 255 255 / .04) 65%, rgb(169 191 132 / .4));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude }
+.au-foot { text-align: center; font-size: .8rem; color: rgb(226 238 220 / .45); padding: 0 16px 22px; display: flex; gap: 8px; justify-content: center; align-items: center }
+.au-lock { width: 10px; height: 12px; border: 1.6px solid currentColor; border-radius: 2px 2px 3px 3px; position: relative; top: 2px }
+.au-lock::before { content: ""; position: absolute; left: 1px; right: 1px; top: -6px; height: 6px; border: 1.6px solid currentColor; border-bottom: 0; border-radius: 4px 4px 0 0 }
+
+/* Forms inside the card */
+.au .panel { background: none; border: 0; padding: 0; gap: 16px }
+.au-intro { display: flex; flex-direction: column; gap: 8px }
+.au .label { color: var(--au-mint); letter-spacing: .14em; font-size: .7rem; font-weight: 800; display: inline-flex; align-items: center; gap: 8px }
+.au .label::before { content: ""; width: 18px; height: 1px; background: currentColor; box-shadow: 0 0 8px currentColor }
+.au h1 { font: 700 clamp(1.7rem, 4vw, 2.1rem)/1.12 "Sora", var(--display); letter-spacing: -.025em; color: var(--au-ink) }
+.au .muted { color: var(--au-muted) }
+.au a { color: var(--au-mint) }
+.au .field > label, .au .field > .flabel { font-size: .82rem; font-weight: 700; color: rgb(238 246 234 / .86); letter-spacing: .01em }
+.au input:not([type="checkbox"]):not([type="radio"]), .au select { width: 100%; font-size: 16px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .12);
+  background: rgb(255 255 255 / .045); color: var(--au-ink); outline: none; transition: border-color .2s, box-shadow .2s, background .2s }
+.au input::placeholder { color: rgb(226 238 220 / .32) }
+.au input:hover { border-color: rgb(255 255 255 / .2) }
+.au input:focus { border-color: rgb(79 240 176 / .7); background: rgb(79 240 176 / .05); box-shadow: 0 0 0 4px rgb(79 240 176 / .12), 0 0 28px -6px var(--au-glow) }
+.au input[aria-invalid="true"] { border-color: rgb(255 120 120 / .6) }
+.au input:-webkit-autofill { -webkit-text-fill-color: var(--au-ink); -webkit-box-shadow: 0 0 0 40px #0f2419 inset; caret-color: var(--au-ink) }
+.au .btn.primary { position: relative; overflow: hidden; border: 0; border-radius: 14px; padding: 15px 20px; font: 700 1rem "Sora", var(--display); letter-spacing: .01em; color: #03140b;
+  background: linear-gradient(120deg, #4ff0b0, #a9e08f 55%, #c9d98f); box-shadow: 0 10px 30px -10px var(--au-glow), inset 0 1px 0 rgb(255 255 255 / .5); transition: transform .15s, box-shadow .2s, filter .2s }
+.au .btn.primary::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / .55), transparent); transform: skewX(-20deg); transition: left .6s }
+.au .btn.primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 16px 40px -12px rgb(79 240 176 / .6), inset 0 1px 0 rgb(255 255 255 / .5) }
+.au .btn.primary:hover:not(:disabled)::after { left: 120% }
+.au .btn.primary:disabled { background: rgb(255 255 255 / .07); color: rgb(226 238 220 / .45); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); cursor: default }
+.au .callout { background: rgb(255 92 92 / .1); border: 1px solid rgb(255 110 110 / .35); color: #ffc9c9; border-radius: 14px }
+.au .callout.ok { background: rgb(79 240 176 / .08); border-color: rgb(79 240 176 / .35); color: #c8fbe6 }
+.au .ap-link { color: var(--au-mint); text-decoration-color: rgb(79 240 176 / .4) }
+.au .check { color: rgb(238 246 234 / .86) } .au .check input { accent-color: #4ff0b0; width: 18px; height: 18px }
+.au .seg { background: rgb(255 255 255 / .06); border: 1px solid var(--au-line) }
+.au .seg button { color: var(--au-muted) } .au .seg button[aria-pressed="true"] { background: linear-gradient(120deg, #4ff0b0, #a9e08f); color: #03140b; box-shadow: 0 0 16px -4px var(--au-glow) }
+.au .req { color: #ff8a8a }
+.au .su-good { color: var(--au-mint) } .au .su-bad { color: #ff9a9a }
+
+/* The 6-digit code */
+.code-cells { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; cursor: text }
+.code-real { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; caret-color: transparent; z-index: 1; border: 0 !important; box-shadow: none !important }
+.code-cell { height: 60px; border-radius: 14px; display: grid; place-items: center; font: 700 1.6rem var(--mono); border: 1px solid rgb(16 38 26 / .2); background: var(--surface); color: var(--ink); transition: border-color .2s, box-shadow .2s, transform .15s }
+.code-cell.full { transform: translateY(-1px) }
+.code-cells:focus-within .code-cell.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+.au .code-cell { border-color: rgb(255 255 255 / .12); background: rgb(255 255 255 / .045); color: var(--au-ink) }
+.au .code-cell.full { border-color: rgb(79 240 176 / .45); background: rgb(79 240 176 / .07) }
+.au .code-cells:focus-within .code-cell.on { border-color: var(--au-mint); box-shadow: 0 0 0 4px rgb(79 240 176 / .14), 0 0 24px -6px var(--au-glow) }
+.au .code-cells:focus-within .code-cell.on:empty::after { content: ""; width: 2px; height: 26px; background: var(--au-mint); animation: au-blink 1s steps(2) infinite }
+@keyframes au-blink { 50% { opacity: 0 } }
+@media (max-width: 380px) { .code-cell { height: 52px; font-size: 1.35rem } .code-cells { gap: 6px } }
+
+/* The iPhone app's sign-in, in the same style */
+.ap { background: radial-gradient(60% 45% at 15% 0%, rgb(31 122 76 / .55), transparent 70%), radial-gradient(50% 40% at 100% 30%, rgb(43 214 160 / .22), transparent 70%),
+  radial-gradient(60% 45% at 40% 110%, rgb(144 161 109 / .35), transparent 70%), #030b06 }
+.ap-card { background: rgb(16 36 25 / .6); color: #eef6ea; border: 1px solid rgb(255 255 255 / .1); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 40px 90px -40px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .08) }
+.ap-card h1 { font-family: "Sora", var(--display); letter-spacing: -.02em }
+.ap-sub, .ap-foot { color: rgb(226 238 220 / .64) }
+.ap-foot { border-top-color: rgb(255 255 255 / .1) }
+.ap-card label { color: rgb(238 246 234 / .86) }
+.ap-card input { background: rgb(255 255 255 / .05); border-color: rgb(255 255 255 / .12); color: #eef6ea }
+.ap-card input:focus { outline: none; border-color: rgb(79 240 176 / .7); box-shadow: 0 0 0 4px rgb(79 240 176 / .12), 0 0 28px -6px rgb(79 240 176 / .35) }
+.ap-btn { background: linear-gradient(120deg, #4ff0b0, #a9e08f 55%, #c9d98f); color: #03140b; font-family: "Sora", system-ui; box-shadow: 0 10px 30px -10px rgb(79 240 176 / .45) }
+.ap-link { color: #4ff0b0 }
+.ap-err { background: rgb(255 92 92 / .12); color: #ffc9c9; border: 1px solid rgb(255 110 110 / .35) }
+.ap-btn:disabled { opacity: 1; background: rgb(255 255 255 / .07); color: rgb(226 238 220 / .45); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1) }

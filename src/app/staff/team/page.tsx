@@ -43,7 +43,7 @@ function Team({ me, calls }: { me: Me; calls: boolean }) {
                 <td className="mono">{t.phone || <span className="muted">none</span>}</td>
                 <td>{t.open_jobs}</td>
                 <td><label className="check"><input type="checkbox" checked={t.receive_alerts} disabled={!me.is_admin && t.id !== me.id} onChange={(e) => patch(t.id, { receiveAlerts: e.target.checked })} /> {t.receive_alerts ? "On" : "Off"}</label></td>
-                <td>{t.cleaning_only ? "Cleaning Portal only" : t.maintenance_only ? (t.own_jobs_only ? "Maintenance only · their jobs" : "Maintenance Portal only") : t.is_admin ? "Admin" : t.is_cleaner ? "Cleaner" : "Technician"}{t.is_admin && t.is_cleaner ? " · cleans" : ""}{t.active ? "" : " · inactive"}</td>
+                <td>{t.cleaning_only ? "Cleaning Portal only" : t.maintenance_only ? (t.own_jobs_only ? "Maintenance only · their jobs" : "Maintenance only") : t.is_admin ? "Admin" : t.is_cleaner ? "Cleaner" : "Technician"}{t.is_admin && t.is_cleaner ? " · cleans" : ""}{t.active ? "" : " · inactive"}</td>
                 <td>{(me.is_admin || t.id === me.id) && <button className="btn small" onClick={() => setEditing(editing === t.id ? null : t.id)}>{editing === t.id ? "Close" : "Edit"}</button>}</td>
               </tr>
               {editing === t.id && <tr><td colSpan={6}><EditForm t={t} me={me} onSave={async (b) => { await patch(t.id, b); setEditing(null); }} /></td></tr>}
@@ -74,7 +74,7 @@ function AddForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
       </div>
       {!f.maintenanceOnly && <label className="check"><input type="checkbox" checked={f.isCleaner} onChange={(e) => setF({ ...f, isCleaner: e.target.checked })} /> Cleaner (does turnover cleans; sees their cleans in the Cleaning Portal)</label>}
       {!f.maintenanceOnly && <label className="check"><input type="checkbox" checked={f.cleaningOnly} onChange={(e) => setF({ ...f, cleaningOnly: e.target.checked, isAdmin: false })} /> Cleaning Portal only (a cleaning company or cleaner: sees only the cleans you assign them)</label>}
-      {!f.cleaningOnly && <label className="check"><input type="checkbox" checked={f.maintenanceOnly} onChange={(e) => setF({ ...f, maintenanceOnly: e.target.checked, isAdmin: false, isCleaner: false })} /> Maintenance Portal only (a handyman or maintenance company: sees maintenance jobs and messages guests, nothing else)</label>}
+      {!f.cleaningOnly && <label className="check"><input type="checkbox" checked={f.maintenanceOnly} onChange={(e) => setF({ ...f, maintenanceOnly: e.target.checked, isAdmin: false, isCleaner: false })} /> Maintenance only (a handyman or maintenance company: sees maintenance jobs and messages guests, nothing else)</label>}
       {f.maintenanceOnly && <label className="check" style={{ marginLeft: 26 }}><input type="checkbox" checked={f.ownJobsOnly} onChange={(e) => setF({ ...f, ownJobsOnly: e.target.checked })} /> Only the jobs you give them (otherwise they see every open job and can take one)</label>}
       {!f.cleaningOnly && !f.maintenanceOnly && <label className="check"><input type="checkbox" checked={f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} /> Admin (can manage listings and the team)</label>}
       <p className="muted small">Give them the starting password yourself. They can change it after signing in. A cleaner or maintenance company that already works for another TrustiHost host keeps their usual sign-in, so you can leave the password empty.</p>
@@ -98,7 +98,7 @@ function EditForm({ t, me, onSave }: { t: Tech; me: Me; onSave: (b: Record<strin
       {me.is_admin && t.id !== me.id && <div className="row">
         {!maintenanceOnly && <label className="check"><input type="checkbox" checked={isCleaner} onChange={(e) => setIsCleaner(e.target.checked)} /> Cleaner</label>}
         {!maintenanceOnly && <label className="check"><input type="checkbox" checked={cleaningOnly} onChange={(e) => { setCleaningOnly(e.target.checked); if (e.target.checked) setIsAdmin(false); }} /> Cleaning Portal only</label>}
-        {!cleaningOnly && <label className="check"><input type="checkbox" checked={maintenanceOnly} onChange={(e) => { setMaintenanceOnly(e.target.checked); if (e.target.checked) { setIsAdmin(false); setIsCleaner(false); } }} /> Maintenance Portal only</label>}
+        {!cleaningOnly && <label className="check"><input type="checkbox" checked={maintenanceOnly} onChange={(e) => { setMaintenanceOnly(e.target.checked); if (e.target.checked) { setIsAdmin(false); setIsCleaner(false); } }} /> Maintenance only</label>}
         {maintenanceOnly && <label className="check"><input type="checkbox" checked={ownJobsOnly} onChange={(e) => setOwnJobsOnly(e.target.checked)} /> Only jobs given to them</label>}
         {!cleaningOnly && !maintenanceOnly && <label className="check"><input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} /> Admin</label>}
         <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active (can sign in)</label>

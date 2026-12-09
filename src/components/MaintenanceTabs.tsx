@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Sections of the Maintenance portal, shown along the top of each of its pages. */
+/** Sections of Maintenance, shown along the top of each of its pages. */
 export const MAINTENANCE_TABS: [string, string][] = [
   ["/staff", "Team queue"],
   ["/staff/guest", "Guest maintenance view"],

@@ -1,10 +1,9 @@
 "use client";
-import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PLANS, buyablePlan } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
-import Header from "@/components/Header";
+import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
 
 export default function SignupPage() {
@@ -36,16 +35,12 @@ function Signup() {
   }
 
   return (
-    <>
-      <Header />
-      <main className="wrap">
-        <div className="col">
-          <div className="hero-band">
+    <AuthShell alt={{ href: "/staff", text: "Already have an account?", cta: "Sign in" }}>
+          <div className="au-intro">
             <span className="label">Free · no card needed</span>
-            <h1>Create your TrustiHost account</h1>
-            <p>Sign up free and get your own private portal. Then connect your properties.</p>
+            <h1>Create your account</h1>
+            <p className="muted">Get your own private TrustiHost portal in a minute. Then connect your properties.</p>
           </div>
-
           <form className="panel" onSubmit={submit} noValidate>
             <p className="muted small" style={{ margin: 0 }}>Fields marked <span className="req">*</span> are required.</p>
             <div className="field"><span className="flabel">Your package</span>
@@ -69,9 +64,6 @@ function Signup() {
             {err && <p className="callout">{err}</p>}
             <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : "Create my free account"}</button>
           </form>
-          <p className="muted small" style={{ textAlign: "center" }}>Already have an account? <Link href="/staff">Sign in</Link></p>
-        </div>
-      </main>
-    </>
+    </AuthShell>
   );
 }

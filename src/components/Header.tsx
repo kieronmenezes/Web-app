@@ -92,7 +92,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
         <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? "/staff" : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-dark.png" alt="TrustiHost" width={166} height={30} />
-          {!site && <small>{staff ? (path.startsWith("/owner") ? "Owner Portal" : portal.name) : "Maintenance Portal"}</small>}
+          {!site && staff && <small>{path.startsWith("/owner") ? "Owner Portal" : portal.name}</small>}
         </Link>
         {nav.length > 0 && (
           <nav className="nav" aria-label="Portal">
