@@ -15,6 +15,7 @@ export const ICONS: Record<PortalKey, React.ReactNode> = {
   finance: <><rect x="3.5" y="5.5" width="17" height="14" rx="2.5" /><path d="M3.5 9.5h17M15.5 14.5h2" /></>,
   contractors: <><path d="M4 18h16M5 18v-2a7 7 0 0 1 14 0v2" /><path d="M10 9.5V6.5h4v3" /></>,
   bills: <><path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-2.4-1.6-2.4 1.6L6 20.5z" /><path d="M9 8h6M9 11.5h6M9 15h3.5" /></>,
+  best: <><path d="M4 19h16" /><path d="M5 15l4-4 3 3 7-7" /><path d="M15 7h4v4" /><circle cx="9" cy="11" r="1" /></>,
   onboarding: <><path d="M4 11 12 4l8 7" /><path d="M6 10v10h12V10" /><path d="m9.5 15 2 2 3.5-3.5" /></>,
 };
 

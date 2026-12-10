@@ -1,8 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
-import { api } from "@/components/client";
+import { useSubGroups } from "@/components/AppShell";
+import { api, ago } from "@/components/client";
 
 type Stay = {
   id: string; listing_id: string; listing: string; channel: string; guest: string; guests: number | null;
@@ -15,88 +18,152 @@ type Plan = {
   keep: { count: number; total: number; nights: number }; pass: { count: number; total: number }; gain: number; clashes: number;
 };
 type Loose = { id: string; name: string; city: string; active: boolean };
+type Data = { plans: Plan[]; loose: Loose[] };
 
-const SITE: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#003b95"], vrbo: ["Vrbo", "#1e4bd2"], direct: ["Direct", "#0f9a64"], expedia: ["Expedia", "#f5a400"], google: ["Google", "#4285f4"], plumguide: ["Plum Guide", "#6b4ce6"], other: ["Other", "#64748b"] };
+const SITE: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#3b6fd8"], vrbo: ["Vrbo", "#3d63e0"], direct: ["Direct", "#18c47f"], expedia: ["Expedia", "#f5a400"], google: ["Google", "#4285f4"], plumguide: ["Plum Guide", "#8b6cf0"], other: ["Other", "#64748b"] };
 const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const wday = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const diff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export default function BestBookingsPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="wide bb">{me.is_admin ? <Best /> : <p className="callout">Only admins can plan bookings.</p>}</div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide bk">{me.is_admin ? <Suspense fallback={<p className="muted">Loading…</p>}><Portal /></Suspense> : <p className="callout">Only admins can plan bookings.</p>}</div></main>}</StaffGate>;
 }
 
-function Best() {
-  const [d, setD] = useState<{ plans: Plan[]; loose: Loose[] } | null>(null);
+function Portal() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const homeId = sp.get("home");
+  const view = sp.get("view") ?? (homeId ? "home" : "overview");
+  const creating = sp.get("new") === "1";
+  const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
-  const [edit, setEdit] = useState<Plan | "new" | null>(null);
-  const load = useCallback(() => api<{ plans: Plan[]; loose: Loose[] }>("/api/best-bookings").then((r) => { setD(r); setErr(""); }).catch((e) => setErr((e as Error).message)), []);
+  const [edit, setEdit] = useState<Plan | null>(null);
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
+  const load = useCallback(() => api<Data>("/api/best-bookings").then((r) => { setD(r); setErr(""); setLoadedAt(new Date().toISOString()); }).catch((e) => setErr((e as Error).message)), []);
   useEffect(() => { load(); }, [load]);
+  const go = (q: string) => router.push(`/best-bookings${q ? `?${q}` : ""}`, { scroll: false });
 
-  const totals = useMemo(() => d ? d.plans.reduce((a, p) => ({ pass: a.pass + p.pass.count, extra: a.extra + p.gain, clashes: a.clashes + p.clashes }), { pass: 0, extra: 0, clashes: 0 }) : null, [d]);
+  // Each home in the side menu, with how many bookings it should pass on.
+  useSubGroups(d?.plans.length ? [{ title: "Homes", items: d.plans.map((p) => ({ href: `/best-bookings?home=${p.id}`, label: p.name, icon: "home", n: p.pass.count || undefined, match: (_p: string, q: URLSearchParams) => q.get("home") === p.id })) }] : [],
+    JSON.stringify(d?.plans.map((p) => [p.id, p.name, p.pass.count]) ?? []));
 
+  const plan = d?.plans.find((p) => p.id === homeId) ?? null;
   return (<>
-    <header className="bb-head">
-      <div>
-        <span className="bb-kicker">Host Connect</span>
-        <h1>Best bookings</h1>
-        <p className="muted">When one home is listed more than once, bookings on the copies can overlap. TrustiHost picks the stays that earn the most for each home and marks the rest to pass on to other hosts, so nobody is left without a bed.</p>
-      </div>
-      <button className="mx-fix" onClick={() => setEdit("new")}>+ Group duplicate listings</button>
-    </header>
     {err && <p className="callout">{err}</p>}
-    {!d ? <p className="muted">Loading…</p> : d.plans.length === 0 ? (
-      <section className="bb-empty">
-        <div className="bb-steps">
-          <div><b>1</b><span>Group the listings that are really the same home, e.g. your 3 Airbnb copies of London Bridge.</span></div>
-          <div><b>2</b><span>TrustiHost lines up every booking on those copies and picks the ones that earn the most without overlapping.</span></div>
-          <div><b>3</b><span>Pass the others on to hosts with space in one tap, then cancel them on Airbnb.</span></div>
-        </div>
-        <button className="mx-fix big" onClick={() => setEdit("new")}>Group my first home</button>
-      </section>
-    ) : (<>
-      {totals && <div className="bb-sum">
-        <div><b>{d.plans.length}</b><span>home{d.plans.length === 1 ? "" : "s"} planned</span></div>
-        <div className={totals.clashes ? "warn" : ""}><b>{totals.clashes}</b><span>overlapping bookings</span></div>
-        <div className={totals.pass ? "warn" : ""}><b>{totals.pass}</b><span>to pass on</span></div>
-        <div className="good"><b>{gbp(totals.extra)}</b><span>more than first come, first served</span></div>
-      </div>}
-      {d.plans.map((p) => <HomePlan key={p.id} p={p} onEdit={() => setEdit(p)} reload={load} />)}
-    </>)}
-    {edit && d && <GroupSheet plan={edit === "new" ? null : edit} loose={d.loose} onClose={() => setEdit(null)} onDone={() => { setEdit(null); load(); }} />}
+    {!d ? <Deck loading /> : view === "home" && plan ? <HomeView p={plan} onEdit={() => setEdit(plan)} reload={load} />
+      : view === "pass" ? <PassQueue d={d} reload={load} />
+      : view === "groups" ? <Groups d={d} onEdit={setEdit} onNew={() => go("view=groups&new=1")} />
+      : <Overview d={d} loadedAt={loadedAt} onNew={() => go("view=groups&new=1")} open={(id) => go(`home=${id}`)} />}
+    {d && (creating || edit) && <GroupSheet plan={edit} loose={d.loose} onClose={() => { setEdit(null); if (creating) router.replace(`/best-bookings?view=groups`, { scroll: false }); }}
+      onDone={(id) => { setEdit(null); load(); if (id) router.replace(`/best-bookings?home=${id}`, { scroll: false }); else if (creating) router.replace("/best-bookings?view=groups", { scroll: false }); }} />}
   </>);
 }
 
-function HomePlan({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: () => void }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? p.stays : p.stays.filter((x) => x.decision === "pass" || p.stays.some((y) => y !== x && y.check_in < x.check_out && x.check_in < y.check_out));
-  const extra = p.gain;
+/* ---------- overview: the command deck ---------- */
+
+function Deck({ loading, d, loadedAt, onNew }: { loading?: boolean; d?: Data; loadedAt?: string | null; onNew?: () => void }) {
+  const t = d ? d.plans.reduce((a, p) => ({ keep: a.keep + p.keep.total, nights: a.nights + p.keep.nights, pass: a.pass + p.pass.count, passWorth: a.passWorth + p.pass.total, gain: a.gain + p.gain, clashes: a.clashes + p.clashes, listings: a.listings + p.listings.length }),
+    { keep: 0, nights: 0, pass: 0, passWorth: 0, gain: 0, clashes: 0, listings: 0 }) : null;
   return (
-    <section className="bb-home">
-      <div className="bb-home-head">
-        <div className="grow">
-          <h2>{p.name}</h2>
-          <span className="muted small">{p.listings.map((l) => l.name).join(" · ")}{p.changeover ? ` · ${gbp(p.changeover)} per changeover` : ""}</span>
+    <section className="bk-deck">
+      <div className="bk-deck-top">
+        <div>
+          <span className="bk-kicker"><i />Best Bookings · live plan</span>
+          <h1>Every home, filled with the stays that earn the most.</h1>
+          <p>Bookings on duplicate listings are lined up for each real home. TrustiHost keeps the best mix and queues the overlapping ones to pass on, so no guest is left without a bed.</p>
         </div>
-        <button className="mx-step" onClick={onEdit}>Edit home</button>
+        {onNew && <button className="bk-cta" onClick={onNew}><span>+</span> New listing group</button>}
       </div>
-      <div className="bb-tiles">
-        <div className="keep"><span>Keep</span><b>{p.keep.count} stay{p.keep.count === 1 ? "" : "s"}</b><small>{gbp(p.keep.total)} · {p.keep.nights} nights</small></div>
-        <div className={p.pass.count ? "pass" : ""}><span>Pass on</span><b>{p.pass.count} booking{p.pass.count === 1 ? "" : "s"}</b><small>{p.pass.count ? `${gbp(p.pass.total)} to other hosts` : "Nothing overlaps"}</small></div>
-        <div className="gain"><span>Better than first come</span><b>{extra > 0 ? `+${gbp(extra)}` : "Same"}</b><small>vs taking whichever booked first</small></div>
+      <div className="bk-metrics">
+        <div><span>Earning from kept stays</span><b>{t ? gbp(t.keep) : "—"}</b><small>{t ? `${t.nights} nights booked` : loading ? "Reading your calendars…" : ""}</small></div>
+        <div className="hot"><span>To pass on</span><b>{t ? t.pass : "—"}</b><small>{t ? (t.pass ? `${gbp(t.passWorth)} to other hosts` : "Nothing overlaps") : ""}</small></div>
+        <div className="glow"><span>Better than first come</span><b>{t ? `+${gbp(t.gain)}` : "—"}</b><small>vs keeping whichever booked first</small></div>
+        <div><span>Planned</span><b>{d ? d.plans.length : "—"}</b><small>{t ? `${plural(d!.plans.length, "home")} · ${plural(t.listings, "listing")}` : ""}</small></div>
       </div>
-      <Timeline p={p} />
-      {p.stays.length === 0 ? <p className="muted small">No upcoming bookings on these listings yet.</p> : <>
-        <div className="bb-list-head"><b>{all ? "All upcoming stays" : shown.length ? "Overlapping bookings" : "No overlapping bookings"}</b>
-          <button className="linkish" onClick={() => setAll(!all)}>{all ? "Only show overlaps" : `Show all ${p.stays.length} stays`}</button></div>
-        <div className="bb-rows">{shown.map((x) => <StayRow key={x.id} x={x} city={p.city} reload={reload} />)}</div>
-      </>}
+      {loadedAt && <span className="bk-stamp">Plan worked out {ago(loadedAt)}</span>}
     </section>
   );
 }
 
-function StayRow({ x, city, reload }: { x: Stay; city: string; reload: () => void }) {
+function Overview({ d, loadedAt, onNew, open }: { d: Data; loadedAt: string | null; onNew: () => void; open: (id: string) => void }) {
+  return (<>
+    <Deck d={d} loadedAt={loadedAt} onNew={onNew} />
+    {d.plans.length === 0 ? <Start onNew={onNew} /> : (
+      <div className="bk-homes">
+        {d.plans.map((p) => (
+          <button key={p.id} className={`bk-home${p.pass.count ? " alert" : ""}`} onClick={() => open(p.id)}>
+            <div className="bk-home-top">
+              <span className="bk-orb" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
+              <span className="grow"><b>{p.name}</b><small>{plural(p.listings.length, "listing")}{p.city ? ` · ${p.city}` : ""}</small></span>
+              {p.pass.count ? <em className="bk-chip hot">{p.pass.count} to pass on</em> : <em className="bk-chip ok">All clear</em>}
+            </div>
+            <Timeline p={p} days={21} compact />
+            <div className="bk-home-nums">
+              <span><b>{gbp(p.keep.total)}</b> kept</span>
+              <span><b>{p.keep.nights}</b> nights</span>
+              <span className="g"><b>+{gbp(p.gain)}</b> vs first come</span>
+            </div>
+          </button>
+        ))}
+        <button className="bk-home add" onClick={onNew}><span className="bk-plus">+</span><b>New listing group</b><small>Group the listings that are really one home</small></button>
+      </div>
+    )}
+  </>);
+}
+
+function Start({ onNew }: { onNew: () => void }) {
+  return (
+    <section className="bk-start">
+      {[["1", "Group", "Tick every listing that is really the same home, e.g. your 3 Airbnb copies of London Bridge."],
+        ["2", "Plan", "TrustiHost lines up every booking on those copies and keeps the ones that earn the most without overlapping."],
+        ["3", "Pass on", "The overlapping bookings go to Host Connect in one tap. Then cancel them on the booking site."]].map(([n, t, x]) => (
+        <div key={n}><b>{n}</b><span><strong>{t}</strong>{x}</span></div>
+      ))}
+      <button className="bk-cta" onClick={onNew}><span>+</span> Create your first listing group</button>
+    </section>
+  );
+}
+
+/* ---------- one home ---------- */
+
+function HomeView({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: () => void }) {
+  const [all, setAll] = useState(false);
+  const overlapping = p.stays.filter((x) => x.decision === "pass" || p.stays.some((y) => y !== x && y.check_in < x.check_out && x.check_in < y.check_out));
+  const shown = all ? p.stays : overlapping;
+  return (<>
+    <section className="bk-deck slim">
+      <div className="bk-deck-top">
+        <div>
+          <span className="bk-kicker"><i />Listing group</span>
+          <h1>{p.name}</h1>
+          <p>{p.listings.map((l) => l.name).join(" · ")}{p.changeover ? ` · ${gbp(p.changeover)} per changeover` : ""}</p>
+        </div>
+        <button className="bk-ghost" onClick={onEdit}>Edit group</button>
+      </div>
+      <div className="bk-metrics">
+        <div><span>Keep</span><b>{plural(p.keep.count, "stay")}</b><small>{gbp(p.keep.total)} · {p.keep.nights} nights</small></div>
+        <div className={p.pass.count ? "hot" : ""}><span>Pass on</span><b>{p.pass.count}</b><small>{p.pass.count ? `${gbp(p.pass.total)} to other hosts` : "Nothing overlaps"}</small></div>
+        <div className="glow"><span>Better than first come</span><b>{p.gain ? `+${gbp(p.gain)}` : "Same"}</b><small>vs keeping whichever booked first</small></div>
+      </div>
+    </section>
+    <section className="bk-panel">
+      <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span></div>
+      <Timeline p={p} />
+    </section>
+    <section className="bk-panel">
+      <div className="bk-panel-h"><b>{all ? "All upcoming stays" : overlapping.length ? "Overlapping bookings" : "No overlapping bookings"}</b>
+        {p.stays.length > 0 && <button className="linkish" onClick={() => setAll(!all)}>{all ? "Only overlaps" : `Show all ${p.stays.length}`}</button>}</div>
+      {p.stays.length === 0 ? <p className="muted small">No upcoming bookings on these listings yet.</p>
+        : <div className="bk-rows">{shown.map((x) => <StayRow key={x.id} x={x} city={p.city} reload={reload} />)}</div>}
+    </section>
+  </>);
+}
+
+function StayRow({ x, city, reload, home }: { x: Stay; city: string; reload: () => void; home?: string }) {
   const [amt, setAmt] = useState(x.amount === null ? "" : String(x.amount));
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [site, color] = SITE[x.channel] ?? SITE.other;
@@ -107,54 +174,117 @@ function StayRow({ x, city, reload }: { x: Stay; city: string; reload: () => voi
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   const pass = new URLSearchParams({ tab: "pass", new: "1", checkIn: x.check_in, checkOut: x.check_out, city, adults: String(x.guests ?? 2),
-    ...(x.amount ? { budget: String(Math.round(x.amount)) } : {}), notes: `${x.nights} night${x.nights === 1 ? "" : "s"} booked on ${site}.` });
+    ...(x.amount ? { budget: String(Math.round(x.amount)) } : {}), notes: `${plural(x.nights, "night")} booked on ${site}.` });
   return (
-    <div className={`bb-row ${x.decision}`}>
-      <span className="bb-badge">{x.decision === "keep" ? "✓ Keep" : x.decision === "fixed" ? "Staying now" : "Pass on"}</span>
-      <div className="bb-who">
-        <b>{x.guest}</b>
-        <span className="muted small"><i style={{ background: color }} />{site} · {x.listing}</span>
-      </div>
-      <div className="bb-when"><b>{day(x.check_in)} – {day(x.check_out)}</b><span className="muted small">{x.nights} night{x.nights === 1 ? "" : "s"}{x.guests ? ` · ${x.guests} guest${x.guests === 1 ? "" : "s"}` : ""}</span></div>
-      <label className="bb-amt" title={x.estimated ? "This booking site doesn't share the price. Type what the stay pays for a better plan." : "What the stay pays"}>
-        <span>£</span><input inputMode="decimal" value={amt} placeholder={x.guide !== null ? `~${x.guide}` : "Add price"} disabled={busy || !x.editable} aria-label={`What ${x.guest}'s stay pays`}
+    <div className={`bk-row ${x.decision}`}>
+      <span className="bk-badge">{x.decision === "keep" ? "Keep" : x.decision === "fixed" ? "Staying" : "Pass on"}</span>
+      <div className="bk-who"><b>{x.guest}</b><span><i style={{ background: color }} />{site} · {x.listing}{home ? ` · ${home}` : ""}</span></div>
+      <div className="bk-when"><b>{day(x.check_in)} → {day(x.check_out)}</b><span>{wday(x.check_in)} · {plural(x.nights, "night")}{x.guests ? ` · ${plural(x.guests, "guest")}` : ""}</span></div>
+      <label className="bk-amt" title={x.estimated ? "This booking site doesn't share the price. Type what the stay pays for a better plan." : "What the stay pays"}>
+        <span>£</span><input inputMode="decimal" value={amt} placeholder={x.guide !== null ? `~${x.guide}` : "Price"} disabled={busy || !x.editable} aria-label={`What ${x.guest}'s stay pays`}
           onChange={(e) => setAmt(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
       </label>
-      <span className="bb-why small">{err || x.why || (x.estimated ? "Price estimated from your other stays" : "")}</span>
-      {x.decision === "pass" ? <Link className="mx-fix bb-go" href={`/connect?${pass}`}>Pass on →</Link> : <span className="bb-go" />}
+      <span className="bk-why">{err || x.why || (x.estimated ? "Price estimated from your other stays" : "")}</span>
+      {x.decision === "pass" ? <Link className="bk-go" href={`/connect?${pass}`}>Pass on <span aria-hidden="true">→</span></Link> : <span />}
     </div>
   );
 }
 
-/** Each listing as a lane over the coming weeks: green stays are kept, amber ones are passed on. */
-function Timeline({ p }: { p: Plan }) {
+/* ---------- pass-on queue ---------- */
+
+function PassQueue({ d, reload }: { d: Data; reload: () => void }) {
+  const rows = useMemo(() => d.plans.flatMap((p) => p.stays.filter((x) => x.decision === "pass").map((x) => ({ x, p }))).sort((a, b) => a.x.check_in.localeCompare(b.x.check_in)), [d]);
+  const t = today();
+  const soon = rows.filter(({ x }) => diff(t, x.check_in) <= 14).length;
+  return (<>
+    <section className="bk-deck slim">
+      <div className="bk-deck-top"><div>
+        <span className="bk-kicker"><i />Pass-on queue</span>
+        <h1>{rows.length ? `${plural(rows.length, "booking")} to pass on` : "Nothing to pass on"}</h1>
+        <p>Bookings that overlap a better stay in the same home. Pass each one to Host Connect, then cancel it on the booking site. Soonest first.</p>
+      </div></div>
+      <div className="bk-metrics">
+        <div className={soon ? "hot" : ""}><span>Arriving in 2 weeks</span><b>{soon}</b><small>{soon ? "Do these first" : "Nothing urgent"}</small></div>
+        <div><span>Worth</span><b>{gbp(rows.reduce((a, { x }) => a + (x.amount ?? x.guide ?? 0), 0))}</b><small>to other hosts</small></div>
+        <div><span>Homes</span><b>{new Set(rows.map(({ p }) => p.id)).size}</b><small>with overlaps</small></div>
+      </div>
+    </section>
+    <section className="bk-panel">
+      {rows.length === 0 ? <div className="bk-clear"><span>✓</span><b>All clear</b><p className="muted">No overlapping bookings in any listing group.</p></div>
+        : <div className="bk-rows">{rows.map(({ x, p }) => (
+          <div key={x.id} className="bk-q">
+            {diff(t, x.check_in) <= 14 && <span className="bk-soon">Arrives {diff(t, x.check_in) <= 0 ? "today" : `in ${plural(diff(t, x.check_in), "day")}`}</span>}
+            <StayRow x={x} city={p.city} reload={reload} home={p.name} />
+          </div>
+        ))}</div>}
+    </section>
+  </>);
+}
+
+/* ---------- listing groups ---------- */
+
+function Groups({ d, onEdit, onNew }: { d: Data; onEdit: (p: Plan) => void; onNew: () => void }) {
+  return (<>
+    <section className="bk-deck slim">
+      <div className="bk-deck-top">
+        <div>
+          <span className="bk-kicker"><i />Listing groups</span>
+          <h1>Which listings are the same home</h1>
+          <p>Each group is one real home. Only one guest can stay at a time, so bookings across its listings are planned together.</p>
+        </div>
+        <button className="bk-cta" onClick={onNew}><span>+</span> New listing group</button>
+      </div>
+    </section>
+    <div className="bk-groups">
+      {d.plans.map((p) => (
+        <div key={p.id} className="bk-group">
+          <div className="bk-group-h"><span className="bk-orb" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
+            <span className="grow"><b>{p.name}</b><small>{plural(p.listings.length, "listing")}{p.changeover ? ` · ${gbp(p.changeover)} per changeover` : ""}</small></span>
+            <Link className="bk-ghost sm" href={`/best-bookings?home=${p.id}`}>Open plan</Link>
+            <button className="bk-ghost sm" onClick={() => onEdit(p)}>Edit</button></div>
+          <div className="bk-tags">{p.listings.map((l) => <span key={l.id}>{l.name}</span>)}</div>
+        </div>
+      ))}
+      <button className="bk-group add" onClick={onNew}><span className="bk-plus">+</span><b>New listing group</b><small>{plural(d.loose.length, "listing")} not in a group yet</small></button>
+    </div>
+  </>);
+}
+
+/* ---------- timeline ---------- */
+
+function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact?: boolean }) {
   const start = today();
   const last = p.stays.reduce((m, x) => (x.check_out > m ? x.check_out : m), addDays(start, 28));
-  const days = Math.min(120, Math.max(28, diff(start, last) + 2));
-  const W = 30;
+  const days = fixed ?? Math.min(120, Math.max(28, diff(start, last) + 2));
+  const W = compact ? 16 : 32;
   const pos = (a: string, b: string) => { const s = Math.max(0, diff(start, a)), e = Math.min(days, diff(start, b)); return e <= s ? null : { left: s * W + 2, width: (e - s) * W - 4 }; };
   const months: { at: number; label: string }[] = [];
   for (let i = 0; i < days; i++) { const d = addDays(start, i); if (i === 0 || d.endsWith("-01")) months.push({ at: i, label: new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) }); }
+  const lanes = compact ? [] : p.listings;
   return (
-    <div className="bb-tl" role="img" aria-label={`Calendar for ${p.name}: kept stays in green, stays to pass on in amber`}>
-      <div className="bb-tl-names">
-        <span className="bb-tl-corner" />
-        <span className="bb-tl-name best">Best plan</span>
-        {p.listings.map((l) => <span key={l.id} className="bb-tl-name">{l.name}</span>)}
-      </div>
-      <div className="bb-tl-scroll">
-        <div className="bb-tl-grid" style={{ width: days * W }}>
-          <div className="bb-tl-days">
+    <div className={`bk-tl${compact ? " compact" : ""}`} role="img" aria-label={`Timeline for ${p.name}: kept stays glow green, stays to pass on are amber`}>
+      {!compact && <div className="bk-tl-names">
+        <span className="bk-tl-corner" />
+        <span className="bk-tl-name best">Best plan</span>
+        {lanes.map((l) => <span key={l.id} className="bk-tl-name">{l.name}</span>)}
+      </div>}
+      <div className="bk-tl-scroll">
+        <div className="bk-tl-grid" style={{ width: days * W, backgroundSize: `${W}px 100%` }}>
+          <span className="bk-now" aria-hidden="true" />
+          {!compact && <div className="bk-tl-days">
             {months.map((m) => <em key={m.at} style={{ left: m.at * W }}>{m.label}</em>)}
-            {Array.from({ length: days }, (_, i) => { const d = addDays(start, i); return <span key={i} className={new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0 ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
+            {Array.from({ length: days }, (_, i) => { const d = addDays(start, i); const we = new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0; return <span key={i} className={we ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
+          </div>}
+          <div className="bk-tl-lane best">
+            {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)}`}>{compact ? "" : x.guest}</span>; })}
           </div>
-          <div className="bb-tl-lane best">
-            {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bb-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)}`}>{x.guest}</span>; })}
-          </div>
-          {p.listings.map((l) => (
-            <div key={l.id} className="bb-tl-lane">
-              {p.blocks.filter((b) => b.listing_id === l.id).map((b) => { const q = pos(b.check_in, b.check_out); return q && <span key={b.id} className="bb-bar block" style={q} title={b.note}>{b.note}</span>; })}
-              {p.stays.filter((x) => x.listing_id === l.id).map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className={`bb-bar ${x.decision}`} style={q} title={`${x.guest} · ${day(x.check_in)} – ${day(x.check_out)} · ${x.why}`}>{x.decision === "pass" ? "↗ " : ""}{x.guest}</span>; })}
+          {compact && <div className="bk-tl-lane pass">
+            {p.stays.filter((x) => x.decision === "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar pass" style={q} title={`Pass on: ${x.guest} · ${day(x.check_in)} – ${day(x.check_out)}`} />; })}
+          </div>}
+          {lanes.map((l) => (
+            <div key={l.id} className="bk-tl-lane">
+              {p.blocks.filter((b) => b.listing_id === l.id).map((b) => { const q = pos(b.check_in, b.check_out); return q && <span key={b.id} className="bk-bar block" style={q} title={b.note}>{b.note}</span>; })}
+              {p.stays.filter((x) => x.listing_id === l.id).map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className={`bk-bar ${x.decision}`} style={q} title={`${x.guest} · ${day(x.check_in)} – ${day(x.check_out)} · ${x.why}`}>{x.decision === "pass" ? "↗ " : ""}{x.guest}</span>; })}
             </div>
           ))}
         </div>
@@ -163,7 +293,9 @@ function Timeline({ p }: { p: Plan }) {
   );
 }
 
-function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose: Loose[]; onClose: () => void; onDone: () => void }) {
+/* ---------- create / edit a listing group ---------- */
+
+function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose: Loose[]; onClose: () => void; onDone: (id?: string) => void }) {
   const [name, setName] = useState(plan?.name ?? "");
   const [changeover, setChangeover] = useState(plan?.changeover ? String(plan.changeover) : "");
   const [picked, setPicked] = useState<Set<string>>(new Set(plan?.listings.map((l) => l.id) ?? []));
@@ -171,47 +303,55 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const options = [...(plan?.listings.map((l) => ({ id: l.id, name: l.name, city: "", active: true })) ?? []), ...loose];
   const shown = options.filter((o) => !q.trim() || `${o.name} ${o.city}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const allShown = shown.length > 0 && shown.every((o) => picked.has(o.id));
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   async function save() {
     setBusy(true); setErr("");
     try {
       const body = { name, changeover, listingIds: [...picked] };
-      if (plan) await api(`/api/best-bookings/groups/${plan.id}`, { method: "PATCH", body }); else await api("/api/best-bookings/groups", { body });
-      onDone();
+      if (plan) { await api(`/api/best-bookings/groups/${plan.id}`, { method: "PATCH", body }); onDone(); }
+      else { const r = await api<{ id: string }>("/api/best-bookings/groups", { body }); onDone(r.id); }
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   async function remove() {
-    if (!plan || !confirm(`Stop treating these listings as one home? The listings and bookings stay as they are.`)) return;
+    if (!plan || !confirm("Ungroup these listings? The listings and their bookings stay as they are.")) return;
     setBusy(true);
     try { await api(`/api/best-bookings/groups/${plan.id}`, { method: "DELETE" }); onDone(); } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
-  return (
-    <div className="bb-veil" role="dialog" aria-modal="true" aria-label={plan ? `Edit ${plan.name}` : "Group duplicate listings"} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="mx-sheet bb-sheet">
-        <div className="mx-sheet-head">
-          <div className="grow"><h3>{plan ? "Edit home" : "Group duplicate listings"}</h3><span className="muted small">Tick every listing that is really this one home. Only one guest can stay at a time.</span></div>
-          <button className="mx-x" onClick={onClose} aria-label="Close">×</button>
+  return createPortal(
+    <div className="bk-veil" role="dialog" aria-modal="true" aria-label={plan ? `Edit ${plan.name}` : "New listing group"} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="bk-sheet">
+        <div className="bk-sheet-h">
+          <div className="grow"><span className="bk-kicker"><i />{plan ? "Edit listing group" : "New listing group"}</span>
+            <h2>{plan ? plan.name : "Which listings are one home?"}</h2>
+            <p>Tick every listing that is really this home. Only one guest can stay at a time.</p></div>
+          <button className="bk-x" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <div className="row">
-          <div className="field grow"><label htmlFor="bb-name">Home name *</label><input id="bb-name" type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. London Bridge flat" /></div>
-          <div className="field" style={{ flex: "0 1 170px" }}><label htmlFor="bb-co">Cost per changeover</label><input id="bb-co" type="text" inputMode="decimal" value={changeover} onChange={(e) => setChangeover(e.target.value)} placeholder="e.g. 80" /></div>
+        <div className="bk-fields">
+          <label><span>Home name *</span><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. London Bridge flat" autoFocus /></label>
+          <label className="sm"><span>Cost per changeover</span><input type="text" inputMode="decimal" value={changeover} onChange={(e) => setChangeover(e.target.value)} placeholder="£ e.g. 80" /></label>
         </div>
-        <p className="muted small" style={{ margin: 0 }}>The changeover cost (cleaning, laundry) is taken off each stay, so one long stay can beat several short ones that pay a little more.</p>
-        <input className="bb-search" type="search" placeholder="Search your listings" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search listings" />
-        <div className="bb-picks">
+        <p className="bk-hint">The changeover cost (cleaning, laundry) is taken off each stay, so one long stay can beat several short ones that pay a little more.</p>
+        <div className="bk-pickbar">
+          <input type="search" placeholder="Search your listings" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search listings" />
+          <button className="linkish" disabled={!shown.length} onClick={() => { const n = new Set(picked); shown.forEach((o) => (allShown ? n.delete(o.id) : n.add(o.id))); setPicked(n); }}>{allShown ? "Untick these" : "Tick all shown"}</button>
+        </div>
+        <div className="bk-picks">
           {shown.map((o) => (
             <label key={o.id} className={picked.has(o.id) ? "on" : ""}>
               <input type="checkbox" checked={picked.has(o.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(o.id); else n.delete(o.id); setPicked(n); }} />
-              <span className="grow"><b>{o.name}</b>{o.city && <span className="muted small"> · {o.city}</span>}</span>
+              <span className="bk-tick" aria-hidden="true">✓</span>
+              <span className="grow"><b>{o.name}</b>{o.city && <small> · {o.city}</small>}</span>
             </label>
           ))}
-          {shown.length === 0 && <p className="muted small">No listings left to add. Each listing can only be in one home.</p>}
+          {shown.length === 0 && <p className="muted small">{q ? "No listings match." : "Every listing is already in a group. Each listing can only be in one."}</p>}
         </div>
         {err && <p className="callout">{err}</p>}
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          {plan ? <button className="linkish" onClick={remove} disabled={busy}>Ungroup</button> : <span className="muted small">{picked.size} listing{picked.size === 1 ? "" : "s"} ticked</span>}
-          <button className="mx-fix" disabled={busy || !name.trim() || picked.size === 0} onClick={save}>{busy ? "Saving…" : plan ? "Save" : "Plan this home"}</button>
+        <div className="bk-sheet-f">
+          {plan ? <button className="linkish danger" onClick={remove} disabled={busy}>Ungroup</button> : <span className="bk-count">{plural(picked.size, "listing")} ticked</span>}
+          <button className="bk-cta" disabled={busy || !name.trim() || picked.size === 0} onClick={save}>{busy ? "Saving…" : plan ? "Save group" : "Create group & plan"}</button>
         </div>
       </section>
     </div>
-  );
+  , document.body);
 }

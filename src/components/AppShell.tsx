@@ -13,6 +13,7 @@ import type { Me, Account, Services } from "./StaffGate";
 /* ---------- icons ---------- */
 const X: Record<string, React.ReactNode> = {
   ...ICONS,
+  plus: <path d="M12 5v14M5 12h14" />,
   star: <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   bed: <><path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11.5" r="1.8" /></>,
@@ -109,12 +110,14 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
     p("cleaning", { badge: "crew" }),
-    p("connect", { badge: "connect", match: starts("/connect", "/best-bookings") }),
+    p("connect", { badge: "connect" }),
+    // Best Bookings: which overlapping stays to keep across duplicate listings. Money decisions, so admins only.
+    ...(me.is_admin ? [p("best")] : []),
     p("onboarding"),
     // Bills hold amounts and supplier logins, so only admins see them.
     ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "onboarding", "bills"];
+  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "onboarding", "bills"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
@@ -219,7 +222,25 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
       ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
     ] }],
   };
-  if ((path === "/connect" || path === "/best-bookings") && me.is_admin) {
+  if (path === "/best-bookings" && me.is_admin) {
+    const view = (v: string): Item["match"] => (_p, q) => (q.get("view") ?? (q.get("home") ? "home" : "overview")) === v && !q.get("new");
+    return {
+      title: "Best Bookings",
+      groups: [
+        { title: "Planner", items: [
+          { href: "/best-bookings", label: "Overview", icon: "grow", match: view("overview") },
+          { href: "/best-bookings?view=pass", label: "Pass-on queue", icon: "swap", match: view("pass") },
+          { href: "/best-bookings?view=groups", label: "Listing groups", icon: "properties", match: view("groups") },
+          { href: "/best-bookings?view=groups&new=1", label: "New listing group", icon: "plus", match: (_p, q) => q.get("new") === "1" },
+        ] },
+        { title: "Also", items: [
+          { href: "/connect?tab=pass", label: "Passed-on bookings", icon: "send" },
+          { href: "/channels", label: "Calendar", icon: "calendar" },
+        ] },
+      ],
+    };
+  }
+  if (path === "/connect" && me.is_admin) {
     const tab = (t: string): Item["match"] => (p, q) => p === "/connect" && (q.get("tab") ?? "find") === t;
     return {
       title: "Host Connect",
