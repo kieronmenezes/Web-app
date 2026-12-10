@@ -56,6 +56,7 @@ function Portal() {
   const plan = d?.plans.find((p) => p.id === homeId) ?? null;
   return (<>
     {err && <p className="callout">{err}</p>}
+    {d && view !== "overview" && <Switcher d={d} view={view} homeId={homeId} go={(q) => { router.push(`/best-bookings${q ? `?${q}` : ""}`); }} />}
     {!d ? <Deck loading /> : view === "home" && plan ? <HomeView p={plan} onEdit={() => setEdit(plan)} reload={load} />
       : view === "pass" ? <PassQueue d={d} reload={load} />
       : view === "groups" ? <Groups d={d} onEdit={setEdit} onNew={() => go("view=groups&new=1")} />
@@ -63,6 +64,26 @@ function Portal() {
     {d && (creating || edit) && <GroupSheet plan={edit} loose={d.loose} onClose={() => { setEdit(null); if (creating) router.replace(`/best-bookings?view=groups`, { scroll: false }); }}
       onDone={(id) => { setEdit(null); load(); if (id) router.replace(`/best-bookings?home=${id}`, { scroll: false }); else if (creating) router.replace("/best-bookings?view=groups", { scroll: false }); }} />}
   </>);
+}
+
+/* ---------- back button + one-tap switch between homes ---------- */
+
+function Switcher({ d, view, homeId, go }: { d: Data; view: string; homeId: string | null; go: (q: string) => void }) {
+  const passing = d.plans.reduce((a, p) => a + p.pass.count, 0);
+  return (
+    <nav className="bk-switch" aria-label="Best Bookings">
+      <button className="bk-back" onClick={() => go("")}><span aria-hidden="true">←</span> All homes</button>
+      <div className="bk-tabs">
+        {d.plans.map((p) => (
+          <button key={p.id} className={`bk-tab${view === "home" && homeId === p.id ? " on" : ""}`} aria-current={view === "home" && homeId === p.id ? "page" : undefined} onClick={() => go(`home=${p.id}`)}>
+            {p.name}{p.pass.count > 0 && <em>{p.pass.count}</em>}
+          </button>
+        ))}
+        <button className={`bk-tab q${view === "pass" ? " on" : ""}`} aria-current={view === "pass" ? "page" : undefined} onClick={() => go("view=pass")}>Pass-on queue{passing > 0 && <em>{passing}</em>}</button>
+        <button className={`bk-tab${view === "groups" ? " on" : ""}`} aria-current={view === "groups" ? "page" : undefined} onClick={() => go("view=groups")}>Listing groups</button>
+      </div>
+    </nav>
+  );
 }
 
 /* ---------- overview: the command deck ---------- */
