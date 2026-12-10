@@ -72,7 +72,7 @@ export const AUDIENCES: Audience[] = [
     helps: [{ key: "channels", text: "Link Airbnb, Booking.com and Vrbo, or connect any calendar link." }, { key: "maintenance", text: "Your properties and team are set up in minutes." }, { key: "cleaning", text: "Apply one checklist to every property at once." }],
     icon: <><path d="M4 8h13l-3-3M20 16H7l3 3" /></> },
   { slug: "onboarding", group: "need", name: "Getting set up", short: "Up and running fast, with help when you need it.",
-    title: "Go live in an afternoon", intro: "Sign up, add your listings, print your QR signs and invite your team. Your 30-day free trial gives you time to try everything before you pay.", plan: "pro",
+    title: "Go live in an afternoon", intro: "Sign up, add your listings, print your QR signs and invite your team. Monthly plans have no commitment, so you can cancel any time.", plan: "pro",
     helps: [{ key: "channels", text: "Step-by-step help to connect each booking site." }, { key: "guest-portal", text: "Ready-made QR signs for every property." }, { key: "cleaning", text: "A ready-made checklist to start from." }],
     icon: <><path d="M5 19c3-1 5-3 6-6l2 2c-3 1-5 3-6 6" /><path d="M13 15c3-3 5-7 6-11-4 1-8 3-11 6z" /><circle cx="14.5" cy="9.5" r="1.3" /></> },
   { slug: "holiday-lets", group: "type", name: "Holiday lets", short: "Cottages, villas and homes by the sea or in the hills.",

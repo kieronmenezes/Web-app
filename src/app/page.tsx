@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
-import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, TRIAL_DAYS, gbp, periodPence, type Interval, type PlanKey, EXTRA_PENCE, billTotal } from "@/lib/plans";
+import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, EXTRA_PENCE, billTotal } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
 import { CountUp, Marquee, useReveal, useTween } from "@/components/Motion";
 import { ChannelBoard, ChatMini, CleanMini, GuestTiles, InboxMini, MacWindow, Phone, useScrollProgress } from "@/components/Showcase";
@@ -110,7 +110,7 @@ export default function Home() {
           <div className="ax-in">
             <div className="ax-stats">
               <div data-reveal="0"><b><CountUp to={15} /></b><span>tools, one subscription</span></div>
-              <div data-reveal="1"><b><CountUp to={30} /></b><span>day free trial</span></div>
+              <div data-reveal="1"><b><CountUp to={27} /></b><span>languages for guests</span></div>
               <div data-reveal="2"><b>£0</b><span>setup fees</span></div>
               <div data-reveal="3"><b>1</b><span>place for everything</span></div>
             </div>
@@ -140,7 +140,7 @@ export default function Home() {
               <div className="ax-head center" data-reveal="0">
                 <span className="ax-kicker">Pricing</span>
                 <h2>Premium. Not pricey.</h2>
-                <p>Every package starts with a {TRIAL_DAYS}-day free trial. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
+                <p>Simple pricing per listing. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
               </div>
               <div className="calc" data-reveal="1">
                 <div className="calc-units">
@@ -205,7 +205,7 @@ export default function Home() {
                         {p.extras.map((e) => <li key={e}>{e}</li>)}
                       </ul>
                       {p.buyable
-                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Start {TRIAL_DAYS}-day free trial</Link>
+                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
                         : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
                       {!p.buyable && <p className="plan-note">Opening soon.</p>}
                     </div>
@@ -258,9 +258,9 @@ export default function Home() {
         <section className="ax-sec ax-final">
           <div className="ax-in center" data-reveal="0">
             <h2>Your guests deserve the best.<br /><span className="ax-grad gold">So do you.</span></h2>
-            <p>{TRIAL_DAYS}-day free trial. Choose your package, add a card, and cancel any time before you pay.</p>
+            <p>Choose your package, pay by card and you&apos;re live in minutes. Monthly plans have no commitment.</p>
             <div className="ax-ctas">
-              <a className="ax-btn" href="/signup">Start free trial</a>
+              <a className="ax-btn" href="/signup">Get started</a>
               <a className="ax-link" href="#demo">Book a demo ›</a>
             </div>
           </div>
@@ -281,7 +281,7 @@ function Hero() {
         <h1>Hosting.<br /><span className="ax-grad gold">Perfected.</span></h1>
         <p>The premium channel manager and operations platform for short-let hosts. Every booking, clean and repair, beautifully in one place.</p>
         <div className="ax-ctas">
-          <a className="ax-btn" href="/signup">Start free trial</a>
+          <a className="ax-btn" href="/signup">Get started</a>
           <a className="ax-link" href="#demo">Book a demo ›</a>
         </div>
       </div>

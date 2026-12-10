@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PLANS, buyablePlan, gbp, periodPence, isInterval, TRIAL_DAYS, ANNUAL_SAVING_PCT, EXTRA_PENCE, type Interval } from "@/lib/plans";
+import { PLANS, buyablePlan, gbp, periodPence, isInterval, ANNUAL_SAVING_PCT, EXTRA_PENCE, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
@@ -51,17 +51,17 @@ function Signup() {
   return (
     <AuthShell alt={{ href: "/staff", text: "Already have an account?", cta: "Sign in" }}>
           <div className="au-intro">
-            <span className="label">{charging ? `${TRIAL_DAYS}-day free trial · card required` : "Create your account"}</span>
-            <h1>{charging ? "Start your free trial" : "Create your account"}</h1>
+            <span className="label">{charging ? "Pay by card · cancel any time" : "Create your account"}</span>
+            <h1>{charging ? "Get started with TrustiHost" : "Create your account"}</h1>
             <p className="muted">Get your own private TrustiHost portal in a minute. Then connect your properties.</p>
             {charging && <ol className="su-steps" aria-label="Three steps">
-              <li className={pay ? "done" : "on"}><b>{pay ? "✓" : "1"}</b>Your details</li><li className={pay ? "on" : ""}><b>2</b>Add card</li><li><b>3</b>Confirm email</li>
+              <li className={pay ? "done" : "on"}><b>{pay ? "✓" : "1"}</b>Your details</li><li className={pay ? "on" : ""}><b>2</b>Pay</li><li><b>3</b>Confirm email</li>
             </ol>}
           </div>
           {pay ? (
             <section className="panel su-pay">
-              <div className="row" style={{ justifyContent: "space-between", gap: 10 }}><b>Add your card</b><PayBadges /></div>
-              <p className="muted small" style={{ margin: 0 }}>Your {TRIAL_DAYS}-day free trial starts today. Nothing is charged until it ends, and you can cancel any time before then. Card details go straight to Stripe; TrustiHost never sees them.</p>
+              <div className="row" style={{ justifyContent: "space-between", gap: 10 }}><b>Pay by card</b><PayBadges /></div>
+              <p className="muted small" style={{ margin: 0 }}>Your first payment is taken now. Monthly plans have no commitment: cancel any time from Billing. Card details go straight to Stripe; TrustiHost never sees them.</p>
               {pay.clientSecret && pay.publishableKey
                 ? <PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} fallback={async () => (await api<{ url?: string }>("/api/signup/pay", { body: { token: pay.token, embedded: false } })).url} />
                 : <p className="callout">The payment form couldn&apos;t load. Sign in and you&apos;ll be asked for your card there.</p>}
@@ -79,7 +79,7 @@ function Signup() {
                 <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>}
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
-                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room, after a {TRIAL_DAYS}-day free trial. You add your card on the next step, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
+                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room. You pay on the next step.</> : "Free while sign-ups are open."}</span>
             </div>
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>

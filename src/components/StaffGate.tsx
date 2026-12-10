@@ -84,11 +84,11 @@ function Paused({ me, account }: { me: Me; account: Account }) {
   return (
     <section className="panel">
       <span className="label">{account.name}</span>
-      <h1>{neverStarted ? "Start your free trial" : "Your subscription has ended"}</h1>
+      <h1>{neverStarted ? "Choose your package and pay" : "Your subscription has ended"}</h1>
       <p className="muted">{neverStarted
-        ? "Add a card to start your 30-day free trial. You won't be charged until the trial ends, and you can cancel any time before then."
+        ? "Choose a package and pay by card to start using TrustiHost. Monthly plans have no commitment; cancel any time."
         : "Your listings' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
-      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href={neverStarted ? "/staff/billing?start=1" : "/staff/billing"}>{neverStarted ? "Start free trial" : "Go to billing"}</a>
+      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href={neverStarted ? "/staff/billing?start=1" : "/staff/billing"}>{neverStarted ? "Choose package and pay" : "Go to billing"}</a>
         : <p className="callout">Ask an admin on your team to sort out billing.</p>}
     </section>
   );

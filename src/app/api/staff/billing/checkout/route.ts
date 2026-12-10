@@ -4,7 +4,7 @@ import { getAccount, originOf, publishableKey, startCheckout } from "@/lib/billi
 
 export const dynamic = "force-dynamic";
 
-/** Starts the free trial. Returns a payment form for our own page when possible, otherwise a link to Stripe's page. */
+/** Starts the subscription (first payment now). Returns a payment form for our own page when possible, otherwise a link to Stripe's page. */
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true, { allowInactive: true });
   const a = await getAccount(me.account_id);

@@ -3,7 +3,7 @@ import { db } from "./db";
 import { HttpError } from "./errors";
 
 /**
- * Host subscriptions through Stripe: a price per listing per month (see plans.ts), 30-day free trial, card taken at sign-up.
+ * Host subscriptions through Stripe: a price per listing per month or year (see plans.ts), paid by card at sign-up. No free trial.
  * Needs STRIPE_SECRET_KEY. Status is refreshed from Stripe when a host's pages or guests use the account
  * (at most every 15 minutes), so no webhook setup is needed.
  */
@@ -123,7 +123,7 @@ export async function syncAccount(a: Account, force = false): Promise<Account> {
 export const publishableKey = () => process.env.STRIPE_PUBLISHABLE_KEY?.trim() || null;
 
 /**
- * Starts the subscription: Stripe Checkout takes a card, Apple Pay or Google Pay and begins the free trial.
+ * Starts the subscription: Stripe Checkout takes a card, Apple Pay or Google Pay and the first payment.
  * "embedded" shows the payment form inside our sign-up/billing page; otherwise the host is sent to Stripe's page.
  * Which wallets appear follows Stripe Dashboard → Settings → Payment methods.
  */
@@ -164,7 +164,7 @@ export async function startCheckout(a: Account, email: string, origin: string, e
         product_data: { name: "TrustiHost extra listing (duplicate listing or room)" },
       },
     }] : [])],
-    subscription_data: { metadata: { account_id: a.id, plan: plan.key }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
+    subscription_data: { metadata: { account_id: a.id, plan: plan.key } },
     payment_method_collection: "always",
     allow_promotion_codes: true,
     ...(embedded
@@ -286,7 +286,7 @@ export function originOf(req: Request) {
 
 /* ---------- charging switch and package choice ---------- */
 
-/** Once Stripe is set up, every new host adds a card at sign-up (30-day free trial, then per listing). */
+/** Once Stripe is set up, every new host pays by card at sign-up. */
 export const chargingOn = async () => billingConfigured();
 
 const running = (a: Account) => !!a.stripe_subscription_id && USABLE.includes(a.plan_status) && a.plan_status !== "free";
@@ -305,7 +305,7 @@ export async function choosePackage(a: Account, planKey: unknown, billing: unkno
   await s`update accounts set plan_tier = ${plan.key}, billing_interval = ${interval}, price_pence = ${periodPence(plan.pence, interval)} where id = ${a.id}`;
 }
 
-/** Owner: start charging a free host (they add a card and get a 30-day free trial), or let a host use TrustiHost free. */
+/** Owner: start charging a free host (they pay by card next time they open TrustiHost), or let a host use TrustiHost free. */
 export async function setHostCharging(accountId: string, charge: boolean) {
   const a = await getAccount(accountId);
   if (!a) throw new HttpError(404, "Host not found.");

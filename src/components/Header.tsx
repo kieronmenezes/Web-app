@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { portalForPath } from "@/lib/portals";
 import { AUDIENCES, AUDIENCE_GROUPS, PLATFORM_GROUPS, solutionByKey } from "@/lib/site-menu";
-import { TRIAL_DAYS } from "@/lib/plans";
 
 type Menu = "platform" | "solutions";
 const Ico = ({ children }: { children: React.ReactNode }) => (
@@ -25,8 +24,8 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
               </Link>); })}
             {g.keys.length < 5 && (
               <div className="mega-promo">
-                <b>Try every live tool for {TRIAL_DAYS} days</b>
-                <small>{TRIAL_DAYS}-day free trial. Monthly with no commitment, or yearly and save.</small>
+                <b>Every live tool, one price</b>
+                <small>Pay per listing. Monthly with no commitment, or yearly and save.</small>
                 <Link href="/#pricing" className="btn lux-cta small" onClick={close}>See packages</Link>
               </div>
             )}

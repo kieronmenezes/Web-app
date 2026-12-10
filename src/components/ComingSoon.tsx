@@ -30,7 +30,7 @@ export default function ComingSoon({ portal }: { portal: PortalKey }) {
       <section className="panel">
         <h3>Want it?</h3>
         <p className="muted">Hosts using TrustiHost can register interest from inside their account, and we&apos;ll let them know as soon as it&apos;s ready.</p>
-        <div className="row"><Link className="btn primary" href="/hosts">Start free trial</Link><Link className="btn" href="/staff">Sign in</Link></div>
+        <div className="row"><Link className="btn primary" href="/hosts">Get started</Link><Link className="btn" href="/staff">Sign in</Link></div>
       </section>
     </div></main></div>
     <PortalRail />

@@ -190,7 +190,7 @@ function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   const [busy, setBusy] = useState("");
   const act = async (h: Host, action: "charge" | "free") => {
     const text = action === "charge"
-      ? `Start charging ${h.name}?\n\nNext time they open TrustiHost they'll be asked to choose a package and add a card. They get a 30-day free trial, then pay per listing. Until they add a card, their portal is paused.`
+      ? `Start charging ${h.name}?\n\nNext time they open TrustiHost they'll be asked to choose a package and add a card. They pay per listing straight away. Until they pay, their portal is paused.`
       : `Let ${h.name} use TrustiHost free? They won't be asked for a card.`;
     if (!confirm(text)) return;
     setBusy(h.id);
@@ -318,7 +318,7 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   useEffect(() => { api<{ on: boolean; stripe: boolean; payForm: boolean }>("/api/owner/charging").then(setC).catch((e) => setErr(e.message)); }, []);
   const free = hosts.filter((h) => h.plan_status === "free").length;
   async function askAll() {
-    if (!confirm(`Ask all ${free} free host${free === 1 ? "" : "s"} for a card?\n\nNext time they open TrustiHost they'll choose a package and add a card. They get a 30-day free trial, then pay per listing. Until they add a card, their portal is paused.`)) return;
+    if (!confirm(`Ask all ${free} free host${free === 1 ? "" : "s"} for a card?\n\nNext time they open TrustiHost they'll choose a package and add a card. They pay per listing straight away. Until they pay, their portal is paused.`)) return;
     setBusy(true); setErr("");
     try { const r = await api<{ moved: number }>("/api/owner/charging", { body: { action: "require-all" } }); setMsg(`${r.moved} host${r.moved === 1 ? "" : "s"} will be asked for a card.`); reload(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -326,9 +326,9 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   return (
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
-        <div><h3 style={{ margin: 0 }}>Card at sign-up</h3>
+        <div><h3 style={{ margin: 0 }}>Payment at sign-up</h3>
           <p className="muted small" style={{ margin: "4px 0 0" }}>{!c ? "Loading…" : c.on
-            ? "On. Every new host adds a card straight after the sign-up form: 30-day free trial, then they pay per listing."
+            ? "On. Every new host pays by card straight after the sign-up form, per listing."
             : "Waiting for Stripe. Until the Stripe keys are added, new hosts can sign up without a card."}</p></div>
         {c && <span className={`pill ${c.on ? "s-fixed" : "s-escalated"}`}>{c.on ? "Card required" : "Not live yet"}</span>}
       </div>

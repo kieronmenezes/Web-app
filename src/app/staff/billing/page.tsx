@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
-import { PLANS, planByKey, periodPence, billTotal, EXTRA_PENCE, ANNUAL_SAVING_PCT, TRIAL_DAYS, type Interval } from "@/lib/plans";
+import { PLANS, planByKey, periodPence, billTotal, EXTRA_PENCE, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 
 export default function BillingPage() {
@@ -32,7 +32,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     if (sessionId && !done.current) {
       done.current = true; setBusy(true);
       api("/api/staff/billing/complete", { body: { sessionId } })
-        .then(() => { setMsg("You're all set. Your free trial has started."); refresh(); router.replace("/staff/billing"); })
+        .then(() => { setMsg("Payment received. You're all set."); refresh(); router.replace("/staff/billing"); })
         .catch((e) => setErr((e as Error).message)).finally(() => setBusy(false));
     }
     if (params.get("cancelled")) setMsg("Checkout was cancelled. Nothing was charged.");
@@ -75,10 +75,10 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         <dt>Listings</dt><dd>{account.listings} shown to guests</dd>
         <dt>Cost</dt><dd><b>Free</b>. No card needed and nothing is charged.</dd>
       </dl>
-      <p className="muted small">You joined while TrustiHost is free. Add a card to keep everything running: you get a {TRIAL_DAYS}-day free trial first, and nothing is charged until it ends.</p>
+      <p className="muted small">You joined while TrustiHost is free. Choose a package and pay by card to keep everything running.</p>
       {me.is_admin && account.billingReady && (pay
         ? <><div className="row" style={{ justifyContent: "space-between" }}><b>Pay with</b><PayBadges /></div><PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} /></>
-        : <button className="btn primary big" disabled={busy} onClick={startTrial}>{busy ? "Loading secure payment…" : `Add card · ${TRIAL_DAYS}-day free trial`}</button>)}
+        : <button className="btn primary big" disabled={busy} onClick={startTrial}>{busy ? "Loading secure payment…" : "Pay by card"}</button>)}
       {err && <p className="callout">{err}</p>}
     </section>
     {me.is_admin && <Packages account={account} free onDone={refresh} />}
@@ -111,7 +111,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>
         : pay ? <><div className="row" style={{ justifyContent: "space-between" }}><b>Pay with</b><PayBadges /></div><PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} /></>
         : <button className="btn primary big" disabled={busy} onClick={startTrial}>
-            {busy ? "Loading secure payment…" : account.status === "incomplete" || !account.hasSubscription ? `Add card and start ${TRIAL_DAYS}-day free trial · ${planByKey(account.plan)?.name ?? "Pro"}` : "Restart subscription"}
+            {busy ? "Loading secure payment…" : account.status === "incomplete" || !account.hasSubscription ? `Pay now · ${planByKey(account.plan)?.name ?? "Pro"}` : "Restart subscription"}
           </button>}
       {!running && account.hasSubscription && me.is_admin && <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => go("/api/staff/billing/portal")}>View past invoices</button>}
       <p className="muted small">Pay with Apple Pay, Google Pay or a debit or credit card. Payments are handled securely by Stripe; TrustiHost never sees your card details.</p>

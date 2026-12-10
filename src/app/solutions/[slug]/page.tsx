@@ -34,7 +34,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
             <h1>{a.title}</h1>
             <p>{a.intro}</p>
             <div className="row" style={{ gap: 12 }}>
-              <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Start free trial</Link>
+              <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Get started</Link>
               <Link className="btn lux-ghost" href="/#demo">Book a free demo</Link>
             </div>
           </section>
@@ -57,7 +57,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
               <p style={{ color: "var(--site-muted)" }}>{plan.portals.map((k) => PORTALS.find((p) => p.key === k)!.name).join(", ")}. Monthly with no commitment, or yearly and save.</p>
             </div>
             <span className="price">{gbp(plan.pence)}<small style={{ fontSize: ".9rem", fontWeight: 700, color: "var(--site-muted)" }}> /listing/mo</small></span>
-            <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Start your {plan.name} free trial</Link>
+            <Link className="btn lux-cta" href={`/signup?plan=${plan.key}`}>Get started with {plan.name}</Link>
           </section>
 
           <section className="lux-section">

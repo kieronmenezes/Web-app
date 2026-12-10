@@ -25,8 +25,8 @@ function Done() {
     <AuthShell alt={{ href: "/staff", text: "Ready?", cta: "Sign in" }}>
       <div className="au-intro">
         <span className="label">Step 3 of 3</span>
-        <h1>{state.ok ? "Card added. Your free trial has started" : state.err ? "Almost there" : "Finishing up…"}</h1>
-        <p className="muted">{state.ok ? "Last step: confirm your email. Sign in and we'll email you a 6-digit code." : state.err ?? "Saving your card with Stripe."}</p>
+        <h1>{state.ok ? "Payment received. Welcome to TrustiHost" : state.err ? "Almost there" : "Finishing up…"}</h1>
+        <p className="muted">{state.ok ? "Last step: confirm your email. Sign in and we'll email you a 6-digit code." : state.err ?? "Confirming your payment with Stripe."}</p>
       </div>
       {(state.ok || state.err) && <a className="btn primary big" href={`/staff?welcome=1${state.email ? `&email=${encodeURIComponent(state.email)}` : ""}`}>Sign in and confirm email</a>}
     </AuthShell>

@@ -11,7 +11,7 @@ import { provisionTenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-/** A new host creates their account. With Stripe set up, the next step is their card (30-day free trial), then they confirm their email and sign in. */
+/** A new host creates their account. With Stripe set up, the next step is paying by card, then they confirm their email and sign in. */
 export const GET = handle(async () => json({ charging: await chargingOn() }));
 
 export const POST = handle(async (req: Request) => {
