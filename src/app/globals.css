@@ -3460,11 +3460,11 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-legend { display: flex; gap: 6px 12px; align-items: center; font-size: .78rem; color: var(--muted); flex-wrap: wrap } .bk-legend i { width: 18px; height: 8px; border-radius: 4px; margin-right: -6px }
 .bk-legend .k { background: linear-gradient(90deg, #18c47f, #4ff0b0); box-shadow: 0 0 8px rgb(79 240 176 / .7) } .bk-legend .p { background: repeating-linear-gradient(135deg, #ffd7a8 0 3px, #ffad4d 3px 6px) } .bk-legend .b { background: #cfd5dc }
 
-.bk-tl { display: grid; grid-template-columns: 150px 1fr; border-radius: 16px; overflow: hidden; background: #f7faf8; border: 1px solid rgb(15 154 100 / .14) }
+.bk-tl { display: grid; grid-template-columns: 190px 1fr; border-radius: 16px; overflow: hidden; background: #f7faf8; border: 1px solid rgb(15 154 100 / .14) }
 .bk-tl.compact { grid-template-columns: 1fr; background: var(--bk-void); border-color: rgb(79 240 176 / .2) }
 .bk-tl-names { display: flex; flex-direction: column; background: #fff; border-right: 1px solid rgb(15 154 100 / .14); z-index: 2 }
 .bk-tl-corner { height: 46px; border-bottom: 1px solid rgb(15 154 100 / .12) }
-.bk-tl-name { height: 42px; display: flex; align-items: center; padding: 0 12px; font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgb(15 154 100 / .08) }
+.bk-tl-name { height: 42px; display: flex; align-items: center; padding: 0 12px; font-size: .8rem; line-height: 1.15; font-weight: 600; overflow: hidden; border-bottom: 1px solid rgb(15 154 100 / .08) }
 .bk-tl-name.best { background: var(--bk-deep); color: var(--bk-mint); font-weight: 800; letter-spacing: .02em; box-shadow: inset -3px 0 0 var(--bk-mint) }
 .bk-tl-scroll { overflow-x: auto; scrollbar-width: thin; position: relative }
 .bk-tl-grid { position: relative; background-image: linear-gradient(90deg, rgb(11 31 21 / .05) 1px, transparent 1px) }
@@ -3548,3 +3548,20 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
   .bk-badge { grid-area: badge } .bk-who { grid-area: who } .bk-when { grid-area: when } .bk-amt { grid-area: amt } .bk-why { grid-area: why } .bk-go { grid-area: go }
 }
 @media (prefers-reduced-motion: reduce) { .bk-deck::after, .bk-kicker i { animation: none } }
+
+.bk-tl-name > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+.bk-bar b { margin-left: auto; padding-left: 8px; font-weight: 800; font-variant-numeric: tabular-nums; opacity: .85 }
+.bk-mo-scroll { overflow-x: auto; border-radius: 16px; border: 1px solid rgb(15 154 100 / .14); scrollbar-width: thin }
+.bk-mo { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; background: #fff }
+.bk-mo th, .bk-mo td { padding: 10px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgb(15 154 100 / .08) }
+.bk-mo thead th { font: 800 .7rem var(--ios-font, system-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: #f7faf8 }
+.bk-mo tbody th, .bk-mo thead th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background: #fff; font-size: .84rem; font-weight: 600; min-width: 150px; max-width: 220px; white-space: normal; box-shadow: 1px 0 0 rgb(15 154 100 / .12) }
+.bk-mo thead th:first-child { background: #f7faf8 }
+.bk-mo td b, .bk-mo th small, .bk-mo td small { display: block } .bk-mo td b { font-size: .92rem } .bk-mo b.nil { color: #b5bfba; font-weight: 600 }
+.bk-mo small { font-size: .72rem; color: var(--muted); font-weight: 600 } .bk-mo small.ps { color: #b35a00 }
+.bk-mo tr.best th, .bk-mo tr.best td { background: var(--bk-deep, #06281a); color: #e9fff5; border-bottom: 0 }
+.bk-mo tr.best td b { color: #4ff0b0; text-shadow: 0 0 14px rgb(79 240 176 / .5); font-size: 1rem } .bk-mo tr.best small { color: rgb(233 255 245 / .6) }
+.bk-mo tr.best th { box-shadow: inset 3px 0 0 #4ff0b0 }
+.bk-mo tr.passed th, .bk-mo tr.passed td { background: #fff6ea; border-bottom: 0 } .bk-mo tr.passed td b { color: #b35a00 }
+.bk-mo .tot { background: rgb(79 240 176 / .08); font-weight: 800 } .bk-mo tr.best .tot { background: #0b3a25 }
+@media (max-width: 899px) { .bk-tl { grid-template-columns: 120px 1fr } .bk-tl-name { font-size: .72rem } .bk-mo tbody th, .bk-mo thead th:first-child { min-width: 110px; max-width: 130px } }

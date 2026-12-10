@@ -27,6 +27,8 @@ const wday = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const diff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const price = (x: Stay) => x.amount ?? x.guide ?? 0;
+const money = (x: Stay) => (x.amount == null ? (x.guide ? `~${gbp(x.guide)}` : "") : gbp(x.amount));
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export default function BestBookingsPage() {
@@ -154,6 +156,7 @@ function HomeView({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: 
       <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span></div>
       <Timeline p={p} />
     </section>
+    <Months p={p} />
     <section className="bk-panel">
       <div className="bk-panel-h"><b>{all ? "All upcoming stays" : overlapping.length ? "Overlapping bookings" : "No overlapping bookings"}</b>
         {p.stays.length > 0 && <button className="linkish" onClick={() => setAll(!all)}>{all ? "Only overlaps" : `Show all ${p.stays.length}`}</button>}</div>
@@ -252,6 +255,61 @@ function Groups({ d, onEdit, onNew }: { d: Data; onEdit: (p: Plan) => void; onNe
 
 /* ---------- timeline ---------- */
 
+/* Money per month: each stay's price is split across the months its nights fall in. */
+function Months({ p }: { p: Plan }) {
+  const t = today();
+  const first = t.slice(0, 7);
+  const cells = new Map<string, { keep: number; pass: number; nights: number; est: boolean }>();
+  const cell = (row: string, m: string) => { const k = `${row}|${m}`; let c = cells.get(k); if (!c) cells.set(k, (c = { keep: 0, pass: 0, nights: 0, est: false })); return c; };
+  let lastM = first;
+  for (const x of p.stays) {
+    const per = x.nights ? price(x) / x.nights : 0;
+    for (let i = 0; i < x.nights; i++) {
+      const m = addDays(x.check_in, i).slice(0, 7);
+      if (m < first) continue;
+      if (m > lastM) lastM = m;
+      for (const row of [x.listing_id, "__best", "__all"]) {
+        if (row === "__best" && x.decision === "pass") continue;
+        const c = cell(row, m);
+        if (x.decision === "pass") c.pass += per; else { c.keep += per; c.nights += 1; }
+        if (x.amount == null && x.guide) c.est = true;
+      }
+    }
+  }
+  const months: string[] = [];
+  for (let m = first; m <= lastM && months.length < 12; ) { months.push(m); const [y, mo] = m.split("-").map(Number); m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; }
+  const label = (m: string) => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+  const inMonth = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
+  const sum = (row: string, f: "keep" | "pass") => months.reduce((a, m) => a + (cells.get(`${row}|${m}`)?.[f] ?? 0), 0);
+  const est = (row: string, m?: string) => (m ? cells.get(`${row}|${m}`)?.est : months.some((mm) => cells.get(`${row}|${mm}`)?.est)) ? "~" : "";
+  const v = (n: number, e: string) => (n ? `${e}${gbp(n)}` : "–");
+  if (!p.stays.length) return null;
+  return (
+    <section className="bk-panel">
+      <div className="bk-panel-h"><b>Money by month</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Passed on</span></div>
+      <div className="bk-mo-scroll">
+        <table className="bk-mo">
+          <thead><tr><th>Listing</th>{months.map((m) => <th key={m}>{label(m)}</th>)}<th className="tot">Total</th></tr></thead>
+          <tbody>
+            <tr className="best"><th>Best plan<small>what you keep</small></th>
+              {months.map((m) => { const c = cells.get(`__best|${m}`); return <td key={m}><b>{v(c?.keep ?? 0, est("__best", m))}</b><small>{c?.nights ?? 0}/{inMonth(m)} nights</small></td>; })}
+              <td className="tot"><b>{v(sum("__best", "keep"), est("__best"))}</b><small>{p.keep.nights} nights</small></td></tr>
+            {p.listings.map((l) => (
+              <tr key={l.id}><th title={l.name}>{l.name}</th>
+                {months.map((m) => { const c = cells.get(`${l.id}|${m}`); return <td key={m}><b className={c?.keep ? "" : "nil"}>{v(c?.keep ?? 0, est(l.id, m))}</b>{c?.pass ? <small className="ps">↗ {est(l.id, m)}{gbp(c.pass)}</small> : null}</td>; })}
+                <td className="tot"><b className={sum(l.id, "keep") ? "" : "nil"}>{v(sum(l.id, "keep"), est(l.id))}</b>{sum(l.id, "pass") ? <small className="ps">↗ {est(l.id)}{gbp(sum(l.id, "pass"))}</small> : null}</td></tr>
+            ))}
+            <tr className="passed"><th>Passed on<small>to other hosts</small></th>
+              {months.map((m) => <td key={m}><b>{v(cells.get(`__all|${m}`)?.pass ?? 0, "")}</b></td>)}
+              <td className="tot"><b>{v(sum("__all", "pass"), "")}</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">Each stay is split across the months its nights fall in. Prices with ~ are estimates; type the real price in the list below to firm them up.</p>
+    </section>
+  );
+}
+
 function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact?: boolean }) {
   const start = today();
   const last = p.stays.reduce((m, x) => (x.check_out > m ? x.check_out : m), addDays(start, 28));
@@ -266,7 +324,7 @@ function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact
       {!compact && <div className="bk-tl-names">
         <span className="bk-tl-corner" />
         <span className="bk-tl-name best">Best plan</span>
-        {lanes.map((l) => <span key={l.id} className="bk-tl-name">{l.name}</span>)}
+        {lanes.map((l) => <span key={l.id} className="bk-tl-name" title={l.name}><span>{l.name}</span></span>)}
       </div>}
       <div className="bk-tl-scroll">
         <div className="bk-tl-grid" style={{ width: days * W, backgroundSize: `${W}px 100%` }}>
@@ -276,7 +334,7 @@ function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact
             {Array.from({ length: days }, (_, i) => { const d = addDays(start, i); const we = new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0; return <span key={i} className={we ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
           </div>}
           <div className="bk-tl-lane best">
-            {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)}`}>{compact ? "" : x.guest}</span>; })}
+            {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"}`}>{compact ? "" : <>{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</>}</span>; })}
           </div>
           {compact && <div className="bk-tl-lane pass">
             {p.stays.filter((x) => x.decision === "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar pass" style={q} title={`Pass on: ${x.guest} · ${day(x.check_in)} – ${day(x.check_out)}`} />; })}
@@ -284,7 +342,7 @@ function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact
           {lanes.map((l) => (
             <div key={l.id} className="bk-tl-lane">
               {p.blocks.filter((b) => b.listing_id === l.id).map((b) => { const q = pos(b.check_in, b.check_out); return q && <span key={b.id} className="bk-bar block" style={q} title={b.note}>{b.note}</span>; })}
-              {p.stays.filter((x) => x.listing_id === l.id).map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className={`bk-bar ${x.decision}`} style={q} title={`${x.guest} · ${day(x.check_in)} – ${day(x.check_out)} · ${x.why}`}>{x.decision === "pass" ? "↗ " : ""}{x.guest}</span>; })}
+              {p.stays.filter((x) => x.listing_id === l.id).map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className={`bk-bar ${x.decision}`} style={q} title={`${x.guest} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"} · ${x.why}`}>{x.decision === "pass" ? "↗ " : ""}{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</span>; })}
             </div>
           ))}
         </div>
