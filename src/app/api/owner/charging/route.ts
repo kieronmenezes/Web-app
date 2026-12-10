@@ -1,18 +1,22 @@
 import { requireOwner } from "@/lib/auth";
-import { handle, json } from "@/lib/http";
-import { billingConfigured, chargingOn, publishableKey, setCharging } from "@/lib/billing";
+import { handle, json, bad } from "@/lib/http";
+import { billingConfigured, chargingOn, publishableKey, requireCardFromFreeHosts } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
-/** For TrustiHost only: whether new sign-ups are charged, and whether Stripe is set up. */
+const status = async () => ({ on: await chargingOn(), stripe: billingConfigured(), payForm: !!publishableKey() });
+
+/** For TrustiHost only: whether new hosts must add a card, and whether Stripe is set up. */
 export const GET = handle(async () => {
   await requireOwner();
-  return json({ on: await chargingOn(), stripe: billingConfigured(), payForm: !!publishableKey() });
+  return json(await status());
 });
 
-export const PUT = handle(async (req: Request) => {
+/** Asks every host still on a free account for a card. */
+export const POST = handle(async (req: Request) => {
   await requireOwner();
   const body = await req.json().catch(() => ({}));
-  await setCharging(body.on === true);
-  return json({ on: await chargingOn(), stripe: billingConfigured(), payForm: !!publishableKey() });
+  if (body.action !== "require-all") bad("Unknown action.");
+  const moved = await requireCardFromFreeHosts();
+  return json({ ...(await status()), moved });
 });

@@ -66,7 +66,7 @@ function Owner() {
       {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{label}{n !== null && <em>{n}</em>}</button>)}
     </div>
     {tab === "overview" && <Overview m={m} go={go} upcoming={upcoming} />}
-    {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
+    {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
     {tab === "demos" && <Demos m={m} />}
     {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
   </>);
@@ -233,7 +233,7 @@ function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
                 {h.admin_phone && <div className="muted small"><a href={`tel:${h.admin_phone}`}>{h.admin_phone}</a></div>}
                 <div className="muted small">Since {day(h.created_at)} · team of {h.team}</div></td>
               <td><span className={`pill ${cls}`}>{label}</span>
-                {h.plan_status === "free" && <button className="btn small" style={{ marginTop: 6, whiteSpace: "nowrap" }} disabled={busy === h.id} onClick={() => act(h, "charge")}>{busy === h.id ? "…" : "Start charging"}</button>}
+                {h.plan_status === "free" && <button className="btn small" style={{ marginTop: 6, whiteSpace: "nowrap" }} disabled={busy === h.id} onClick={() => act(h, "charge")}>{busy === h.id ? "…" : "Ask for card"}</button>}
                 {["incomplete", "incomplete_expired", "canceled"].includes(h.plan_status) && <button className="linkish small" style={{ marginTop: 6, display: "block" }} disabled={busy === h.id} onClick={() => act(h, "free")}>Make free</button>}
                 <div className="muted small">{h.plan_status === "trialing" ? `Trial ends ${day(h.trial_ends_at)}` : h.cancel_at ? `Ends ${day(h.cancel_at)}` : isPaying(h) && h.period_ends_at ? `Renews ${day(h.period_ends_at)}` : ""}</div></td>
               <td>{planName(h.plan_tier)}<div className="muted small">{h.billing_interval === "year" ? "Yearly" : "Monthly"} · {money(h.perListing)}/listing/mo</div></td>
@@ -309,33 +309,36 @@ function Waitlist({ rows }: { rows: Metrics["waitlist"] }) {
 }
 
 /** Where the TrustiHost owner pastes their Calendly link, so visitors can book demos in their free slots. */
-/** The switch that decides whether new hosts pay, and what's needed for Stripe. */
-function Charging({ hosts }: { hosts: Host[] }) {
+/** Every new host adds a card at sign-up; existing free hosts can be asked for one too. */
+function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   const [c, setC] = useState<{ on: boolean; stripe: boolean; payForm: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
   useEffect(() => { api<{ on: boolean; stripe: boolean; payForm: boolean }>("/api/owner/charging").then(setC).catch((e) => setErr(e.message)); }, []);
-  async function flip(on: boolean) {
-    if (on && !c?.stripe && !confirm("Stripe isn't connected yet, so new hosts won't be able to add a card and will be stuck. Turn charging on anyway?")) return;
-    setBusy(true); setErr("");
-    try { setC(await api("/api/owner/charging", { method: "PUT", body: { on } })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
   const free = hosts.filter((h) => h.plan_status === "free").length;
+  async function askAll() {
+    if (!confirm(`Ask all ${free} free host${free === 1 ? "" : "s"} for a card?\n\nNext time they open TrustiHost they'll choose a package and add a card. They get a 30-day free trial, then pay per listing. Until they add a card, their portal is paused.`)) return;
+    setBusy(true); setErr("");
+    try { const r = await api<{ moved: number }>("/api/owner/charging", { body: { action: "require-all" } }); setMsg(`${r.moved} host${r.moved === 1 ? "" : "s"} will be asked for a card.`); reload(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
   return (
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
-        <div><h3 style={{ margin: 0 }}>Charging hosts</h3>
+        <div><h3 style={{ margin: 0 }}>Card at sign-up</h3>
           <p className="muted small" style={{ margin: "4px 0 0" }}>{!c ? "Loading…" : c.on
-            ? "On. New hosts choose a package, add a card and get a 30-day free trial, then pay per listing each month or year."
-            : c.stripe ? "Off. New hosts sign up free with no card." : "Off until Stripe is connected. Once you add the Stripe keys, new sign-ups pay automatically (you can still switch back to free here)."}</p></div>
-        {c && <div className="seg" role="group" aria-label="Charge new sign-ups">
-          <button aria-pressed={!c.on} disabled={busy} onClick={() => flip(false)}>Free sign-ups</button>
-          <button aria-pressed={c.on} disabled={busy} onClick={() => flip(true)}>Charge new sign-ups</button>
-        </div>}
+            ? "On. Every new host adds a card straight after the sign-up form: 30-day free trial, then they pay per listing."
+            : "Waiting for Stripe. Until the Stripe keys are added, new hosts can sign up without a card."}</p></div>
+        {c && <span className={`pill ${c.on ? "s-fixed" : "s-escalated"}`}>{c.on ? "Card required" : "Not live yet"}</span>}
       </div>
-      {c && !c.stripe && <p className="callout">Stripe isn&apos;t connected yet. Add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel → Settings → Environment Variables, then redeploy.</p>}
-      {c && c.stripe && !c.payForm && <p className="muted small">Add <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel too, so hosts can pay on TrustiHost itself instead of being sent to Stripe&apos;s page.</p>}
-      {free > 0 && <p className="muted small">{free} host{free === 1 ? " is" : "s are"} on a free account. Existing free hosts stay free until you press <b>Start charging</b> next to them below.</p>}
+      {c && !c.stripe && <p className="callout">Add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel → Settings → Environment Variables, then redeploy.</p>}
+      {c && c.stripe && !c.payForm && <p className="muted small">Add <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel too, so hosts enter their card on TrustiHost instead of being sent to Stripe&apos;s page.</p>}
+      {free > 0 && <div className="row" style={{ gap: 10 }}>
+        <span className="muted small grow">{free} host{free === 1 ? " is" : "s are"} on a free account with no card.</span>
+        <button className="btn primary small" disabled={busy || !c?.stripe} onClick={askAll}>{busy ? "Updating…" : `Ask all ${free} for a card`}</button>
+      </div>}
+      {msg && <p className="callout ok">{msg}</p>}
       {err && <p className="callout">{err}</p>}
     </section>
   );

@@ -75,7 +75,11 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         <dt>Listings</dt><dd>{account.listings} shown to guests</dd>
         <dt>Cost</dt><dd><b>Free</b>. No card needed and nothing is charged.</dd>
       </dl>
-      <p className="muted small">You joined while TrustiHost is free. We&apos;ll let you know well in advance before anything changes.</p>
+      <p className="muted small">You joined while TrustiHost is free. Add a card to keep everything running: you get a {TRIAL_DAYS}-day free trial first, and nothing is charged until it ends.</p>
+      {me.is_admin && account.billingReady && (pay
+        ? <><div className="row" style={{ justifyContent: "space-between" }}><b>Pay with</b><PayBadges /></div><PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} /></>
+        : <button className="btn primary big" disabled={busy} onClick={startTrial}>{busy ? "Loading secure payment…" : `Add card · ${TRIAL_DAYS}-day free trial`}</button>)}
+      {err && <p className="callout">{err}</p>}
     </section>
     {me.is_admin && <Packages account={account} free onDone={refresh} />}
   </>);

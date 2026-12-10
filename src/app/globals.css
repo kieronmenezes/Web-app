@@ -3603,3 +3603,5 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .su-steps li.on { color: #e9fff5; border-color: rgb(79 240 176 / .55); box-shadow: 0 0 16px -6px rgb(79 240 176 / .8) }
 .su-steps li.on b { background: linear-gradient(120deg, #7dffc9, #18c47f); color: #03140b }
 @media (max-width: 480px) { .su-steps { gap: 4px; flex-wrap: nowrap } .su-steps li { font-size: .72rem; padding: 4px 8px 4px 4px; gap: 5px; white-space: nowrap } .su-steps b { width: 18px; height: 18px; font-size: .68rem } }
+.su-steps li.done { color: #4ff0b0; border-color: rgb(79 240 176 / .35) } .su-steps li.done b { background: rgb(79 240 176 / .2); color: #4ff0b0 }
+.su-pay { gap: 12px }

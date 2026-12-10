@@ -5,6 +5,7 @@ import { PLANS, buyablePlan, gbp, periodPence, isInterval, TRIAL_DAYS, ANNUAL_SA
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
+import PaymentForm, { PayBadges } from "@/components/PaymentForm";
 
 export default function SignupPage() {
   return <Suspense><Signup /></Suspense>;
@@ -20,6 +21,7 @@ function Signup() {
   const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", password2: "", website: "", terms: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
+  const [pay, setPay] = useState<{ token: string; email: string; clientSecret?: string; publishableKey?: string } | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
 
   async function submit(e: React.FormEvent) {
@@ -30,7 +32,16 @@ function Signup() {
     if (f.password !== f.password2) { setErr("The two passwords don't match. Type the same password in both boxes."); return; }
     setBusy("Creating your account…");
     try {
-      const r = await api<{ email: string }>("/api/signup", { body: { ...f, plan, billing } });
+      const r = await api<{ email: string; payToken: string | null }>("/api/signup", { body: { ...f, plan, billing } });
+      if (r.payToken) {
+        // Step 2: the card, straight away. Stripe's form shows here, or we go to Stripe's own page.
+        setBusy("Loading secure payment…");
+        const c = await api<{ clientSecret?: string; publishableKey?: string; url?: string }>("/api/signup/pay", { body: { token: r.payToken } });
+        if (c.url) { window.location.href = c.url; return; }
+        setPay({ token: r.payToken, email: r.email, clientSecret: c.clientSecret, publishableKey: c.publishableKey });
+        setBusy(""); window.scrollTo({ top: 0 });
+        return;
+      }
       // Next: sign in, and the first sign-in emails a code to confirm the address.
       window.location.href = `/staff?welcome=1&email=${encodeURIComponent(r.email)}`;
     }
@@ -40,13 +51,23 @@ function Signup() {
   return (
     <AuthShell alt={{ href: "/staff", text: "Already have an account?", cta: "Sign in" }}>
           <div className="au-intro">
-            <span className="label">{charging ? `${TRIAL_DAYS}-day free trial` : "Free · no card needed"}</span>
+            <span className="label">{charging ? `${TRIAL_DAYS}-day free trial · card required` : "Create your account"}</span>
             <h1>{charging ? "Start your free trial" : "Create your account"}</h1>
             <p className="muted">Get your own private TrustiHost portal in a minute. Then connect your properties.</p>
             {charging && <ol className="su-steps" aria-label="Three steps">
-              <li className="on"><b>1</b>Your details</li><li><b>2</b>Confirm email</li><li><b>3</b>Add card</li>
+              <li className={pay ? "done" : "on"}><b>{pay ? "✓" : "1"}</b>Your details</li><li className={pay ? "on" : ""}><b>2</b>Add card</li><li><b>3</b>Confirm email</li>
             </ol>}
           </div>
+          {pay ? (
+            <section className="panel su-pay">
+              <div className="row" style={{ justifyContent: "space-between", gap: 10 }}><b>Add your card</b><PayBadges /></div>
+              <p className="muted small" style={{ margin: 0 }}>Your {TRIAL_DAYS}-day free trial starts today. Nothing is charged until it ends, and you can cancel any time before then. Card details go straight to Stripe; TrustiHost never sees them.</p>
+              {pay.clientSecret && pay.publishableKey
+                ? <PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} fallback={async () => (await api<{ url?: string }>("/api/signup/pay", { body: { token: pay.token, embedded: false } })).url} />
+                : <p className="callout">The payment form couldn&apos;t load. Sign in and you&apos;ll be asked for your card there.</p>}
+              <a className="muted small" href={`/staff?welcome=1&email=${encodeURIComponent(pay.email)}`}>Having trouble? Sign in and add your card later</a>
+            </section>
+          ) : (
           <form className="panel" onSubmit={submit} noValidate>
             <p className="muted small" style={{ margin: 0 }}>Fields marked <span className="req">*</span> are required.</p>
             <div className="field"><span className="flabel">Your package</span>
@@ -58,7 +79,7 @@ function Signup() {
                 <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>}
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
-                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room, after a {TRIAL_DAYS}-day free trial. You add a card after confirming your email, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
+                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room, after a {TRIAL_DAYS}-day free trial. You add your card on the next step, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
             </div>
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>
@@ -75,6 +96,7 @@ function Signup() {
             {err && <p className="callout">{err}</p>}
             <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Continue" : "Create my free account"}</button>
           </form>
+          )}
     </AuthShell>
   );
 }

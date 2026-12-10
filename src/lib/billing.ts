@@ -9,7 +9,6 @@ import { HttpError } from "./errors";
  */
 
 import { PLANS, TRIAL_DAYS, EXTRA_PENCE, planByKey, periodPence, isInterval, type Interval } from "./plans";
-import { getSetting, setSetting } from "./site-settings";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
 export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
@@ -128,7 +127,10 @@ export const publishableKey = () => process.env.STRIPE_PUBLISHABLE_KEY?.trim() |
  * "embedded" shows the payment form inside our sign-up/billing page; otherwise the host is sent to Stripe's page.
  * Which wallets appear follows Stripe Dashboard → Settings → Payment methods.
  */
-export async function startCheckout(a: Account, email: string, origin: string, embedded = false): Promise<{ url?: string; clientSecret?: string }> {
+export async function startCheckout(a: Account, email: string, origin: string, embedded = false, from: "billing" | "signup" = "billing"): Promise<{ url?: string; clientSecret?: string }> {
+  // From sign-up, the host comes back to a page that finishes the card step before they've signed in.
+  const back = from === "signup" ? `${origin}/signup/done?session_id={CHECKOUT_SESSION_ID}` : `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}`;
+  const cancel = from === "signup" ? `${origin}/signup/done?cancelled=1` : `${origin}/staff/billing?cancelled=1`;
   if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
   if (a.stripe_subscription_id && USABLE.includes(a.plan_status)) throw new HttpError(409, "You already have a subscription. Use Manage billing to change it.");
   const st = stripe();
@@ -166,8 +168,8 @@ export async function startCheckout(a: Account, email: string, origin: string, e
     payment_method_collection: "always",
     allow_promotion_codes: true,
     ...(embedded
-      ? { ui_mode: "embedded_page" as const, return_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}` }
-      : { success_url: `${origin}/staff/billing?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/staff/billing?cancelled=1` }),
+      ? { ui_mode: "embedded_page" as const, return_url: back }
+      : { success_url: back, cancel_url: cancel }),
   });
   if (embedded) {
     if (!session.client_secret) throw new HttpError(502, "Stripe didn't return a payment form. Try again.");
@@ -188,6 +190,27 @@ export async function completeCheckout(a: Account, sessionId: string) {
   const unit = ((sub.items.data.find((it) => !isExtraItem(it)) ?? sub.items.data[0])?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
   const s = await db();
   await s`update accounts set price_pence = ${unit}, plan_tier = coalesce(plan_tier, 'pro') where id = ${a.id}`;
+}
+
+/**
+ * Finishes the card step from sign-up, before the host has signed in. Safe without a session:
+ * the account comes from Stripe's own record of the checkout, and the session ID is unguessable.
+ */
+export async function completeSignupCheckout(sessionId: string) {
+  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  const a = session.client_reference_id ? await getAccount(session.client_reference_id) : null;
+  if (!a) throw new HttpError(404, "We couldn't find the account for that payment.");
+  await completeCheckout(a, sessionId);
+  const s = await db();
+  const [t] = await s<{ email: string }[]>`select email from technicians where account_id = ${a.id} and is_admin order by created_at limit 1`;
+  return { email: t?.email ?? "" };
+}
+
+/** Owner: every host on a free account is asked for a card next time they open TrustiHost. */
+export async function requireCardFromFreeHosts() {
+  const s = await db();
+  const r = await s`update accounts set plan_status = 'incomplete' where plan_status = 'free' and not is_owner`;
+  return r.count;
 }
 
 /** Moves a host between packages (Pro ⇄ Complete). Takes effect now, with the part-month difference on the next bill. */
@@ -263,9 +286,8 @@ export function originOf(req: Request) {
 
 /* ---------- charging switch and package choice ---------- */
 
-/** When on, new sign-ups add a card (30-day free trial, then per listing). When off, sign-ups are free. */
-export const chargingOn = async () => { const v = await getSetting("charge_hosts"); return v === "1" || (v === "" && billingConfigured()); };
-export const setCharging = (on: boolean) => setSetting("charge_hosts", on ? "1" : "0");
+/** Once Stripe is set up, every new host adds a card at sign-up (30-day free trial, then per listing). */
+export const chargingOn = async () => billingConfigured();
 
 const running = (a: Account) => !!a.stripe_subscription_id && USABLE.includes(a.plan_status) && a.plan_status !== "free";
 

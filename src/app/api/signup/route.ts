@@ -5,12 +5,13 @@ import { domainTakesMail, mfaOn } from "@/lib/mfa";
 import { handle, json, bad, str } from "@/lib/http";
 import { buyablePlan, isInterval, periodPence } from "@/lib/plans";
 import { chargingOn } from "@/lib/billing";
+import { payToken } from "@/lib/signup-pay";
 import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
 import { provisionTenantDb } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-/** A new host creates their account. While charging is off they are free; while it is on they add a card after signing in (30-day free trial). */
+/** A new host creates their account. With Stripe set up, the next step is their card (30-day free trial), then they confirm their email and sign in. */
 export const GET = handle(async () => json({ charging: await chargingOn() }));
 
 export const POST = handle(async (req: Request) => {
@@ -43,5 +44,5 @@ export const POST = handle(async (req: Request) => {
   });
   await provisionTenantDb(techId.accountId); // the host's own database; falls back to the shared one if the server won't allow it
   // No session yet: they sign in next, and the first sign-in emails a code to confirm the address is theirs.
-  return json({ ok: true, email, verify: mfaOn(), pay: status !== "free" }, 201);
+  return json({ ok: true, email, verify: mfaOn(), payToken: status === "free" ? null : await payToken(techId.accountId) }, 201);
 });

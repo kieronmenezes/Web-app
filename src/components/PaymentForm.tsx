@@ -9,7 +9,7 @@ import { EmbeddedCheckoutProvider, EmbeddedCheckout } from "@stripe/react-stripe
  * and debit or credit cards. Card details go straight to Stripe and never touch our servers.
  * When the trial is set up, Stripe sends the host on to the Billing page.
  */
-export default function PaymentForm({ clientSecret, publishableKey }: { clientSecret: string; publishableKey: string }) {
+export default function PaymentForm({ clientSecret, publishableKey, fallback }: { clientSecret: string; publishableKey: string; fallback?: () => Promise<string | undefined> }) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   // If Stripe's script is blocked (some ad blockers do this), offer Stripe's own payment page instead.
@@ -19,7 +19,7 @@ export default function PaymentForm({ clientSecret, publishableKey }: { clientSe
       <p>The payment form couldn&apos;t load in this browser, often because of an ad or content blocker.</p>
       <button className="btn primary" disabled={busy} onClick={async () => {
         setBusy(true);
-        try { const r = await api<{ url?: string }>("/api/staff/billing/checkout", { body: {} }); if (r.url) window.location.href = r.url; }
+        try { const url = fallback ? await fallback() : (await api<{ url?: string }>("/api/staff/billing/checkout", { body: {} })).url; if (url) window.location.href = url; }
         catch { setBusy(false); }
       }}>{busy ? "Opening…" : "Pay on Stripe's secure page instead"}</button>
     </div>
