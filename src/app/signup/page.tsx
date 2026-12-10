@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PLANS, buyablePlan, gbp, periodPence, isInterval, TRIAL_DAYS, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
+import { PLANS, buyablePlan, gbp, periodPence, isInterval, TRIAL_DAYS, ANNUAL_SAVING_PCT, EXTRA_PENCE, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
@@ -41,8 +41,11 @@ function Signup() {
     <AuthShell alt={{ href: "/staff", text: "Already have an account?", cta: "Sign in" }}>
           <div className="au-intro">
             <span className="label">{charging ? `${TRIAL_DAYS}-day free trial` : "Free · no card needed"}</span>
-            <h1>Create your account</h1>
+            <h1>{charging ? "Start your free trial" : "Create your account"}</h1>
             <p className="muted">Get your own private TrustiHost portal in a minute. Then connect your properties.</p>
+            {charging && <ol className="su-steps" aria-label="Three steps">
+              <li className="on"><b>1</b>Your details</li><li><b>2</b>Confirm email</li><li><b>3</b>Add card</li>
+            </ol>}
           </div>
           <form className="panel" onSubmit={submit} noValidate>
             <p className="muted small" style={{ margin: 0 }}>Fields marked <span className="req">*</span> are required.</p>
@@ -55,7 +58,7 @@ function Signup() {
                 <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>}
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
-                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b> after a {TRIAL_DAYS}-day free trial. You add a card after confirming your email, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
+                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room, after a {TRIAL_DAYS}-day free trial. You add a card after confirming your email, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
             </div>
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>
@@ -70,7 +73,7 @@ function Signup() {
             <label className="check" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={f.terms} onChange={set("terms")} style={{ marginTop: 4 }} />
               <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span></span></label>
             {err && <p className="callout">{err}</p>}
-            <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Create my account" : "Create my free account"}</button>
+            <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Continue" : "Create my free account"}</button>
           </form>
     </AuthShell>
   );

@@ -327,7 +327,7 @@ function Charging({ hosts }: { hosts: Host[] }) {
         <div><h3 style={{ margin: 0 }}>Charging hosts</h3>
           <p className="muted small" style={{ margin: "4px 0 0" }}>{!c ? "Loading…" : c.on
             ? "On. New hosts choose a package, add a card and get a 30-day free trial, then pay per listing each month or year."
-            : "Off. New hosts sign up free with no card."}</p></div>
+            : c.stripe ? "Off. New hosts sign up free with no card." : "Off until Stripe is connected. Once you add the Stripe keys, new sign-ups pay automatically (you can still switch back to free here)."}</p></div>
         {c && <div className="seg" role="group" aria-label="Charge new sign-ups">
           <button aria-pressed={!c.on} disabled={busy} onClick={() => flip(false)}>Free sign-ups</button>
           <button aria-pressed={c.on} disabled={busy} onClick={() => flip(true)}>Charge new sign-ups</button>

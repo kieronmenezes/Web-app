@@ -7,7 +7,7 @@ import { repullConfigured } from "@/lib/repull";
 import { videosConfigured } from "@/lib/videos";
 import { inboxEnabled } from "@/lib/inbox";
 import { accountForRequest, rootDomain, siteOrigin } from "@/lib/domains";
-import { activeListings, accountPrice, billingConfigured, getAccount, isUsable, syncAccount } from "@/lib/billing";
+import { accountPrice, billingConfigured, getAccount, isUsable, listingCounts, syncAccount } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ export const GET = handle(async (req: Request) => {
     account: a ? {
       id: a.id, name: a.name, isOwner: a.is_owner, status: a.plan_status, usable: isUsable(a),
       trialEndsAt: a.trial_ends_at, periodEndsAt: a.period_ends_at, cancelAt: a.cancel_at, hasSubscription: !!a.stripe_subscription_id,
-      listings: await activeListings(a.id), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
+      ...(await listingCounts(a.id).then((c) => ({ listings: c.total, homes: c.homes, extras: c.extras }))), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
       textAlertsOnly: !a.alert_calls,
       address: !a.is_owner && a.subdomain && rootDomain() ? siteOrigin(a.subdomain) : null,
     } : undefined,

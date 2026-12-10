@@ -10,20 +10,29 @@ export type PlanKey = "starter" | "pro" | "complete";
 
 export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string; portals: PortalKey[]; extras: string[]; buyable: boolean }[] = [
   {
-    key: "starter", name: "Starter", pence: 1200, tagline: "Keep every calendar in sync.",
+    key: "starter", name: "Starter", pence: 1500, tagline: "Keep every calendar in sync.",
     portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: true,
   },
   {
-    key: "pro", name: "Pro", pence: 1900, tagline: "Run your turnovers and maintenance in one place.",
+    key: "pro", name: "Pro", pence: 2900, tagline: "Run your turnovers and maintenance in one place.",
     portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "Unlimited team members"], buyable: true,
   },
   {
-    key: "complete", name: "Complete", pence: 2900, tagline: "Everything, including guest messaging.",
+    key: "complete", name: "Complete", pence: 4900, tagline: "Everything, including guest messaging.",
     portals: ["channels", "maintenance", "cleaning", "connect"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "AI-drafted guest replies", "Priority support"], buyable: true,
   },
 ];
 
 export const TRIAL_DAYS = 30;
+
+/**
+ * Extra listings of the same home cost less: a duplicate listing (another listing in the same Best Bookings group)
+ * or a room in a building let room by room. The first listing of each home pays the package price; each extra one pays this, per month.
+ */
+export const EXTRA_PENCE = 1000;
+/** What a host pays per billing period: package price for each home, plus the extra price for each duplicate or room. */
+export const billTotal = (monthlyPence: number, interval: Interval, homes: number, extras: number) =>
+  periodPence(monthlyPence, interval) * Math.max(1, homes) + periodPence(EXTRA_PENCE, interval) * extras;
 
 /** Annual billing: pay for this many months, get 12. 10 = two months free. */
 export const ANNUAL_MONTHS_PAID = 10;

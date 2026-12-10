@@ -11,7 +11,7 @@ import { isAppMode } from "./app-mode";
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
-  cancelAt: string | null; hasSubscription: boolean; listings: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
+  cancelAt: string | null; hasSubscription: boolean; listings: number; homes?: number; extras?: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
   textAlertsOnly: boolean; address: string | null;
 };
 export type Services = { ai: boolean; alerts: boolean; repull?: boolean; videos?: boolean; inbox?: boolean; whatsapp?: boolean };
@@ -77,6 +77,10 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
 
 function Paused({ me, account }: { me: Me; account: Account }) {
   const neverStarted = !account.hasSubscription;
+  const payNow = neverStarted && me.is_admin && !me.cleaning_only && account.billingReady;
+  // A new host who hasn't added a card yet goes straight to the card form.
+  useEffect(() => { if (payNow) window.location.replace("/staff/billing?start=1"); }, [payNow]);
+  if (payNow) return <p className="muted">Opening secure payment…</p>;
   return (
     <section className="panel">
       <span className="label">{account.name}</span>
@@ -84,7 +88,7 @@ function Paused({ me, account }: { me: Me; account: Account }) {
       <p className="muted">{neverStarted
         ? "Add a card to start your 30-day free trial. You won't be charged until the trial ends, and you can cancel any time before then."
         : "Your listings' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
-      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href="/staff/billing">{neverStarted ? "Start free trial" : "Go to billing"}</a>
+      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href={neverStarted ? "/staff/billing?start=1" : "/staff/billing"}>{neverStarted ? "Start free trial" : "Go to billing"}</a>
         : <p className="callout">Ask an admin on your team to sort out billing.</p>}
     </section>
   );

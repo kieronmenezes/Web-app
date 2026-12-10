@@ -3594,3 +3594,12 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .pk-card ul { margin: 4px 0; padding-left: 18px; font-size: .84rem; display: flex; flex-direction: column; gap: 3px; flex: 1 }
 .pk-card .btn { align-self: stretch; justify-content: center }
 .pk-cur { align-self: stretch; text-align: center; padding: 10px; border-radius: 999px; font-weight: 800; font-size: .88rem; color: #06281a; background: #dcf8ec; border: 1px solid rgb(15 154 100 / .35) }
+.calc-extra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px }
+.calc-extra label { display: flex; flex-direction: column; font-weight: 700; font-size: .95rem; color: var(--site-ink) }
+.calc-extra label span { font-weight: 600; font-size: .82rem; color: var(--site-muted) }
+.su-steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; flex-wrap: wrap }
+.su-steps li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: .82rem; font-weight: 700; color: rgb(233 255 245 / .6); background: rgb(255 255 255 / .05); border: 1px solid rgb(79 240 176 / .18) }
+.su-steps b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; background: rgb(255 255 255 / .08) }
+.su-steps li.on { color: #e9fff5; border-color: rgb(79 240 176 / .55); box-shadow: 0 0 16px -6px rgb(79 240 176 / .8) }
+.su-steps li.on b { background: linear-gradient(120deg, #7dffc9, #18c47f); color: #03140b }
+@media (max-width: 480px) { .su-steps { gap: 4px; flex-wrap: nowrap } .su-steps li { font-size: .72rem; padding: 4px 8px 4px 4px; gap: 5px; white-space: nowrap } .su-steps b { width: 18px; height: 18px; font-size: .68rem } }

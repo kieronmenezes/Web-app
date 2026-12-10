@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { tenantDb } from "./tenant";
-import { billingConfigured, monthlyEquivalent, stripe } from "./billing";
-import { PLANS } from "./plans";
+import { billingConfigured, listingCounts, monthlyEquivalent, stripe } from "./billing";
+import { EXTRA_PENCE, PLANS, periodPence } from "./plans";
 
 /**
  * Figures for the TrustiHost Owner Portal: revenue, listings, customers and how much each tool is used.
@@ -107,7 +107,7 @@ export async function calendlyDemos(): Promise<{ connected: boolean; error?: str
 type AccRow = {
   id: string; name: string; is_owner: boolean; db_name: string | null; subdomain: string | null; plan_tier: string | null; price_pence: number | null;
   billing_interval: string; plan_status: string; trial_ends_at: Date | null; period_ends_at: Date | null; cancel_at: Date | null; created_at: Date;
-  billed_quantity: number | null; contact_phone: string | null; listings: number; all_properties: number; team: number; cleaners: number;
+  billed_quantity: number | null; billed_extra: number | null; stripe_subscription_id: string | null; contact_phone: string | null; listings: number; all_properties: number; team: number; cleaners: number;
   admin_email: string | null; admin_name: string | null; admin_phone: string | null; interest: string[];
 };
 
@@ -115,7 +115,7 @@ export async function ownerMetrics() {
   const s = await db();
   const accounts = await s<AccRow[]>`
     select a.id, a.name, a.is_owner, a.db_name, a.subdomain, a.plan_tier, a.price_pence, a.billing_interval, a.plan_status, a.trial_ends_at, a.period_ends_at,
-      a.cancel_at, a.created_at, a.billed_quantity, a.contact_phone,
+      a.cancel_at, a.created_at, a.billed_quantity, a.billed_extra, a.stripe_subscription_id, a.contact_phone,
       (select count(*)::int from properties p where p.account_id = a.id and p.active) as listings,
       (select count(*)::int from properties p where p.account_id = a.id) as all_properties,
       (select count(*)::int from technicians t where t.account_id = a.id and t.active) as team,
@@ -128,9 +128,11 @@ export async function ownerMetrics() {
 
   const hosts = await Promise.all(accounts.map(async (a) => {
     const perListing = monthlyEquivalent({ price_pence: a.price_pence , plan_tier: a.plan_tier, billing_interval: a.billing_interval });
-    const billed = Math.max(1, a.billed_quantity ?? a.listings);
+    const counts = await listingCounts(a.id);
+    const billed = Math.max(1, a.billed_quantity ?? counts.homes);
+    const extras = a.stripe_subscription_id ? (a.billed_extra ?? 0) : counts.extras;
     const usage = await usageFor(a.id);
-    return { ...a, perListing, billed, monthly: a.is_owner ? 0 : perListing * billed, usage };
+    return { ...a, perListing, billed, extras, monthly: a.is_owner ? 0 : perListing * billed + (a.billing_interval === "year" ? periodPence(EXTRA_PENCE, "year") / 12 : EXTRA_PENCE) * extras, usage };
   }));
 
   const customers = hosts.filter((h) => !h.is_owner);

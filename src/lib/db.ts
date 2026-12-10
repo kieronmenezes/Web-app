@@ -275,7 +275,9 @@ alter table accounts add column if not exists repull_webhook_id text;
 alter table accounts add column if not exists repull_synced_at timestamptz;
 alter table accounts add column if not exists repull_error text;
 create unique index if not exists accounts_repull_hook_idx on accounts(repull_hook_token) where repull_hook_token is not null;
-alter table accounts add column if not exists repull_workspace_id text;   -- the host's own sub-workspace on TrustiHost's platform key
+alter table accounts add column if not exists repull_workspace_id text;
+alter table accounts add column if not exists stripe_extra_item_id text;   -- the £10 duplicates-and-rooms item on the host's subscription
+alter table accounts add column if not exists billed_extra int;   -- the host's own sub-workspace on TrustiHost's platform key
 create unique index if not exists accounts_repull_ws_idx on accounts(repull_workspace_id) where repull_workspace_id is not null;
 alter table properties add column if not exists repull_id text;
 create unique index if not exists properties_account_repull_idx on properties(account_id, repull_id);

@@ -8,7 +8,7 @@ import { HttpError } from "./errors";
  * (at most every 15 minutes), so no webhook setup is needed.
  */
 
-import { PLANS, TRIAL_DAYS, planByKey, periodPence, isInterval, type Interval } from "./plans";
+import { PLANS, TRIAL_DAYS, EXTRA_PENCE, planByKey, periodPence, isInterval, type Interval } from "./plans";
 import { getSetting, setSetting } from "./site-settings";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
@@ -31,6 +31,7 @@ export type Account = {
   subdomain: string | null; db_name: string | null; contact_phone: string | null; emergency_phone: string | null; alert_mode: string;
   plan_tier: string | null; price_pence: number | null; billing_interval: string;
   wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null; wa_last_hook_at: Date | null; wa_last_hook: string | null;
+  stripe_extra_item_id: string | null; billed_extra: number | null;
   repull_api_key_enc: string | null; repull_hook_token: string | null; repull_webhook_id: string | null; repull_synced_at: Date | null; repull_error: string | null; repull_workspace_id: string | null;
 };
 
@@ -53,14 +54,34 @@ export async function getAccount(id: string): Promise<Account | null> {
 
 export const isUsable = (a: Account) => a.is_owner || USABLE.includes(a.plan_status);
 
+/**
+ * Listings shown to guests, split into homes and extras. Listings in the same Best Bookings group are one home,
+ * and so are the rooms of one building; the first listing of each home is billed at the package price, the rest at EXTRA_PENCE.
+ */
+export async function listingCounts(accountId: string) {
+  const s = await db();
+  const [r] = await s<{ total: number; homes: number }[]>`
+    select count(*)::int as total,
+      count(distinct coalesce(home_group::text, case when building <> '' then 'b:' || lower(building) end, id::text))::int as homes
+    from properties where account_id = ${accountId} and active`;
+  return { total: r.total, homes: r.homes, extras: r.total - r.homes };
+}
+
 export async function activeListings(accountId: string) {
   const s = await db();
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from properties where account_id = ${accountId} and active`;
   return n;
 }
 
+/** The £10 duplicates-and-rooms item is told apart by its price; every package costs more than it. */
+const isExtraItem = (it: Stripe.SubscriptionItem) => {
+  const unit = (it.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (it as unknown as { unit?: number }).unit;
+  return unit === EXTRA_PENCE || unit === periodPence(EXTRA_PENCE, "year");
+};
+
 function fromSub(sub: Stripe.Subscription) {
-  const item = sub.items.data[0];
+  const extra = sub.items.data.find(isExtraItem) ?? null;
+  const item = sub.items.data.find((it) => it !== extra) ?? sub.items.data[0];
   const periodEnd = (item as unknown as { current_period_end?: number })?.current_period_end
     ?? (sub as unknown as { current_period_end?: number }).current_period_end;
   return {
@@ -70,6 +91,8 @@ function fromSub(sub: Stripe.Subscription) {
     cancelAt: sub.cancel_at ? new Date(sub.cancel_at * 1000) : null,
     itemId: item?.id ?? null,
     quantity: item?.quantity ?? null,
+    extraId: extra?.id ?? null,
+    extraQuantity: extra?.quantity ?? 0,
   };
 }
 
@@ -78,6 +101,7 @@ async function saveSub(accountId: string, sub: Stripe.Subscription, customerId?:
   const s = await db();
   await s`update accounts set plan_status = ${f.status}, trial_ends_at = ${f.trialEnd}, period_ends_at = ${f.periodEnd},
     cancel_at = ${f.cancelAt}, stripe_subscription_id = ${sub.id}, stripe_item_id = ${f.itemId}, billed_quantity = ${f.quantity},
+    stripe_extra_item_id = ${f.extraId}, billed_extra = ${f.extraQuantity},
     stripe_customer_id = coalesce(${customerId ?? null}, stripe_customer_id),
     had_trial = had_trial or ${!!f.trialEnd}, synced_at = now() where id = ${accountId}`;
 }
@@ -114,7 +138,8 @@ export async function startCheckout(a: Account, email: string, origin: string, e
     const s = await db();
     await s`update accounts set stripe_customer_id = ${customer} where id = ${a.id}`;
   }
-  const quantity = Math.max(1, await activeListings(a.id));
+  const counts = await listingCounts(a.id);
+  const quantity = Math.max(1, counts.homes);
   const plan = planByKey(a.plan_tier) ?? PLANS[1];
   const session = await st.checkout.sessions.create({
     mode: "subscription",
@@ -128,7 +153,15 @@ export async function startCheckout(a: Account, email: string, origin: string, e
         recurring: { interval: intervalOf(a) },
         product_data: { name: `TrustiHost ${plan.name} (per listing)` },
       },
-    }],
+    }, ...(counts.extras > 0 ? [{
+      quantity: counts.extras,
+      price_data: {
+        currency: "gbp",
+        unit_amount: periodPence(EXTRA_PENCE, intervalOf(a)),
+        recurring: { interval: intervalOf(a) },
+        product_data: { name: "TrustiHost extra listing (duplicate listing or room)" },
+      },
+    }] : [])],
     subscription_data: { metadata: { account_id: a.id, plan: plan.key }, ...(a.had_trial ? {} : { trial_period_days: TRIAL_DAYS }) },
     payment_method_collection: "always",
     allow_promotion_codes: true,
@@ -152,7 +185,7 @@ export async function completeCheckout(a: Account, sessionId: string) {
   const sub = session.subscription;
   if (!sub || typeof sub === "string") throw new HttpError(409, "Stripe hasn't finished setting up the subscription. Refresh in a moment.");
   await saveSub(a.id, sub, typeof session.customer === "string" ? session.customer : session.customer?.id);
-  const unit = (sub.items.data[0]?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
+  const unit = ((sub.items.data.find((it) => !isExtraItem(it)) ?? sub.items.data[0])?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
   const s = await db();
   await s`update accounts set price_pence = ${unit}, plan_tier = coalesce(plan_tier, 'pro') where id = ${a.id}`;
 }
@@ -182,16 +215,34 @@ export async function portalUrl(a: Account, origin: string) {
   return s.url;
 }
 
-/** Keeps the Stripe quantity equal to the number of listings shown to guests (minimum 1). */
+/** Keeps Stripe in step with the listings shown to guests: one package price per home (minimum 1), £10 for each duplicate or room. */
 export async function syncQuantity(accountId: string) {
   try {
     const a = await getAccount(accountId);
-    if (!a || a.is_owner || !a.stripe_item_id || !billingConfigured() || !USABLE.includes(a.plan_status)) return;
-    const quantity = Math.max(1, await activeListings(accountId));
-    if (quantity === a.billed_quantity) return;
-    await stripe().subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: "create_prorations" });
+    if (!a || a.is_owner || !a.stripe_item_id || !a.stripe_subscription_id || !billingConfigured() || !USABLE.includes(a.plan_status) || a.plan_status === "free") return;
+    const { homes, extras } = await listingCounts(accountId);
+    const st = stripe();
     const s = await db();
-    await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
+    const quantity = Math.max(1, homes);
+    if (quantity !== a.billed_quantity) {
+      await st.subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: "create_prorations" });
+      await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
+    }
+    if (extras === (a.billed_extra ?? 0) && (extras > 0) === !!a.stripe_extra_item_id) return;
+    if (extras > 0 && a.stripe_extra_item_id) {
+      await st.subscriptionItems.update(a.stripe_extra_item_id, { quantity: extras, proration_behavior: "create_prorations" });
+      await s`update accounts set billed_extra = ${extras} where id = ${accountId}`;
+    } else if (extras > 0) {
+      const product = await st.products.create({ name: "TrustiHost extra listing (duplicate listing or room)" });
+      const item = await st.subscriptionItems.create({
+        subscription: a.stripe_subscription_id, quantity: extras, proration_behavior: "create_prorations",
+        price_data: { currency: "gbp", product: product.id, unit_amount: periodPence(EXTRA_PENCE, intervalOf(a)), recurring: { interval: intervalOf(a) } },
+      });
+      await s`update accounts set stripe_extra_item_id = ${item.id}, billed_extra = ${extras} where id = ${accountId}`;
+    } else if (a.stripe_extra_item_id) {
+      await st.subscriptionItems.del(a.stripe_extra_item_id, { proration_behavior: "create_prorations" });
+      await s`update accounts set stripe_extra_item_id = null, billed_extra = 0 where id = ${accountId}`;
+    }
   } catch (e) {
     console.error("couldn't update listing count in Stripe", e);
   }
@@ -213,8 +264,8 @@ export function originOf(req: Request) {
 /* ---------- charging switch and package choice ---------- */
 
 /** When on, new sign-ups add a card (30-day free trial, then per listing). When off, sign-ups are free. */
-export const chargingOn = async () => (await getSetting("charge_hosts")) === "1";
-export const setCharging = (on: boolean) => setSetting("charge_hosts", on ? "1" : "");
+export const chargingOn = async () => { const v = await getSetting("charge_hosts"); return v === "1" || (v === "" && billingConfigured()); };
+export const setCharging = (on: boolean) => setSetting("charge_hosts", on ? "1" : "0");
 
 const running = (a: Account) => !!a.stripe_subscription_id && USABLE.includes(a.plan_status) && a.plan_status !== "free";
 

@@ -25,7 +25,7 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
               </Link>); })}
             {g.keys.length < 5 && (
               <div className="mega-promo">
-                <b>Try every live tool free</b>
+                <b>Try every live tool for {TRIAL_DAYS} days</b>
                 <small>{TRIAL_DAYS}-day free trial. Monthly with no commitment, or yearly and save.</small>
                 <Link href="/#pricing" className="btn lux-cta small" onClick={close}>See packages</Link>
               </div>
