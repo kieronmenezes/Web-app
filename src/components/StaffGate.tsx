@@ -7,6 +7,7 @@ import AuthShell from "./AuthShell";
 import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
 import { api } from "./client";
 import { isAppMode } from "./app-mode";
+import PayGate from "./PayGate";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
@@ -65,33 +66,14 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
       <p className="muted">You&apos;re signed in to {state.me.account_name}. Go to your own address to see your listings and jobs.</p>
       {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
-    const blocked = !state.account.usable && path !== "/staff/billing" && path !== "/staff/settings";
-    return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>{blocked
-      ? <main className="wrap"><div className="col"><Paused me={state.me} account={state.account} /></div></main>
-      : <Fragment key={state.me.id}>{children(state.me, state.services, state.account, refresh)}</Fragment>}</AppShell>;
+    // No portal at all until the payment has gone through: just the pay screen.
+    if (!state.account.usable) return <PayGate me={state.me} account={state.account} refresh={refresh} signOut={signOut} />;
+    return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>
+      <Fragment key={state.me.id}>{children(state.me, state.services, state.account, refresh)}</Fragment></AppShell>;
   }
   return <AuthShell alt={state.needsSetup ? undefined : { href: "/signup", text: "New to TrustiHost?", cta: "Create an account" }}>
     {state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}
   </AuthShell>;
-}
-
-function Paused({ me, account }: { me: Me; account: Account }) {
-  const neverStarted = !account.hasSubscription;
-  const payNow = neverStarted && me.is_admin && !me.cleaning_only && account.billingReady;
-  // A new host who hasn't added a card yet goes straight to the card form.
-  useEffect(() => { if (payNow) window.location.replace("/staff/billing?start=1"); }, [payNow]);
-  if (payNow) return <p className="muted">Opening secure payment…</p>;
-  return (
-    <section className="panel">
-      <span className="label">{account.name}</span>
-      <h1>{neverStarted ? "Choose your package and pay" : "Your subscription has ended"}</h1>
-      <p className="muted">{neverStarted
-        ? "Choose a package and pay by card to start using TrustiHost. Monthly plans have no commitment; cancel any time."
-        : "Your listings' QR codes are paused, so guests can't send new reports. Restart your subscription to switch everything back on. Nothing has been deleted."}</p>
-      {me.is_admin && !me.cleaning_only ? <a className="btn primary big" href={neverStarted ? "/staff/billing?start=1" : "/staff/billing"}>{neverStarted ? "Choose package and pay" : "Go to billing"}</a>
-        : <p className="callout">Ask an admin on your team to sort out billing.</p>}
-    </section>
-  );
 }
 
 function Login({ done }: { done: () => void }) {

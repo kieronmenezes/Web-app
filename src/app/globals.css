@@ -3605,3 +3605,7 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 @media (max-width: 480px) { .su-steps { gap: 4px; flex-wrap: nowrap } .su-steps li { font-size: .72rem; padding: 4px 8px 4px 4px; gap: 5px; white-space: nowrap } .su-steps b { width: 18px; height: 18px; font-size: .68rem } }
 .su-steps li.done { color: #4ff0b0; border-color: rgb(79 240 176 / .35) } .su-steps li.done b { background: rgb(79 240 176 / .2); color: #4ff0b0 }
 .su-pay { gap: 12px }
+.pg { gap: 14px } .pg .seg { align-self: flex-start; margin-top: 6px }
+.pg-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: rgb(79 240 176 / .08); border: 1px solid rgb(79 240 176 / .25) }
+.pg-sum span { font-size: .85rem; color: rgb(233 255 245 / .7) } .pg-sum b { font: 800 1.5rem Sora, var(--ios-font, system-ui); color: #4ff0b0; white-space: nowrap } .pg-sum small { font-size: .8rem; color: rgb(233 255 245 / .6); font-weight: 600 }
+.au .pg-out { color: rgb(233 255 245 / .65); align-self: center; margin-top: 12px } .au .pg-out:hover { color: #4ff0b0 }
