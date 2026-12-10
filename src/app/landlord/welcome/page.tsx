@@ -43,7 +43,7 @@ function Inner() {
           <div className="field"><label htmlFor="w-e">Email</label><input id="w-e" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <div className="field"><label htmlFor="w-p">Password</label><input id="w-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
           <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
-          <p className="muted small">Forgotten your password? Ask {info?.host ?? "your property manager"} to send you a new link.</p>
+          <a className="au-forgot" href={`/reset-password?for=landlord${email ? `&email=${encodeURIComponent(email)}` : ""}`}>Forgot password? Email me a reset link</a>
         </> : info && <>
           <h1>Welcome, {info.name.split(" ")[0]}</h1>
           <p className="muted">{info.host} has set up your Landlord Portal. Choose a password and you&apos;ll see who&apos;s staying at your home, what each stay paid, and your monthly statements. Keep this link: you can tap it again any time to sign in.</p>

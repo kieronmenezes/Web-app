@@ -29,10 +29,10 @@ function SignIn({ onDone }: { onDone: () => void }) {
         <h1>Sign in</h1>
         <p className="muted">See who&apos;s staying at your home, what each stay paid, and your monthly statements.</p>
         <div className="field"><label htmlFor="ll-e">Email</label><input id="ll-e" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div className="field"><label htmlFor="ll-p">Password</label><input id="ll-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        <div className="field"><div className="au-pwrow"><label htmlFor="ll-p">Password</label><a className="au-forgot" href={`/reset-password?for=landlord${email ? `&email=${encodeURIComponent(email)}` : ""}`}>Forgot password?</a></div><input id="ll-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         {err && <p className="callout" role="alert">{err}</p>}
         <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
-        <p className="muted small">Forgotten your password, or not set one up yet? Ask your property manager to send you a new link.</p>
+        <p className="muted small">Not set up a password yet? Ask your property manager to send you a welcome link.</p>
         <a className="au-switch" href="/staff"><span><b>Host or team member?</b><small>Sign in to TrustiHost</small></span><i aria-hidden="true">→</i></a>
       </form>
     </AuthShell>

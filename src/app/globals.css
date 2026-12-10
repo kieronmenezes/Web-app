@@ -3609,3 +3609,10 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .pg-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: rgb(79 240 176 / .08); border: 1px solid rgb(79 240 176 / .25) }
 .pg-sum span { font-size: .85rem; color: rgb(233 255 245 / .7) } .pg-sum b { font: 800 1.5rem Sora, var(--ios-font, system-ui); color: #4ff0b0; white-space: nowrap } .pg-sum small { font-size: .8rem; color: rgb(233 255 245 / .6); font-weight: 600 }
 .au .pg-out { color: rgb(233 255 245 / .65); align-self: center; margin-top: 12px } .au .pg-out:hover { color: #4ff0b0 }
+
+/* Forgot password link beside the password label */
+.au-pwrow { display: flex; align-items: baseline; justify-content: space-between; gap: 10px }
+.au-forgot { font-size: .85rem; font-weight: 600; color: var(--au-mint, #12a36b); text-decoration: none }
+.au-forgot:hover { text-decoration: underline }
+.au .panel > .btn + .btn, .au .panel > .btn + a.btn { margin-top: 2px }
+.au .panel > a.btn { text-align: center; text-decoration: none }

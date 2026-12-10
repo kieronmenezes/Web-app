@@ -258,6 +258,8 @@ alter table technicians add column if not exists cleaning_only boolean not null 
 -- A handyman or maintenance company: signs in to Maintenance only. own_jobs_only: sees just the jobs given to them.
 alter table technicians add column if not exists maintenance_only boolean not null default false;
 alter table technicians add column if not exists own_jobs_only boolean not null default false;
+alter table technicians add column if not exists password_changed_at timestamptz;
+alter table technicians add column if not exists email_verified_at timestamptz;
 
 -- Monthly (no commitment) or annual billing.
 alter table accounts add column if not exists billing_interval text not null default 'month';

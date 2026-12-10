@@ -71,9 +71,11 @@ export async function currentStaff(): Promise<Staff | null> {
     const { payload } = await jwtVerify(token, key());
     if (typeof payload.sub !== "string") return null;
     const s = await db();
+    const iat = typeof payload.iat === "number" ? payload.iat : 0;
     const rows = await s<Staff[]>`
       select t.id, t.name, t.email, t.phone, t.is_admin, t.is_cleaner, t.cleaning_only, t.maintenance_only, t.own_jobs_only, t.account_id, a.name as account_name, a.is_owner
-      from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active`;
+      from technicians t join accounts a on a.id = t.account_id where t.id = ${payload.sub} and t.active
+        and (t.password_changed_at is null or t.password_changed_at <= to_timestamp(${iat + 1}))`;
     const me = rows[0] ?? null;
     // Hosts confirm a code from their email once a week; after 7 days they're signed out until they do.
     if (me && needsMfa(me)) {

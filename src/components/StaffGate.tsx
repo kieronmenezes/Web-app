@@ -105,10 +105,9 @@ function Login({ done }: { done: () => void }) {
       {!welcome && <p className="muted">Your properties, guests and team, all in one place.</p>}
       {welcome && <p className="callout ok">Sign in with the password you just chose. We&apos;ll email you a code to confirm your email address.</p>}
       <div className="field"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-      <div className="field"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus={welcome} /></div>
+      <div className="field"><div className="au-pwrow"><label htmlFor="pw">Password</label><a className="au-forgot" href={`/reset-password${email ? `?email=${encodeURIComponent(email)}` : ""}`}>Forgot password?</a></div><input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus={welcome} /></div>
       {err && <p className="callout">{err}</p>}
       <button className="btn primary big" disabled={busy || !email || !pw}>{busy ? "Signing in…" : "Sign in"}</button>
-      <p className="muted small">Forgotten your password? Ask your host to set a new one.</p>
       <a className="au-switch" href="/landlord"><span><b>Are you a landlord?</b><small>Sign in to the Landlord Portal</small></span><i aria-hidden="true">→</i></a>
     </form>
   );

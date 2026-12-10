@@ -50,6 +50,7 @@ alter table landlords add column if not exists see_cleaning boolean not null def
 alter table landlords add column if not exists see_maintenance boolean not null default false;
 -- Invite links don't expire. Once a link has been used to choose a password it keeps working, but as a sign-in page.
 alter table landlords add column if not exists invite_used boolean not null default false;
+alter table landlords add column if not exists password_changed_at timestamptz;
 `;
 // Amounts the host types in for a booking (iCal bookings don't include a price). Kept apart from the booking so a calendar sync never wipes them.
 const TENANT_SCHEMA = `
@@ -118,7 +119,8 @@ export async function currentLandlord(): Promise<(Landlord & { host: string }) |
     if (payload.kind !== "landlord" || typeof payload.sub !== "string") return null;
     const s = await ldb();
     const [l] = await s<(Landlord & { host: string })[]>`select ${LCOLS(s)}, (select name from accounts a where a.id = l.account_id) as host
-      from landlords l where id = ${payload.sub} and active and password_hash is not null`;
+      from landlords l where id = ${payload.sub} and active and password_hash is not null
+        and (password_changed_at is null or password_changed_at <= to_timestamp(${typeof payload.iat === "number" ? payload.iat + 1 : 0}))`;
     return l ?? null;
   } catch { return null; }
 }
