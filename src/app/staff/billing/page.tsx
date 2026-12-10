@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
-import { PLANS, planByKey } from "@/lib/plans";
+import { PLANS, planByKey, periodPence, ANNUAL_SAVING_PCT, TRIAL_DAYS, type Interval } from "@/lib/plans";
+import { PORTALS } from "@/lib/portals";
 
 export default function BillingPage() {
   return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col"><Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
@@ -66,6 +67,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
       </dl>
       <p className="muted small">You joined while TrustiHost is free. We&apos;ll let you know well in advance before anything changes.</p>
     </section>
+    {me.is_admin && <Packages account={account} free onDone={refresh} />}
   </>);
 
   const billable = Math.max(1, account.listings);
@@ -76,6 +78,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     <div className="field" style={{ gap: 4 }}><span className="label">{account.name}</span><h1>Billing</h1></div>
     {msg && <p className="callout ok">{msg}</p>}
     {err && <p className="callout">{err}</p>}
+    {me.is_admin && !pay && <Packages account={account} running={running} onDone={refresh} />}
     <section className="panel">
       <div className="row"><h3 className="grow">Your plan</h3><span className={`pill ${running ? "s-fixed" : "s-escalated"}`}>{STATUS[account.status] ?? account.status}</span></div>
       <dl className="facts">
@@ -88,14 +91,13 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
       </dl>
-      {me.is_admin && account.billingReady && <PlanSwitch current={account.plan} onDone={refresh} />}
       <p className="muted small">The bill follows the number of listings shown to guests. Hide a listing on the Listings page to stop paying for it; adding listings raises the bill from the next payment, part-month adjusted.</p>
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>
         : pay ? <><div className="row" style={{ justifyContent: "space-between" }}><b>Pay with</b><PayBadges /></div><PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} /></>
         : <button className="btn primary big" disabled={busy} onClick={startTrial}>
-            {busy ? "Loading secure payment…" : account.status === "incomplete" || !account.hasSubscription ? "Add payment method and start 30-day free trial" : "Restart subscription"}
+            {busy ? "Loading secure payment…" : account.status === "incomplete" || !account.hasSubscription ? `Add card and start ${TRIAL_DAYS}-day free trial · ${planByKey(account.plan)?.name ?? "Pro"}` : "Restart subscription"}
           </button>}
       {!running && account.hasSubscription && me.is_admin && <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => go("/api/staff/billing/portal")}>View past invoices</button>}
       <p className="muted small">Pay with Apple Pay, Google Pay or a debit or credit card. Payments are handled securely by Stripe; TrustiHost never sees your card details.</p>
@@ -104,22 +106,51 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
   </>);
 }
 
-function PlanSwitch({ current, onDone }: { current: string | null; onDone: () => void }) {
+/** Choose a package: each card shows the price per listing and the total for this host's listings. */
+function Packages({ account, running, free, onDone }: { account: Account; running?: boolean; free?: boolean; onDone: () => void }) {
+  const [billing, setBilling] = useState<Interval>(account.billingInterval === "year" ? "year" : "month");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const options = PLANS.filter((p) => p.buyable && p.key !== current);
-  if (!options.length) return null;
+  const n = Math.max(1, account.listings);
+  const current = account.plan ?? "pro";
+  const sameInterval = billing === (account.billingInterval === "year" ? "year" : "month");
+  async function choose(key: string) {
+    const p = planByKey(key)!;
+    if (running && !confirm(`Switch to ${p.name}? It takes effect straight away; the part-month difference is added to or taken off your next bill.`)) return;
+    setBusy(key); setErr("");
+    try { await api("/api/staff/billing/plan", { body: { plan: key, billing } }); onDone(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
   return (
-    <div className="field" style={{ gap: 6 }}>
-      {options.map((p) => (
-        <button key={p.key} className="btn small" style={{ alignSelf: "flex-start" }} disabled={!!busy} onClick={async () => {
-          setBusy(p.key); setErr("");
-          try { await api("/api/staff/billing/plan", { body: { plan: p.key } }); onDone(); }
-          catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
-        }}>{busy === p.key ? "Switching…" : `Switch to ${p.name}`}</button>
-      ))}
-      <span className="muted small">Switching takes effect straight away; the part-month difference is added to or taken off your next bill.</span>
+    <section className="panel pk">
+      <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+        <div><h3 style={{ margin: 0 }}>{free ? "Your package" : running ? "Change package" : "Choose your package"}</h3>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>{free ? "Decides which tools your team sees. You're not charged while your account is free." : `Priced per listing shown to guests. You have ${account.listings} listing${account.listings === 1 ? "" : "s"}${account.listings === 0 ? " (minimum 1 is billed)" : ""}.`}</p></div>
+        {!running && <div className="seg" role="group" aria-label="Billing">
+          <button type="button" aria-pressed={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+          <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
+        </div>}
+      </div>
+      <div className="pk-grid">
+        {PLANS.filter((p) => p.buyable).map((p) => {
+          const on = p.key === current && sameInterval;
+          const each = periodPence(p.pence, billing);
+          return (
+            <div key={p.key} className={`pk-card${on ? " on" : ""}${p.key === "pro" ? " pop" : ""}`}>
+              {p.key === "pro" && <span className="pk-flag">Most popular</span>}
+              <b className="pk-name">{p.name}</b>
+              <span className="pk-tag">{p.tagline}</span>
+              <span className="pk-price"><b>{gbp(each)}</b> per listing / {billing === "year" ? "year" : "month"}</span>
+              {!free && <span className="pk-total">{n} × {gbp(each)} = <b>{gbp(each * n)}</b> {billing === "year" ? "a year" : "a month"}</span>}
+              <ul>{p.portals.map((k) => <li key={k}>{PORTALS.find((x) => x.key === k)?.name ?? k}</li>)}{p.extras.slice(0, 3).map((e) => <li key={e}>{e}</li>)}</ul>
+              {on ? <span className="pk-cur">✓ Your package</span>
+                : <button className="btn primary" disabled={!!busy} onClick={() => choose(p.key)}>{busy === p.key ? "Saving…" : p.key === current ? `Switch to ${billing === "year" ? "yearly" : "monthly"}` : `Choose ${p.name}`}</button>}
+            </div>
+          );
+        })}
+      </div>
+      {running && <p className="muted small">To switch between monthly and yearly, use Manage billing below or contact TrustiHost.</p>}
       {err && <p className="callout">{err}</p>}
-    </div>
+    </section>
   );
 }

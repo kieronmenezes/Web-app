@@ -3579,3 +3579,18 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-tab em { font-style: normal; font-size: .72rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #ffad4d; color: #3d1d00 }
 .bk-tab.q { color: #8a4500 }
 @media (max-width: 899px) { .bk-switch { top: 68px; border-radius: 22px } .bk-back { padding: 10px 13px } }
+
+/* Billing: package picker */
+.pk { gap: 14px }
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px }
+.pk-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 20px; background: #fff; border: 1px solid rgb(15 154 100 / .18); transition: box-shadow .2s, border-color .2s }
+.pk-card:hover { border-color: rgb(15 154 100 / .4); box-shadow: 0 14px 30px -20px rgb(6 40 26 / .5) }
+.pk-card.on { border-color: #18c47f; background: linear-gradient(170deg, #ecfdf5, #fff 60%); box-shadow: 0 0 0 3px rgb(79 240 176 / .2), 0 0 26px -10px rgb(79 240 176 / .9) }
+.pk-flag { position: absolute; top: -10px; right: 14px; font: 800 .68rem var(--ios-font, system-ui); letter-spacing: .06em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; color: #4ff0b0; background: #06281a; box-shadow: 0 0 12px -2px rgb(79 240 176 / .7) }
+.pk-name { font: 700 1.15rem Sora, var(--ios-font, system-ui) }
+.pk-tag { font-size: .84rem; color: var(--muted) }
+.pk-price { font-size: .84rem; color: var(--muted) } .pk-price b { font: 800 1.45rem Sora, var(--ios-font, system-ui); color: var(--ink) }
+.pk-total { font-size: .82rem; padding: 7px 10px; border-radius: 10px; background: rgb(79 240 176 / .1); font-variant-numeric: tabular-nums } .pk-total b { color: #0b7a4e }
+.pk-card ul { margin: 4px 0; padding-left: 18px; font-size: .84rem; display: flex; flex-direction: column; gap: 3px; flex: 1 }
+.pk-card .btn { align-self: stretch; justify-content: center }
+.pk-cur { align-self: stretch; text-align: center; padding: 10px; border-radius: 999px; font-weight: 800; font-size: .88rem; color: #06281a; background: #dcf8ec; border: 1px solid rgb(15 154 100 / .35) }

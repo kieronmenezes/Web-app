@@ -66,7 +66,7 @@ function Owner() {
       {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{label}{n !== null && <em>{n}</em>}</button>)}
     </div>
     {tab === "overview" && <Overview m={m} go={go} upcoming={upcoming} />}
-    {tab === "customers" && <Customers hosts={m.hosts.filter((h) => !h.is_owner)} />}
+    {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
     {tab === "demos" && <Demos m={m} />}
     {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
   </>);
@@ -185,14 +185,23 @@ function ColumnChart({ data, fmt, name }: { data: { label: string; value: number
   );
 }
 
-type Filter = "all" | "paying" | "trial" | "ended" | "nocard";
-function Customers({ hosts }: { hosts: Host[] }) {
+type Filter = "all" | "free" | "paying" | "trial" | "ended" | "nocard";
+function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
+  const [busy, setBusy] = useState("");
+  const act = async (h: Host, action: "charge" | "free") => {
+    const text = action === "charge"
+      ? `Start charging ${h.name}?\n\nNext time they open TrustiHost they'll be asked to choose a package and add a card. They get a 30-day free trial, then pay per listing. Until they add a card, their portal is paused.`
+      : `Let ${h.name} use TrustiHost free? They won't be asked for a card.`;
+    if (!confirm(text)) return;
+    setBusy(h.id);
+    try { await api(`/api/owner/accounts/${h.id}`, { body: { action } }); reload(); } catch (e) { alert((e as Error).message); } finally { setBusy(""); }
+  };
   const [f, setF] = useState<Filter>("all");
   const [q, setQ] = useState("");
-  const match = (h: Host) => f === "all" || (f === "paying" && isPaying(h)) || (f === "trial" && h.plan_status === "trialing")
+  const match = (h: Host) => f === "all" || (f === "free" && h.plan_status === "free") || (f === "paying" && isPaying(h)) || (f === "trial" && h.plan_status === "trialing")
     || (f === "ended" && ["canceled", "unpaid", "incomplete_expired"].includes(h.plan_status)) || (f === "nocard" && h.plan_status === "incomplete");
   const rows = hosts.filter(match).filter((h) => !q || `${h.name} ${h.admin_name} ${h.admin_email}`.toLowerCase().includes(q.toLowerCase()));
-  const counts: Record<Filter, number> = { all: hosts.length, paying: hosts.filter(isPaying).length, trial: hosts.filter((h) => h.plan_status === "trialing").length,
+  const counts: Record<Filter, number> = { all: hosts.length, free: hosts.filter((h) => h.plan_status === "free").length, paying: hosts.filter(isPaying).length, trial: hosts.filter((h) => h.plan_status === "trialing").length,
     ended: hosts.filter((h) => ["canceled", "unpaid", "incomplete_expired"].includes(h.plan_status)).length, nocard: hosts.filter((h) => h.plan_status === "incomplete").length };
   const csv = () => {
     const head = ["Business", "Contact", "Email", "Phone", "Status", "Package", "Billing", "Listings", "Billed listings", "Monthly revenue (GBP)", "Reports 30d", "AI solved 30d", "Cleans done 30d", "Calendars", "Bookings 30d", "Team", "Last active", "Signed up"];
@@ -205,7 +214,7 @@ function Customers({ hosts }: { hosts: Host[] }) {
   return (<>
     <div className="row" style={{ gap: 10, justifyContent: "space-between" }}>
       <div className="seg" role="group" aria-label="Show">
-        {([["all", "All"], ["paying", "Paying"], ["trial", "Trial"], ["nocard", "No card"], ["ended", "Ended"]] as [Filter, string][]).map(([k, l]) =>
+        {([["all", "All"], ["free", "Free"], ["paying", "Paying"], ["trial", "Trial"], ["nocard", "No card"], ["ended", "Ended"]] as [Filter, string][]).map(([k, l]) =>
           <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l} {counts[k]}</button>)}
       </div>
       <div className="row" style={{ gap: 8 }}>
@@ -224,6 +233,8 @@ function Customers({ hosts }: { hosts: Host[] }) {
                 {h.admin_phone && <div className="muted small"><a href={`tel:${h.admin_phone}`}>{h.admin_phone}</a></div>}
                 <div className="muted small">Since {day(h.created_at)} · team of {h.team}</div></td>
               <td><span className={`pill ${cls}`}>{label}</span>
+                {h.plan_status === "free" && <button className="btn small" style={{ marginTop: 6, whiteSpace: "nowrap" }} disabled={busy === h.id} onClick={() => act(h, "charge")}>{busy === h.id ? "…" : "Start charging"}</button>}
+                {["incomplete", "incomplete_expired", "canceled"].includes(h.plan_status) && <button className="linkish small" style={{ marginTop: 6, display: "block" }} disabled={busy === h.id} onClick={() => act(h, "free")}>Make free</button>}
                 <div className="muted small">{h.plan_status === "trialing" ? `Trial ends ${day(h.trial_ends_at)}` : h.cancel_at ? `Ends ${day(h.cancel_at)}` : isPaying(h) && h.period_ends_at ? `Renews ${day(h.period_ends_at)}` : ""}</div></td>
               <td>{planName(h.plan_tier)}<div className="muted small">{h.billing_interval === "year" ? "Yearly" : "Monthly"} · {money(h.perListing)}/listing/mo</div></td>
               <td><b>{h.listings}</b>{h.all_properties > h.listings && <div className="muted small">+{h.all_properties - h.listings} hidden</div>}</td>
@@ -298,6 +309,38 @@ function Waitlist({ rows }: { rows: Metrics["waitlist"] }) {
 }
 
 /** Where the TrustiHost owner pastes their Calendly link, so visitors can book demos in their free slots. */
+/** The switch that decides whether new hosts pay, and what's needed for Stripe. */
+function Charging({ hosts }: { hosts: Host[] }) {
+  const [c, setC] = useState<{ on: boolean; stripe: boolean; payForm: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => { api<{ on: boolean; stripe: boolean; payForm: boolean }>("/api/owner/charging").then(setC).catch((e) => setErr(e.message)); }, []);
+  async function flip(on: boolean) {
+    if (on && !c?.stripe && !confirm("Stripe isn't connected yet, so new hosts won't be able to add a card and will be stuck. Turn charging on anyway?")) return;
+    setBusy(true); setErr("");
+    try { setC(await api("/api/owner/charging", { method: "PUT", body: { on } })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const free = hosts.filter((h) => h.plan_status === "free").length;
+  return (
+    <section className="panel">
+      <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+        <div><h3 style={{ margin: 0 }}>Charging hosts</h3>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>{!c ? "Loading…" : c.on
+            ? "On. New hosts choose a package, add a card and get a 30-day free trial, then pay per listing each month or year."
+            : "Off. New hosts sign up free with no card."}</p></div>
+        {c && <div className="seg" role="group" aria-label="Charge new sign-ups">
+          <button aria-pressed={!c.on} disabled={busy} onClick={() => flip(false)}>Free sign-ups</button>
+          <button aria-pressed={c.on} disabled={busy} onClick={() => flip(true)}>Charge new sign-ups</button>
+        </div>}
+      </div>
+      {c && !c.stripe && <p className="callout">Stripe isn&apos;t connected yet. Add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel → Settings → Environment Variables, then redeploy.</p>}
+      {c && c.stripe && !c.payForm && <p className="muted small">Add <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel too, so hosts can pay on TrustiHost itself instead of being sent to Stripe&apos;s page.</p>}
+      {free > 0 && <p className="muted small">{free} host{free === 1 ? " is" : "s are"} on a free account. Existing free hosts stay free until you press <b>Start charging</b> next to them below.</p>}
+      {err && <p className="callout">{err}</p>}
+    </section>
+  );
+}
+
 function DemoBooking() {
   const [url, setUrl] = useState("");
   const [saved, setSaved] = useState<string | null>(null);

@@ -1,7 +1,7 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PLANS, buyablePlan } from "@/lib/plans";
+import { PLANS, buyablePlan, gbp, periodPence, isInterval, TRIAL_DAYS, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
@@ -14,6 +14,9 @@ function Signup() {
   const params = useSearchParams();
   const [plan, setPlan] = useState(buyablePlan(params.get("plan"))?.key ?? "pro");
   const chosen = PLANS.find((p) => p.key === plan)!;
+  const [billing, setBilling] = useState<Interval>(isInterval(params.get("billing")) ? (params.get("billing") as Interval) : "month");
+  const [charging, setCharging] = useState<boolean | null>(null);
+  useEffect(() => { api<{ charging: boolean }>("/api/signup").then((r) => setCharging(r.charging)).catch(() => setCharging(false)); }, []);
   const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", password2: "", website: "", terms: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -27,7 +30,7 @@ function Signup() {
     if (f.password !== f.password2) { setErr("The two passwords don't match. Type the same password in both boxes."); return; }
     setBusy("Creating your account…");
     try {
-      const r = await api<{ email: string }>("/api/signup", { body: { ...f, plan, billing: "month" } });
+      const r = await api<{ email: string }>("/api/signup", { body: { ...f, plan, billing } });
       // Next: sign in, and the first sign-in emails a code to confirm the address.
       window.location.href = `/staff?welcome=1&email=${encodeURIComponent(r.email)}`;
     }
@@ -37,7 +40,7 @@ function Signup() {
   return (
     <AuthShell alt={{ href: "/staff", text: "Already have an account?", cta: "Sign in" }}>
           <div className="au-intro">
-            <span className="label">Free · no card needed</span>
+            <span className="label">{charging ? `${TRIAL_DAYS}-day free trial` : "Free · no card needed"}</span>
             <h1>Create your account</h1>
             <p className="muted">Get your own private TrustiHost portal in a minute. Then connect your properties.</p>
           </div>
@@ -47,7 +50,12 @@ function Signup() {
               <div className="seg" role="group" aria-label="Package" style={{ alignSelf: "flex-start" }}>
                 {PLANS.filter((p) => p.buyable).map((p) => <button key={p.key} type="button" aria-pressed={plan === p.key} onClick={() => setPlan(p.key)}>{p.name}</button>)}
               </div>
-              <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}. Free while sign-ups are open.</span>
+              {charging && <div className="seg" role="group" aria-label="Billing" style={{ alignSelf: "flex-start" }}>
+                <button type="button" aria-pressed={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+                <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
+              </div>}
+              <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
+                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b> after a {TRIAL_DAYS}-day free trial. You add a card after confirming your email, and nothing is charged until the trial ends.</> : "Free while sign-ups are open."}</span>
             </div>
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>
@@ -62,7 +70,7 @@ function Signup() {
             <label className="check" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={f.terms} onChange={set("terms")} style={{ marginTop: 4 }} />
               <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span></span></label>
             {err && <p className="callout">{err}</p>}
-            <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : "Create my free account"}</button>
+            <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Create my account" : "Create my free account"}</button>
           </form>
     </AuthShell>
   );

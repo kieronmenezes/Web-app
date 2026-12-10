@@ -8,7 +8,8 @@ import { HttpError } from "./errors";
  * (at most every 15 minutes), so no webhook setup is needed.
  */
 
-import { PLANS, TRIAL_DAYS, planByKey, periodPence, type Interval } from "./plans";
+import { PLANS, TRIAL_DAYS, planByKey, periodPence, isInterval, type Interval } from "./plans";
+import { getSetting, setSetting } from "./site-settings";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
 export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
@@ -207,4 +208,41 @@ export async function requireReportingOpen(accountId: string) {
 
 export function originOf(req: Request) {
   return (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
+}
+
+/* ---------- charging switch and package choice ---------- */
+
+/** When on, new sign-ups add a card (30-day free trial, then per listing). When off, sign-ups are free. */
+export const chargingOn = async () => (await getSetting("charge_hosts")) === "1";
+export const setCharging = (on: boolean) => setSetting("charge_hosts", on ? "1" : "");
+
+const running = (a: Account) => !!a.stripe_subscription_id && USABLE.includes(a.plan_status) && a.plan_status !== "free";
+
+/** Host picks package and monthly/yearly before they have a running subscription (or while free). */
+export async function choosePackage(a: Account, planKey: unknown, billing: unknown) {
+  if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
+  const plan = PLANS.find((p) => p.key === planKey && p.buyable);
+  if (!plan) throw new HttpError(400, "That package isn't available.");
+  const interval: Interval = isInterval(billing) ? billing : intervalOf(a);
+  if (running(a)) {
+    if (interval !== intervalOf(a)) throw new HttpError(409, "To switch between monthly and yearly, use Manage billing or contact TrustiHost.");
+    return changePlan(a, plan.key);
+  }
+  const s = await db();
+  await s`update accounts set plan_tier = ${plan.key}, billing_interval = ${interval}, price_pence = ${periodPence(plan.pence, interval)} where id = ${a.id}`;
+}
+
+/** Owner: start charging a free host (they add a card and get a 30-day free trial), or let a host use TrustiHost free. */
+export async function setHostCharging(accountId: string, charge: boolean) {
+  const a = await getAccount(accountId);
+  if (!a) throw new HttpError(404, "Host not found.");
+  if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
+  const s = await db();
+  if (charge) {
+    if (a.plan_status !== "free") throw new HttpError(409, "This host is already on a paid plan.");
+    await s`update accounts set plan_status = 'incomplete' where id = ${a.id}`;
+  } else {
+    if (running(a)) throw new HttpError(409, "This host has a running subscription. Cancel it in Stripe first, then make them free.");
+    await s`update accounts set plan_status = 'free' where id = ${a.id}`;
+  }
 }

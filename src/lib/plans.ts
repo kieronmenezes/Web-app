@@ -11,7 +11,7 @@ export type PlanKey = "starter" | "pro" | "complete";
 export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string; portals: PortalKey[]; extras: string[]; buyable: boolean }[] = [
   {
     key: "starter", name: "Starter", pence: 1200, tagline: "Keep every calendar in sync.",
-    portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: false, // waitlist until Channel Manager is built
+    portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: true,
   },
   {
     key: "pro", name: "Pro", pence: 1900, tagline: "Run your turnovers and maintenance in one place.",
