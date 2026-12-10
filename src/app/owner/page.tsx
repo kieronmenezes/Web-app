@@ -18,6 +18,7 @@ type Metrics = {
   signups: { month: string; count: number }[];
   byPlan: { key: string; name: string; hosts: number; listings: number; monthly: number }[];
   money: { months: { month: string; pence: number }[]; last30: number; thisMonth: number } | null;
+  moneyError?: string | null;
   hosts: Host[]; demos: Demo[]; waitlist: { plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[];
   calendly: { connected: boolean; error?: string; demos: CalDemo[] };
 };
@@ -84,7 +85,7 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
       </div>
       <div className="own-hero-side">
         <div><span>If trials convert</span><b>+{money(t.pipeline)}</b><small>a month from {t.trials} trial{t.trials === 1 ? "" : "s"}</small></div>
-        <div><span>Collected this month</span><b>{m.money ? money(m.money.thisMonth) : "–"}</b><small>{m.money ? `${money(m.money.last30)} in the last 30 days` : "Stripe not connected"}</small></div>
+        <div><span>Collected this month</span><b>{m.money ? money(m.money.thisMonth) : "–"}</b><small>{m.money ? `${money(m.money.last30)} in the last 30 days` : m.moneyError && m.moneyError !== "missing" ? "Couldn't read from Stripe" : "Stripe not connected"}</small></div>
       </div>
     </section>
 
@@ -102,7 +103,10 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
         <h3>Money collected</h3>
         <p className="muted small">Paid invoices in Stripe, by month (after any discounts, before Stripe&apos;s fees).</p>
         {m.money ? <ColumnChart data={m.money.months.map((x) => ({ label: monthName(x.month), value: x.pence }))} fmt={short} name="Money collected" />
-          : <p className="callout">Add STRIPE_SECRET_KEY in Vercel to see the money collected each month.</p>}
+          : m.moneyError && m.moneyError !== "missing"
+            ? <p className="callout">The key is there, but reading payments from Stripe failed. Stripe said: <i>{m.moneyError.replace(/\.+$/, "")}</i>.
+                {/api key|authenticat|permission|restricted/i.test(m.moneyError) ? <> Copy the whole <b>secret</b> key (sk_live_…) again from Stripe → Developers → API keys, update it in Vercel and redeploy.</> : <> Reload this page in a minute; if it keeps happening, check Stripe&apos;s status page.</>}</p>
+            : <p className="callout">The site can&apos;t see a Stripe secret key yet. See <b>Payment at sign-up</b> below for exactly what it can see.</p>}
       </section>
       <section className="panel">
         <h3>New host sign-ups</h3>
@@ -310,8 +314,23 @@ function Waitlist({ rows }: { rows: Metrics["waitlist"] }) {
 
 /** Where the TrustiHost owner pastes their Calendly link, so visitors can book demos in their free slots. */
 /** Every new host adds a card at sign-up; existing free hosts can be asked for one too. */
+type Diagnosis = { connected: boolean; mode: "live" | "test" | null; vars: { name: string; holds: string }[]; problems: string[] };
+
+/** Shows what the live site can see of the Stripe keys: names and key types only, never values. */
+function StripeCheck({ d }: { d: Diagnosis }) {
+  return (
+    <div className={d.connected ? "callout ok" : "callout"} style={{ display: "grid", gap: 8 }}>
+      <b>{d.connected ? `Stripe connected (${d.mode} mode)` : "Stripe isn't connected yet"}</b>
+      {d.vars.length > 0
+        ? <div className="small">The site can see: {d.vars.map((v, i) => <span key={v.name}>{i ? ", " : ""}<code>{v.name}</code> ({v.holds})</span>)}</div>
+        : <div className="small">The site can&apos;t see any Stripe variables.</div>}
+      {d.problems.length > 0 && <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{d.problems.map(p => <li key={p}>{p}</li>)}</ul>}
+    </div>
+  );
+}
+
 function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
-  const [c, setC] = useState<{ on: boolean; stripe: boolean; payForm: boolean } | null>(null);
+  const [c, setC] = useState<{ on: boolean; stripe: boolean; payForm: boolean; diagnosis?: Diagnosis } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -332,8 +351,7 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
             : "Waiting for Stripe. Until the Stripe keys are added, new hosts can sign up without a card."}</p></div>
         {c && <span className={`pill ${c.on ? "s-fixed" : "s-escalated"}`}>{c.on ? "Card required" : "Not live yet"}</span>}
       </div>
-      {c && !c.stripe && <p className="callout">Add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel → Settings → Environment Variables, then redeploy.</p>}
-      {c && c.stripe && !c.payForm && <p className="muted small">Add <code>STRIPE_PUBLISHABLE_KEY</code> in Vercel too, so hosts enter their card on TrustiHost instead of being sent to Stripe&apos;s page.</p>}
+      {c?.diagnosis && <StripeCheck d={c.diagnosis} />}
       {free > 0 && <div className="row" style={{ gap: 10 }}>
         <span className="muted small grow">{free} host{free === 1 ? " is" : "s are"} on a free account with no card.</span>
         <button className="btn primary small" disabled={busy || !c?.stripe} onClick={askAll}>{busy ? "Updating…" : `Ask all ${free} for a card`}</button>

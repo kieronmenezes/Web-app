@@ -57,8 +57,10 @@ function lastMonths(n: number) {
 }
 
 /** Money Stripe actually collected, by month, for the last 6 months (pence). Null when Stripe isn't set up or can't be reached. */
+let moneyError: string | null = null;
 async function collected() {
-  if (!billingConfigured()) return null;
+  moneyError = null;
+  if (!billingConfigured()) { moneyError = "missing"; return null; }
   const months = lastMonths(6);
   const since = Math.floor(Date.UTC(Number(months[0].slice(0, 4)), Number(months[0].slice(5)) - 1, 1) / 1000);
   const byMonth: Record<string, number> = Object.fromEntries(months.map((m) => [m, 0]));
@@ -71,7 +73,13 @@ async function collected() {
       const k = monthKey(at); if (k in byMonth) byMonth[k] += paid;
       if (Date.now() - at.getTime() < 30 * DAY) last30 += paid;
     }
-  } catch (e) { console.error("couldn't read Stripe invoices", e); return null; }
+  } catch (e) {
+    console.error("couldn't read Stripe invoices", e);
+    const msg = e instanceof Error ? e.message : String(e);
+    // Stripe's message never includes the full key, but trim anything key-shaped just in case.
+    moneyError = msg.replace(/(sk|rk|pk)_(live|test)_[A-Za-z0-9*]+/g, "$1_$2_…").slice(0, 300);
+    return null;
+  }
   return { months: months.map((m) => ({ month: m, pence: byMonth[m] })), last30, thisMonth: byMonth[months[months.length - 1]] };
 }
 
@@ -174,6 +182,6 @@ export async function ownerMetrics() {
       channels: { hosts: customers.filter((h) => h.usage.calendars > 0 || h.usage.upcomingBookings > 0).length, calendars: sum("calendars"), bookings30: sum("bookings30"), upcoming: sum("upcomingBookings") },
       own: ownUsage ?? null,
     },
-    signups, byPlan, money, hosts, demos: demosRows, waitlist, calendly,
+    signups, byPlan, money, moneyError, hosts, demos: demosRows, waitlist, calendly,
   };
 }

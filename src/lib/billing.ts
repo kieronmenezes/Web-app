@@ -35,12 +35,50 @@ export type Account = {
 };
 
 let client: Stripe | null = null;
-export const billingConfigured = () => !!process.env.STRIPE_SECRET_KEY;
+
+/** Strips spaces, line breaks and wrapping quotes that often come along when a key is pasted. */
+const clean = (v: string | undefined) => (v || "").trim().replace(/^["']+|["']+$/g, "").trim();
+const SECRET_NAMES = ["STRIPE_SECRET_KEY", "STRIPE_SECRET", "STRIPE_API_KEY", "STRIPE_KEY", "STRIPE_SK", "STRIPE_LIVE_SECRET_KEY", "STRIPE_TEST_SECRET_KEY"];
+const PUBLIC_NAMES = ["STRIPE_PUBLISHABLE_KEY", "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "STRIPE_PUBLIC_KEY", "NEXT_PUBLIC_STRIPE_PUBLIC_KEY", "STRIPE_PK"];
+const isSecret = (v: string) => /^(sk|rk)_(live|test)_/.test(v);
+
+/** The Stripe secret key, accepting the common alternative names a key might be saved under. */
+export function stripeSecret(): string | null {
+  for (const n of SECRET_NAMES) { const v = clean(process.env[n]); if (isSecret(v)) return v; }
+  // A secret key saved under some other STRIPE_ name (e.g. pasted into the publishable slot).
+  for (const [n, raw] of Object.entries(process.env)) if (/STRIPE/i.test(n)) { const v = clean(raw); if (isSecret(v)) return v; }
+  return null;
+}
+
+/** What the site can see of the Stripe set-up: variable NAMES and key types only, never key values. */
+export function stripeDiagnosis() {
+  const names = Object.keys(process.env).filter(n => /STRIPE/i.test(n) && !/^STRIPE_API_(HOST|PORT)$/.test(n)).sort();
+  const kind = (v: string) => /^(sk)_live_/.test(v) ? "live secret key" : /^sk_test_/.test(v) ? "test secret key"
+    : /^rk_/.test(v) ? "restricted key" : /^pk_live_/.test(v) ? "live publishable key" : /^pk_test_/.test(v) ? "test publishable key"
+    : /^whsec_/.test(v) ? "webhook signing secret" : !v ? "empty" : "not a Stripe key";
+  const vars = names.map(n => ({ name: n, holds: kind(clean(process.env[n])) }));
+  const problems: string[] = [];
+  const secret = stripeSecret(), pub = publishableKey();
+  if (!names.length) problems.push("The site can't see any Stripe variables. Redeploy after adding them (Vercel → Deployments → ⋯ → Redeploy), make sure Production is ticked, and check they're in this project.");
+  for (const v of vars) {
+    if (v.holds === "empty") problems.push(`${v.name} is empty. Paste the key into its value.`);
+    if (v.holds === "not a Stripe key") problems.push(`${v.name} doesn't look like a Stripe key. Secret keys start with sk_live_ and publishable keys with pk_live_.`);
+    if (/secret|restricted/i.test(v.holds) && /PUBLISHABLE|PUBLIC|_PK$/.test(v.name)) problems.push(`${v.name} holds a secret key. Put the pk_ key here instead, and the sk_ key in STRIPE_SECRET_KEY.`);
+    if (/publishable/.test(v.holds) && !/PUBLISHABLE|PUBLIC|_PK$/.test(v.name)) problems.push(`${v.name} holds the publishable (pk_) key. The secret key (sk_live_…) is needed here: in Stripe, Developers → API keys → Secret key → Reveal.`);
+  }
+  if (names.length && !secret) problems.push("No secret key (sk_live_…) found. Add it as STRIPE_SECRET_KEY.");
+  if (secret && !pub) problems.push("Add STRIPE_PUBLISHABLE_KEY (pk_live_…) too, so hosts pay on TrustiHost instead of Stripe's own page.");
+  if (secret && pub && secret.includes("_live_") !== pub.includes("_live_")) problems.push("One key is a test key and the other is live. Use both from the same mode in Stripe.");
+  return { connected: !!secret, mode: secret ? (secret.includes("_live_") ? "live" : "test") : null, vars, problems: [...new Set(problems)] };
+}
+
+export const billingConfigured = () => !!stripeSecret();
 export function stripe() {
-  if (!process.env.STRIPE_SECRET_KEY) throw new HttpError(503, "Payments aren't set up yet (STRIPE_SECRET_KEY is missing).");
+  const key = stripeSecret();
+  if (!key) throw new HttpError(503, "Payments aren't set up yet (no Stripe secret key found).");
   if (!client) {
     const host = process.env.STRIPE_API_HOST; // only for local testing against a mock
-    client = new Stripe(process.env.STRIPE_SECRET_KEY, host ? { host, protocol: "http", port: Number(process.env.STRIPE_API_PORT || 80) } : {});
+    client = new Stripe(key, host ? { host, protocol: "http", port: Number(process.env.STRIPE_API_PORT || 80) } : {});
   }
   return client;
 }
@@ -120,7 +158,11 @@ export async function syncAccount(a: Account, force = false): Promise<Account> {
 }
 
 /** Stripe's publishable key, needed to show the payment form on our own pages. Without it, hosts go to Stripe's page instead. */
-export const publishableKey = () => process.env.STRIPE_PUBLISHABLE_KEY?.trim() || null;
+export function publishableKey(): string | null {
+  for (const n of PUBLIC_NAMES) { const v = clean(process.env[n]); if (/^pk_(live|test)_/.test(v)) return v; }
+  for (const [n, raw] of Object.entries(process.env)) if (/STRIPE/i.test(n)) { const v = clean(raw); if (/^pk_(live|test)_/.test(v)) return v; }
+  return null;
+}
 
 /**
  * Starts the subscription: Stripe Checkout takes a card, Apple Pay or Google Pay and the first payment.
