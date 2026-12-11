@@ -9,7 +9,9 @@ import { PORTALS } from "@/lib/portals";
 export const generateStaticParams = () => AUDIENCES.map((a) => ({ slug: a.slug }));
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const a = audienceBySlug((await params).slug);
-  return a ? { title: `TrustiHost for ${a.name.toLowerCase()}`, description: a.intro } : {};
+  if (!a) return {};
+  const title = `Property Management Software for ${a.name}`;
+  return { title, description: a.intro, alternates: { canonical: `/solutions/${a.slug}` }, openGraph: { title: `${title} | TrustiHost`, description: a.intro, url: `/solutions/${a.slug}` } };
 }
 
 const Svg = ({ children, size = 24 }: { children: React.ReactNode; size?: number }) => (

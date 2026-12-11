@@ -9,7 +9,10 @@ import { PLANS, gbp } from "@/lib/plans";
 export const generateStaticParams = () => SOLUTIONS.map((s) => ({ key: s.key }));
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
   const s = solutionByKey((await params).key);
-  return s ? { title: `${s.name} · TrustiHost`, description: s.text } : {};
+  if (!s) return {};
+  const title = `${s.name} for Short-Let & Holiday Let Hosts`;
+  const description = `${s.text} Part of TrustiHost, the UK channel manager and property management software for short-let hosts.`;
+  return { title, description, alternates: { canonical: `/platform/${s.key}` }, openGraph: { title: `${title} | TrustiHost`, description, url: `/platform/${s.key}` } };
 }
 
 const Svg = ({ children, size = 24 }: { children: React.ReactNode; size?: number }) => (
