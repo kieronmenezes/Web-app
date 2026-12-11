@@ -14,7 +14,7 @@ export const PLANS: { key: PlanKey; name: string; pence: number; tagline: string
     portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: true,
   },
   {
-    key: "pro", name: "Pro", pence: 2900, tagline: "Run your turnovers and maintenance in one place.",
+    key: "pro", name: "Pro", pence: 10000, tagline: "Run your turnovers and maintenance in one place.",
     portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "Unlimited team members"], buyable: true,
   },
   {
