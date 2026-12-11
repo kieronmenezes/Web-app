@@ -316,7 +316,7 @@ function SiteFooter() {
           </div>
           <div><b>Platform</b>{SOLUTIONS.filter((x) => x.live).map((x) => <Link key={x.key} href={`/platform/${x.key}`}>{x.name}</Link>)}</div>
           <div><b>Solutions</b>{AUDIENCES.slice(0, 6).map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`}>{a.name}</Link>)}</div>
-          <div><b>TrustiHost</b><a href="#pricing">Pricing</a><a href="#demo">Book a demo</a><Link href="/staff">Sign in</Link><Link href="/report">Guest support</Link></div>
+          <div><b>TrustiHost</b><a href="#pricing">Pricing</a><Link href="/blog">Blog</Link><a href="#demo">Book a demo</a><Link href="/staff">Sign in</Link><Link href="/report">Guest support</Link></div>
         </div>
         <div className="ax-foot-fine"><span>© {new Date().getFullYear()} TrustiHost. All rights reserved.</span><span>Prices exclude VAT where applicable. Sample data shown in illustrations.</span></div>
       </div>

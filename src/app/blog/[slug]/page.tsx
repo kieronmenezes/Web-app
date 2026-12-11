@@ -1,0 +1,84 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import Header from "@/components/Header";
+import { BlogBody } from "@/components/BlogText";
+import { POSTS, dateLabel, postBySlug } from "@/lib/blog";
+import { SITE_NAME, ldJson, siteUrl } from "@/lib/seo";
+
+export const generateStaticParams = () => POSTS.map((p) => ({ slug: p.slug }));
+export const dynamicParams = false;
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const p = postBySlug((await params).slug);
+  if (!p) return {};
+  const path = `/blog/${p.slug}`;
+  return {
+    title: { absolute: p.title.length > 60 ? p.title : `${p.title} | ${SITE_NAME}` },
+    description: p.description,
+    alternates: { canonical: path },
+    openGraph: { title: p.title, description: p.description, url: path, type: "article", publishedTime: p.published, modifiedTime: p.updated ?? p.published, section: p.category },
+    twitter: { card: "summary_large_image", title: p.title, description: p.description },
+  };
+}
+
+export default async function BlogPost({ params }: { params: Promise<{ slug: string }> }) {
+  const p = postBySlug((await params).slug);
+  if (!p) notFound();
+  const url = siteUrl();
+  const ld = [
+    {
+      "@context": "https://schema.org", "@type": "BlogPosting", headline: p.title, description: p.description,
+      datePublished: p.published, dateModified: p.updated ?? p.published, articleSection: p.category,
+      mainEntityOfPage: `${url}/blog/${p.slug}`, url: `${url}/blog/${p.slug}`, inLanguage: "en-GB",
+      image: `${url}/opengraph-image`,
+      author: { "@type": "Organization", name: SITE_NAME, url },
+      publisher: { "@type": "Organization", name: SITE_NAME, url, logo: { "@type": "ImageObject", url: `${url}/logo.png` } },
+    },
+    {
+      "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: `${url}/` },
+        { "@type": "ListItem", position: 2, name: "Blog", item: `${url}/blog` },
+        { "@type": "ListItem", position: 3, name: p.title, item: `${url}/blog/${p.slug}` },
+      ],
+    },
+  ];
+  const more = POSTS.filter((x) => x.slug !== p.slug).slice(0, 3);
+  return (
+    <div className="site ax-site ax-sub">
+      <Header site />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <main className="wrap">
+        <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
+          <article className="bl-article">
+            <nav className="bl-crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>›</span><Link href="/blog">Blog</Link><span>›</span><span>{p.category}</span></nav>
+            <header>
+              <span className="lux-eyebrow">{p.category}</span>
+              <h1>{p.title}</h1>
+              <p className="bl-standfirst">{p.excerpt}</p>
+              <span className="bl-meta"><time dateTime={p.updated ?? p.published}>{dateLabel(p.updated ?? p.published)}</time> · {p.minutes} min read · TrustiHost</span>
+            </header>
+            <div className="bl-prose"><BlogBody body={p.body} /></div>
+            <aside className="bl-cta">
+              <div><b>Try it with TrustiHost</b><span>Priced per listing, with no setup fee.</span></div>
+              <Link className="btn lux-cta" href={p.cta.href}>{p.cta.text}</Link>
+            </aside>
+          </article>
+
+          <section className="lux-section">
+            <div className="lux-head"><span className="lux-kicker">Keep reading</span><h2>More guides</h2></div>
+            <div className="bl-grid">
+              {more.map((m) => (
+                <Link key={m.slug} href={`/blog/${m.slug}`} className="bl-card">
+                  <span className="bl-meta"><span className="bl-cat">{m.category}</span>{m.minutes} min read</span>
+                  <h2>{m.title}</h2>
+                  <p>{m.excerpt}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,65 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import Header from "@/components/Header";
+import { POSTS, dateLabel } from "@/lib/blog";
+import { ldJson, siteUrl } from "@/lib/seo";
+
+const title = "Guides for UK Short-Let & Holiday Let Hosts";
+const description = "Practical guides for UK short-let and holiday-let hosts: channel managers, double bookings, cleaning checklists, room-by-room lets, landlord statements and software pricing.";
+
+export const metadata: Metadata = {
+  title, description,
+  alternates: { canonical: "/blog" },
+  openGraph: { title: `${title} | TrustiHost`, description, url: "/blog", type: "website" },
+};
+
+export default function BlogIndex() {
+  const url = siteUrl();
+  const ld = {
+    "@context": "https://schema.org", "@type": "Blog", name: "TrustiHost Blog", url: `${url}/blog`, description,
+    blogPost: POSTS.map((p) => ({ "@type": "BlogPosting", headline: p.title, url: `${url}/blog/${p.slug}`, datePublished: p.published, dateModified: p.updated ?? p.published })),
+  };
+  const [lead, ...rest] = POSTS;
+  return (
+    <div className="site ax-site ax-sub">
+      <Header site />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <main className="wrap">
+        <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
+          <section className="lux-hero bl-hero">
+            <span className="lux-eyebrow">TrustiHost Blog</span>
+            <h1>Guides for short-let hosts</h1>
+            <p>Plain-English advice on running holiday lets, serviced accommodation and room-by-room houses in the UK.</p>
+          </section>
+
+          <Link href={`/blog/${lead.slug}`} className="bl-card bl-lead">
+            <span className="bl-meta"><span className="bl-cat">{lead.category}</span>{lead.minutes} min read</span>
+            <h2>{lead.title}</h2>
+            <p>{lead.excerpt}</p>
+            <span className="bl-more">Read the guide →</span>
+          </Link>
+
+          <div className="bl-grid">
+            {rest.map((p) => (
+              <Link key={p.slug} href={`/blog/${p.slug}`} className="bl-card">
+                <span className="bl-meta"><span className="bl-cat">{p.category}</span>{p.minutes} min read</span>
+                <h2>{p.title}</h2>
+                <p>{p.excerpt}</p>
+                <span className="bl-date">{dateLabel(p.updated ?? p.published)}</span>
+              </Link>
+            ))}
+          </div>
+
+          <section className="feat-plan">
+            <div className="grow" style={{ minWidth: 220 }}>
+              <span className="lux-kicker">TrustiHost</span>
+              <h3 style={{ color: "var(--site-ink)", marginTop: 4 }}>Put these guides into practice</h3>
+              <p style={{ color: "var(--site-muted)" }}>Channel manager, cleaning and maintenance in one place, priced per listing with no setup fee.</p>
+            </div>
+            <Link className="btn lux-cta" href="/#pricing">See packages</Link>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -103,6 +103,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
             {drop("platform", "Platform")}
             {drop("solutions", "Solutions")}
             <Link href="/#pricing">Pricing</Link>
+            <Link href="/blog">Blog</Link>
             <Link href="/staff">Sign in</Link>
             <Link href="/#demo" className="nav-demo">Book a demo</Link>
           </nav>
