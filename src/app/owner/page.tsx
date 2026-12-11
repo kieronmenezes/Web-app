@@ -382,7 +382,7 @@ function ListingReviews({ reload }: { reload: () => void }) {
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
         <div><h3 style={{ margin: 0 }}>Duplicate listings &amp; rooms</h3>
-          <p className="muted small" style={{ margin: "4px 0 0" }}>Duplicates are £5 and extra rooms £8 instead of the package price. Checked every few hours: guests staying at two &quot;duplicates&quot; on the same nights, or different postcodes, bills them as separate homes until you decide.</p></div>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>Duplicates are £5 each instead of the package price; rooms are charged per room (£8 Starter, £12 Pro, £15 Complete). Checked every few hours: guests staying at two &quot;duplicates&quot; on the same nights, or different postcodes, bills them as separate homes until you decide.</p></div>
         <div className="seg" role="group" aria-label="Show">
           <button type="button" aria-pressed={show === "problems"} onClick={() => setShow("problems")}>Needs a look{problems.length ? ` (${problems.length})` : ""}</button>
           <button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>All ({rows.length})</button>

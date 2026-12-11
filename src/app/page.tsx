@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
-import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_PENCE, billTotal, extrasText } from "@/lib/plans";
+import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, billTotal, extrasText } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
 import { CountUp, Marquee, useReveal, useTween } from "@/components/Motion";
 import { ChannelBoard, ChatMini, CleanMini, GuestTiles, InboxMini, MacWindow, Phone, useScrollProgress } from "@/components/Showcase";
@@ -161,11 +161,12 @@ export default function Home() {
                       onChange={(e) => setDups(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
                   </div>
                   <div className="calc-extra">
-                    <label htmlFor="n-room">Extra rooms <span>{gbp(ROOM_PENCE)} each a month</span></label>
+                    <label htmlFor="n-room">Rooms let separately <span>{gbp(PLANS.find((x) => x.key === pick)!.roomPence)} each a month on {PLANS.find((x) => x.key === pick)!.name}</span></label>
                     <input id="n-room" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={rooms || ""} placeholder="0"
                       onChange={(e) => setRooms(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
                   </div>
-                  <span className="calc-hint">Same home listed more than once? Each extra listing is {gbp(DUPLICATE_PENCE)}. House let room by room? The first room pays the package price, each extra room {gbp(ROOM_PENCE)}. The same price on every package.</span>
+                  <span className="calc-hint">Same home listed more than once? Each extra listing is {gbp(DUPLICATE_PENCE)}. House let room by room? Count it as one listing for the package, then every room is its own charge: {PLANS.map((x) => `${gbp(x.roomPence)} on ${x.name}`).join(", ")}.</span>
+                  {rooms > ROOM_QUOTE_OVER && <span className="calc-hint calc-quote">More than {ROOM_QUOTE_OVER} rooms? <a href={`mailto:${QUOTE_EMAIL}?subject=${encodeURIComponent(`Room pricing quote: ${rooms} rooms`)}`}>Email us for a quote</a> and we&apos;ll price your rooms for you.</span>}
                 </div>
                 <div className="calc-billing">
                   <span id="billing-label" className="calc-label">Billing preference</span>
@@ -178,11 +179,11 @@ export default function Home() {
                 </div>
               </div>
 
-              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = billTotal(cp.pence, billing, n, dups, rooms); return (
+              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = billTotal(cp.pence, billing, n, dups, rooms, cp.roomPence); return (
                 <div className="calc-total" data-reveal="1" aria-live="polite">
                   <div className="calc-total-copy">
                     <span>Your price on <b>{cp.name}</b></span>
-                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))}{extras ? ` + ${extrasText(dups, rooms, billing)}` : ""} {billing === "year" ? "a year" : "a month"}</small>
+                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))}{extras ? ` + ${extrasText(dups, rooms, billing, cp.roomPence)}` : ""} {billing === "year" ? "a year" : "a month"}</small>
                   </div>
                   <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
                 </div>); })()}
@@ -200,12 +201,12 @@ export default function Home() {
                         {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
                         <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
                       </p>
-                      <p className="plan-billed">+ {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate · {gbp(periodPence(ROOM_PENCE, billing))} per extra room</p>
+                      <p className="plan-billed">+ {gbp(periodPence(p.roomPence, billing))} per room let separately · {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate</p>
                       <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
                       <div className="plan-total" aria-live="polite">
                         <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}{extras ? ` + ${extras} extra` : ""}</span>
-                        <span className="plan-total-amt"><b><Money pence={billTotal(p.pence, billing, n, dups, rooms)} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
-                        <Change pence={billTotal(p.pence, billing, n, dups, rooms)} />
+                        <span className="plan-total-amt"><b><Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
+                        <Change pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} />
                       </div>
                       <ul className="plan-list">
                         {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}

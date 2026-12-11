@@ -9,7 +9,7 @@ import { HttpError } from "./errors";
  */
 
 import { checkListings } from "./listing-review";
-import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, ROOM_PENCE, planByKey, periodPence, isInterval, type Interval } from "./plans";
+import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, roomPence, planByKey, periodPence, isInterval, type Interval } from "./plans";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
 export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
@@ -94,7 +94,8 @@ export const isUsable = (a: Account) => a.is_owner || USABLE.includes(a.plan_sta
 
 /**
  * Listings shown to guests, split into homes, duplicates and rooms. Listings in the same Best Bookings group are one home
- * (the first pays the package price, the rest DUPLICATE_PENCE), and so are the rooms of one building (the rest ROOM_PENCE).
+ * (the first pays the package price, the rest DUPLICATE_PENCE). A building let room by room is one home at the package
+ * price, and every one of its rooms is charged on top at the package's room price.
  * A group or building that fails the same-home checks (lib/listing-review), or that TrustiHost rejected, is billed as
  * separate homes instead.
  */
@@ -111,7 +112,7 @@ export async function listingCounts(accountId: string) {
     select count(*)::int as total,
       count(distinct case when dup_ok then 'g:' || g when room_ok then 'b:' || b else id::text end)::int as homes,
       (count(*) filter (where dup_ok) - count(distinct g) filter (where dup_ok))::int as dups,
-      (count(*) filter (where room_ok) - count(distinct b) filter (where room_ok))::int as rooms
+      (count(*) filter (where room_ok))::int as rooms
     from p`;
   return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms };
 }
@@ -125,12 +126,16 @@ export async function activeListings(accountId: string) {
 /** The fixed-price duplicate and room items are told apart by their price; every package costs more than either. */
 const unitOf = (it: Stripe.SubscriptionItem) => (it.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (it as unknown as { unit?: number }).unit;
 const priced = (pence: number) => (it: Stripe.SubscriptionItem) => unitOf(it) === pence || unitOf(it) === periodPence(pence, "year");
-const isDupItem = priced(DUPLICATE_PENCE), isRoomItem = priced(ROOM_PENCE);
+const isDupItem = priced(DUPLICATE_PENCE);
+const isMainItem = (sub: Stripe.Subscription) => (it: Stripe.SubscriptionItem) => it === sub.items.data.filter((x) => !isDupItem(x)).sort((x, y) => (unitOf(y) ?? 0) - (unitOf(x) ?? 0))[0];
 
+/** Room prices depend on the package, so: the duplicate item has its own price, the package item is the dearest of the
+ *  rest (every package costs more than its own room price), and the remaining one is the rooms item. */
 function fromSub(sub: Stripe.Subscription) {
   const extra = sub.items.data.find(isDupItem) ?? null;
-  const room = sub.items.data.find(isRoomItem) ?? null;
-  const item = sub.items.data.find((it) => it !== extra && it !== room) ?? sub.items.data[0];
+  const rest = sub.items.data.filter((it) => it !== extra).sort((x, y) => (unitOf(y) ?? 0) - (unitOf(x) ?? 0));
+  const item = rest[0] ?? sub.items.data[0];
+  const room = rest[1] ?? null;
   const periodEnd = (item as unknown as { current_period_end?: number })?.current_period_end
     ?? (sub as unknown as { current_period_end?: number }).current_period_end;
   return {
@@ -212,7 +217,7 @@ export async function startCheckout(a: Account, email: string, origin: string, e
         recurring: { interval: intervalOf(a) },
         product_data: { name: `TrustiHost ${plan.name} (per listing)` },
       },
-    }, ...([[counts.dups, DUPLICATE_PENCE, DUP_NAME], [counts.rooms, ROOM_PENCE, ROOM_NAME]] as const).filter(([n]) => n > 0).map(([n, pence, name]) => ({
+    }, ...([[counts.dups, DUPLICATE_PENCE, DUP_NAME], [counts.rooms, roomPence(plan.key), ROOM_NAME]] as const).filter(([n]) => n > 0).map(([n, pence, name]) => ({
       quantity: n,
       price_data: {
         currency: "gbp",
@@ -244,7 +249,7 @@ export async function completeCheckout(a: Account, sessionId: string) {
   const sub = session.subscription;
   if (!sub || typeof sub === "string") throw new HttpError(409, "Stripe hasn't finished setting up the subscription. Refresh in a moment.");
   await saveSub(a.id, sub, typeof session.customer === "string" ? session.customer : session.customer?.id);
-  const unit = ((sub.items.data.find((it) => !isDupItem(it) && !isRoomItem(it)) ?? sub.items.data[0])?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
+  const unit = ((sub.items.data.find(isMainItem(sub)) ?? sub.items.data[0])?.price as { unit_amount?: number | null } | undefined)?.unit_amount ?? (planByKey(a.plan_tier) ? periodPence(planByKey(a.plan_tier)!.pence, intervalOf(a)) : null);
   const s = await db();
   await s`update accounts set price_pence = ${unit}, plan_tier = coalesce(plan_tier, 'pro') where id = ${a.id}`;
 }
@@ -283,6 +288,15 @@ export async function changePlan(a: Account, planKey: string) {
       price_data: { currency: "gbp", product, unit_amount: periodPence(plan.pence, intervalOf(a)), recurring: { interval: intervalOf(a) } },
       proration_behavior: "create_prorations",
     });
+    // Rooms are priced by package too.
+    if (a.stripe_room_item_id) {
+      const ri = await st.subscriptionItems.retrieve(a.stripe_room_item_id);
+      const rp = typeof ri.price.product === "string" ? ri.price.product : ri.price.product.id;
+      await st.subscriptionItems.update(a.stripe_room_item_id, {
+        price_data: { currency: "gbp", product: rp, unit_amount: periodPence(plan.roomPence, intervalOf(a)), recurring: { interval: intervalOf(a) } },
+        proration_behavior: "create_prorations",
+      });
+    }
   }
   const s = await db();
   await s`update accounts set plan_tier = ${plan.key}, price_pence = ${periodPence(plan.pence, intervalOf(a))} where id = ${a.id}`;
@@ -333,7 +347,7 @@ export async function syncQuantity(accountId: string, recheck = false) {
       await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
     }
     await syncItem(a, dups, a.stripe_extra_item_id, a.billed_extra, DUPLICATE_PENCE, DUP_NAME, { id: "stripe_extra_item_id", qty: "billed_extra" });
-    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, ROOM_PENCE, ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" });
+    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, roomPence(a.plan_tier), ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" });
   } catch (e) {
     console.error("couldn't update listing count in Stripe", e);
   }

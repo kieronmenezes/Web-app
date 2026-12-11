@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { tenantDb } from "./tenant";
 import { billingConfigured, listingCounts, monthlyEquivalent, stripe } from "./billing";
-import { DUPLICATE_PENCE, ROOM_PENCE, PLANS, periodPence } from "./plans";
+import { DUPLICATE_PENCE, roomPence, PLANS, periodPence } from "./plans";
 
 /**
  * Figures for the TrustiHost Owner Portal: revenue, listings, customers and how much each tool is used.
@@ -142,7 +142,7 @@ export async function ownerMetrics() {
     const rooms = a.stripe_subscription_id ? (a.billed_rooms ?? 0) : counts.rooms;
     const usage = await usageFor(a.id);
     const fixed = (pence: number) => (a.billing_interval === "year" ? periodPence(pence, "year") / 12 : pence);
-    return { ...a, perListing, billed, extras: dups + rooms, monthly: a.is_owner ? 0 : perListing * billed + fixed(DUPLICATE_PENCE) * dups + fixed(ROOM_PENCE) * rooms, usage };
+    return { ...a, perListing, billed, extras: dups + rooms, monthly: a.is_owner ? 0 : perListing * billed + fixed(DUPLICATE_PENCE) * dups + fixed(roomPence(a.plan_tier)) * rooms, usage };
   }));
 
   const customers = hosts.filter((h) => !h.is_owner);

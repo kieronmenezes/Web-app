@@ -21,7 +21,7 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
   const ran = useRef(false);
   const homes = Math.max(1, account.homes ?? account.listings), dups = account.dups ?? 0, rooms = account.rooms ?? 0;
   const chosen = planByKey(plan) ?? PLANS[1];
-  const total = billTotal(chosen.pence, billing, homes, dups, rooms);
+  const total = billTotal(chosen.pence, billing, homes, dups, rooms, chosen.roomPence);
   const canPay = me.is_admin && !me.cleaning_only;
 
   // Back from Stripe: confirm the payment. The portal opens only once Stripe says it has gone through.
@@ -73,7 +73,7 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
               </div>
             </div>
             <div className="pg-sum">
-              <span>{homes} listing{homes === 1 ? "" : "s"} × {gbp(periodPence(chosen.pence, billing))}{dups + rooms ? ` + ${extrasText(dups, rooms, billing)}` : ""}</span>
+              <span>{homes} listing{homes === 1 ? "" : "s"} × {gbp(periodPence(chosen.pence, billing))}{dups + rooms ? ` + ${extrasText(dups, rooms, billing, chosen.roomPence)}` : ""}</span>
               <b>{gbp(total)}<small> {billing === "year" ? "a year" : "a month"}</small></b>
             </div>
             <button className="btn primary big" disabled={!!busy || !account.billingReady} onClick={start}>{busy || `Pay ${gbp(total)} now`}</button>
