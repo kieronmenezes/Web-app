@@ -4,7 +4,7 @@ import AuthShell from "./AuthShell";
 import PaymentForm, { PayBadges } from "./PaymentForm";
 import { api } from "./client";
 import type { Account, Me } from "./StaffGate";
-import { PLANS, planByKey, billTotal, periodPence, EXTRA_PENCE, ANNUAL_SAVING_PCT, gbp, type Interval } from "@/lib/plans";
+import { PLANS, planByKey, billTotal, periodPence, extrasText, ANNUAL_SAVING_PCT, gbp, type Interval } from "@/lib/plans";
 
 /**
  * Shown instead of the portal until the host's payment has gone through.
@@ -19,9 +19,9 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
   const [err, setErr] = useState("");
   const [checking, setChecking] = useState(false);
   const ran = useRef(false);
-  const homes = Math.max(1, account.homes ?? account.listings), extras = account.extras ?? 0;
+  const homes = Math.max(1, account.homes ?? account.listings), dups = account.dups ?? 0, rooms = account.rooms ?? 0;
   const chosen = planByKey(plan) ?? PLANS[1];
-  const total = billTotal(chosen.pence, billing, homes, extras);
+  const total = billTotal(chosen.pence, billing, homes, dups, rooms);
   const canPay = me.is_admin && !me.cleaning_only;
 
   // Back from Stripe: confirm the payment. The portal opens only once Stripe says it has gone through.
@@ -73,7 +73,7 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
               </div>
             </div>
             <div className="pg-sum">
-              <span>{homes} listing{homes === 1 ? "" : "s"} × {gbp(periodPence(chosen.pence, billing))}{extras ? ` + ${extras} duplicate${extras === 1 ? "" : "s"}/room${extras === 1 ? "" : "s"} × ${gbp(periodPence(EXTRA_PENCE, billing))}` : ""}</span>
+              <span>{homes} listing{homes === 1 ? "" : "s"} × {gbp(periodPence(chosen.pence, billing))}{dups + rooms ? ` + ${extrasText(dups, rooms, billing)}` : ""}</span>
               <b>{gbp(total)}<small> {billing === "year" ? "a year" : "a month"}</small></b>
             </div>
             <button className="btn primary big" disabled={!!busy || !account.billingReady} onClick={start}>{busy || `Pay ${gbp(total)} now`}</button>

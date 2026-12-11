@@ -1,4 +1,5 @@
 "use client";
+import { DUPLICATE_PENCE } from "@/lib/plans";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,6 +17,7 @@ type Plan = {
   id: string; name: string; changeover: number; city: string; listings: { id: string; name: string }[];
   stays: Stay[]; blocks: { id: string; listing_id: string; check_in: string; check_out: string; note: string }[];
   keep: { count: number; total: number; nights: number }; pass: { count: number; total: number }; gain: number; clashes: number;
+  review: { flag: string | null; decision: "auto" | "approved" | "rejected"; separate: boolean } | null;
 };
 type Loose = { id: string; name: string; city: string; active: boolean };
 type Data = { plans: Plan[]; loose: Loose[] };
@@ -173,6 +175,11 @@ function HomeView({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: 
         <div className="glow"><span>Better than first come</span><b>{p.gain ? `+${gbp(p.gain)}` : "Same"}</b><small>vs keeping whichever booked first</small></div>
       </div>
     </section>
+    {p.review?.separate && <section className="bk-review" role="status">
+      <b>Billed as separate homes</b>
+      <p>{p.review.decision === "rejected" ? "TrustiHost reviewed this group and these listings are separate homes, so each one is billed at your package price." : p.review.flag}</p>
+      <p className="small">Duplicate listings are {gbp(DUPLICATE_PENCE / 100)} a month because they&apos;re the same home. {p.review.decision === "rejected" ? "If something has changed, contact TrustiHost support." : "If these really are one home, fix the postcode on the Listings page, or contact TrustiHost support to review it."} Best Bookings keeps working either way.</p>
+    </section>}
     <section className="bk-panel">
       <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span></div>
       <Timeline p={p} />
@@ -377,6 +384,7 @@ function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact
 function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose: Loose[]; onClose: () => void; onDone: (id?: string) => void }) {
   const [name, setName] = useState(plan?.name ?? "");
   const [changeover, setChangeover] = useState(plan?.changeover ? String(plan.changeover) : "");
+  const [sure, setSure] = useState(!!plan);
   const [picked, setPicked] = useState<Set<string>>(new Set(plan?.listings.map((l) => l.id) ?? []));
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
@@ -387,7 +395,7 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
   async function save() {
     setBusy(true); setErr("");
     try {
-      const body = { name, changeover, listingIds: [...picked] };
+      const body = { name, changeover, listingIds: [...picked], confirmSame: sure };
       if (plan) { await api(`/api/best-bookings/groups/${plan.id}`, { method: "PATCH", body }); onDone(); }
       else { const r = await api<{ id: string }>("/api/best-bookings/groups", { body }); onDone(r.id); }
     } catch (e) { setErr((e as Error).message); setBusy(false); }
@@ -425,10 +433,15 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
           ))}
           {shown.length === 0 && <p className="muted small">{q ? "No listings match." : "Every listing is already in a group. Each listing can only be in one."}</p>}
         </div>
+        {picked.size > 1 && <label className="bk-confirm">
+          <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+          <span><b>These listings are the same home.</b> Only one guest can stay at a time, and they share one address.
+            <small>Each extra listing is then {gbp(DUPLICATE_PENCE / 100)} a month instead of your full package price. TrustiHost checks this automatically: if guests stay at two of them on the same nights, or their postcodes differ, they&apos;re billed as separate homes.</small></span>
+        </label>}
         {err && <p className="callout">{err}</p>}
         <div className="bk-sheet-f">
           {plan ? <button className="linkish danger" onClick={remove} disabled={busy}>Ungroup</button> : <span className="bk-count">{plural(picked.size, "listing")} ticked</span>}
-          <button className="bk-cta" disabled={busy || !name.trim() || picked.size === 0} onClick={save}>{busy ? "Saving…" : plan ? "Save group" : "Create group & plan"}</button>
+          <button className="bk-cta" disabled={busy || !name.trim() || picked.size === 0 || (picked.size > 1 && !sure)} onClick={save}>{busy ? "Saving…" : plan ? "Save group" : "Create group & plan"}</button>
         </div>
       </section>
     </div>

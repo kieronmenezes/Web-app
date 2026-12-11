@@ -67,7 +67,7 @@ function Owner() {
       {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{label}{n !== null && <em>{n}</em>}</button>)}
     </div>
     {tab === "overview" && <Overview m={m} go={go} upcoming={upcoming} />}
-    {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
+    {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /><ListingReviews reload={load} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
     {tab === "demos" && <Demos m={m} />}
     {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
   </>);
@@ -358,6 +358,60 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
       </div>}
       {msg && <p className="callout ok">{msg}</p>}
       {err && <p className="callout">{err}</p>}
+    </section>
+  );
+}
+
+type Review = { account_id: string; account: string; kind: "home" | "building"; key: string; name: string; listings: string[]; flag: string | null; decision: "auto" | "approved" | "rejected"; flagged_at: string | null; checked_at: string };
+
+/** Duplicate listings and rooms get a cheaper price; this is where TrustiHost checks nobody is passing off separate homes as one. */
+function ListingReviews({ reload }: { reload: () => void }) {
+  const [rows, setRows] = useState<Review[] | null>(null);
+  const [show, setShow] = useState<"problems" | "all">("problems");
+  const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  useEffect(() => { api<{ reviews: Review[] }>("/api/owner/listing-reviews").then((r) => setRows(r.reviews)).catch((e) => setErr((e as Error).message)); }, []);
+  async function act(r: Review, body: Record<string, unknown>) {
+    setBusy(`${r.account_id}${r.kind}${r.key}`); setErr("");
+    try { const x = await api<{ reviews: Review[] }>("/api/owner/listing-reviews", { body: { accountId: r.account_id, kind: r.kind, key: r.key, ...body } }); setRows(x.reviews); reload(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+  if (!rows) return <section className="panel"><h3>Duplicate listings &amp; rooms</h3><p className="muted small">{err || "Loading…"}</p></section>;
+  const problems = rows.filter((r) => r.flag && r.decision === "auto");
+  const list = show === "problems" ? rows.filter((r) => r.flag || r.decision !== "auto") : rows;
+  return (
+    <section className="panel">
+      <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+        <div><h3 style={{ margin: 0 }}>Duplicate listings &amp; rooms</h3>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>Duplicates are £5 and extra rooms £8 instead of the package price. Checked every few hours: guests staying at two &quot;duplicates&quot; on the same nights, or different postcodes, bills them as separate homes until you decide.</p></div>
+        <div className="seg" role="group" aria-label="Show">
+          <button type="button" aria-pressed={show === "problems"} onClick={() => setShow("problems")}>Needs a look{problems.length ? ` (${problems.length})` : ""}</button>
+          <button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>All ({rows.length})</button>
+        </div>
+      </div>
+      {err && <p className="callout">{err}</p>}
+      {list.length === 0 ? <p className="muted small">{rows.length ? "Nothing to look at: every duplicate home and room building passes the checks." : "No host has grouped duplicate listings or rooms yet."}</p> :
+      <div className="scroll-x"><table className="table own-table">
+        <thead><tr><th>Host</th><th>Home</th><th>Listings</th><th>Check</th><th>Billed as</th><th /></tr></thead>
+        <tbody>{list.map((r) => {
+          const id = `${r.account_id}${r.kind}${r.key}`;
+          const separate = r.decision === "rejected" || (r.decision === "auto" && !!r.flag);
+          return (
+            <tr key={id}>
+              <td>{r.account}</td>
+              <td><b>{r.name}</b><br /><span className="muted small">{r.kind === "home" ? "Duplicate listings" : "Rooms in a building"}</span></td>
+              <td className="small">{r.listings.join(", ") || "–"}</td>
+              <td className="small">{r.flag ? <span style={{ color: "#a15c00" }}>{r.flag}</span> : <span className="muted">Passes</span>}</td>
+              <td><span className={`pill ${separate ? "s-escalated" : "s-fixed"}`}>{separate ? "Separate homes" : r.kind === "home" ? "Duplicates" : "Rooms"}</span>
+                {r.decision !== "auto" && <><br /><span className="muted small">{r.decision === "approved" ? "Approved by you" : "Rejected by you"}</span></>}</td>
+              <td><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                {r.decision !== "approved" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "approved" })}>Approve</button>}
+                {r.decision !== "rejected" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "rejected" })}>Bill separately</button>}
+                {r.decision !== "auto" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "auto" })}>Back to automatic</button>}
+                <button className="linkish small" disabled={busy === id} onClick={() => act(r, { action: "recheck" })}>Check now</button>
+              </div></td>
+            </tr>);
+        })}</tbody>
+      </table></div>}
     </section>
   );
 }

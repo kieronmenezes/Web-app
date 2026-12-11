@@ -24,7 +24,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const building = kind === "room" ? (body.building !== undefined ? str(body.building, 120, "Building", false) : cur.building) : "";
   const active = typeof body.active === "boolean" ? body.active : cur.active;
   const [p] = await s`update properties set name = ${name}, city = ${city}, address = ${address}, notes = ${notes}, active = ${active}, kind = ${kind}, building = ${building} where id = ${id} returning *`;
-  if (active !== cur.active) await syncQuantity(me.account_id);
+  if (active !== cur.active) await syncQuantity(me.account_id, true);
   return json({ property: p });
 });
 
@@ -54,6 +54,6 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
   });
   if (!deleted) bad("That listing doesn't exist.", 404);
   await deleteVideoFiles(videoUrls);
-  await syncQuantity(me.account_id);
+  await syncQuantity(me.account_id, true);
   return json(deleted);
 });

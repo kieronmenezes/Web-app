@@ -278,6 +278,23 @@ alter table accounts add column if not exists repull_synced_at timestamptz;
 alter table accounts add column if not exists repull_error text;
 create unique index if not exists accounts_repull_hook_idx on accounts(repull_hook_token) where repull_hook_token is not null;
 alter table accounts add column if not exists repull_workspace_id text;
+alter table accounts add column if not exists stripe_room_item_id text;   -- the fixed-price rooms item
+alter table accounts add column if not exists billed_rooms int;
+alter table accounts add column if not exists listings_checked_at timestamptz;
+alter table properties add column if not exists home_group uuid;
+-- Same-home checks for cheaper listings: a Best Bookings home ('home', key = group id) or a building let room by room
+-- ('building', key = lower(trim(building))). flag = why the checks think they're separate homes; decision = TrustiHost's ruling.
+create table if not exists listing_reviews (
+  account_id uuid not null,
+  kind text not null,
+  key text not null,
+  flag text,
+  flagged_at timestamptz,
+  decision text not null default 'auto', -- auto | approved | rejected
+  decided_at timestamptz,
+  checked_at timestamptz not null default now(),
+  primary key (account_id, kind, key)
+);
 alter table accounts add column if not exists stripe_extra_item_id text;   -- the £10 duplicates-and-rooms item on the host's subscription
 alter table accounts add column if not exists billed_extra int;   -- the host's own sub-workspace on TrustiHost's platform key
 create unique index if not exists accounts_repull_ws_idx on accounts(repull_workspace_id) where repull_workspace_id is not null;

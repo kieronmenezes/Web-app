@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PLANS, buyablePlan, gbp, periodPence, isInterval, ANNUAL_SAVING_PCT, EXTRA_PENCE, type Interval } from "@/lib/plans";
+import { PLANS, buyablePlan, gbp, periodPence, isInterval, ANNUAL_SAVING_PCT, DUPLICATE_PENCE, ROOM_PENCE, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
@@ -79,7 +79,7 @@ function Signup() {
                 <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>}
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
-                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(EXTRA_PENCE, billing))} for each duplicate listing or room. You pay on the next step.</> : "Free while sign-ups are open."}</span>
+                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(DUPLICATE_PENCE, billing))} for each duplicate listing and {gbp(periodPence(ROOM_PENCE, billing))} for each extra room. You pay on the next step.</> : "Free while sign-ups are open."}</span>
             </div>
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>

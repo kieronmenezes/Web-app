@@ -3,7 +3,8 @@ import { pruneNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
 import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
-import { USABLE } from "@/lib/billing";
+import { USABLE, syncQuantity } from "@/lib/billing";
+import { checkListings } from "@/lib/listing-review";
 import { syncInbox } from "@/lib/inbox";
 import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
@@ -54,6 +55,8 @@ export const GET = handle(async (req: Request) => {
     try { await monthlyStatements(a.id); } catch (e) { console.error("landlord statements failed for", a.id, e); }
     // Bills: read connected banks (Enable Banking) and mark bills paid from matching payments.
     try { await syncBanks(a.id); } catch (e) { console.error("bank sync failed for", a.id, e); }
+    // Duplicate listings and rooms: re-run the same-home checks every few hours and update the bill if a home failed them.
+    try { await checkListings(a.id); await syncQuantity(a.id); } catch (e) { console.error("listing checks failed for", a.id, e); }
     // Bills: tell the host once about each bill past its due date that isn't marked as paid.
     try { await overdueAlerts(a.id); } catch (e) { console.error("bill reminders failed for", a.id, e); }
   }

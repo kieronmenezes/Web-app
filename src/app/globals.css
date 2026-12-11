@@ -3616,3 +3616,11 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .au-forgot:hover { text-decoration: underline }
 .au .panel > .btn + .btn, .au .panel > .btn + a.btn { margin-top: 2px }
 .au .panel > a.btn { text-align: center; text-decoration: none }
+
+/* Best Bookings: same-home confirmation and "billed as separate homes" notice */
+.bk-confirm { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; border: 1px solid rgb(79 240 176 / .35); background: rgb(79 240 176 / .07); margin: 4px 0 10px; cursor: pointer; line-height: 1.4 }
+.bk-confirm input { width: 20px; height: 20px; margin-top: 2px; accent-color: #12a36b; flex: none }
+.bk-confirm small { display: block; margin-top: 4px; opacity: .75; font-size: .82rem }
+.bk-review { border-radius: 18px; padding: 14px 18px; margin: 0 0 16px; border: 1px solid #f0c36a; background: linear-gradient(135deg, #fff8e6, #fff3d6); color: #5a4100 }
+.bk-review b { display: block; font-size: 1rem; margin-bottom: 4px }
+.bk-review p { margin: 4px 0 } .bk-review .small { font-size: .85rem; opacity: .85 }

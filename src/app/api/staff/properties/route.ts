@@ -64,6 +64,6 @@ export const POST = handle(async (req: Request) => {
   if ((await s`select 1 from properties where slug = ${slug}`).length) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
   const [p] = await s`insert into properties (account_id, name, slug, city, address, notes, kind, building) values (${me.account_id}, ${name}, ${slug}, ${city}, ${address}, ${notes}, ${kind}, ${building}) returning *`;
   if (!p) bad("Couldn't add the listing.");
-  await syncQuantity(me.account_id);
+  await syncQuantity(me.account_id, true);
   return json({ property: p }, 201);
 });

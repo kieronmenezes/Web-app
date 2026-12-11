@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
-import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, EXTRA_PENCE, billTotal } from "@/lib/plans";
+import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_PENCE, billTotal, extrasText } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
 import { CountUp, Marquee, useReveal, useTween } from "@/components/Motion";
 import { ChannelBoard, ChatMini, CleanMini, GuestTiles, InboxMini, MacWindow, Phone, useScrollProgress } from "@/components/Showcase";
@@ -15,7 +15,9 @@ const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 
 export default function Home() {
   const [listings, setListings] = useState(10);
-  const [extras, setExtras] = useState(0);
+  const [dups, setDups] = useState(0);
+  const [rooms, setRooms] = useState(0);
+  const extras = dups + rooms;
   const [pick, setPick] = useState<PlanKey>("pro");
   const [billing, setBilling] = useState<Interval>("month");
   const SLIDER_MAX = 100;
@@ -154,11 +156,16 @@ export default function Home() {
                   </div>
                   {n >= SLIDER_MAX && <span className="calc-hint">More than {SLIDER_MAX}? Type the exact number in the box.</span>}
                   <div className="calc-extra">
-                    <label htmlFor="n-extra">Duplicate listings or rooms <span>{gbp(EXTRA_PENCE)} each a month</span></label>
-                    <input id="n-extra" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={extras || ""} placeholder="0"
-                      onChange={(e) => setExtras(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
+                    <label htmlFor="n-dup">Duplicate listings <span>{gbp(DUPLICATE_PENCE)} each a month</span></label>
+                    <input id="n-dup" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={dups || ""} placeholder="0"
+                      onChange={(e) => setDups(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
                   </div>
-                  <span className="calc-hint">The same home listed more than once, or a house let room by room: the first listing pays the package price, each extra one {gbp(EXTRA_PENCE)}.</span>
+                  <div className="calc-extra">
+                    <label htmlFor="n-room">Extra rooms <span>{gbp(ROOM_PENCE)} each a month</span></label>
+                    <input id="n-room" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={rooms || ""} placeholder="0"
+                      onChange={(e) => setRooms(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
+                  </div>
+                  <span className="calc-hint">Same home listed more than once? Each extra listing is {gbp(DUPLICATE_PENCE)}. House let room by room? The first room pays the package price, each extra room {gbp(ROOM_PENCE)}. The same price on every package.</span>
                 </div>
                 <div className="calc-billing">
                   <span id="billing-label" className="calc-label">Billing preference</span>
@@ -171,11 +178,11 @@ export default function Home() {
                 </div>
               </div>
 
-              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = billTotal(cp.pence, billing, n, extras); return (
+              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = billTotal(cp.pence, billing, n, dups, rooms); return (
                 <div className="calc-total" data-reveal="1" aria-live="polite">
                   <div className="calc-total-copy">
                     <span>Your price on <b>{cp.name}</b></span>
-                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))}{extras ? ` + ${extras} duplicate${extras === 1 ? "" : "s"}/room${extras === 1 ? "" : "s"} × ${gbp(periodPence(EXTRA_PENCE, billing))}` : ""} {billing === "year" ? "a year" : "a month"}</small>
+                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))}{extras ? ` + ${extrasText(dups, rooms, billing)}` : ""} {billing === "year" ? "a year" : "a month"}</small>
                   </div>
                   <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
                 </div>); })()}
@@ -193,12 +200,12 @@ export default function Home() {
                         {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
                         <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
                       </p>
-                      <p className="plan-billed">+ {gbp(periodPence(EXTRA_PENCE, billing))} per duplicate listing or room</p>
+                      <p className="plan-billed">+ {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate · {gbp(periodPence(ROOM_PENCE, billing))} per extra room</p>
                       <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
                       <div className="plan-total" aria-live="polite">
                         <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}{extras ? ` + ${extras} extra` : ""}</span>
-                        <span className="plan-total-amt"><b><Money pence={billTotal(p.pence, billing, n, extras)} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
-                        <Change pence={billTotal(p.pence, billing, n, extras)} />
+                        <span className="plan-total-amt"><b><Money pence={billTotal(p.pence, billing, n, dups, rooms)} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
+                        <Change pence={billTotal(p.pence, billing, n, dups, rooms)} />
                       </div>
                       <ul className="plan-list">
                         {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}

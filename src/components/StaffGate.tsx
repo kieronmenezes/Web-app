@@ -12,7 +12,7 @@ import PayGate from "./PayGate";
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
   id: string; name: string; isOwner: boolean; status: string; usable: boolean; trialEndsAt: string | null; periodEndsAt: string | null;
-  cancelAt: string | null; hasSubscription: boolean; listings: number; homes?: number; extras?: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
+  cancelAt: string | null; hasSubscription: boolean; listings: number; homes?: number; extras?: number; dups?: number; rooms?: number; pricePence: number; billingInterval?: "month" | "year"; plan: string | null; billingReady: boolean;
   textAlertsOnly: boolean; address: string | null;
 };
 export type Services = { ai: boolean; alerts: boolean; repull?: boolean; videos?: boolean; inbox?: boolean; whatsapp?: boolean };

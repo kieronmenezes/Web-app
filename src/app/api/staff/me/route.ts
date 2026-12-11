@@ -25,7 +25,7 @@ export const GET = handle(async (req: Request) => {
     account: a ? {
       id: a.id, name: a.name, isOwner: a.is_owner, status: a.plan_status, usable: isUsable(a),
       trialEndsAt: a.trial_ends_at, periodEndsAt: a.period_ends_at, cancelAt: a.cancel_at, hasSubscription: !!a.stripe_subscription_id,
-      ...(await listingCounts(a.id).then((c) => ({ listings: c.total, homes: c.homes, extras: c.extras }))), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
+      ...(await listingCounts(a.id).then((c) => ({ listings: c.total, homes: c.homes, extras: c.extras, dups: c.dups, rooms: c.rooms }))), pricePence: accountPrice(a), billingInterval: a.billing_interval === "year" ? "year" : "month", plan: a.is_owner ? null : a.plan_tier ?? "pro", billingReady: billingConfigured(),
       textAlertsOnly: !a.alert_calls,
       address: !a.is_owner && a.subdomain && rootDomain() ? siteOrigin(a.subdomain) : null,
     } : undefined,

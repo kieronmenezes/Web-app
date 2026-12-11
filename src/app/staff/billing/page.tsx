@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
-import { PLANS, planByKey, periodPence, billTotal, EXTRA_PENCE, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
+import { PLANS, planByKey, periodPence, billTotal, extrasText, DUPLICATE_PENCE, ROOM_PENCE, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 
 export default function BillingPage() {
@@ -84,8 +84,9 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     {me.is_admin && <Packages account={account} free onDone={refresh} />}
   </>);
 
-  const homes = account.homes ?? account.listings, extras = account.extras ?? 0;
-  const monthly = Math.max(1, homes) * account.pricePence + periodPence(EXTRA_PENCE, account.billingInterval === "year" ? "year" : "month") * extras;
+  const homes = account.homes ?? account.listings, dups = account.dups ?? 0, rooms = account.rooms ?? 0;
+  const iv: Interval = account.billingInterval === "year" ? "year" : "month";
+  const monthly = Math.max(1, homes) * account.pricePence + periodPence(DUPLICATE_PENCE, iv) * dups + periodPence(ROOM_PENCE, iv) * rooms;
   const running = account.usable && account.hasSubscription;
 
   return (<>
@@ -99,13 +100,13 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         <dt>Package</dt><dd>{planByKey(account.plan)?.name ?? "Launch plan"}</dd>
         <dt>Billing</dt><dd>{account.billingInterval === "year" ? "Yearly" : "Monthly, no commitment"}</dd>
         <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per {account.billingInterval === "year" ? "year" : "month"}</dd>
-        <dt>Listings</dt><dd>{account.listings} shown to guests{account.listings === 0 ? " (minimum 1 is billed)" : ""}{extras > 0 ? `: ${homes} home${homes === 1 ? "" : "s"} at the package price, ${extras} duplicate${extras === 1 ? "" : "s"} or room${extras === 1 ? "" : "s"} at ${gbp(periodPence(EXTRA_PENCE, account.billingInterval === "year" ? "year" : "month"))} each` : ""}</dd>
+        <dt>Listings</dt><dd>{account.listings} shown to guests{account.listings === 0 ? " (minimum 1 is billed)" : ""}{dups + rooms > 0 ? `: ${homes} home${homes === 1 ? "" : "s"} at the package price, plus ${extrasText(dups, rooms, iv)}` : ""}</dd>
         <dt>{account.billingInterval === "year" ? "Yearly total" : "Monthly total"}</dt><dd><b>{gbp(monthly)}</b></dd>
         {account.status === "trialing" && account.trialEndsAt && <><dt>Free until</dt><dd>{day(account.trialEndsAt)}. Your first payment is taken then.</dd></>}
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
       </dl>
-      <p className="muted small">The bill follows the listings shown to guests. The first listing of each home pays the package price; extra listings of the same home (duplicates grouped in Best Bookings, or rooms in a building) are {gbp(EXTRA_PENCE)} each a month. Hide a listing on the Listings page to stop paying for it; changes are part-month adjusted.</p>
+      <p className="muted small">The bill follows the listings shown to guests. The first listing of each home pays the package price; each duplicate listing of the same home (grouped in Best Bookings) is {gbp(DUPLICATE_PENCE)} a month, and each extra room in a building let room by room is {gbp(ROOM_PENCE)}. Duplicates are checked automatically: if guests stay at two of them on the same nights, or their postcodes differ, they&apos;re billed as separate homes. Hide a listing on the Listings page to stop paying for it; changes are part-month adjusted.</p>
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>
@@ -125,7 +126,7 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
   const [billing, setBilling] = useState<Interval>(account.billingInterval === "year" ? "year" : "month");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const homes = Math.max(1, account.homes ?? account.listings), extras = account.extras ?? 0;
+  const homes = Math.max(1, account.homes ?? account.listings), dups = account.dups ?? 0, rooms = account.rooms ?? 0;
   const current = account.plan ?? "pro";
   const sameInterval = billing === (account.billingInterval === "year" ? "year" : "month");
   async function choose(key: string) {
@@ -139,7 +140,7 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
     <section className="panel pk">
       <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
         <div><h3 style={{ margin: 0 }}>{free ? "Your package" : running ? "Change package" : "Choose your package"}</h3>
-          <p className="muted small" style={{ margin: "4px 0 0" }}>{free ? "Decides which tools your team sees. You're not charged while your account is free." : `Priced per home. Duplicate listings and rooms are ${gbp(EXTRA_PENCE)} each a month. You have ${homes} home${homes === 1 ? "" : "s"}${extras ? ` and ${extras} duplicate${extras === 1 ? "" : "s"} or room${extras === 1 ? "" : "s"}` : ""}.`}</p></div>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>{free ? "Decides which tools your team sees. You're not charged while your account is free." : `Priced per home. Duplicate listings are ${gbp(DUPLICATE_PENCE)} and extra rooms ${gbp(ROOM_PENCE)} a month, whatever the package. You have ${homes} home${homes === 1 ? "" : "s"}${dups + rooms ? `, ${dups} duplicate${dups === 1 ? "" : "s"} and ${rooms} room${rooms === 1 ? "" : "s"}` : ""}.`}</p></div>
         {!running && <div className="seg" role="group" aria-label="Billing">
           <button type="button" aria-pressed={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
           <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
@@ -155,8 +156,8 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
               <b className="pk-name">{p.name}</b>
               <span className="pk-tag">{p.tagline}</span>
               <span className="pk-price"><b>{gbp(each)}</b> per listing / {billing === "year" ? "year" : "month"}</span>
-              <span className="pk-tag">+ {gbp(periodPence(EXTRA_PENCE, billing))} per duplicate listing or room</span>
-              {!free && <span className="pk-total">{homes} × {gbp(each)}{extras ? ` + ${extras} × ${gbp(periodPence(EXTRA_PENCE, billing))}` : ""} = <b>{gbp(billTotal(p.pence, billing, homes, extras))}</b> {billing === "year" ? "a year" : "a month"}</span>}
+              <span className="pk-tag">+ {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate, {gbp(periodPence(ROOM_PENCE, billing))} per room</span>
+              {!free && <span className="pk-total">{homes} × {gbp(each)}{dups + rooms ? ` + ${extrasText(dups, rooms, billing)}` : ""} = <b>{gbp(billTotal(p.pence, billing, homes, dups, rooms))}</b> {billing === "year" ? "a year" : "a month"}</span>}
               <ul>{p.portals.map((k) => <li key={k}>{PORTALS.find((x) => x.key === k)?.name ?? k}</li>)}{p.extras.slice(0, 3).map((e) => <li key={e}>{e}</li>)}</ul>
               {on ? <span className="pk-cur">✓ Your package</span>
                 : <button className="btn primary" disabled={!!busy} onClick={() => choose(p.key)}>{busy === p.key ? "Saving…" : p.key === current ? `Switch to ${billing === "year" ? "yearly" : "monthly"}` : `Choose ${p.name}`}</button>}
