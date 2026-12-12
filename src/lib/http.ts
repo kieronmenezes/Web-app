@@ -9,6 +9,12 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     } catch (e) {
       if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
       console.error(e);
+      // Stripe's own messages say exactly what's wrong (account not activated, invalid key, setting missing); show them.
+      const se = e as { type?: string; message?: string; code?: string };
+      if (typeof se?.type === "string" && se.type.startsWith("Stripe") && se.message) {
+        const msg = se.message.replace(/\b(sk|rk|pk)_(live|test)_[A-Za-z0-9*]+/g, "$1_$2_…");
+        return NextResponse.json({ error: `Stripe: ${msg}${se.code ? ` (${se.code})` : ""}` }, { status: 502 });
+      }
       return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
     }
   };

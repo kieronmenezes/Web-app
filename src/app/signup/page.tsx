@@ -36,7 +36,13 @@ function Signup() {
       if (r.payToken) {
         // Step 2: the card, straight away. Stripe's form shows here, or we go to Stripe's own page.
         setBusy("Loading secure payment…");
-        const c = await api<{ clientSecret?: string; publishableKey?: string; url?: string }>("/api/signup/pay", { body: { token: r.payToken } });
+        let c: { clientSecret?: string; publishableKey?: string; url?: string };
+        try { c = await api("/api/signup/pay", { body: { token: r.payToken } }); }
+        catch (x) {
+          // The account exists now, so trying sign-up again would say the email is taken. Paying happens after sign-in instead.
+          setErr(`Your account was created, but the payment form didn't load. ${(x as Error).message} Sign in with ${r.email} to pay and open your portal.`);
+          setBusy(""); return;
+        }
         if (c.url) { window.location.href = c.url; return; }
         setPay({ token: r.payToken, email: r.email, clientSecret: c.clientSecret, publishableKey: c.publishableKey });
         setBusy(""); window.scrollTo({ top: 0 });
