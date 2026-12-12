@@ -24,7 +24,7 @@ export default function AppHome() {
     <main className="ap">
       <div className="ap-top">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-dark.png" alt="TrustiHost" width={170} height={31} />
+        <img src="/logo-ink.png" alt="TrustiHost" width={170} height={31} />
       </div>
       {state === "loading" ? <p className="ap-wait">Opening…</p> : <SignIn />}
     </main>
