@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Header from "@/components/Header";
+import SiteFooter from "@/components/SiteFooter";
+import "../../site.css";
 import { BlogBody } from "@/components/BlogText";
 import { POSTS, dateLabel, postBySlug } from "@/lib/blog";
 import { SITE_NAME, ldJson, siteUrl } from "@/lib/seo";
@@ -45,13 +47,14 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
   ];
   const more = POSTS.filter((x) => x.slug !== p.slug).slice(0, 3);
   return (
-    <div className="site ax-site ax-sub">
+    <div className="site ed">
+      <a className="ed-skip" href="#main">Skip to content</a>
       <Header site />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
-      <main className="wrap">
-        <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
+      <main id="main">
+        <div className="ed-wrap" style={{ maxWidth: 1040 }}>
           <article className="bl-article">
-            <nav className="bl-crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>›</span><Link href="/blog">Blog</Link><span>›</span><span>{p.category}</span></nav>
+            <nav className="bl-crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">/</span><Link href="/blog">Blog</Link><span aria-hidden="true">/</span><span>{p.category}</span></nav>
             <header>
               <span className="lux-eyebrow">{p.category}</span>
               <h1>{p.title}</h1>
@@ -61,12 +64,12 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
             <div className="bl-prose"><BlogBody body={p.body} /></div>
             <aside className="bl-cta">
               <div><b>Try it with TrustiHost</b><span>Priced per listing, with no setup fee.</span></div>
-              <Link className="btn lux-cta" href={p.cta.href}>{p.cta.text}</Link>
+              <Link className="btn" href={p.cta.href}>{p.cta.text}</Link>
             </aside>
           </article>
 
-          <section className="lux-section">
-            <div className="lux-head"><span className="lux-kicker">Keep reading</span><h2>More guides</h2></div>
+          <section style={{ margin: "64px 0 80px" }}>
+            <h2 className="ed-label" style={{ paddingBottom: 12, borderBottom: "1px solid var(--ink)", margin: 0 }}>More guides</h2>
             <div className="bl-grid">
               {more.map((m) => (
                 <Link key={m.slug} href={`/blog/${m.slug}`} className="bl-card">
@@ -79,6 +82,7 @@ export default async function BlogPost({ params }: { params: Promise<{ slug: str
           </section>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

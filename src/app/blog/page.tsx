@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import Header from "@/components/Header";
+import SiteFooter from "@/components/SiteFooter";
+import "../site.css";
 import { POSTS, dateLabel } from "@/lib/blog";
 import { ldJson, siteUrl } from "@/lib/seo";
 
@@ -21,13 +23,14 @@ export default function BlogIndex() {
   };
   const [lead, ...rest] = POSTS;
   return (
-    <div className="site ax-site ax-sub">
+    <div className="site ed">
+      <a className="ed-skip" href="#main">Skip to content</a>
       <Header site />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
-      <main className="wrap">
-        <div className="col" style={{ maxWidth: 1040, gap: 28 }}>
+      <main id="main">
+        <div className="ed-wrap" style={{ maxWidth: 1040 }}>
           <section className="lux-hero bl-hero">
-            <span className="lux-eyebrow">TrustiHost Blog</span>
+            <span className="lux-eyebrow">Guides</span>
             <h1>Guides for short-let hosts</h1>
             <p>Plain-English advice on running holiday lets, serviced accommodation and room-by-room houses in the UK.</p>
           </section>
@@ -50,16 +53,18 @@ export default function BlogIndex() {
             ))}
           </div>
 
-          <section className="feat-plan">
-            <div className="grow" style={{ minWidth: 220 }}>
-              <span className="lux-kicker">TrustiHost</span>
-              <h3 style={{ color: "var(--site-ink)", marginTop: 4 }}>Put these guides into practice</h3>
-              <p style={{ color: "var(--site-muted)" }}>Channel manager, cleaning and maintenance in one place, priced per listing with no setup fee.</p>
+          <div className="ed-plan-strip" style={{ margin: "48px 0 72px" }}>
+            <div>
+              <span className="ed-label">TrustiHost</span>
+              <h3 style={{ fontFamily: "var(--serif)", fontWeight: 400, fontSize: "1.6rem", margin: "8px 0 6px" }}>Channel manager, cleaning and maintenance in one place</h3>
+              <p className="ed-fine" style={{ margin: 0 }}>Priced per listing, with no setup fee.</p>
             </div>
-            <Link className="btn lux-cta" href="/#pricing">See packages</Link>
-          </section>
+            <span />
+            <Link className="ed-btn" href="/#pricing">See packages</Link>
+          </div>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

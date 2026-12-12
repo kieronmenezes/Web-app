@@ -1,17 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Header from "@/components/Header";
+import SiteFooter from "@/components/SiteFooter";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, billTotal, extrasText } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
-import { CountUp, Marquee, useReveal, useTween } from "@/components/Motion";
-import { ChannelBoard, ChatMini, CleanMini, GuestTiles, InboxMini, MacWindow, Phone, useScrollProgress } from "@/components/Showcase";
-import { AUDIENCES } from "@/lib/site-menu";
+import { useTween } from "@/components/Motion";
+import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
+import { AUDIENCES, AUDIENCE_GROUPS } from "@/lib/site-menu";
+import "./site.css";
 
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
-
+const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
 export default function HomePage() {
   const [listings, setListings] = useState(10);
@@ -23,320 +25,251 @@ export default function HomePage() {
   const SLIDER_MAX = 100;
   const [waitlist, setWaitlist] = useState(false);
   const n = Math.max(1, listings || 1);
-  useReveal();
+  const chosen = PLANS.find((x) => x.key === pick)!;
+  const total = billTotal(chosen.pence, billing, n, dups, rooms, chosen.roomPence);
+  const whole = (v: string) => Math.max(0, Math.min(5000, Math.floor(Number(v) || 0)));
 
   return (
-    <div className="site ax-site">
+    <div className="site ed">
+      <a className="ed-skip" href="#main">Skip to content</a>
       <Header site />
-      <main className="ax">
-        <Hero />
+      <main id="main">
 
-        <section className="ax-sec ax-light">
-          <div className="ax-in">
-            <div className="ax-head center" data-reveal="0">
-              <span className="ax-kicker">Channel Manager</span>
-              <h2>One calendar.<br />Every channel.</h2>
-              <p>Airbnb, Booking.com, Vrbo, Expedia and your direct bookings, live on one beautiful calendar. When a stay is booked anywhere, the dates close everywhere, in seconds.</p>
+        <section className="ed-hero">
+          <div className="ed-wrap">
+            <div className="ed-grid">
+              <div className="c-1-9">
+                <p className="ed-label" style={{ marginBottom: 22 }}>Short-let software for hosts and property managers</p>
+                <h1>Run your short lets from <em>one calendar.</em></h1>
+              </div>
+              <div className="c-9-13 ed-hero-side">
+                <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and texts your maintenance team when a guest reports a fault.</p>
+                <div className="ed-actions">
+                  <a className="ed-btn" href="/signup">Get started</a>
+                  <a className="ed-link" href="#demo">Book a demo</a>
+                </div>
+                <p className="ed-terms"><span>From {gbp(PLANS[0].pence)} per listing a month</span><span>No setup fee</span><span>Cancel monthly plans any time</span></p>
+              </div>
             </div>
-            <div className="ax-stage" data-reveal="1"><MacWindow title="TrustiHost · Channels"><ChannelBoard /></MacWindow></div>
-            <div className="ax-points" data-reveal="2">
-              <div><b>Zero</b><span>double bookings, with clashes caught before they happen</span></div>
-              <div><b>Seconds</b><span>to block dates across every booking site</span></div>
-              <div><b>Every</b><span>property and channel on one screen, on any device</span></div>
-            </div>
+            <figure className="ed-shot">
+              <div className="ed-shot-frame"><ChannelBoard /></div>
+              <figcaption><span className="ed-label">The calendar</span><span>A sample fortnight for five homes. Each bar is a stay, coloured by the site it came from. A booking on any site closes the same dates everywhere else.</span></figcaption>
+            </figure>
+            <p className="ed-channels"><span className="ed-label">Connects to</span><b>Airbnb</b><b>Booking.com</b><b>Vrbo</b><b>Expedia</b><b>Plum Guide</b><span>and any site with an iCal link</span></p>
           </div>
         </section>
 
-        <section className="ax-sec ax-dark">
-          <div className="ax-in ax-split">
-            <div className="ax-copy" data-reveal="0">
-              <span className="ax-kicker gold">Guest Support</span>
-              <h2>Problems, solved before they become reviews.</h2>
-              <p>Guests scan a QR code or type a four-letter stay code, tap what&apos;s wrong, and get a fix in their own language. If it needs a person, your team is texted instantly, and the guest can close the page and carry on by text.</p>
-              <ul className="ax-ticks">
-                <li>Picture tiles for every room and appliance, no typing</li>
-                <li>Quick fixes that end call-outs before they start</li>
-                <li>Emergency steps for gas, leaks and alarms</li>
-                <li>27 languages, translated both ways</li>
+        <section className="ed-sec ed-feature" aria-labelledby="f1">
+          <div className="ed-wrap ed-grid">
+            <div className="c-1-6">
+              <div className="ed-sechead" style={{ marginBottom: 0 }}><div className="ed-meta"><span className="ed-num">01</span><span className="ed-label">Channel manager</span></div></div>
+              <h2 id="f1">A booking on one site closes the dates on the rest.</h2>
+            </div>
+            <div className="c-7-13">
+              <p className="ed-body" style={{ marginTop: 0 }}>Link your accounts once. New bookings, cancellations and blocked dates move between sites as they happen, and each one lands on a single timeline you can check from your phone.</p>
+              <p className="ed-body">If two bookings ever overlap, the clash is outlined in red with both guests named, so you can sort it before anyone travels. List the same home more than once? Best Bookings works out which overlapping stays to keep.</p>
+              <ul className="ed-points">
+                <li><b>Sites</b><span>Airbnb, Booking.com, Vrbo, Expedia, Plum Guide, direct bookings and iCal</span></li>
+                <li><b>Double bookings</b><span>Flagged on the timeline the moment they appear</span></li>
+                <li><b>Owner stays</b><span>Block dates once and every site gets them</span></li>
               </ul>
             </div>
-            <div className="ax-phones" data-reveal="1">
-              <Phone className="back"><ChatMini /></Phone>
-              <Phone className="front"><GuestTiles /></Phone>
-            </div>
           </div>
         </section>
 
-        <section className="ax-sec ax-light">
-          <div className="ax-in">
-            <div className="ax-head center" data-reveal="0">
-              <span className="ax-kicker">The platform</span>
-              <h2>Everything between<br />check‑in and check‑out.</h2>
+        <section className="ed-sec ink ed-feature" aria-labelledby="f2">
+          <div className="ed-wrap ed-grid">
+            <div className="c-1-6">
+              <div className="ed-meta" style={{ display: "flex", gap: 14 }}><span className="ed-num">02</span><span className="ed-label">Guest support and maintenance</span></div>
+              <h2 id="f2">A guest reports the boiler at 9pm. Your engineer has the details a minute later.</h2>
+              <p className="ed-body">Guests scan the QR code in the hallway, or type the four-letter code on the welcome card, and tap what&apos;s wrong. Simple faults get step-by-step fixes in their own language. Anything else goes to your team by text, with photos, and the guest can keep talking to you by text after they close the page.</p>
+              <ul className="ed-points">
+                <li><b>Emergencies</b><span>Clear steps for gas, leaks and alarms come first</span></li>
+                <li><b>Languages</b><span>27, translated in both directions</span></li>
+                <li><b>Your team</b><span>One job queue, with a text or call for every new report</span></li>
+              </ul>
             </div>
-            <div className="ax-bento">
-              <article className="bx bx-wide bx-dark" data-reveal="0">
-                <div className="bx-copy"><span className="ax-kicker gold">Team inbox</span><h3>Every job. One calm inbox.</h3><p>See what needs a reply, take a job in one tap, and message guests in their language.</p></div>
-                <InboxMini />
-              </article>
-              <article className="bx bx-num" data-reveal="1">
-                <b className="ax-grad"><CountUp to={27} /></b><h3>languages</h3><p>Guests write in theirs. Your team reads English.</p>
-              </article>
-              <article className="bx" data-reveal="0">
-                <div className="bx-copy"><span className="ax-kicker">Cleaner Manager</span><h3>Turnovers, on autopilot.</h3><p>Cleans from every check-out, with checklists and video walkthroughs.</p></div>
-                <CleanMini />
-              </article>
-              <article className="bx bx-code" data-reveal="1">
-                <span className="ax-kicker">Stay codes</span>
-                <div className="bx-boxes" aria-hidden="true"><i>K</i><i>7</i><i>P</i><i>M</i></div>
-                <h3>No QR code? No problem.</h3><p>Every property has a code guests can type in seconds.</p>
-              </article>
-              <article className="bx bx-num bx-dark" data-reveal="2">
-                <b className="ax-grad gold">24/7</b><h3>AI help for guests</h3><p>Simple problems fixed at 3am, without waking you.</p>
-              </article>
-              <article className="bx" data-reveal="1">
-                <div className="bx-copy"><span className="ax-kicker">Your own address</span><h3>Your brand, front and centre.</h3><p>Guests and your team use your own TrustiHost web address.</p></div>
-                <div className="bx-url" aria-hidden="true"><span><b>harbourstays</b>.trustihost.com</span></div>
-              </article>
-              <article className="bx bx-wide bx-text" data-reveal="0">
-                <div className="bx-copy"><span className="ax-kicker">Two-way texting</span><h3>They leave the page. The conversation doesn&apos;t.</h3><p>Guests get a private link by text and simply reply to keep talking to your team.</p></div>
-                <div className="bx-sms" aria-hidden="true">
-                  <span className="in">Is it OK if Sam comes at 3pm?</span>
-                  <span className="out">Perfect, thank you! 🙏</span>
+            <div className="c-7-13">
+              <div className="ed-pair">
+                <Phone><GuestTiles /></Phone>
+                <div className="ed-transcript" aria-label="Sample conversation">
+                  <div><span>Guest · 21:04</span><p>The shower is only running cold.</p></div>
+                  <div><span>Assistant</span><p>Try the hot tap in the kitchen for a minute. Is that hot?</p></div>
+                  <div><span>Guest · 21:06</span><p>Kitchen is cold too. The boiler shows F28.</p></div>
+                  <div className="team"><span>Your team · 21:07</span><p>Thanks Priya. Sam will be there at 8am to look at the boiler.</p></div>
                 </div>
-              </article>
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="ax-sec ax-black">
-          <div className="ax-in">
-            <div className="ax-stats">
-              <div data-reveal="0"><b><CountUp to={15} /></b><span>tools, one subscription</span></div>
-              <div data-reveal="1"><b><CountUp to={27} /></b><span>languages for guests</span></div>
-              <div data-reveal="2"><b>£0</b><span>setup fees</span></div>
-              <div data-reveal="3"><b>1</b><span>place for everything</span></div>
+        <section className="ed-sec ed-feature" aria-labelledby="f3">
+          <div className="ed-wrap">
+            <div className="ed-grid" style={{ marginBottom: "clamp(36px, 5vw, 64px)" }}>
+              <div className="c-1-7">
+                <div className="ed-meta" style={{ display: "flex", gap: 14 }}><span className="ed-num">03</span><span className="ed-label">Cleaning and the team inbox</span></div>
+                <h2 id="f3">Check-out at ten. The clean is already booked for eleven.</h2>
+              </div>
+              <div className="c-8-13" style={{ alignSelf: "end" }}>
+                <p className="ed-body">Every check-out becomes a cleaning job on the right day, with that property&apos;s checklist and a short video at the end so you can see it&apos;s ready. Repairs sit in one inbox your team can pick up in a tap.</p>
+              </div>
+            </div>
+            <div className="ed-figs">
+              <figure className="ed-fig"><div><CleanMini /></div><figcaption><span className="ed-label">Cleaner</span><span>The checklist a cleaner works through on their phone, ending with a video walkthrough.</span></figcaption></figure>
+              <figure className="ed-fig"><div><InboxMini /></div><figcaption><span className="ed-label">Inbox</span><span>Open jobs across every property, with who has each one and what still needs a reply.</span></figcaption></figure>
             </div>
           </div>
         </section>
 
-        <section className="ax-sec ax-light" id="who">
-          <div className="ax-in">
-            <div className="ax-head center" data-reveal="0">
-              <span className="ax-kicker">Made for you</span>
-              <h2>Built for every kind of host.</h2>
-              <p>From a single flat to a portfolio of hundreds.</p>
+        <section className="ed-sec tight alt" aria-labelledby="also">
+          <div className="ed-wrap ed-grid">
+            <div className="c-1-4"><h2 id="also" style={{ fontSize: "clamp(1.7rem, 3vw, 2.4rem)" }}>Also in every package</h2></div>
+            <dl className="ed-dl c-5-13">
+              <div><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
+              <div><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
+              <div><dt>Texting both ways</dt><dd>Guests get a private link by text and reply to it like any other message.</dd></div>
+              <div><dt>Unlimited team members</dt><dd>Add cleaners, engineers and office staff without paying per seat.</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section className="ed-sec" id="who" aria-labelledby="who-h">
+          <div className="ed-wrap">
+            <div className="ed-grid ed-sechead">
+              <div className="c-1-7"><h2 id="who-h">One flat or two hundred, the same tools.</h2></div>
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pick the closest match to see which parts of TrustiHost matter most for how you let.</p>
             </div>
-            <div className="ax-aud" data-reveal="1">
-              {AUDIENCES.map((a) => (
-                <Link key={a.slug} href={`/solutions/${a.slug}`} className="ax-aud-card">
-                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{a.icon}</svg>
-                  <b>{a.name}</b><span>{a.short}</span><em>Learn more ›</em>
-                </Link>
+            <div className="ed-index">
+              {AUDIENCE_GROUPS.map((g) => (
+                <div key={g.key}>
+                  <h3>{g.title}</h3>
+                  <ul>{AUDIENCES.filter((a) => a.group === g.key).map((a) => (
+                    <li key={a.slug}><Link href={`/solutions/${a.slug}`}><b>{a.name}</b><span>{a.short}</span><i aria-hidden="true">→</i></Link></li>
+                  ))}</ul>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="ax-sec ax-white">
-            <section id="pricing" className="lux-section ax-in" style={{ scrollMarginTop: 80 }}>
-              <div className="ax-head center" data-reveal="0">
-                <span className="ax-kicker">Pricing</span>
-                <h2>Premium. Not pricey.</h2>
-                <p>Simple pricing per listing. Pay monthly with no commitment, or yearly and save {ANNUAL_SAVING_PCT}%.</p>
+        <section className="ed-sec alt" id="pricing" aria-labelledby="price-h" style={{ scrollMarginTop: 72 }}>
+          <div className="ed-wrap">
+            <div className="ed-grid ed-sechead">
+              <div className="c-1-7">
+                <div className="ed-meta" style={{ display: "flex", gap: 14, marginBottom: 18 }}><span className="ed-label">Pricing</span></div>
+                <h2 id="price-h">Priced per listing. No setup fee.</h2>
               </div>
-              <div className="calc" data-reveal="1">
-                <div className="calc-units">
-                  <label htmlFor="n-range">How many properties are you managing?</label>
-                  <div className="calc-row">
-                    <input id="n-range" className="range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)}
-                      style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
-                      aria-valuetext={`${n} listing${n === 1 ? "" : "s"}`} onChange={(e) => setListings(Number(e.target.value))} />
-                    <input id="n" className="calc-num" type="number" inputMode="numeric" min={1} max={5000} aria-label="Number of listings" value={listings || ""}
-                      onChange={(e) => setListings(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
-                  </div>
-                  {n >= SLIDER_MAX && <span className="calc-hint">More than {SLIDER_MAX}? Type the exact number in the box.</span>}
-                  <div className="calc-extra">
-                    <label htmlFor="n-dup">Duplicate listings <span>{gbp(DUPLICATE_PENCE)} each a month</span></label>
-                    <input id="n-dup" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={dups || ""} placeholder="0"
-                      onChange={(e) => setDups(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
-                  </div>
-                  <div className="calc-extra">
-                    <label htmlFor="n-room">Rooms let separately <span>{gbp(PLANS.find((x) => x.key === pick)!.roomPence)} each a month on {PLANS.find((x) => x.key === pick)!.name}</span></label>
-                    <input id="n-room" className="calc-num" type="number" inputMode="numeric" min={0} max={5000} value={rooms || ""} placeholder="0"
-                      onChange={(e) => setRooms(Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))))} />
-                  </div>
-                  <span className="calc-hint">Same home listed more than once? Each extra listing is {gbp(DUPLICATE_PENCE)}. House let room by room? Count it as one listing for the package, then every room is its own charge: {PLANS.map((x) => `${gbp(x.roomPence)} on ${x.name}`).join(", ")}.</span>
-                  {rooms > ROOM_QUOTE_OVER && <span className="calc-hint calc-quote">More than {ROOM_QUOTE_OVER} rooms? <a href={`mailto:${QUOTE_EMAIL}?subject=${encodeURIComponent(`Room pricing quote: ${rooms} rooms`)}`}>Email us for a quote</a> and we&apos;ll price your rooms for you.</span>}
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free. Rooms let separately and extra listings of the same home cost less.</p>
+            </div>
+
+            <div className="ed-calc">
+              <div>
+                <div className="ed-field" style={{ borderBottom: 0, paddingBottom: 0 }}>
+                  <label htmlFor="n">Properties</label>
+                  <small>Each home or flat. A house let room by room counts as one.</small>
+                  <input id="n" type="number" inputMode="numeric" min={1} max={5000} value={listings || ""} onChange={(e) => setListings(whole(e.target.value))} />
+                  <input className="ed-range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)} aria-label="Properties"
+                    style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
+                    aria-valuetext={`${n} propert${n === 1 ? "y" : "ies"}`} onChange={(e) => setListings(Number(e.target.value))} />
                 </div>
-                <div className="calc-billing">
-                  <span id="billing-label" className="calc-label">Billing preference</span>
-                  <div className="billing-toggle" role="radiogroup" aria-labelledby="billing-label">
-                    <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
-                    <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Annually</button>
-                    <span className="save-badge">Save {ANNUAL_SAVING_PCT}%</span>
-                  </div>
-                  <span className="calc-hint">{billing === "month" ? "No commitment. Cancel any time." : `${12 - ANNUAL_MONTHS_PAID} months free, billed once a year.`}</span>
+                <div className="ed-field" style={{ borderTop: "1px solid var(--rule)" }}>
+                  <label htmlFor="n-room">Rooms let separately</label>
+                  <small>{gbp(chosen.roomPence)} a room on {chosen.name}</small>
+                  <input id="n-room" type="number" inputMode="numeric" min={0} max={5000} value={rooms || ""} placeholder="0" onChange={(e) => setRooms(whole(e.target.value))} />
+                </div>
+                <div className="ed-field">
+                  <label htmlFor="n-dup">Duplicate listings</label>
+                  <small>Extra listings of a home you&apos;ve already counted, {gbp(DUPLICATE_PENCE)} each</small>
+                  <input id="n-dup" type="number" inputMode="numeric" min={0} max={5000} value={dups || ""} placeholder="0" onChange={(e) => setDups(whole(e.target.value))} />
+                </div>
+                {rooms > ROOM_QUOTE_OVER && <p className="ed-fine ed-quote" style={{ marginTop: 12 }}>Over {ROOM_QUOTE_OVER} rooms? <a href={`mailto:${QUOTE_EMAIL}?subject=${encodeURIComponent(`Room pricing quote: ${rooms} rooms`)}`}>Email us for a quote</a>.</p>}
+              </div>
+              <div className="ed-calc-side">
+                <span id="billing-label" className="ed-label">Billing</span>
+                <div className="ed-toggle" role="radiogroup" aria-labelledby="billing-label" style={{ alignSelf: "flex-start" }}>
+                  <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+                  <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Yearly, save {ANNUAL_SAVING_PCT}%</button>
+                </div>
+                <div className="ed-total" aria-live="polite">
+                  <span className="ed-label">{chosen.name}, {billing === "year" ? "per year" : "per month"}</span>
+                  <b><Money pence={total} /></b>
+                  <small className="ed-mono">{n} × {gbp(periodPence(chosen.pence, billing))}{extras ? ` + ${extrasText(dups, rooms, billing, chosen.roomPence)}` : ""}</small>
                 </div>
               </div>
+            </div>
 
-              {(() => { const cp = PLANS.find((x) => x.key === pick)!; const tot = billTotal(cp.pence, billing, n, dups, rooms, cp.roomPence); return (
-                <div className="calc-total" data-reveal="1" aria-live="polite">
-                  <div className="calc-total-copy">
-                    <span>Your price on <b>{cp.name}</b></span>
-                    <small>{n} listing{n === 1 ? "" : "s"} × {gbp(periodPence(cp.pence, billing))}{extras ? ` + ${extrasText(dups, rooms, billing, cp.roomPence)}` : ""} {billing === "year" ? "a year" : "a month"}</small>
-                  </div>
-                  <div className="calc-total-amt"><b><Money pence={tot} /></b><small>{billing === "year" ? "a year" : "a month"}</small><Change pence={tot} /></div>
-                </div>); })()}
-
-              <div className="plans" role="radiogroup" aria-label="Choose a package">
-                {PLANS.map((p, pi) => {
-                  const chosen = pick === p.key;
-                  return (
-                    <div key={p.key} data-reveal={pi} className={`plan${chosen ? " chosen" : ""}${p.key === "pro" ? " featured" : ""}`} role="radio" aria-checked={chosen} tabIndex={0}
-                      onClick={() => setPick(p.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPick(p.key); } }}>
-                      {p.key === "pro" && <span className="plan-flag">Most popular</span>}
-                      <h3>{p.name}</h3>
-                      <p className="plan-tag">{p.tagline}</p>
-                      <p className="plan-price">
-                        {billing === "year" && <s className="plan-was">{gbp(p.pence)}</s>}
-                        <b><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></b><span> per listing / month</span>
-                      </p>
-                      <p className="plan-billed">+ {gbp(periodPence(p.roomPence, billing))} per room let separately · {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate</p>
-                      <p className="plan-billed">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} per listing yearly` : "Billed monthly · no commitment"}</p>
-                      <div className="plan-total" aria-live="polite">
-                        <span className="plan-total-label">Total for {n} listing{n === 1 ? "" : "s"}{extras ? ` + ${extras} extra` : ""}</span>
-                        <span className="plan-total-amt"><b><Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /></b><small>{billing === "year" ? "a year" : "a month"}</small></span>
-                        <Change pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} />
-                      </div>
-                      <ul className="plan-list">
-                        {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <span className="soon">Coming soon</span>}</li>; })}
-                        {p.extras.map((e) => <li key={e}>{e}</li>)}
-                      </ul>
-                      {p.buyable
-                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&rooms=${Math.min(rooms || 0, 50)}&dups=${dups || 0}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
-                        : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
-                      {!p.buyable && <p className="plan-note">Opening soon.</p>}
+            <div className="ed-plans" role="radiogroup" aria-label="Choose a package">
+              {PLANS.map((p) => {
+                const on = pick === p.key;
+                return (
+                  <div key={p.key} className="ed-plan" role="radio" aria-checked={on} tabIndex={0}
+                    onClick={() => setPick(p.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPick(p.key); } }}>
+                    <h3>{p.name}</h3>
+                    <p className="tag">{p.tagline}</p>
+                    <div>
+                      {billing === "year" && <span className="was">{gbp(p.pence)}</span>}
+                      <p className="price"><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /><small>a listing per month</small></p>
                     </div>
-                  );
-                })}
-              </div>
-              {waitlist && <Waitlist listings={n} onClose={() => setWaitlist(false)} />}
-              <p className="lux-fine">&quot;Coming soon&quot; tools are included in your package at no extra cost as soon as they&apos;re released. Your price is locked in when you sign up. VAT may apply.</p>
-            </section>
-
-        </section>
-
-        <section className="ax-sec ax-light" id="solutions">
-          <div className="ax-in">
-            <div className="ax-head center" data-reveal="0">
-              <span className="ax-kicker">Every tool</span>
-              <h2>One subscription.<br />No add-ons.</h2>
-              <p>Tools marked &quot;Soon&quot; join your package at no extra cost the day they launch.</p>
+                    <p className="meta">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} a listing yearly.` : "Billed monthly, no commitment."} Rooms {gbp(periodPence(p.roomPence, billing))} each.</p>
+                    <p className="for">{n} propert{n === 1 ? "y" : "ies"}{extras ? ` + ${extras} more` : ""}: <Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /> {billing === "year" ? "a year" : "a month"}</p>
+                    <ul>
+                      {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <em>Coming</em>}</li>; })}
+                      {p.extras.map((e) => <li key={e}>{e}</li>)}
+                    </ul>
+                    {p.buyable
+                      ? <Link className="ed-btn" href={`/signup?plan=${p.key}&listings=${n}&rooms=${Math.min(rooms || 0, 50)}&dups=${dups || 0}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
+                      : <button className="ed-btn" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
+                  </div>
+                );
+              })}
             </div>
-            <div className="sol-grid">
-              {SOLUTIONS.map((x, xi) => (
-                <Link key={x.key} href={`/platform/${x.key}`} className="sol" title={x.text} data-reveal={xi % 5}>
-                  <span className={`sol-badge${x.live ? " live" : ""}`}>{x.live ? "Live" : "Soon"}</span>
-                  <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{x.icon}</svg>
-                  <b>{x.name}</b>
-                  <span className="sol-text">{x.text}</span>
-                </Link>
-              ))}
-            </div>
+            {waitlist && <Waitlist listings={n} onClose={() => setWaitlist(false)} />}
+            <p className="ed-fine" style={{ marginTop: 28 }}>Tools marked &quot;Coming&quot; are added to your package at no extra cost when they launch. You keep the price you signed up at. VAT may apply.</p>
           </div>
         </section>
 
-        <section className="ax-sec ax-white">
-            <section id="demo" className="demo ax-in" data-reveal="0" style={{ scrollMarginTop: 80 }}>
-              <div className="demo-copy">
-                <span className="lux-kicker">Free demo</span>
-                <h2>See TrustiHost in action</h2>
-                <p>Book a free, no-obligation demo with our team. We&apos;ll show you the Channel Manager, Maintenance and Cleaning portals using your own listings, and answer your questions.</p>
-                <ul className="demo-list">
-                  <li>A 30-minute video call at a time that suits you</li>
-                  <li>Tailored to how many listings you run</li>
-                  <li>Help moving over from your current tools</li>
-                </ul>
-              </div>
-              <DemoBooking listings={n} />
-            </section>
-
-        </section>
-
-        <section className="ax-sec ax-final">
-          <div className="ax-in center" data-reveal="0">
-            <h2>Your guests deserve the best.<br /><span className="ax-grad gold">So do you.</span></h2>
-            <p>Choose your package, pay by card and you&apos;re live in minutes. Monthly plans have no commitment.</p>
-            <div className="ax-ctas">
-              <a className="ax-btn" href="/signup">Get started</a>
-              <a className="ax-link" href="#demo">Book a demo ›</a>
+        <section className="ed-sec" id="solutions" aria-labelledby="tools-h">
+          <div className="ed-wrap">
+            <div className="ed-grid ed-sechead">
+              <div className="c-1-7"><h2 id="tools-h">Everything in the subscription</h2></div>
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>What&apos;s available today, and what&apos;s being built. Nothing on this list is sold as an add-on.</p>
             </div>
+            <table className="ed-table">
+              <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
+              <tbody>
+                {[...SOLUTIONS].sort((a, b) => Number(b.live) - Number(a.live)).map((x) => (
+                  <tr key={x.key}>
+                    <th scope="row"><Link href={`/platform/${x.key}`}>{x.name}</Link></th>
+                    <td>{x.text}</td>
+                    <td className={`st${x.live ? " live" : ""}`}>{x.live ? "Available" : "In development"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 
-        <SiteFooter />
+        <section className="ed-sec alt ed-demo" id="demo" aria-labelledby="demo-h" style={{ scrollMarginTop: 72 }}>
+          <div className="ed-wrap ed-grid">
+            <div className="c-1-5">
+              <span className="ed-label">Demo</span>
+              <h2 id="demo-h" style={{ marginTop: 18 }}>See it with your own listings.</h2>
+              <p className="ed-body" style={{ marginTop: 22 }}>A 30-minute video call. We&apos;ll put your properties on the calendar, show you cleaning and maintenance, and talk through moving over from what you use now.</p>
+            </div>
+            <div className="c-6-13"><DemoBooking listings={n} /></div>
+          </div>
+        </section>
+
+        <section className="ed-sec tight">
+          <div className="ed-wrap ed-close">
+            <h2>Choose a package, add your card and connect your first listing today.</h2>
+            <div className="ed-actions"><a className="ed-btn" href="/signup">Get started</a><a className="ed-link" href="#pricing">Compare packages</a></div>
+          </div>
+        </section>
       </main>
+      <SiteFooter />
     </div>
   );
-}
-
-function Hero() {
-  const ref = useScrollProgress<HTMLElement>();
-  return (
-    <section className="ax-hero" ref={ref}>
-      <div className="ax-in center">
-        <span className="ax-hero-eye">Channel manager &amp; short-let property software</span>
-        <h1>Hosting.<br /><span className="ax-grad gold">Perfected.</span></h1>
-        <p>The premium channel manager and operations platform for short-let hosts. Every booking, clean and repair, beautifully in one place.</p>
-        <div className="ax-ctas">
-          <a className="ax-btn" href="/signup">Get started</a>
-          <a className="ax-link" href="#demo">Book a demo ›</a>
-        </div>
-      </div>
-      <div className="ax-hero-stage">
-        <MacWindow title="TrustiHost · Channels"><ChannelBoard /></MacWindow>
-      </div>
-      <div className="ax-works">
-        <span>Works with</span>
-        <Marquee items={["Airbnb", "Booking.com", "Vrbo", "Expedia", "Plum Guide", "Google Calendar", "iCal"]} />
-      </div>
-    </section>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="ax-foot">
-      <div className="ax-in">
-        <div className="ax-foot-cols">
-          <div className="ax-foot-brand">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-dark.png" alt="TrustiHost" width={180} height={32} />
-            <p>Connect. Manage. Automate. Grow.</p>
-          </div>
-          <div><b>Platform</b>{SOLUTIONS.filter((x) => x.live).map((x) => <Link key={x.key} href={`/platform/${x.key}`}>{x.name}</Link>)}</div>
-          <div><b>Solutions</b>{AUDIENCES.slice(0, 6).map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`}>{a.name}</Link>)}</div>
-          <div><b>TrustiHost</b><a href="#pricing">Pricing</a><Link href="/blog">Blog</Link><a href="#demo">Book a demo</a><Link href="/staff">Sign in</Link><Link href="/report">Guest support</Link></div>
-        </div>
-        <div className="ax-foot-fine"><span>© {new Date().getFullYear()} TrustiHost. All rights reserved.</span><span>Prices exclude VAT where applicable. Sample data shown in illustrations.</span></div>
-      </div>
-    </footer>
-  );
-}
-
-/** A "+£5.00" or "−£5.00" chip that pops up for a moment whenever a total changes. */
-function Change({ pence }: { pence: number }) {
-  const prev = useRef(pence);
-  const [d, setD] = useState<{ v: number; id: number } | null>(null);
-  useEffect(() => {
-    if (pence === prev.current) return;
-    const v = pence - prev.current; prev.current = pence;
-    setD((x) => ({ v, id: (x?.id ?? 0) + 1 }));
-    const t = setTimeout(() => setD(null), 1600);
-    return () => clearTimeout(t);
-  }, [pence]);
-  if (!d) return null;
-  return <span key={d.id} className={`price-change ${d.v > 0 ? "up" : "down"}`} aria-hidden="true">{d.v > 0 ? "+" : "−"}{gbp(Math.abs(d.v))}</span>;
 }
 
 /** A price that rolls to its new value when the listing count changes. */
@@ -370,7 +303,7 @@ function DemoBooking({ listings }: { listings: number }) {
       {tab === "book" ? (<>
         {booked && <p className="callout ok" role="status">You&apos;re booked in! Check your email for the invite and joining link.</p>}
         <iframe className="demo-cal" src={src} title="Choose a time for your TrustiHost demo" loading="lazy" />
-        <p className="lux-fine">Times are shown in your own time zone. You&apos;ll get a calendar invite by email straight away.</p>
+        <p className="ed-fine">Times are shown in your own time zone. You&apos;ll get a calendar invite by email straight away.</p>
       </>) : <DemoForm listings={listings} />}
     </div>
   );
@@ -408,8 +341,8 @@ function DemoForm({ listings }: { listings: number }) {
       <div className="field"><label htmlFor="dm-m">Anything you&apos;d like us to cover? <span className="muted">(optional)</span></label><textarea id="dm-m" rows={3} value={f.message} onChange={set("message")} /></div>
       <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
       {err && <p className="callout">{err}</p>}
-      <button className="btn lux-cta big" disabled={busy}>{busy ? <><span className="spin" /> Sending…</> : "Book my free demo"}</button>
-      <p className="lux-fine">No obligation. We&apos;ll only use your details to arrange your demo.</p>
+      <button className="btn" disabled={busy}>{busy ? <><span className="spin" /> Sending…</> : "Book my free demo"}</button>
+      <p className="ed-fine">No obligation. We&apos;ll only use your details to arrange your demo.</p>
     </form>
   );
 }
