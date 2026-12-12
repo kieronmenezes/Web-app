@@ -15,7 +15,11 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
         const msg = se.message.replace(/\b(sk|rk|pk)_(live|test)_[A-Za-z0-9*]+/g, "$1_$2_…");
         return NextResponse.json({ error: `Stripe: ${msg}${se.code ? ` (${se.code})` : ""}` }, { status: 502 });
       }
-      return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
+      // A short, safe reference (an error type or database code, never the message) so a screenshot says where it broke.
+      const x = e as { name?: string; code?: unknown; stage?: string };
+      const code = typeof x?.code === "string" && /^[A-Za-z0-9_]{1,24}$/.test(x.code) ? x.code : "";
+      const ref = [x?.stage, x?.name && /^[A-Za-z]{1,40}$/.test(x.name) ? x.name : "", code].filter(Boolean).join("-");
+      return NextResponse.json({ error: `Something went wrong on our side. Please try again.${ref ? ` (ref: ${ref})` : ""}` }, { status: 500 });
     }
   };
 }
