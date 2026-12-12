@@ -73,6 +73,14 @@ export function stripeDiagnosis() {
   return { connected: !!secret, mode: secret ? (secret.includes("_live_") ? "live" : "test") : null, vars, problems: [...new Set(problems)] };
 }
 
+/**
+ * Stripe tax code for TrustiHost subscriptions: "Software as a service (SaaS), business use". Stripe needs one on every product
+ * when Managed Payments (Stripe as seller, handling VAT) is on, and it gives Stripe Tax the right rate otherwise.
+ */
+const TAX_CODE = process.env.STRIPE_TAX_CODE?.trim() || "txcd_10103001";
+/** Set STRIPE_MANAGED_PAYMENTS=off in Vercel to sell as yourself instead of through Stripe Managed Payments. */
+const managedOff = () => /^(off|false|0|no)$/i.test(process.env.STRIPE_MANAGED_PAYMENTS?.trim() ?? "");
+
 export const billingConfigured = () => !!stripeSecret();
 export function stripe() {
   const key = stripeSecret();
@@ -215,7 +223,7 @@ export async function startCheckout(a: Account, email: string, origin: string, e
         currency: "gbp",
         unit_amount: periodPence(plan.pence, intervalOf(a)),
         recurring: { interval: intervalOf(a) },
-        product_data: { name: `TrustiHost ${plan.name} (per listing)` },
+        product_data: { name: `TrustiHost ${plan.name} (per listing)`, tax_code: TAX_CODE },
       },
     }, ...([[counts.dups, DUPLICATE_PENCE, DUP_NAME], [counts.rooms, roomPence(plan.key), ROOM_NAME]] as const).filter(([n]) => n > 0).map(([n, pence, name]) => ({
       quantity: n,
@@ -223,12 +231,13 @@ export async function startCheckout(a: Account, email: string, origin: string, e
         currency: "gbp",
         unit_amount: periodPence(pence, intervalOf(a)),
         recurring: { interval: intervalOf(a) },
-        product_data: { name },
+        product_data: { name, tax_code: TAX_CODE },
       },
     }))],
     subscription_data: { metadata: { account_id: a.id, plan: plan.key } },
     payment_method_collection: "always",
     allow_promotion_codes: true,
+    ...(managedOff() ? { managed_payments: { enabled: false } } : {}),
     ...(embedded
       ? { ui_mode: "embedded_page" as const, return_url: back }
       : { success_url: back, cancel_url: cancel }),
@@ -320,7 +329,7 @@ async function syncItem(a: Account, n: number, itemId: string | null, billed: nu
     await st.subscriptionItems.update(itemId, { quantity: n, proration_behavior: "create_prorations" });
     await s`update accounts set ${s(cols.qty)} = ${n} where id = ${a.id}`;
   } else if (n > 0) {
-    const product = await st.products.create({ name });
+    const product = await st.products.create({ name, tax_code: TAX_CODE });
     const item = await st.subscriptionItems.create({
       subscription: a.stripe_subscription_id!, quantity: n, proration_behavior: "create_prorations",
       price_data: { currency: "gbp", product: product.id, unit_amount: periodPence(pence, intervalOf(a)), recurring: { interval: intervalOf(a) } },
