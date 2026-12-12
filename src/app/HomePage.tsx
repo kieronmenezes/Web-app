@@ -5,13 +5,15 @@ import Header from "@/components/Header";
 import SiteFooter from "@/components/SiteFooter";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
-import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, billTotal, extrasText } from "@/lib/plans";
+import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp as gbpFull, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, billTotal, extrasText } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
 import { useTween } from "@/components/Motion";
 import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
 import { AUDIENCES, AUDIENCE_GROUPS } from "@/lib/site-menu";
+import { BookingFlow, ChannelStrip, HeroChips, LiveChat, useReveal } from "@/components/SiteMotion";
 import "./site.css";
 
+const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
@@ -27,6 +29,7 @@ export default function HomePage() {
   const n = Math.max(1, listings || 1);
   const chosen = PLANS.find((x) => x.key === pick)!;
   const total = billTotal(chosen.pence, billing, n, dups, rooms, chosen.roomPence);
+  useReveal();
   const whole = (v: string) => Math.max(0, Math.min(5000, Math.floor(Number(v) || 0)));
 
   return (
@@ -48,34 +51,29 @@ export default function HomePage() {
               <p className="ed-terms"><span>From {gbp(PLANS[0].pence)} per listing a month</span><span>No setup fee</span><span>Cancel monthly plans any time</span></p>
             </div>
             <figure className="ed-shot">
-              <div className="ed-shot-frame"><ChannelBoard /></div>
+              <div className="ed-shot-frame"><ChannelBoard /></div><HeroChips />
               <figcaption><span className="ed-label">The calendar</span><span>A sample fortnight for five homes. Each bar is a stay, coloured by the site it came from. A booking on any site closes the same dates everywhere else.</span></figcaption>
             </figure>
-            <p className="ed-channels"><span className="ed-label">Connects to</span><b>Airbnb</b><b>Booking.com</b><b>Vrbo</b><b>Expedia</b><b>Plum Guide</b><span>and any site with an iCal link</span></p>
+            <ChannelStrip />
           </div>
         </section>
 
         <section className="ed-sec ed-feature" aria-labelledby="f1">
-          <div className="ed-wrap ed-grid">
-            <div className="c-1-6">
-              <div className="ed-sechead" style={{ marginBottom: 0 }}><div className="ed-meta"><span className="ed-num">01</span><span className="ed-label">Channel manager</span></div></div>
-              <h2 id="f1">A booking on one site closes the dates on the rest.</h2>
+          <div className="ed-wrap">
+            <div className="ed-grid ed-sechead" data-rv>
+              <div className="c-1-7">
+                <div className="ed-meta"><span className="ed-num">01</span><span className="ed-label">Channel manager</span></div>
+                <h2 id="f1" style={{ marginTop: 14 }}>One booking in. Everything else handled.</h2>
+              </div>
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Link your accounts once. From then on, every booking, cancellation and blocked date moves between your sites as it happens. Scroll to follow one booking through.</p>
             </div>
-            <div className="c-7-13">
-              <p className="ed-body" style={{ marginTop: 0 }}>Link your accounts once. New bookings, cancellations and blocked dates move between sites as they happen, and each one lands on a single timeline you can check from your phone.</p>
-              <p className="ed-body">If two bookings ever overlap, the clash is outlined in red with both guests named, so you can sort it before anyone travels. List the same home more than once? Best Bookings works out which overlapping stays to keep.</p>
-              <ul className="ed-points">
-                <li><b>Sites</b><span>Airbnb, Booking.com, Vrbo, Expedia, Plum Guide, direct bookings and iCal</span></li>
-                <li><b>Double bookings</b><span>Flagged on the timeline the moment they appear</span></li>
-                <li><b>Owner stays</b><span>Block dates once and every site gets them</span></li>
-              </ul>
-            </div>
+            <BookingFlow />
           </div>
         </section>
 
         <section className="ed-sec ink ed-feature" aria-labelledby="f2">
           <div className="ed-wrap ed-grid">
-            <div className="c-1-6">
+            <div className="c-1-6" data-rv>
               <div className="ed-meta" style={{ display: "flex", gap: 14 }}><span className="ed-num">02</span><span className="ed-label">Guest support and maintenance</span></div>
               <h2 id="f2">A guest reports the boiler at 9pm. Your engineer has the details a minute later.</h2>
               <p className="ed-body">Guests scan the QR code in the hallway, or type the four-letter code on the welcome card, and tap what&apos;s wrong. Simple faults get step-by-step fixes in their own language. Anything else goes to your team by text, with photos, and the guest can keep talking to you by text after they close the page.</p>
@@ -86,14 +84,9 @@ export default function HomePage() {
               </ul>
             </div>
             <div className="c-7-13">
-              <div className="ed-pair">
+              <div className="ed-pair" data-rv="r">
                 <Phone><GuestTiles /></Phone>
-                <div className="ed-transcript" aria-label="Sample conversation">
-                  <div><span>Guest · 21:04</span><p>The shower is only running cold.</p></div>
-                  <div><span>Assistant</span><p>Try the hot tap in the kitchen for a minute. Is that hot?</p></div>
-                  <div><span>Guest · 21:06</span><p>Kitchen is cold too. The boiler shows F28.</p></div>
-                  <div className="team"><span>Your team · 21:07</span><p>Thanks Priya. Sam will be there at 8am to look at the boiler.</p></div>
-                </div>
+                <LiveChat />
               </div>
             </div>
           </div>
@@ -111,8 +104,8 @@ export default function HomePage() {
               </div>
             </div>
             <div className="ed-figs">
-              <figure className="ed-fig"><div><CleanMini /></div><figcaption><span className="ed-label">Cleaner</span><span>The checklist a cleaner works through on their phone, ending with a video walkthrough.</span></figcaption></figure>
-              <figure className="ed-fig"><div><InboxMini /></div><figcaption><span className="ed-label">Inbox</span><span>Open jobs across every property, with who has each one and what still needs a reply.</span></figcaption></figure>
+              <figure className="ed-fig" data-rv><div><CleanMini /></div><figcaption><span className="ed-label">Cleaner</span><span>The checklist a cleaner works through on their phone, ending with a video walkthrough.</span></figcaption></figure>
+              <figure className="ed-fig" data-rv><div><InboxMini /></div><figcaption><span className="ed-label">Inbox</span><span>Open jobs across every property, with who has each one and what still needs a reply.</span></figcaption></figure>
             </div>
           </div>
         </section>
@@ -120,7 +113,7 @@ export default function HomePage() {
         <section className="ed-sec tight alt" aria-labelledby="also">
           <div className="ed-wrap ed-grid">
             <div className="c-1-4"><h2 id="also" style={{ fontSize: "clamp(1.7rem, 3vw, 2.4rem)" }}>Also in every package</h2></div>
-            <dl className="ed-dl c-5-13">
+            <dl className="ed-dl c-5-13" data-rv="stagger">
               <div><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
               <div><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
               <div><dt>Texting both ways</dt><dd>Guests get a private link by text and reply to it like any other message.</dd></div>
@@ -131,11 +124,11 @@ export default function HomePage() {
 
         <section className="ed-sec" id="who" aria-labelledby="who-h">
           <div className="ed-wrap">
-            <div className="ed-grid ed-sechead">
+            <div className="ed-grid ed-sechead" data-rv>
               <div className="c-1-7"><h2 id="who-h">One flat or two hundred, the same tools.</h2></div>
               <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pick the closest match to see which parts of TrustiHost matter most for how you let.</p>
             </div>
-            <div className="ed-index">
+            <div className="ed-index" data-rv="stagger">
               {AUDIENCE_GROUPS.map((g) => (
                 <div key={g.key}>
                   <h3>{g.title}</h3>
@@ -150,7 +143,7 @@ export default function HomePage() {
 
         <section className="ed-sec alt" id="pricing" aria-labelledby="price-h" style={{ scrollMarginTop: 72 }}>
           <div className="ed-wrap">
-            <div className="ed-grid ed-sechead">
+            <div className="ed-grid ed-sechead" data-rv>
               <div className="c-1-7">
                 <div className="ed-meta" style={{ display: "flex", gap: 14, marginBottom: 18 }}><span className="ed-label">Pricing</span></div>
                 <h2 id="price-h">Priced per listing. No setup fee.</h2>
@@ -158,7 +151,7 @@ export default function HomePage() {
               <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free. Rooms let separately and extra listings of the same home cost less.</p>
             </div>
 
-            <div className="ed-calc">
+            <div className="ed-calc" data-rv>
               <div>
                 <div className="ed-field" style={{ borderBottom: 0, paddingBottom: 0 }}>
                   <label htmlFor="n">Properties</label>
@@ -194,7 +187,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="ed-plans" role="radiogroup" aria-label="Choose a package">
+            <div className="ed-plans" data-rv="stagger" role="radiogroup" aria-label="Choose a package">
               {PLANS.map((p) => {
                 const on = pick === p.key;
                 return (
@@ -226,11 +219,11 @@ export default function HomePage() {
 
         <section className="ed-sec" id="solutions" aria-labelledby="tools-h">
           <div className="ed-wrap">
-            <div className="ed-grid ed-sechead">
+            <div className="ed-grid ed-sechead" data-rv>
               <div className="c-1-7"><h2 id="tools-h">Everything in the subscription</h2></div>
               <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>What&apos;s available today, and what&apos;s being built. Nothing on this list is sold as an add-on.</p>
             </div>
-            <table className="ed-table">
+            <table className="ed-table" data-rv>
               <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
               <tbody>
                 {[...SOLUTIONS].sort((a, b) => Number(b.live) - Number(a.live)).map((x) => (
@@ -257,7 +250,7 @@ export default function HomePage() {
         </section>
 
         <section className="ed-sec tight">
-          <div className="ed-wrap ed-close">
+          <div className="ed-wrap ed-close" data-rv>
             <h2>Choose a package, add your card and connect your first listing today.</h2>
             <div className="ed-actions"><a className="ed-btn" href="/signup">Get started</a><a className="ed-link" href="#pricing">Compare packages</a></div>
           </div>
