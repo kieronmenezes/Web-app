@@ -281,6 +281,10 @@ alter table accounts add column if not exists repull_workspace_id text;
 alter table accounts add column if not exists stripe_room_item_id text;   -- the fixed-price rooms item
 alter table accounts add column if not exists billed_rooms int;
 alter table accounts add column if not exists listings_checked_at timestamptz;
+-- What the host chose to pay for (sign-up or Billing). The bill is the larger of this and the listings actually live.
+alter table accounts add column if not exists paid_homes int not null default 0;
+alter table accounts add column if not exists paid_rooms int not null default 0;
+alter table accounts add column if not exists paid_dups int not null default 0;
 alter table properties add column if not exists home_group uuid;
 -- Same-home checks for cheaper listings: a Best Bookings home ('home', key = group id) or a building let room by room
 -- ('building', key = lower(trim(building))). flag = why the checks think they're separate homes; decision = TrustiHost's ruling.

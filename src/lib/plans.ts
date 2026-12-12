@@ -37,6 +37,8 @@ export const TRIAL_DAYS = 30;
  */
 export const DUPLICATE_PENCE = 500;
 export const ROOM_QUOTE_OVER = 50;
+/** Most homes or duplicates a host can choose themselves (more: email us). */
+export const SELF_SERVE_MAX = 200;
 export const QUOTE_EMAIL = "hello@trustihost.com";
 /** Price per room per month for a package (Pro's if unknown). */
 export const roomPence = (k: string | null | undefined) => (PLANS.find((p) => p.key === k) ?? PLANS[1]).roomPence;

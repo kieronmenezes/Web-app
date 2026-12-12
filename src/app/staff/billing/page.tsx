@@ -6,6 +6,7 @@ import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
 import { PLANS, planByKey, periodPence, billTotal, extrasText, DUPLICATE_PENCE, roomPence, ROOM_QUOTE_OVER, QUOTE_EMAIL, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
+import ListingPicker, { type Counts } from "@/components/ListingPicker";
 
 export default function BillingPage() {
   return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col"><Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
@@ -84,7 +85,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     {me.is_admin && <Packages account={account} free onDone={refresh} />}
   </>);
 
-  const homes = account.homes ?? account.listings, dups = account.dups ?? 0, rooms = account.rooms ?? 0;
+  const homes = Math.max(account.homes ?? account.listings, account.paidHomes ?? 0), dups = Math.max(account.dups ?? 0, account.paidDups ?? 0), rooms = Math.max(account.rooms ?? 0, account.paidRooms ?? 0);
   const iv: Interval = account.billingInterval === "year" ? "year" : "month";
   const monthly = Math.max(1, homes) * account.pricePence + periodPence(DUPLICATE_PENCE, iv) * dups + periodPence(roomPence(account.plan), iv) * rooms;
   const running = account.usable && account.hasSubscription;
@@ -94,13 +95,15 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
     {msg && <p className="callout ok">{msg}</p>}
     {err && <p className="callout">{err}</p>}
     {me.is_admin && !pay && <Packages account={account} running={running} onDone={refresh} />}
+    {me.is_admin && !pay && <PayingFor account={account} running={running} onDone={refresh} />}
     <section className="panel">
       <div className="row"><h3 className="grow">Your plan</h3><span className={`pill ${running ? "s-fixed" : "s-escalated"}`}>{STATUS[account.status] ?? account.status}</span></div>
       <dl className="facts">
         <dt>Package</dt><dd>{planByKey(account.plan)?.name ?? "Launch plan"}</dd>
         <dt>Billing</dt><dd>{account.billingInterval === "year" ? "Yearly" : "Monthly, no commitment"}</dd>
         <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per {account.billingInterval === "year" ? "year" : "month"}</dd>
-        <dt>Listings</dt><dd>{account.listings} shown to guests{account.listings === 0 ? " (minimum 1 is billed)" : ""}{dups + rooms > 0 ? `: ${homes} home${homes === 1 ? "" : "s"} at the package price, plus ${extrasText(dups, rooms, iv, roomPence(account.plan))}` : ""}</dd>
+        <dt>Listings</dt><dd>{account.listings} shown to guests</dd>
+        <dt>Paying for</dt><dd>{Math.max(1, homes)} propert{Math.max(1, homes) === 1 ? "y" : "ies"} at the package price{dups + rooms > 0 ? `, plus ${extrasText(dups, rooms, iv, roomPence(account.plan))}` : ""}</dd>
         <dt>{account.billingInterval === "year" ? "Yearly total" : "Monthly total"}</dt><dd><b>{gbp(monthly)}</b></dd>
         {account.status === "trialing" && account.trialEndsAt && <><dt>Free until</dt><dd>{day(account.trialEndsAt)}. Your first payment is taken then.</dd></>}
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
@@ -127,7 +130,7 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
   const [billing, setBilling] = useState<Interval>(account.billingInterval === "year" ? "year" : "month");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const homes = Math.max(1, account.homes ?? account.listings), dups = account.dups ?? 0, rooms = account.rooms ?? 0;
+  const homes = Math.max(1, account.homes ?? account.listings, account.paidHomes ?? 0), dups = Math.max(account.dups ?? 0, account.paidDups ?? 0), rooms = Math.max(account.rooms ?? 0, account.paidRooms ?? 0);
   const current = account.plan ?? "pro";
   const sameInterval = billing === (account.billingInterval === "year" ? "year" : "month");
   async function choose(key: string) {
@@ -168,6 +171,33 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
       </div>
       {running && <p className="muted small">To switch between monthly and yearly, use Manage billing below or contact TrustiHost.</p>}
       {err && <p className="callout">{err}</p>}
+    </section>
+  );
+}
+
+/** How many properties, rooms and duplicate listings the host pays for. The bill is never below what's live. */
+function PayingFor({ account, running, onDone }: { account: Account; running: boolean; onDone: () => void }) {
+  const live: Counts = { homes: account.homes ?? account.listings, rooms: account.rooms ?? 0, dups: account.dups ?? 0 };
+  const saved: Counts = { homes: Math.max(1, account.paidHomes ?? 0, live.homes), rooms: Math.max(account.paidRooms ?? 0, live.rooms), dups: Math.max(account.paidDups ?? 0, live.dups) };
+  const [c, setC] = useState<Counts>(saved);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+  const plan = planByKey(account.plan) ?? PLANS[1];
+  const iv: Interval = account.billingInterval === "year" ? "year" : "month";
+  const changed = c.homes !== saved.homes || c.rooms !== saved.rooms || c.dups !== saved.dups;
+  async function save() {
+    setBusy(true); setNote(null);
+    try { await api("/api/staff/billing/listings", { body: c }); setNote({ ok: true, t: running ? "Saved. Your subscription has been updated; the difference is part-month adjusted on your next bill." : "Saved. This is what you'll pay for." }); onDone(); }
+    catch (e) { setNote({ ok: false, t: (e as Error).message }); }
+    setBusy(false);
+  }
+  return (
+    <section className="panel">
+      <div className="field" style={{ gap: 2 }}><h3>Listings you pay for</h3>
+        <p className="muted small" style={{ margin: 0 }}>Paying for listings you&apos;re about to add? Set the numbers here. If you add more than this, the bill goes up to match.</p></div>
+      <ListingPicker value={c} onChange={setC} packagePence={plan.pence} roomPence={plan.roomPence} billing={iv} live={live} />
+      {note && <p className={`callout${note.ok ? " ok" : ""}`}>{note.t}</p>}
+      <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy || !changed} onClick={save}>{busy ? "Saving…" : running ? "Update my subscription" : "Save"}</button>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import { HttpError } from "./errors";
  */
 
 import { checkListings } from "./listing-review";
-import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, roomPence, planByKey, periodPence, isInterval, type Interval } from "./plans";
+import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, ROOM_QUOTE_OVER, SELF_SERVE_MAX, QUOTE_EMAIL, roomPence, planByKey, periodPence, isInterval, type Interval } from "./plans";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
 export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
@@ -32,6 +32,7 @@ export type Account = {
   plan_tier: string | null; price_pence: number | null; billing_interval: string;
   wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null; wa_last_hook_at: Date | null; wa_last_hook: string | null;
   stripe_extra_item_id: string | null; billed_extra: number | null; stripe_room_item_id: string | null; billed_rooms: number | null;
+  paid_homes: number; paid_rooms: number; paid_dups: number;
   repull_api_key_enc: string | null; repull_hook_token: string | null; repull_webhook_id: string | null; repull_synced_at: Date | null; repull_error: string | null; repull_workspace_id: string | null;
 };
 
@@ -125,6 +126,45 @@ export async function listingCounts(accountId: string) {
   return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms };
 }
 
+/**
+ * What to bill: the listings the host chose to pay for, or the listings actually live, whichever is more.
+ * So hosts can pay up front for the listings they're about to add, and are never under-billed when they add more.
+ */
+export async function billedCounts(a: Pick<Account, "id" | "paid_homes" | "paid_rooms" | "paid_dups">) {
+  const c = await listingCounts(a.id);
+  return {
+    homes: Math.max(1, c.homes, a.paid_homes ?? 0),
+    rooms: Math.max(c.rooms, a.paid_rooms ?? 0),
+    dups: Math.max(c.dups, a.paid_dups ?? 0),
+    live: c,
+  };
+}
+
+/** Reads and checks the numbers a host typed for how many listings they're paying for. */
+export function readPaidCounts(body: { homes?: unknown; rooms?: unknown; dups?: unknown }) {
+  const n = (v: unknown, label: string, min: number, max: number, over: string) => {
+    const x = v === undefined || v === null || v === "" ? min : Number(v);
+    if (!Number.isInteger(x) || x < min) throw new HttpError(400, `${label} must be a whole number of ${min} or more.`);
+    if (x > max) throw new HttpError(400, over);
+    return x;
+  };
+  return {
+    homes: n(body.homes, "Properties", 1, SELF_SERVE_MAX, `For more than ${SELF_SERVE_MAX} properties, email ${QUOTE_EMAIL} for a quote.`),
+    rooms: n(body.rooms, "Rooms", 0, ROOM_QUOTE_OVER, `For more than ${ROOM_QUOTE_OVER} rooms, email ${QUOTE_EMAIL} for a quote with better pricing.`),
+    dups: n(body.dups, "Duplicate listings", 0, SELF_SERVE_MAX, `For more than ${SELF_SERVE_MAX} duplicate listings, email ${QUOTE_EMAIL} for a quote.`),
+  };
+}
+
+/** Host changes how many listings they pay for. Stripe follows straight away if their subscription is running. */
+export async function setPaidCounts(a: Account, body: { homes?: unknown; rooms?: unknown; dups?: unknown }) {
+  if (a.is_owner) throw new HttpError(400, "The TrustiHost account isn't billed.");
+  const c = readPaidCounts(body);
+  const s = await db();
+  await s`update accounts set paid_homes = ${c.homes}, paid_rooms = ${c.rooms}, paid_dups = ${c.dups} where id = ${a.id}`;
+  await syncQuantity(a.id);
+  return c;
+}
+
 export async function activeListings(accountId: string) {
   const s = await db();
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from properties where account_id = ${accountId} and active`;
@@ -210,8 +250,8 @@ export async function startCheckout(a: Account, email: string, origin: string, e
     await s`update accounts set stripe_customer_id = ${customer} where id = ${a.id}`;
   }
   await checkListings(a.id).catch((e) => console.error("listing check failed", e));
-  const counts = await listingCounts(a.id);
-  const quantity = Math.max(1, counts.homes);
+  const counts = await billedCounts(a);
+  const quantity = counts.homes;
   const plan = planByKey(a.plan_tier) ?? PLANS[1];
   const session = await st.checkout.sessions.create({
     mode: "subscription",
@@ -347,10 +387,10 @@ export async function syncQuantity(accountId: string, recheck = false) {
     const a = await getAccount(accountId);
     if (!a || a.is_owner || !a.stripe_item_id || !a.stripe_subscription_id || !billingConfigured() || !USABLE.includes(a.plan_status) || a.plan_status === "free") return;
     await checkListings(accountId, recheck).catch((e) => console.error("listing check failed", e));
-    const { homes, dups, rooms } = await listingCounts(accountId);
+    const { homes, dups, rooms } = await billedCounts(a);
     const st = stripe();
     const s = await db();
-    const quantity = Math.max(1, homes);
+    const quantity = homes;
     if (quantity !== a.billed_quantity) {
       await st.subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: "create_prorations" });
       await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;

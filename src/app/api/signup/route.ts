@@ -4,7 +4,7 @@ import { hashPassword } from "@/lib/auth";
 import { domainTakesMail, mfaOn } from "@/lib/mfa";
 import { handle, json, bad, str } from "@/lib/http";
 import { buyablePlan, isInterval, periodPence } from "@/lib/plans";
-import { chargingOn } from "@/lib/billing";
+import { chargingOn, readPaidCounts } from "@/lib/billing";
 import { payToken } from "@/lib/signup-pay";
 import { subdomainProblem, suggestSubdomain } from "@/lib/domains";
 import { provisionTenantDb } from "@/lib/tenant";
@@ -34,6 +34,7 @@ export const POST = handle(async (req: Request) => {
   if (!(await step("mail", () => domainTakesMail(email)))) bad("That email address can't receive email. Check it's typed correctly, as we'll send you a code to confirm it.");
   if (body.terms !== true) bad("Please accept the terms to continue.");
   const plan = buyablePlan(body.plan) ?? bad("Choose a package.");
+  const paid = readPaidCounts(body);
   const status = (await chargingOn()) ? "incomplete" : "free";
   const interval = isInterval(body.billing) ? body.billing : "month";
   const s = await step("db", () => db());
@@ -43,7 +44,7 @@ export const POST = handle(async (req: Request) => {
   const subdomain = wanted || (await step("address", () => suggestSubdomain(company)));
   const hash = await hashPassword(password);
   const techId = await step("save", () => s.begin(async (tx) => {
-    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone, plan_tier, price_pence, billing_interval) values (${company}, ${status}, ${subdomain}, ${phone || null}, ${plan.key}, ${periodPence(plan.pence, interval)}, ${interval}) returning id`;
+    const [a] = await tx<{ id: string }[]>`insert into accounts (name, plan_status, subdomain, contact_phone, plan_tier, price_pence, billing_interval, paid_homes, paid_rooms, paid_dups) values (${company}, ${status}, ${subdomain}, ${phone || null}, ${plan.key}, ${periodPence(plan.pence, interval)}, ${interval}, ${paid.homes}, ${paid.rooms}, ${paid.dups}) returning id`;
     const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${a.id}, ${name}, ${email}, ${phone}, ${hash}, true) returning id`;
     return { techId: t.id, accountId: a.id };
   }));

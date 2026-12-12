@@ -1,11 +1,12 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PLANS, buyablePlan, gbp, periodPence, isInterval, ANNUAL_SAVING_PCT, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, type Interval } from "@/lib/plans";
+import { PLANS, buyablePlan, isInterval, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import AuthShell from "@/components/AuthShell";
 import { api } from "@/components/client";
 import PaymentForm, { PayBadges } from "@/components/PaymentForm";
+import ListingPicker, { type Counts } from "@/components/ListingPicker";
 
 export default function SignupPage() {
   return <Suspense><Signup /></Suspense>;
@@ -17,6 +18,8 @@ function Signup() {
   const chosen = PLANS.find((p) => p.key === plan)!;
   const [billing, setBilling] = useState<Interval>(isInterval(params.get("billing")) ? (params.get("billing") as Interval) : "month");
   const [charging, setCharging] = useState<boolean | null>(null);
+  const n = (k: string, d: number) => { const v = Number(params.get(k)); return Number.isInteger(v) && v >= 0 ? v : d; };
+  const [counts, setCounts] = useState<Counts>({ homes: Math.max(1, n("listings", 1)), rooms: n("rooms", 0), dups: n("dups", 0) });
   useEffect(() => { api<{ charging: boolean }>("/api/signup").then((r) => setCharging(r.charging)).catch(() => setCharging(false)); }, []);
   const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", password2: "", website: "", terms: false });
   const [err, setErr] = useState("");
@@ -32,7 +35,7 @@ function Signup() {
     if (f.password !== f.password2) { setErr("The two passwords don't match. Type the same password in both boxes."); return; }
     setBusy("Creating your account…");
     try {
-      const r = await api<{ email: string; payToken: string | null }>("/api/signup", { body: { ...f, plan, billing } });
+      const r = await api<{ email: string; payToken: string | null }>("/api/signup", { body: { ...f, plan, billing, ...counts } });
       if (r.payToken) {
         // Step 2: the card, straight away. Stripe's form shows here, or we go to Stripe's own page.
         setBusy("Loading secure payment…");
@@ -85,8 +88,10 @@ function Signup() {
                 <button type="button" aria-pressed={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>}
               <span className="muted small">{chosen.portals.map((k) => { const x = PORTALS.find((y) => y.key === k)!; return x.live ? x.name : `${x.name} (coming soon)`; }).join(", ")}.{" "}
-                {charging ? <><b>{gbp(periodPence(chosen.pence, billing))} per listing {billing === "year" ? "a year" : "a month"}</b>, plus {gbp(periodPence(chosen.roomPence, billing))} for each room let separately and {gbp(periodPence(DUPLICATE_PENCE, billing))} for each duplicate listing. Over {ROOM_QUOTE_OVER} rooms? <a href={`mailto:${QUOTE_EMAIL}?subject=Room%20pricing%20quote`}>Email us for a quote</a>. You pay on the next step.</> : "Free while sign-ups are open."}</span>
+                {charging ? "You pay on the next step." : "Free while sign-ups are open."}</span>
             </div>
+            {charging && <div className="field"><span className="flabel">How many listings? <span className="req" aria-hidden="true">*</span></span>
+              <ListingPicker value={counts} onChange={setCounts} packagePence={chosen.pence} roomPence={chosen.roomPence} billing={billing} /></div>}
             <div className="field"><label htmlFor="co">Business name <span className="req" aria-hidden="true">*</span></label><input id="co" type="text" required autoComplete="organization" value={f.company} onChange={set("company")} placeholder="e.g. Harbour Stays Ltd" /></div>
             <div className="field"><label htmlFor="nm">Your name <span className="req" aria-hidden="true">*</span></label><input id="nm" type="text" required autoComplete="name" value={f.name} onChange={set("name")} /></div>
             <div className="field"><label htmlFor="em">Email <span className="req" aria-hidden="true">*</span></label><input id="em" type="email" required autoComplete="email" value={f.email} onChange={set("email")} placeholder="you@yourbusiness.co.uk" />

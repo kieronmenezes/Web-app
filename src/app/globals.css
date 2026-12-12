@@ -3672,3 +3672,21 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-cta div { display: flex; flex-direction: column; gap: 2px } .bl-cta span { color: rgb(255 255 255 / .75); font-size: .92rem }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .site .bl-cat, :root:not([data-theme="light"]) .site .bl-prose a, :root:not([data-theme="light"]) .site .bl-article header .lux-eyebrow { color: #6ee7b7 } }
 :root[data-theme="dark"] .site .bl-cat, :root[data-theme="dark"] .site .bl-prose a, :root[data-theme="dark"] .site .bl-article header .lux-eyebrow { color: #6ee7b7 }
+
+/* How-many-listings picker (sign-up, pay screen, Billing) */
+.lp { display: flex; flex-direction: column; gap: 10px }
+.lp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgb(127 127 127 / .22); background: rgb(127 127 127 / .06) }
+.lp-text { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.lp-text span { font-size: .84rem; opacity: .75; line-height: 1.35 }
+.lp-text .lp-live { opacity: 1; color: #d99a1e; font-weight: 600 }
+.lp-step { display: flex; align-items: center; gap: 6px; flex-shrink: 0 }
+.lp-step button { width: 38px; height: 38px; border-radius: 12px; border: 1px solid rgb(127 127 127 / .35); background: transparent; color: inherit; font-size: 1.25rem; font-weight: 700; cursor: pointer; line-height: 1 }
+.lp-step button:hover:not(:disabled) { border-color: #10b981; color: #10b981 }
+.lp-step button:disabled { opacity: .35; cursor: default }
+.lp-step input { width: 64px !important; min-width: 0; flex: none; height: 38px; text-align: center; font-weight: 800; font-size: 1.05rem; padding: 0; -moz-appearance: textfield }
+.lp-step input::-webkit-outer-spin-button, .lp-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0 }
+.lp-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(135deg, rgb(16 185 129 / .16), rgb(79 240 176 / .08)); border: 1px solid rgb(16 185 129 / .35) }
+.lp-total b { font-size: 1.4rem } .lp-total small { font-size: .85rem; font-weight: 600; opacity: .75 }
+.lp-note, .lp-quote { font-size: .82rem; opacity: .75; margin: 0 }
+.lp-quote { opacity: 1 }
+@media (max-width: 420px) { .lp-row { flex-direction: column; align-items: stretch } .lp-step { justify-content: flex-start } }

@@ -213,7 +213,7 @@ export default function HomePage() {
                         {p.extras.map((e) => <li key={e}>{e}</li>)}
                       </ul>
                       {p.buyable
-                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
+                        ? <Link className="btn plan-cta" href={`/signup?plan=${p.key}&listings=${n}&rooms=${Math.min(rooms || 0, 50)}&dups=${dups || 0}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
                         : <button className="btn plan-cta" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
                       {!p.buyable && <p className="plan-note">Opening soon.</p>}
                     </div>

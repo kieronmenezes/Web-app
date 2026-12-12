@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import AuthShell from "./AuthShell";
 import PaymentForm, { PayBadges } from "./PaymentForm";
 import { api } from "./client";
+import ListingPicker, { type Counts } from "./ListingPicker";
 import type { Account, Me } from "./StaffGate";
-import { PLANS, planByKey, billTotal, periodPence, extrasText, ANNUAL_SAVING_PCT, gbp, type Interval } from "@/lib/plans";
+import { PLANS, planByKey, billTotal, ANNUAL_SAVING_PCT, gbp, type Interval } from "@/lib/plans";
 
 /**
  * Shown instead of the portal until the host's payment has gone through.
@@ -19,9 +20,10 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
   const [err, setErr] = useState("");
   const [checking, setChecking] = useState(false);
   const ran = useRef(false);
-  const homes = Math.max(1, account.homes ?? account.listings), dups = account.dups ?? 0, rooms = account.rooms ?? 0;
+  const live: Counts = { homes: account.homes ?? account.listings, rooms: account.rooms ?? 0, dups: account.dups ?? 0 };
+  const [counts, setCounts] = useState<Counts>({ homes: Math.max(1, account.paidHomes ?? 0, live.homes), rooms: Math.max(account.paidRooms ?? 0, live.rooms), dups: Math.max(account.paidDups ?? 0, live.dups) });
   const chosen = planByKey(plan) ?? PLANS[1];
-  const total = billTotal(chosen.pence, billing, homes, dups, rooms, chosen.roomPence);
+  const total = billTotal(chosen.pence, billing, Math.max(counts.homes, live.homes), Math.max(counts.dups, live.dups), Math.max(counts.rooms, live.rooms), chosen.roomPence);
   const canPay = me.is_admin && !me.cleaning_only;
 
   // Back from Stripe: confirm the payment. The portal opens only once Stripe says it has gone through.
@@ -44,6 +46,7 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
     setBusy("Loading secure payment…"); setErr("");
     try {
       await api("/api/staff/billing/plan", { body: { plan, billing } }).catch(() => undefined);
+      await api("/api/staff/billing/listings", { body: counts });
       const r = await api<{ clientSecret?: string; publishableKey?: string; url?: string }>("/api/staff/billing/checkout", { body: { embedded: true } });
       if (r.clientSecret && r.publishableKey) setPay({ clientSecret: r.clientSecret, publishableKey: r.publishableKey });
       else if (r.url) { window.location.href = r.url; return; }
@@ -72,10 +75,8 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
                 <button type="button" aria-pressed={billing === "year"} onClick={() => choose(plan, "year")}>Yearly · save {ANNUAL_SAVING_PCT}%</button>
               </div>
             </div>
-            <div className="pg-sum">
-              <span>{homes} listing{homes === 1 ? "" : "s"} × {gbp(periodPence(chosen.pence, billing))}{dups + rooms ? ` + ${extrasText(dups, rooms, billing, chosen.roomPence)}` : ""}</span>
-              <b>{gbp(total)}<small> {billing === "year" ? "a year" : "a month"}</small></b>
-            </div>
+            <div className="field"><span className="flabel">How many listings?</span>
+              <ListingPicker value={counts} onChange={setCounts} packagePence={chosen.pence} roomPence={chosen.roomPence} billing={billing} live={live} /></div>
             <button className="btn primary big" disabled={!!busy || !account.billingReady} onClick={start}>{busy || `Pay ${gbp(total)} now`}</button>
             {!account.billingReady && <p className="callout">Payments aren&apos;t switched on yet. Please contact TrustiHost.</p>}
             <PayBadges />
