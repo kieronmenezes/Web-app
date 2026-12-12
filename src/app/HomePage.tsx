@@ -37,19 +37,15 @@ export default function HomePage() {
 
         <section className="ed-hero">
           <div className="ed-wrap">
-            <div className="ed-grid">
-              <div className="c-1-9">
-                <p className="ed-label" style={{ marginBottom: 22 }}>Short-let software for hosts and property managers</p>
-                <h1>Run your short lets from <em>one calendar.</em></h1>
+            <div className="ed-hero-copy">
+              <p className="ed-label">Short-let software for hosts and property managers</p>
+              <h1>Run every short let from <em>one calendar</em></h1>
+              <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and texts your maintenance team when a guest reports a fault.</p>
+              <div className="ed-actions">
+                <a className="ed-btn" href="/signup">Get started</a>
+                <a className="ed-btn ghost" href="#demo">Book a demo</a>
               </div>
-              <div className="c-9-13 ed-hero-side">
-                <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and texts your maintenance team when a guest reports a fault.</p>
-                <div className="ed-actions">
-                  <a className="ed-btn" href="/signup">Get started</a>
-                  <a className="ed-link" href="#demo">Book a demo</a>
-                </div>
-                <p className="ed-terms"><span>From {gbp(PLANS[0].pence)} per listing a month</span><span>No setup fee</span><span>Cancel monthly plans any time</span></p>
-              </div>
+              <p className="ed-terms"><span>From {gbp(PLANS[0].pence)} per listing a month</span><span>No setup fee</span><span>Cancel monthly plans any time</span></p>
             </div>
             <figure className="ed-shot">
               <div className="ed-shot-frame"><ChannelBoard /></div>
