@@ -8,7 +8,7 @@ import { Ring } from "./ui";
 import PushPrompt from "@/components/PushPrompt";
 
 type Clean = { id: string; property_id: string; property: string; scheduled_date: string; due_date: string | null; status: string; cleaner: string | null; cleaner_id: string | null;
-  host_notes: string | null; guests: number | null; nights: number | null; guest_name: string | null; auto_key: string | null; finished_at: string | null; started_at: string | null;
+  host_notes: string | null; guests: number | null; nights: number | null; guest_name: string | null; auto_key: string | null; checkout_time: string | null; checkin_time: string | null; finished_at: string | null; started_at: string | null;
   tasks: number; tasks_done: number; restock: number; ghost_score: number | null; ghost_checks: number };
 type Person = { id: string; name: string; is_cleaner: boolean; cleaning_only: boolean };
 type Board = { cleans: Clean[]; properties: { id: string; name: string }[]; team: Person[] };
@@ -35,13 +35,28 @@ export default function CleaningPage() {
 
 /* ---------------- Host: live board ---------------- */
 
+/** Board filters: which cleaners ("none" = unassigned) and which listing. Empty = everyone / every listing. */
+type Filters = { cleaners: string[]; propertyId: string };
+type View = { id: string; name: string; filters: Filters; pinned: boolean };
+const NO_FILTER: Filters = { cleaners: [], propertyId: "" };
+const sameFilters = (a: Filters, b: Filters) => a.propertyId === b.propertyId && a.cleaners.length === b.cleaners.length && a.cleaners.every((x) => b.cleaners.includes(x));
+const matches = (c: Clean, f: Filters) =>
+  (!f.propertyId || c.property_id === f.propertyId) && (!f.cleaners.length || f.cleaners.includes(c.cleaner_id ?? "none"));
+
+/** "Out 10:00 · In 15:00 · 4 guests" for a clean's row. */
+function times(c: Clean) {
+  return [c.checkout_time ? `Out ${c.checkout_time}` : "", c.checkin_time ? `In ${c.checkin_time}` : "", c.guests ? `${c.guests} guest${c.guests === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+}
+
 function HostBoard({ me }: { me: Me }) {
-  const [tab, setTab] = useState<"live" | "done">("live");
+  const [tab, setTab] = useState<"live" | "past">("live");
   const [today, setToday] = useState<Board | null>(null);
   const [open, setOpen] = useState<Board | null>(null);
-  const [done, setDone] = useState<Board | null>(null);
+  const [past, setPast] = useState<Board | null>(null);
   const [err, setErr] = useState("");
   const [sheet, setSheet] = useState<"" | "add" | "team">("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTER);
+  const [views, setViews] = useState<View[] | null>(null);
   const load = useCallback(async () => {
     try {
       const [a, b] = await Promise.all([api<Board>("/api/cleaning/cleans?view=today"), api<Board>("/api/cleaning/cleans?view=open")]);
@@ -49,14 +64,33 @@ function HostBoard({ me }: { me: Me }) {
     } catch (e) { setErr((e as Error).message); }
   }, []);
   useEffect(() => { load(); return poll(load, 20000); }, [load]);
-  useEffect(() => { if (tab === "done" && !done) api<Board>("/api/cleaning/cleans?view=done").then(setDone).catch((e) => setErr(e.message)); }, [tab, done]);
+  useEffect(() => { if (tab === "past" && !past) api<Board>("/api/cleaning/cleans?view=past").then(setPast).catch((e) => setErr(e.message)); }, [tab, past]);
+  const loadViews = useCallback(async (applyPinned = false) => {
+    try {
+      const { views: v } = await api<{ views: View[] }>("/api/cleaning/views");
+      setViews(v);
+      const pin = v.find((x) => x.pinned);
+      if (applyPinned && pin) setFilters({ cleaners: pin.filters.cleaners ?? [], propertyId: pin.filters.propertyId ?? "" });
+    } catch { setViews([]); }
+  }, []);
+  // Open on the pinned view, if there is one.
+  useEffect(() => { loadViews(true); }, [loadViews]);
 
   const t = iso(new Date());
-  const live = today?.cleans ?? [];
+  const allLive = today?.cleans ?? [];
+  const live = allLive.filter((c) => matches(c, filters));
   const lanes = { todo: live.filter((c) => lane(c) === "todo"), now: live.filter((c) => lane(c) === "now"), ready: live.filter((c) => lane(c) === "ready") };
-  const upcoming = (open?.cleans ?? []).filter((c) => c.scheduled_date > t);
+  const upcoming = (open?.cleans ?? []).filter((c) => c.scheduled_date > t && matches(c, filters));
   const unassigned = [...live, ...upcoming].filter((c) => !c.cleaner_id && c.status !== "done").length;
   const team = today?.team ?? [];
+  const properties = open?.properties ?? today?.properties ?? [];
+  const pastCleans = (past?.cleans ?? []).filter((c) => matches(c, filters));
+  const filtered = filters.cleaners.length > 0 || !!filters.propertyId;
+  const current = views?.find((v) => sameFilters({ cleaners: v.filters.cleaners ?? [], propertyId: v.filters.propertyId ?? "" }, filters));
+
+  // Upcoming cleans grouped by day, so one cleaner's schedule reads like a diary.
+  const days: [string, Clean[]][] = [];
+  for (const c of upcoming) { const d = days.find(([k]) => k === c.scheduled_date); if (d) d[1].push(c); else days.push([c.scheduled_date, [c]]); }
 
   async function assign(id: string, cleanerId: string) {
     try { await api(`/api/cleaning/cleans/${id}`, { method: "PATCH", body: { cleanerId: cleanerId || null } }); load(); } catch (e) { setErr((e as Error).message); }
@@ -67,7 +101,7 @@ function HostBoard({ me }: { me: Me }) {
     <div className="cl-head">
       <div className="grow">
         <span className="label">Cleaning Portal · {long(new Date())}</span>
-        <h1>Today&apos;s turnovers</h1>
+        <h1>{tab === "past" ? "Past cleans" : "Today\u2019s turnovers"}</h1>
       </div>
       <div className="cl-actions">
         <Link className="ios-btn ghost" href="/cleaning/invoices">Invoices</Link>
@@ -81,52 +115,60 @@ function HostBoard({ me }: { me: Me }) {
     {sheet === "add" && open && <AddClean props={open.properties} team={team} onDone={() => { setSheet(""); load(); }} />}
     {err && <p className="callout">{err}</p>}
 
-    <div className="cl-stats" role="group" aria-label="Today at a glance">
-      <div className="cl-stat todo"><b>{today ? lanes.todo.length : "–"}</b><span>To start</span></div>
-      <div className="cl-stat now"><b>{today ? lanes.now.length : "–"}</b><span>Cleaning now</span></div>
-      <div className="cl-stat ready"><b>{today ? lanes.ready.length : "–"}</b><span>Guest ready</span></div>
-      <div className={`cl-stat ${unassigned ? "warn" : ""}`}><b>{today ? unassigned : "–"}</b><span>Unassigned · 30 days</span></div>
+    <div className="ios-seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
+      <button aria-pressed={tab === "live"} onClick={() => setTab("live")}>Today &amp; upcoming</button>
+      <button aria-pressed={tab === "past"} onClick={() => setTab("past")}>Past cleans</button>
     </div>
 
-    <div className="ios-seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
-      <button aria-pressed={tab === "live"} onClick={() => setTab("live")}>Live</button>
-      <button aria-pressed={tab === "done"} onClick={() => setTab("done")}>Finished</button>
-    </div>
+    <FilterBar team={team} properties={properties} filters={filters} setFilters={setFilters} views={views ?? []} current={current}
+      onViewsChanged={() => loadViews()} onError={setErr} />
 
     {tab === "live" && (<>
-      {today && live.length === 0 && <div className="cl-empty"><b>No turnovers today</b><span>Cleans appear automatically for every check-out in the Channel Manager.</span></div>}
+      <div className="cl-stats" role="group" aria-label="Today at a glance">
+        <div className="cl-stat todo"><b>{today ? lanes.todo.length : "–"}</b><span>To start</span></div>
+        <div className="cl-stat now"><b>{today ? lanes.now.length : "–"}</b><span>Cleaning now</span></div>
+        <div className="cl-stat ready"><b>{today ? lanes.ready.length : "–"}</b><span>Guest ready</span></div>
+        <div className={`cl-stat ${unassigned ? "warn" : ""}`}><b>{today ? unassigned : "–"}</b><span>Unassigned · 30 days</span></div>
+      </div>
+
+      {today && live.length === 0 && <div className="cl-empty"><b>{filtered ? "No turnovers today for this view" : "No turnovers today"}</b><span>{filtered ? "Change the filter above to see other cleaners or listings." : "Cleans appear automatically for every check-out in the Channel Manager."}</span></div>}
       {live.length > 0 && (
         <div className="cl-board">
           {([["todo", "To start"], ["now", "Cleaning now"], ["ready", "Guest ready"]] as const).map(([k, label]) => (
             <section key={k} className={`cl-lane ${k}`} aria-label={label}>
               <h3><i />{label} <span>{lanes[k].length}</span></h3>
               {lanes[k].map((c) => <BoardCard key={c.id} c={c} today={t} team={team} onAssign={assign} />)}
-              {lanes[k].length === 0 && <p className="muted small cl-none">{k === "ready" ? "Finished cleans land here." : "Nothing here."}</p>}
+              {lanes[k].length === 0 && <p className="muted small cl-none">{k === "ready" ? "Today\u2019s finished cleans land here." : "Nothing here."}</p>}
             </section>
           ))}
         </div>
       )}
       <section className="field" style={{ gap: 10 }}>
         <h2>Coming up</h2>
-        {open && upcoming.length === 0 && <p className="muted small">Nothing else in the next 30 days.</p>}
-        {upcoming.length > 0 && <div className="ios-group">{upcoming.map((c) => (
-          <div key={c.id} className="ios-cell cl-row">
-            <Link href={`/cleaning/${c.id}`} className="cl-row-main">
-              <span className="cl-date"><small>{nice(c.scheduled_date).split(" ")[0]}</small>{nice(c.scheduled_date).split(" ")[1]}</span>
-              <span className="grow"><b>{c.property}</b><span className="muted small">{nextGuests(c, t)}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
-            </Link>
-            <CleanerPick c={c} team={team} onAssign={assign} />
+        {open && upcoming.length === 0 && <p className="muted small">{filtered ? "Nothing coming up for this view in the next 30 days." : "Nothing else in the next 30 days."}</p>}
+        {days.map(([d, list]) => (
+          <div key={d} className="cl-day">
+            <h4 className="cl-day-h">{d === iso(new Date(Date.now() + 86400000)) ? "Tomorrow" : nice(d)} <span>{list.length} clean{list.length === 1 ? "" : "s"}</span></h4>
+            <div className="ios-group">{list.map((c) => (
+              <div key={c.id} className="ios-cell cl-row">
+                <Link href={`/cleaning/${c.id}`} className="cl-row-main">
+                  <span className="cl-time">{c.checkout_time ?? "—"}</span>
+                  <span className="grow"><b>{c.property}</b><span className="muted small">{[times(c), nextGuests(c, t)].filter(Boolean).join(" · ")}</span></span>
+                </Link>
+                <CleanerPick c={c} team={team} onAssign={assign} />
+              </div>
+            ))}</div>
           </div>
-        ))}</div>}
+        ))}
       </section>
     </>)}
 
-    {tab === "done" && (
-      !done ? <p className="muted">Loading…</p> : done.cleans.length === 0 ? <div className="cl-empty"><b>No finished cleans yet</b></div> : (
-        <div className="ios-group">{done.cleans.map((c) => (
+    {tab === "past" && (
+      !past ? <p className="muted">Loading…</p> : pastCleans.length === 0 ? <div className="cl-empty"><b>{filtered ? "No past cleans for this view" : "No past cleans yet"}</b></div> : (
+        <div className="ios-group">{pastCleans.map((c) => (
           <Link key={c.id} href={`/cleaning/${c.id}`} className="ios-cell cl-row-main">
             <span className="cl-tick" aria-hidden="true">✓</span>
-            <span className="grow"><b>{c.property}</b><span className="muted small">{c.cleaner ?? "Unknown"} · {c.finished_at ? ago(c.finished_at) : nice(c.scheduled_date)}{c.started_at && c.finished_at ? ` · ${hm(mins(c.started_at, c.finished_at))}` : ""}</span></span>
+            <span className="grow"><b>{c.property}</b><span className="muted small">{c.cleaner ?? "Unknown"} · {nice(c.scheduled_date)}{c.started_at && c.finished_at ? ` · ${hm(mins(c.started_at, c.finished_at))}` : ""}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
             {c.ghost_score !== null && <span className={`ios-pill ${c.ghost_score >= 80 ? "st-fixed" : "amber"}`}>{c.ghost_score}% match</span>}
             {c.restock > 0 && <span className="ios-pill amber">{c.restock} restock</span>}
           </Link>
@@ -134,6 +176,81 @@ function HostBoard({ me }: { me: Me }) {
       )
     )}
   </>);
+}
+
+/** Filter by cleaner(s) and listing, and save / pin the combination as a view. */
+function FilterBar({ team, properties, filters, setFilters, views, current, onViewsChanged, onError }: {
+  team: Person[]; properties: { id: string; name: string }[]; filters: Filters; setFilters: (f: Filters) => void;
+  views: View[]; current: View | undefined; onViewsChanged: () => void; onError: (m: string) => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [pin, setPin] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const filtered = filters.cleaners.length > 0 || !!filters.propertyId;
+  const toggle = (id: string) => setFilters({ ...filters, cleaners: filters.cleaners.includes(id) ? filters.cleaners.filter((x) => x !== id) : [...filters.cleaners, id] });
+  const people = [...team.map((p) => ({ id: p.id, name: p.name })), { id: "none", name: "Unassigned" }];
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try { await fn(); onViewsChanged(); } catch (e) { onError((e as Error).message); } finally { setBusy(false); }
+  }
+  const save = () => run(async () => { await api("/api/cleaning/views", { body: { name, filters, pinned: pin } }); setNaming(false); setName(""); });
+  const togglePin = (v: View) => run(() => api("/api/cleaning/views", { method: "PATCH", body: { id: v.id, pinned: !v.pinned } }));
+  const remove = (v: View) => run(() => api(`/api/cleaning/views?id=${v.id}`, { method: "DELETE" }));
+
+  return (
+    <section className="ios-card cl-filters" aria-label="Filter cleans">
+      {views.length > 0 && (
+        <div className="cl-views">
+          <span className="label">Saved views</span>
+          <div className="cl-hosts" role="group" aria-label="Saved views">
+            <button className={!filtered ? "on" : ""} aria-pressed={!filtered} onClick={() => setFilters(NO_FILTER)}>Everything</button>
+            {views.map((v) => (
+              <span key={v.id} className={`cl-view${current?.id === v.id ? " on" : ""}`}>
+                <button className={current?.id === v.id ? "on" : ""} aria-pressed={current?.id === v.id} onClick={() => setFilters({ cleaners: v.filters.cleaners ?? [], propertyId: v.filters.propertyId ?? "" })}>{v.pinned ? "📌 " : ""}{v.name}</button>
+              </span>
+            ))}
+          </div>
+          {current && (
+            <div className="row cl-view-actions">
+              <button className="ios-btn ghost small" disabled={busy} onClick={() => togglePin(current)}>{current.pinned ? "Unpin" : "📌 Pin as my default view"}</button>
+              <button className="ios-btn ghost small" disabled={busy} onClick={() => remove(current)}>Delete view</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="cl-views">
+        <span className="label">Cleaners</span>
+        <div className="cl-hosts" role="group" aria-label="Show cleans for">
+          <button className={!filters.cleaners.length ? "on" : ""} aria-pressed={!filters.cleaners.length} onClick={() => setFilters({ ...filters, cleaners: [] })}>All cleaners</button>
+          {people.map((p) => <button key={p.id} className={filters.cleaners.includes(p.id) ? "on" : ""} aria-pressed={filters.cleaners.includes(p.id)} onClick={() => toggle(p.id)}>{p.name}</button>)}
+        </div>
+      </div>
+
+      <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="field grow" style={{ minWidth: 180 }}>
+          <label htmlFor="cl-f-p">Listing</label>
+          <select id="cl-f-p" value={filters.propertyId} onChange={(e) => setFilters({ ...filters, propertyId: e.target.value })}>
+            <option value="">All listings</option>
+            {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        {filtered && <button className="ios-btn ghost" onClick={() => setFilters(NO_FILTER)}>Clear</button>}
+        {filtered && !current && !naming && <button className="ios-btn ghost" onClick={() => setNaming(true)}>Save this view</button>}
+      </div>
+
+      {naming && (
+        <form className="row" style={{ alignItems: "flex-end" }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(); }}>
+          <div className="field grow" style={{ minWidth: 180 }}><label htmlFor="cl-f-n">View name</label><input id="cl-f-n" type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Maria's schedule" autoFocus /></div>
+          <label className="cl-pin-check"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Pin as my default</label>
+          <button className="ios-btn" disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" className="ios-btn ghost" onClick={() => setNaming(false)}>Cancel</button>
+        </form>
+      )}
+    </section>
+  );
 }
 
 function CleanerPick({ c, team, onAssign }: { c: Clean; team: Person[]; onAssign: (id: string, cleanerId: string) => void }) {
@@ -154,7 +271,7 @@ function BoardCard({ c, today, team, onAssign }: { c: Clean; today: string; team
     <article className={`cl-card${urgent ? " urgent" : ""}`}>
       <Link href={`/cleaning/${c.id}`} className="cl-card-link">
         <div className="cl-card-top"><b>{c.property}</b>{late ? <span className="ios-pill red">Overdue</span> : urgent ? <span className="ios-pill amber">Guests today</span> : null}</div>
-        <span className="muted small">{c.status === "done" ? `Guest ready ${c.finished_at ? ago(c.finished_at) : ""}` : c.status === "in_progress" && c.started_at ? `Started ${ago(c.started_at)} · ${hm(mins(c.started_at))}` : nextGuests(c, today)}</span>
+        <span className="muted small">{c.status === "done" ? `Guest ready ${c.finished_at ? ago(c.finished_at) : ""}` : c.status === "in_progress" && c.started_at ? `Started ${ago(c.started_at)} · ${hm(mins(c.started_at))}` : [times(c), nextGuests(c, today)].filter(Boolean).join(" · ")}</span>
         {c.status !== "scheduled" && <div className="cl-bar" aria-label={`${p}% done`}><span style={{ width: `${p}%` }} /></div>}
         <div className="cl-flags">
           {c.status === "in_progress" && <span className="ios-pill plain">{c.tasks_done}/{c.tasks} tasks</span>}
@@ -169,8 +286,12 @@ function BoardCard({ c, today, team, onAssign }: { c: Clean; today: string; team
   );
 }
 
+/** Half-hour slots from 06:00 to 23:30 for the check-in / check-out pickers. */
+const TIMES = Array.from({ length: 36 }, (_, i) => { const m = 360 + i * 30; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${m % 60 ? "30" : "00"}`; });
+const GUESTS = Array.from({ length: 20 }, (_, i) => i + 1);
+
 function AddClean({ props, team, onDone }: { props: { id: string; name: string }[]; team: Person[]; onDone: () => void }) {
-  const [f, setF] = useState({ propertyId: props[0]?.id ?? "", date: iso(new Date()), dueDate: "", notes: "", cleanerId: "" });
+  const [f, setF] = useState({ propertyId: props[0]?.id ?? "", date: iso(new Date()), dueDate: "", notes: "", cleanerId: "", guests: "", checkoutTime: "10:00", checkinTime: "15:00" });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
     <form className="ios-card cl-sheet" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/api/cleaning/cleans", { body: f }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
@@ -183,6 +304,11 @@ function AddClean({ props, team, onDone }: { props: { id: string; name: string }
       <div className="row">
         <div className="field" style={{ flex: "1 1 150px" }}><label htmlFor="ac-d">Clean on</label><input id="ac-d" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
         <div className="field" style={{ flex: "1 1 150px" }}><label htmlFor="ac-n">Next guests arrive <span className="muted">(optional)</span></label><input id="ac-n" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></div>
+      </div>
+      <div className="row">
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ac-o">Check-out time</label><select id="ac-o" value={f.checkoutTime} onChange={(e) => setF({ ...f, checkoutTime: e.target.value })}><option value="">Not set</option>{TIMES.map((x) => <option key={x} value={x}>{x}</option>)}</select></div>
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ac-i">Check-in time</label><select id="ac-i" value={f.checkinTime} onChange={(e) => setF({ ...f, checkinTime: e.target.value })}><option value="">Not set</option>{TIMES.map((x) => <option key={x} value={x}>{x}</option>)}</select></div>
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ac-g">Guests checking in</label><select id="ac-g" value={f.guests} onChange={(e) => setF({ ...f, guests: e.target.value })}><option value="">Not sure yet</option>{GUESTS.map((n) => <option key={n} value={n}>{n} guest{n === 1 ? "" : "s"}</option>)}</select></div>
       </div>
       <div className="field"><label htmlFor="ac-t">Notes for the cleaner</label><input id="ac-t" type="text" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Deep clean: oven and inside windows" /></div>
       {err && <p className="callout">{err}</p>}
@@ -242,7 +368,7 @@ function CleanerToday({ me }: { me: Me }) {
             <span className="grow">
               {many && <span className="cl-host">{c.host}</span>}
               <b>{c.property}</b>
-              <span className="small">{c.status === "done" ? "Guest ready ✓" : c.status === "in_progress" ? `In progress · ${c.tasks_done}/${c.tasks} tasks` : nextGuests(c, t)}</span>
+              <span className="small">{c.status === "done" ? "Guest ready ✓" : c.status === "in_progress" ? `In progress · ${c.tasks_done}/${c.tasks} tasks` : [times(c), nextGuests(c, t)].filter(Boolean).join(" · ")}</span>
               {c.host_notes && c.status !== "done" && <span className="small cl-note">📝 {c.host_notes}</span>}
             </span>
             <span className="cl-go">{c.status === "done" ? "View" : c.status === "in_progress" ? "Continue" : "Start"}</span>
@@ -257,7 +383,7 @@ function CleanerToday({ me }: { me: Me }) {
         <div className="ios-group">{upcoming.map((c) => (
           <Link key={c.id} href={go(c)} className="ios-cell cl-row-main">
             <span className="cl-date"><small>{nice(c.scheduled_date).split(" ")[0]}</small>{nice(c.scheduled_date).split(" ")[1]}</span>
-            <span className="grow"><b>{c.property}</b><span className="muted small">{many ? `${c.host} · ` : ""}{nextGuests(c, t)}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
+            <span className="grow"><b>{c.property}</b><span className="muted small">{many ? `${c.host} · ` : ""}{[times(c), nextGuests(c, t)].filter(Boolean).join(" · ")}</span></span>
             <span className="find-go" aria-hidden="true">›</span>
           </Link>
         ))}</div>

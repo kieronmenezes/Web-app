@@ -103,6 +103,18 @@ create table if not exists room_refs (
 alter table clean_media add column if not exists section text;
 alter table clean_media add column if not exists ai jsonb;
 alter table cleans add column if not exists ready_alerted boolean not null default false;
+alter table cleans add column if not exists checkout_time text;   -- 'HH:MM', the leaving guests' check-out
+alter table cleans add column if not exists checkin_time text;    -- 'HH:MM', the next guests' check-in
+-- Saved filters on the Cleaning Portal board (per staff member); one can be pinned as the default view.
+create table if not exists clean_views (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null,
+  name text not null,
+  filters jsonb not null default '{}',
+  pinned boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists clean_views_staff_idx on clean_views(staff_id, created_at);
 `;
 
 /** Starting checklist for a property that hasn't set its own. */
@@ -290,6 +302,21 @@ export async function finishProblems(t: Sql, cleanId: string, propertyId: string
   const [{ counted }] = await t<{ counted: number }[]>`select count(*)::int as counted from inventory_counts where clean_id = ${cleanId}`;
   if (items && counted < items) problems.push(`Inventory: ${items - counted} item${items - counted === 1 ? "" : "s"} not counted yet`);
   return problems;
+}
+
+/** Reads an optional 'HH:MM' time from a request body (24-hour clock). */
+export function timeOf(v: unknown, label: string): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new HttpError(400, `Choose a ${label} time from the list.`);
+  return v;
+}
+
+/** Reads an optional guest count (1 to 50) from a request body. */
+export function guestsOf(v: unknown): number | null {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 50) throw new HttpError(400, "Choose how many guests are checking in.");
+  return n;
 }
 
 export async function cleanerIds(accountId: string) {

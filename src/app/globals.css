@@ -3757,3 +3757,16 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ll-theme .ios-card .ios-group, .ll-theme .panel .ios-group { border: 0; border-top: 1px solid var(--ll-rule); border-bottom: 1px solid var(--ll-rule); border-radius: 0; background: none }
 .ll-theme .ios-card .ios-group .ios-cell { padding-left: 0; padding-right: 0 }
 .ap .ap-top img { filter: none }
+
+/* Cleaning Portal: filters, saved views and the day-by-day schedule */
+.cl-filters { gap: 12px }
+.cl-views { display: flex; flex-direction: column; gap: 6px }
+.cl-filters .cl-hosts { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible }
+.cl-view { display: contents }
+.cl-view-actions { gap: 8px; flex-wrap: wrap }
+.cl-view-actions .ios-btn.small { padding: 6px 12px; font-size: .84rem }
+.cl-pin-check { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; padding-bottom: 10px; white-space: nowrap }
+.cl-day { display: flex; flex-direction: column; gap: 6px }
+.cl-day-h { display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 0; font: 700 .95rem var(--ios-font, system-ui) }
+.cl-day-h span { color: var(--muted); font-weight: 500; font-size: .84rem }
+.cl-time { flex: none; display: grid; place-items: center; width: 56px; height: 40px; border-radius: 11px; background: var(--ios-fill); font: 700 .92rem var(--ios-font, system-ui); font-variant-numeric: tabular-nums }

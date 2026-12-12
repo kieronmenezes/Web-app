@@ -30,7 +30,7 @@ export async function hostLogins(me: Staff): Promise<HostLogin[]> {
 const lastGen = new Map<string, number>();
 
 export type MyClean = { id: string; as: string; host: string; property: string; property_id: string; scheduled_date: string; due_date: string | null; status: string;
-  host_notes: string | null; guests: number | null; nights: number | null; tasks: number; tasks_done: number; finished_at: Date | null; started_at: Date | null };
+  host_notes: string | null; guests: number | null; nights: number | null; checkout_time: string | null; checkin_time: string | null; tasks: number; tasks_done: number; finished_at: Date | null; started_at: Date | null };
 
 /** The cleans assigned to this cleaner at one host. */
 async function cleansAt(h: HostLogin, view: "today" | "open"): Promise<MyClean[]> {
@@ -43,7 +43,7 @@ async function cleansAt(h: HostLogin, view: "today" | "open"): Promise<MyClean[]
   const t = await cleaningDb(h.accountId);
   const rows = await t<Omit<MyClean, "as" | "host" | "property">[]>`
     select c.id, c.property_id, to_char(c.scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(c.due_date, 'YYYY-MM-DD') as due_date, c.status,
-      c.host_notes, c.guests, c.nights, c.finished_at, c.started_at,
+      c.host_notes, c.guests, c.nights, c.checkout_time, c.checkin_time, c.finished_at, c.started_at,
       (select count(*)::int from clean_tasks k where k.clean_id = c.id) as tasks,
       (select count(*)::int from clean_tasks k where k.clean_id = c.id and k.done) as tasks_done
     from cleans c

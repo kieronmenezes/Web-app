@@ -13,7 +13,7 @@ type Task = { id: string; section: string; label: string; kind: "check" | "photo
 type Item = { id: string; name: string; par: number; unit: string; count: number | null };
 type Detail = {
   clean: { id: string; property_id: string; scheduled_date: string; due_date: string | null; status: string; cleaner_id: string | null; cleaner: string | null; host_notes: string | null;
-    guests: number | null; nights: number | null; guest_name: string | null; started_at: string | null; finished_at: string | null; finish_note: string | null };
+    guests: number | null; nights: number | null; guest_name: string | null; checkout_time?: string | null; checkin_time?: string | null; started_at: string | null; finished_at: string | null; finish_note: string | null };
   property: { name: string; city: string; address: string; notes: string };
   tasks: Task[]; preview: { section: string; label: string; kind: string; required: boolean }[]; media: Media[]; inventory: Item[];
   focus: { reported: { id: string; title: string; status: string; created_at: string }[]; lastLow: { name: string; count: number; par: number }[] };
@@ -83,6 +83,8 @@ function Clean({ id, me, services }: { id: string; me: Me; services: Services })
         <p>{nice(c.scheduled_date)}{d.property.address ? ` · ${d.property.address}` : ""}</p>
         <div className="cl-chips">
           {c.due_date && <span className={c.due_date <= c.scheduled_date ? "warn" : ""}>{c.due_date <= c.scheduled_date ? "Next guests arrive the same day" : `Next guests ${nice(c.due_date)}`}</span>}
+          {c.checkout_time && <span>Check-out {c.checkout_time}</span>}
+          {c.checkin_time && <span>Check-in {c.checkin_time}</span>}
           {c.guests ? <span>{c.guests} guest{c.guests === 1 ? "" : "s"}{c.nights ? ` · ${c.nights} night${c.nights === 1 ? "" : "s"}` : ""}</span> : null}
           {(running || done) && d.minutes !== null && <span>{done ? `Took ${hm(d.minutes)}` : `${hm(d.minutes)} so far`}</span>}
           {avg !== null && <span>Ghost Frame {avg}%</span>}

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
-import { cleaningDb, finishProblems, loadClean, mediaUrl, requireCleaningPlan, ensureTemplates, roomRefs } from "@/lib/cleaning";
+import { cleaningDb, finishProblems, loadClean, mediaUrl, requireCleaningPlan, ensureTemplates, roomRefs, guestsOf, timeOf } from "@/lib/cleaning";
 import { techNames } from "@/lib/issues";
 import { after } from "next/server";
 import { cleanChanged, cleanRow } from "@/lib/clean-alerts";
@@ -19,7 +19,7 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
   const s = await db();
   const [prop] = await s<{ name: string; city: string; address: string; notes: string }[]>`select name, city, address, notes from properties where id = ${clean.property_id}`;
   const [c] = await t<Record<string, unknown>[]>`select id, property_id, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(due_date, 'YYYY-MM-DD') as due_date,
-    status, cleaner_id, host_notes, guests, nights, guest_name, started_at, finished_at, finish_note, auto_key from cleans where id = ${id}`;
+    status, cleaner_id, host_notes, guests, nights, guest_name, checkout_time, checkin_time, started_at, finished_at, finish_note, auto_key from cleans where id = ${id}`;
   await ensureTemplates(t, clean.property_id);
   const tasks = await t`select id, section, label, kind, required, done, done_at, done_by, note from clean_tasks where clean_id = ${id} order by position`;
   const preview = tasks.length ? [] : await t`select section, label, kind, required from checklist_items where property_id = ${clean.property_id} order by position`;
@@ -67,6 +67,9 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   }
   if (body.hostNotes !== undefined) await t`update cleans set host_notes = ${str(body.hostNotes, 2000, "Notes", false) || null} where id = ${id}`;
   if (body.date !== undefined) { const d = str(body.date, 10, "Date"); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) bad("Enter the date as YYYY-MM-DD."); await t`update cleans set scheduled_date = ${d} where id = ${id}`; }
+  if (body.guests !== undefined) await t`update cleans set guests = ${guestsOf(body.guests)} where id = ${id}`;
+  if (body.checkoutTime !== undefined) await t`update cleans set checkout_time = ${timeOf(body.checkoutTime, "check-out")} where id = ${id}`;
+  if (body.checkinTime !== undefined) await t`update cleans set checkin_time = ${timeOf(body.checkinTime, "check-in")} where id = ${id}`;
   if (body.cancel === true) await t`update cleans set status = 'cancelled' where id = ${id} and status <> 'done'`;
   if (body.reopen === true) await t`update cleans set status = 'in_progress', finished_at = null, ready_alerted = false where id = ${id} and status = 'done'`;
   // Tell the cleaners affected (new clean, taken off, moved or cancelled).
