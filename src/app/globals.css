@@ -3702,3 +3702,57 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .lp-step button { border-color: #cfdcd3; border-radius: 10px } .lp-step button:hover:not(:disabled) { border-color: #1b7a4b; color: #1b7a4b }
 .lp-total { background: #e3f1e7; border: 1px solid #bfe0ca }
 .lp-text .lp-live { color: #a86a00 }
+
+/* =====================================================================
+   Landlord Portal: same look as the website and host portal.
+   White page, one green, flat surfaces with hairline rules.
+   ===================================================================== */
+.ll-theme { --ll-green: #1b7a4b; --ll-green-d: #13603a; --ll-forest: #0f3b26; --ll-ink: #0f2a1c; --ll-ink2: #44574b; --ll-ink3: #6b7c71; --ll-rule: #e1e9e3; --ll-mint: #e3f1e7; --ll-tint: #f2f7f3;
+  background: #f6f8f6; color: var(--ll-ink); min-height: 100vh; font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  --ink: var(--ll-ink); --muted: var(--ll-ink3); --line: var(--ll-rule); --ios-sep: var(--ll-rule); --ios-fill: var(--ll-tint); --sunk: var(--ll-tint); --brand: var(--ll-green); --accent: var(--ll-green); --inv: var(--ll-forest); --ios-font: "Plus Jakarta Sans", system-ui, sans-serif }
+.ll-theme .ll-page { gap: 18px; padding-top: 22px }
+.ll-theme .ll-top { padding-bottom: 16px; border-bottom: 1px solid var(--ll-rule) }
+.ll-theme .ll-brand { font-weight: 800; letter-spacing: -.01em }
+.ll-theme .ll-brand .inv-mono { background: var(--ll-forest); border-radius: 10px; font-weight: 800 }
+.ll-theme .ll-brand .muted { color: var(--ll-green) !important; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase }
+.ll-theme h1, .ll-theme h2, .ll-theme h3 { color: var(--ll-ink); font-weight: 800; letter-spacing: -.015em; -webkit-text-fill-color: currentColor; background: none }
+/* Tabs: green underline, no grey pill */
+.ll-theme .pp-kinds { background: none; padding: 0; border-radius: 0; gap: 22px; border-bottom: 1px solid var(--ll-rule); align-self: stretch }
+.ll-theme .pp-kinds a { padding: 10px 0; border-radius: 0; color: var(--ll-ink3); font-weight: 700; box-shadow: none; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.ll-theme .pp-kinds a[aria-current="page"] { background: none; color: var(--ll-ink); box-shadow: none; border-bottom-color: var(--ll-green) }
+.ll-theme .pp-kinds a:hover:not([aria-current]) { color: var(--ll-green) }
+/* Surfaces: flat white, hairline border */
+.ll-theme .ios-card, .ll-theme .ios-group, .ll-theme .panel, .ll-theme .cl-stat { background: #fff; border: 1px solid var(--ll-rule); box-shadow: none; border-radius: 14px }
+.ll-theme .ll-ins-card:hover { box-shadow: none; border-color: var(--ll-green) }
+.ll-theme .ll-ins-card > span[aria-hidden] { color: var(--ll-green) }
+.ll-theme .cl-stat { padding: 16px 18px }
+.ll-theme .cl-stat::before { display: none }
+.ll-theme .cl-stat b { font-weight: 800; color: var(--ll-ink) }
+.ll-theme .cl-stat.ready b { color: var(--ll-green) }
+.ll-theme .cl-stat.warn b { color: #9a5a00 }
+.ll-theme .cl-stat span { color: var(--ll-ink3) }
+.ll-theme .cl-date, .ll-theme .cl-date * { color: var(--ll-green) !important }
+/* Pills and small controls */
+.ll-theme .ios-pill { background: var(--ll-tint); color: var(--ll-ink2) }
+.ll-theme .ios-pill.ll-now, .ll-theme .ll-now { background: var(--ll-mint); color: var(--ll-green-d) }
+.ll-theme .ios-seg { background: var(--ll-tint); border: 1px solid var(--ll-rule); border-radius: 999px; padding: 3px }
+.ll-theme .ios-seg button { border-radius: 999px; color: var(--ll-ink2); font-family: inherit; font-weight: 700 }
+.ll-theme .ios-seg button[aria-pressed="true"] { background: var(--ll-forest); color: #fff; box-shadow: none }
+.ll-theme .ios-act { background: var(--ll-mint); color: var(--ll-green-d); font-weight: 700 }
+.ll-theme .btn.primary { background: var(--ll-green); border-color: var(--ll-green); color: #fff; box-shadow: none; background-image: none }
+.ll-theme .btn.primary:hover { background: var(--ll-green-d) }
+.ll-theme a:not(.btn):not(.ios-card):not(.ll-month):not(.ll-ins-row):not(.ll-brand):not([aria-current]) { color: var(--ll-green) }
+.ll-theme .pp-kinds a:not([aria-current]) { color: var(--ll-ink3) !important }
+.ll-theme .pp-kinds a:not([aria-current]):hover { color: var(--ll-green) !important }
+/* Chart in brand green */
+.ll-theme .ll-chart { --bar: var(--ll-green); --bar-hi: var(--ll-forest) }
+.ll-theme .ll-bar-fill { border-radius: 3px 3px 0 0 }
+.ll-theme .ll-tip { border-radius: 8px; box-shadow: 0 8px 24px rgb(15 42 28 / .12) }
+.ll-theme .ll-ins-row.head { color: var(--ll-ink3); text-transform: uppercase; letter-spacing: .04em; font-size: .72rem }
+.ll-theme .ll-homes input { accent-color: var(--ll-green) }
+/* Statements */
+.ll-theme .st-sum > div { background: var(--ll-tint); border: 1px solid var(--ll-rule) }
+.ll-theme .st-sum .st-net { background: var(--ll-forest); border-color: var(--ll-forest) }
+@media print { .ll-theme { background: #fff } }
+.ll-theme .ios-card .ios-group, .ll-theme .panel .ios-group { border: 0; border-top: 1px solid var(--ll-rule); border-bottom: 1px solid var(--ll-rule); border-radius: 0; background: none }
+.ll-theme .ios-card .ios-group .ios-cell { padding-left: 0; padding-right: 0 }
