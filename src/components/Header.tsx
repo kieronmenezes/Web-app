@@ -39,6 +39,13 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
                 <span><b>{a.name}</b><small>{a.short}</small></span>
               </Link>
             ))}
+            {g.key === AUDIENCE_GROUPS[0].key && (
+              <div className="mega-promo">
+                <b>Not sure which fits?</b>
+                <small>Book a 30-minute demo and we&apos;ll set it up with your own listings.</small>
+                <Link href="/#demo" className="btn lux-cta small" onClick={close}>Book a demo</Link>
+              </div>
+            )}
           </div>
         ))}
       </div>

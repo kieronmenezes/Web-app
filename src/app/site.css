@@ -643,3 +643,5 @@
 .ed .mega-promo small { color: #d6e9dd; font-size: .9rem; line-height: 1.5 }
 .ed .top .mega-promo .btn, .ed .top .mega-promo .btn.lux-cta { background: #fff; border: 0; color: #13603a; border-radius: 999px; font-weight: 800; padding: 10px 18px; box-shadow: none; margin-top: 8px }
 .ed .top .mega-promo .btn:hover { background: #e3f1e7; color: #0f3b26 }
+.ed .mega-foot a span, .ed .top .nav .nav-drop[aria-expanded="true"] svg { color: var(--green) }
+.ed .top .nav .nav-drop[aria-expanded="true"] { color: var(--green) !important }
