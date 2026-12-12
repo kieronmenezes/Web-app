@@ -299,6 +299,11 @@ create table if not exists listing_reviews (
   checked_at timestamptz not null default now(),
   primary key (account_id, kind, key)
 );
+-- Back-billing: when the cheaper price started, and how much of the gap has already been added to the host's bill.
+alter table listing_reviews add column if not exists created_at timestamptz not null default now();
+alter table listing_reviews add column if not exists backbilled_until timestamptz;
+alter table listing_reviews add column if not exists backbilled_pence int not null default 0;
+alter table listing_reviews add column if not exists backbilled_at timestamptz;
 alter table accounts add column if not exists stripe_extra_item_id text;   -- the £10 duplicates-and-rooms item on the host's subscription
 alter table accounts add column if not exists billed_extra int;   -- the host's own sub-workspace on TrustiHost's platform key
 create unique index if not exists accounts_repull_ws_idx on accounts(repull_workspace_id) where repull_workspace_id is not null;

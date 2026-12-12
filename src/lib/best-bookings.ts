@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { bad, str } from "./http";
 import { accountProperties, channelDb } from "./channels";
-import { blocked, reviewsFor } from "./listing-review";
+import { blocked, reviewsFor, unlocated } from "./listing-review";
 
 /**
  * Best bookings: one real home is often listed several times (duplicate Airbnb listings), so bookings on the copies
@@ -182,16 +182,20 @@ function changeoverOf(v: unknown) {
   return Math.round(n * 100) / 100;
 }
 
-/** Grouping listings makes the extra ones cheaper, so the host confirms they're really one home. */
-function mustConfirm(ids: string[], b: Record<string, unknown>) {
+/** Grouping listings makes the extra ones cheaper, so the host confirms they're really one home, and each has an address we can check. */
+async function mustConfirm(ids: string[], b: Record<string, unknown>) {
   if (ids.length > 1 && b.confirmSame !== true) bad("Tick the box to confirm these listings are the same home.");
+  if (ids.length > 1) {
+    const missing = await unlocated(ids);
+    if (missing.length) bad(`Add a postcode to ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""} first (Listings → the listing → Location). We check duplicate listings are at the same address.`);
+  }
 }
 
 export async function createGroup(accountId: string, b: Record<string, unknown>) {
   const s = await gdb();
   const name = str(b.name, 80, "Home name");
   const ids = await ownedListings(accountId, b.listingIds);
-  mustConfirm(ids, b);
+  await mustConfirm(ids, b);
   const [g] = await s<{ id: string }[]>`insert into home_groups (account_id, name, changeover) values (${accountId}, ${name}, ${changeoverOf(b.changeover)}) returning id::text`;
   await s`update properties set home_group = ${g.id} where account_id = ${accountId} and id::text = any(${ids})`;
   return g.id;
@@ -205,7 +209,7 @@ export async function updateGroup(accountId: string, id: string, b: Record<strin
   if (b.changeover !== undefined) await s`update home_groups set changeover = ${changeoverOf(b.changeover)} where id::text = ${id}`;
   if (b.listingIds !== undefined) {
     const ids = await ownedListings(accountId, b.listingIds);
-    mustConfirm(ids, b);
+    await mustConfirm(ids, b);
     await s`update properties set home_group = null where account_id = ${accountId} and home_group::text = ${id} and not (id::text = any(${ids}))`;
     await s`update properties set home_group = ${id} where account_id = ${accountId} and id::text = any(${ids})`;
   }

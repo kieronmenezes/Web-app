@@ -436,7 +436,7 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
         {picked.size > 1 && <label className="bk-confirm">
           <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
           <span><b>These listings are the same home.</b> Only one guest can stay at a time, and they share one address.
-            <small>Each extra listing is then {gbp(DUPLICATE_PENCE / 100)} a month instead of your full package price. TrustiHost checks this automatically: if guests stay at two of them on the same nights, or their postcodes differ, they&apos;re billed as separate homes.</small></span>
+            <small>Each extra listing is then {gbp(DUPLICATE_PENCE / 100)} a month instead of your full package price. TrustiHost checks this automatically (same nights booked, postcode, map position and bedrooms). Each listing needs a postcode. If they turn out to be separate homes, they&apos;re billed as separate homes and TrustiHost may charge the difference back to when you grouped them.</small></span>
         </label>}
         {err && <p className="callout">{err}</p>}
         <div className="bk-sheet-f">

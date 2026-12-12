@@ -1,5 +1,5 @@
-import { db } from "./db";
 import { channelDb } from "./channels";
+import { pdb as db } from "./property-profile-server";
 
 /**
  * Keeps the cheaper duplicate and room prices honest.
@@ -8,7 +8,11 @@ import { channelDb } from "./channels";
  *  1. One home can only host one booking at a time. If guests have actually stayed at two of the listings on the
  *     same nights, they're separate homes. Future clashes don't count: Best Bookings exists to cancel those.
  *  2. Every listing with a postcode must have the same one.
- * Rooms (listings in the same building) are checked on postcode only, since rooms are meant to be occupied together.
+ *  3. Every listing with a map position (from Airbnb and the rest, through Repull) must be within MAX_APART_M of the others.
+ *  4. Listings that give a bedroom count must give the same one.
+ * Rooms (listings in the same building) are checked on postcode and map position (rooms are meant to be occupied
+ * together, so double occupancy isn't evidence), and none of them may be listed as an entire home.
+ * Every listing in a group or building needs a postcode or a map position, or there's nothing to check it against.
  * A failed check bills those listings as separate homes until TrustiHost reviews it. TrustiHost can approve
  * (keep the cheaper price) or reject (always full price) from the Owner Portal.
  */
@@ -30,11 +34,54 @@ export function postcodeOf(text: string): string | null {
 const ukToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
 
-type Listing = { id: string; name: string; address: string; city: string };
+type Listing = { id: string; name: string; address: string; city: string; pc: string | null; lat: number | null; lng: number | null; type: string | null; bedrooms: number | null };
+
+/** Furthest apart two listings of one home (or one building) may be on the map. Allows for rough pins. */
+export const MAX_APART_M = 150;
+const postcode = (l: Listing) => postcodeOf(l.pc ?? "") ?? postcodeOf(`${l.address} ${l.city}`);
+const located = (l: Listing) => !!postcode(l) || (l.lat !== null && l.lng !== null);
+
+/** Metres between two map positions. */
+export function metresApart(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const r = (d: number) => (d * Math.PI) / 180, R = 6371000;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Address check: every listing needs a postcode or a map position. */
+function unlocatedProblem(listings: Listing[], what: string): string | null {
+  const missing = listings.filter((l) => !located(l)).map((l) => l.name);
+  return missing.length ? `${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""} ${missing.length === 1 ? "has" : "have"} no postcode or map position, so we can't check they're ${what}. Add the postcode on the listing's settings.` : null;
+}
+
+/** Map check: two listings further apart than one building could be. */
+function distanceProblem(listings: Listing[], what: string): string | null {
+  const pinned = listings.filter((l): l is Listing & { lat: number; lng: number } => l.lat !== null && l.lng !== null);
+  let worst: { d: number; a: string; b: string } | null = null;
+  for (let i = 0; i < pinned.length; i++) for (let j = i + 1; j < pinned.length; j++) {
+    const d = metresApart(pinned[i], pinned[j]);
+    if (d > MAX_APART_M && (!worst || d > worst.d)) worst = { d, a: pinned[i].name, b: pinned[j].name };
+  }
+  if (!worst) return null;
+  const far = worst.d >= 1000 ? `${(worst.d / 1000).toFixed(1)} km` : `${Math.round(worst.d)} m`;
+  return `On the map, ${worst.a} and ${worst.b} are ${far} apart, so they aren't ${what}.`;
+}
+
+/** Listing-type check for duplicates: one home has one bedroom count. */
+function bedroomProblem(listings: Listing[]): string | null {
+  const counts = [...new Set(listings.map((l) => l.bedrooms).filter((n): n is number => typeof n === "number" && n > 0))];
+  return counts.length > 1 ? `These listings have different numbers of bedrooms (${counts.sort((a, b) => a - b).join(", ")}), so they look like different homes.` : null;
+}
+
+/** Listing-type check for rooms: a room let on its own isn't an entire home. */
+function wholeHomeProblem(listings: Listing[]): string | null {
+  const whole = listings.filter((l) => l.type === "Entire home").map((l) => l.name);
+  return whole.length ? `${whole.slice(0, 3).join(", ")} ${whole.length === 1 ? "is" : "are"} listed as an entire home on the booking site, not a room, so ${whole.length === 1 ? "it's" : "they're"} billed as ${whole.length === 1 ? "a home" : "homes"}.` : null;
+}
 
 /** Postcode check: different postcodes on listings that are meant to be one home (or one building). */
 function postcodeProblem(listings: Listing[], what: string): string | null {
-  const codes = [...new Set(listings.map((l) => postcodeOf(`${l.address} ${l.city}`)).filter((x): x is string => !!x))];
+  const codes = [...new Set(listings.map(postcode).filter((x): x is string => !!x))];
   return codes.length > 1 ? `These listings have different postcodes (${codes.slice(0, 3).join(", ")}), so they aren't ${what}.` : null;
 }
 
@@ -62,7 +109,13 @@ export async function checkListings(accountId: string, force = false) {
     if (a?.at && Date.now() - a.at.getTime() < STALE_MS) return;
   }
   const props = await s<(Listing & { home_group: string | null; kind: string; building: string })[]>`
-    select id::text, name, address, city, home_group::text, kind, building from properties where account_id = ${accountId} and active`;
+    select p.id::text, p.name, p.address, p.city, p.home_group::text, p.kind, p.building,
+      nullif(pp.data->'location'->>'postcode', '') as pc,
+      case when pp.data->'repull'->>'lat' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lat')::float8 end as lat,
+      case when pp.data->'repull'->>'lng' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lng')::float8 end as lng,
+      nullif(pp.data->'essentials'->>'type', '') as type,
+      case when pp.data->'essentials'->>'bedrooms' ~ '^[0-9]+$' then (pp.data->'essentials'->>'bedrooms')::int end as bedrooms
+    from properties p left join property_profiles pp on pp.property_id = p.id where p.account_id = ${accountId} and p.active`;
   const groups = new Map<string, Listing[]>(), buildings = new Map<string, Listing[]>();
   for (const p of props) {
     if (p.home_group) (groups.get(p.home_group) ?? groups.set(p.home_group, []).get(p.home_group)!).push(p);
@@ -85,10 +138,11 @@ export async function checkListings(accountId: string, force = false) {
     const nights = sharedNights(listings, stays, today);
     const flag = nights.length >= SHARED_NIGHTS_LIMIT
       ? `Guests stayed at two of these listings at the same time on ${nights.length} night${nights.length === 1 ? "" : "s"} (first ${fmt(nights[0])}, last ${fmt(nights[nights.length - 1])}). One home can only host one booking at a time, so these are separate homes.`
-      : postcodeProblem(listings, "the same home");
+      : unlocatedProblem(listings, "the same home") ?? postcodeProblem(listings, "the same home") ?? distanceProblem(listings, "the same home") ?? bedroomProblem(listings);
     results.push({ kind: "home", key, flag });
   }
-  for (const [key, listings] of buildings) if (listings.length > 1) results.push({ kind: "building", key, flag: postcodeProblem(listings, "rooms in one building") });
+  for (const [key, listings] of buildings) if (listings.length > 1) results.push({ kind: "building", key,
+    flag: unlocatedProblem(listings, "rooms in one building") ?? postcodeProblem(listings, "rooms in one building") ?? distanceProblem(listings, "rooms in one building") ?? wholeHomeProblem(listings) });
   for (const r of results) {
     // New evidence after an approval sends it back to the automatic rule; a rejection stays until TrustiHost changes it.
     await s`insert into listing_reviews (account_id, kind, key, flag, flagged_at, checked_at) values (${accountId}, ${r.kind}, ${r.key}, ${r.flag}, ${r.flag ? new Date() : null}, now())
@@ -103,6 +157,16 @@ export async function checkListings(accountId: string, force = false) {
   await s`update accounts set listings_checked_at = now() where id = ${accountId}`;
 }
 
+/** Names of the listings (by id) with neither a postcode nor a map position. */
+export async function unlocated(ids: string[]) {
+  const s = await db();
+  const rows = await s<Listing[]>`select p.id::text, p.name, p.address, p.city, nullif(pp.data->'location'->>'postcode', '') as pc,
+      case when pp.data->'repull'->>'lat' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lat')::float8 end as lat,
+      case when pp.data->'repull'->>'lng' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lng')::float8 end as lng, null as type, null::int as bedrooms
+    from properties p left join property_profiles pp on pp.property_id = p.id where p.id::text = any(${ids})`;
+  return rows.filter((l) => !located(l)).map((l) => l.name);
+}
+
 /** Whether a review means the cheaper price is withheld. */
 export const blocked = (r: { flag: string | null; decision: string } | undefined) => !!r && (r.decision === "rejected" || (r.decision === "auto" && !!r.flag));
 
@@ -112,11 +176,17 @@ export async function reviewsFor(accountId: string) {
   return s<{ kind: ReviewKind; key: string; flag: string | null; decision: Decision }[]>`select kind, key, flag, decision from listing_reviews where account_id = ${accountId}`;
 }
 
+export type ReviewRow = { account_id: string; account: string; kind: ReviewKind; key: string; name: string; listings: string[]; flag: string | null; decision: Decision;
+  flagged_at: Date | null; checked_at: Date; created_at: Date; decided_at: Date | null; backbilled_until: Date | null; backbilled_pence: number; backbilled_at: Date | null;
+  plan_tier: string | null; price_pence: number | null; billing_interval: string; plan_status: string; stripe_customer_id: string | null };
+
 /** Every host's duplicate homes and room buildings, problems first, for TrustiHost's review list. */
 export async function allReviews() {
   const s = await db();
-  return s<{ account_id: string; account: string; kind: ReviewKind; key: string; name: string; listings: string[]; flag: string | null; decision: Decision; flagged_at: Date | null; checked_at: Date }[]>`
+  return s<ReviewRow[]>`
     select r.account_id::text, a.name as account, r.kind, r.key, r.flag, r.decision, r.flagged_at, r.checked_at,
+      r.created_at, r.decided_at, r.backbilled_until, r.backbilled_pence, r.backbilled_at,
+      a.plan_tier, a.price_pence, a.billing_interval, a.plan_status, a.stripe_customer_id,
       coalesce(case when r.kind = 'home' then (select name from home_groups g where g.id::text = r.key) end,
         (select min(building) from properties p where p.account_id = r.account_id and lower(trim(p.building)) = r.key), r.key) as name,
       coalesce((select array_agg(p.name order by p.name) from properties p where p.account_id = r.account_id and p.active

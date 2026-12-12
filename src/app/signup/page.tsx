@@ -103,7 +103,8 @@ function Signup() {
               {f.password2 && <span className={`small ${f.password2 === f.password ? "su-good" : "su-bad"}`}>{f.password2 === f.password ? "✓ Passwords match" : "Passwords don't match yet"}</span>}</div>
             <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
             <label className="check" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={f.terms} onChange={set("terms")} style={{ marginTop: 4 }} />
-              <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span></span></label>
+              <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span>
+                <small className="muted" style={{ display: "block", marginTop: 4 }}>Duplicate listings and rooms are cheaper only when they really are the same home or rooms in one house. If listings turn out to be separate homes, they&apos;re billed as separate homes and the difference can be charged back to when they were grouped.</small></span></label>
             {err && <p className="callout">{err}</p>}
             <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Continue" : "Create my free account"}</button>
           </form>

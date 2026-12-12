@@ -362,7 +362,9 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   );
 }
 
-type Review = { account_id: string; account: string; kind: "home" | "building"; key: string; name: string; listings: string[]; flag: string | null; decision: "auto" | "approved" | "rejected"; flagged_at: string | null; checked_at: string };
+type Review = { account_id: string; account: string; kind: "home" | "building"; key: string; name: string; listings: string[]; flag: string | null; decision: "auto" | "approved" | "rejected"; flagged_at: string | null; checked_at: string;
+  backbilled_pence: number; backbilled_at: string | null;
+  backbill: { owedPence: number; from: string; to: string; months: number; monthlyPence: number; billable: boolean; why: string | null } | null };
 
 /** Duplicate listings and rooms get a cheaper price; this is where TrustiHost checks nobody is passing off separate homes as one. */
 function ListingReviews({ reload }: { reload: () => void }) {
@@ -370,6 +372,14 @@ function ListingReviews({ reload }: { reload: () => void }) {
   const [show, setShow] = useState<"problems" | "all">("problems");
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
   useEffect(() => { api<{ reviews: Review[] }>("/api/owner/listing-reviews").then((r) => setRows(r.reviews)).catch((e) => setErr((e as Error).message)); }, []);
+  async function backbill(r: Review) {
+    const b = r.backbill!; const short = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const typed = prompt(`Add a back-bill to ${r.account}'s next bill?\n\n${r.name}: ${r.listings.length} listings on the cheaper price from ${short(b.from)} to ${short(b.to)} (${b.months} months × ${money(b.monthlyPence)}).\n\nAmount in £ (up to ${money(b.owedPence)}):`, (b.owedPence / 100).toFixed(2));
+    if (typed === null) return;
+    const pence = Math.round(Number(typed.replace(/[£,\s]/g, "")) * 100);
+    if (!Number.isFinite(pence)) { setErr("Enter an amount like 45.00."); return; }
+    await act(r, { action: "backbill", amountPence: pence });
+  }
   async function act(r: Review, body: Record<string, unknown>) {
     setBusy(`${r.account_id}${r.kind}${r.key}`); setErr("");
     try { const x = await api<{ reviews: Review[] }>("/api/owner/listing-reviews", { body: { accountId: r.account_id, kind: r.kind, key: r.key, ...body } }); setRows(x.reviews); reload(); }
@@ -382,7 +392,7 @@ function ListingReviews({ reload }: { reload: () => void }) {
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
         <div><h3 style={{ margin: 0 }}>Duplicate listings &amp; rooms</h3>
-          <p className="muted small" style={{ margin: "4px 0 0" }}>Duplicates are £5 each instead of the package price; rooms are charged per room (£8 Starter, £12 Pro, £15 Complete). Checked every few hours: guests staying at two &quot;duplicates&quot; on the same nights, or different postcodes, bills them as separate homes until you decide.</p></div>
+          <p className="muted small" style={{ margin: "4px 0 0" }}>Duplicates are £5 each instead of the package price; rooms are charged per room (£8 Starter, £12 Pro, £15 Complete). Checked every few hours: guests staying at two &quot;duplicates&quot; on the same nights, different postcodes, map positions more than 150 m apart, different bedroom counts, a &quot;room&quot; listed as an entire home, or no address at all bills them as separate homes until you decide. When that happens, <b>Back-bill</b> adds the price difference for the time they were on the cheaper price to the host&apos;s next bill.</p></div>
         <div className="seg" role="group" aria-label="Show">
           <button type="button" aria-pressed={show === "problems"} onClick={() => setShow("problems")}>Needs a look{problems.length ? ` (${problems.length})` : ""}</button>
           <button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>All ({rows.length})</button>
@@ -391,7 +401,7 @@ function ListingReviews({ reload }: { reload: () => void }) {
       {err && <p className="callout">{err}</p>}
       {list.length === 0 ? <p className="muted small">{rows.length ? "Nothing to look at: every duplicate home and room building passes the checks." : "No host has grouped duplicate listings or rooms yet."}</p> :
       <div className="scroll-x"><table className="table own-table">
-        <thead><tr><th>Host</th><th>Home</th><th>Listings</th><th>Check</th><th>Billed as</th><th /></tr></thead>
+        <thead><tr><th>Host</th><th>Home</th><th>Listings</th><th>Check</th><th>Billed as</th><th>Owed</th><th /></tr></thead>
         <tbody>{list.map((r) => {
           const id = `${r.account_id}${r.kind}${r.key}`;
           const separate = r.decision === "rejected" || (r.decision === "auto" && !!r.flag);
@@ -403,10 +413,13 @@ function ListingReviews({ reload }: { reload: () => void }) {
               <td className="small">{r.flag ? <span style={{ color: "#a15c00" }}>{r.flag}</span> : <span className="muted">Passes</span>}</td>
               <td><span className={`pill ${separate ? "s-escalated" : "s-fixed"}`}>{separate ? "Separate homes" : r.kind === "home" ? "Duplicates" : "Rooms"}</span>
                 {r.decision !== "auto" && <><br /><span className="muted small">{r.decision === "approved" ? "Approved by you" : "Rejected by you"}</span></>}</td>
+              <td className="small">{r.backbill && r.backbill.owedPence >= 100 ? <><b>{money(r.backbill.owedPence)}</b><br /><span className="muted">{r.backbill.months} months on the cheaper price</span>{r.backbill.why && <><br /><span className="muted">{r.backbill.why}</span></>}</> : <span className="muted">–</span>}
+                {r.backbilled_pence > 0 && <><br /><span className="muted">{money(r.backbilled_pence)} already back-billed</span></>}</td>
               <td><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                 {r.decision !== "approved" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "approved" })}>Approve</button>}
                 {r.decision !== "rejected" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "rejected" })}>Bill separately</button>}
                 {r.decision !== "auto" && <button className="btn small" disabled={busy === id} onClick={() => act(r, { decision: "auto" })}>Back to automatic</button>}
+                {r.backbill?.billable && <button className="btn small" disabled={busy === id} onClick={() => backbill(r)}>Back-bill {money(r.backbill.owedPence)}</button>}
                 <button className="linkish small" disabled={busy === id} onClick={() => act(r, { action: "recheck" })}>Check now</button>
               </div></td>
             </tr>);
