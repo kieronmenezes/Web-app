@@ -8,9 +8,9 @@ import { api, ago, poll } from "@/components/client";
 import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
-  reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
+  reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
@@ -19,14 +19,16 @@ type Detail = {
   currency: string | null;
   messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
   guestLang?: string | null;
+  draft?: Draft | null; aiDrafts?: boolean;
 };
+type Draft = { id: string; status: "working" | "ready" | "failed"; body: string; needs_host: boolean; missing: string[]; warnings: string[] };
 /** "zh" → "Chinese", in English. */
 function langEn(code: string | null | undefined) {
   if (!code) return "another language";
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
 }
 type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null; currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
-type Filter = "all" | "unread" | "stays" | "archived";
+type Filter = "all" | "unread" | "drafts" | "stays" | "archived";
 
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
@@ -97,7 +99,12 @@ function Inbox({ meName }: { meName: string }) {
     try { await api("/api/inbox/sync", { body: {} }); await load(); } catch (e) { setErr((e as Error).message); } finally { setSyncing(false); }
   }
   const rows = data?.threads ?? null;
-  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ["stays", "Staying & arriving"], ["archived", "Archived"]];
+  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.aiDrafts || data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"]];
+  async function aiSwitch() {
+    const on = !data?.aiDrafts;
+    if (!on && !confirm("Stop TrustiHost AI drafting replies to guests? Drafts already written stay until you send or discard them.")) return;
+    try { await api("/api/inbox/ai-drafts", { body: { on } }); await load(); } catch (e) { setErr((e as Error).message); }
+  }
 
   return (
     <div className={`ib ux${selected ? " has-job" : ""}`}>
@@ -110,6 +117,9 @@ function Inbox({ meName }: { meName: string }) {
             </button>
           </div>
           <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
+          {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
+            title="TrustiHost AI writes a reply to each new guest message. Nothing is sent until you approve it.">
+            <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
             <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />
@@ -124,7 +134,8 @@ function Inbox({ meName }: { meName: string }) {
             })}
           </div>
           <div className="ib-filters" role="group" aria-label="Filter">
-            {FILTERS.map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={k === "unread" && data?.unread ? "hot" : ""}>{l}{k === "unread" && data?.unread ? <span className="n">{data.unread}</span> : null}</button>)}
+            {FILTERS.map(([k, l]) => { const n = k === "unread" ? data?.unread : k === "drafts" ? data?.drafts : 0;
+              return <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={n ? "hot" : ""}>{l}{n ? <span className="n">{n}</span> : null}</button>; })}
           </div>
         </div>
         {err && <p className="callout" style={{ margin: "0 12px" }}>{err}</p>}
@@ -146,7 +157,7 @@ function Inbox({ meName }: { meName: string }) {
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
                     <span className="ib-l2">{r.property ?? "Listing not matched"}{st ? ` · ${st.dates}` : ""}</span>
                     <span className="ib-l3">{r.last_incoming === false ? "You: " : ""}{r.last_preview ?? ""}</span>
-                    <span className="ib-l4"><span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: k[1] }}>{k[0]}</span>; })()}</span>
+                    <span className="ib-l4">{r.has_draft && <span className="ios-pill ib-draftpill">✨ AI draft</span>}<span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: k[1] }}>{k[0]}</span>; })()}</span>
                   </span>
                   {r.unread && <span className="ib-dot" aria-label="Unread" />}
                 </button>
@@ -190,6 +201,9 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   }, [id]);
   useEffect(() => { load().then(onChange); try { setText(localStorage.getItem(draftKey) ?? ""); } catch {} }, [load, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => poll(() => load(), 20000), [load]);
+  // While the AI is writing a draft, check back every few seconds.
+  const writing = d?.draft?.status === "working";
+  useEffect(() => { if (!writing) return; const h = setInterval(() => load(), 4000); return () => clearInterval(h); }, [writing, load]);
   useEffect(() => { try { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch {} }, [text, draftKey]);
   useEffect(() => {
     const n = d?.messages.length ?? 0;
@@ -275,6 +289,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           </div>
           <div className="ib-compose">
             {err && <p className="callout small">{err}</p>}
+            {d.draft && <DraftCard key={d.draft.id || "new"} id={id} draft={d.draft} lang={d.guestLang && !trOff ? d.guestLang : null} first={t.guest_name.split(" ")[0]}
+              onDone={async (msg) => { await load(); onChange(); if (msg) setErr(msg); }} onError={setErr} />}
             <div className="ib-quick" role="group" aria-label="Reply tools">
               <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>
               {d.guestLang && <button type="button" className={`ib-trtoggle${trOff ? "" : " on"}`} aria-pressed={!trOff} onClick={() => setTrOff(!trOff)}
@@ -495,4 +511,48 @@ function OfferForm({ id, t, site, currency, first, cancel, done }: { id: string;
       <button className="ios-btn ghost" disabled={busy} onClick={cancel}>Back</button>
     </div>
   </>;
+}
+
+/** The AI's reply, waiting for the host to approve, edit or discard it. Nothing goes to the guest until "Approve & send". */
+function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; draft: Draft; lang: string | null; first: string; onDone: (msg?: string) => void; onError: (m: string) => void }) {
+  const [text, setText] = useState(draft.body);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState<"" | "send" | "discard" | "again">("");
+  useEffect(() => { if (!editing) setText(draft.body); }, [draft.body, editing]);
+  const gaps = /\[[^\]]{2,60}\]/.test(text);
+  async function act(action: "send" | "discard" | "again") {
+    if (busy) return;
+    setBusy(action); onError("");
+    try {
+      const r = await api<{ sent?: { rewritten?: boolean; delivered?: string; queued?: boolean } | null }>(`/api/inbox/${id}/draft`, { body: { action, draftId: draft.id, text: editing ? text : undefined, translateTo: lang } });
+      if (action === "again") { await onDone(); return; }
+      onDone(r.sent?.rewritten ? `Links, emails and phone numbers aren't allowed, so they were taken out. ${first} received: “${r.sent.delivered}”` : r.sent?.queued ? "The site is busy, so the reply is queued and will be delivered in the next few minutes." : undefined);
+    } catch (e) { onError((e as Error).message); } finally { setBusy(""); }
+  }
+  if (draft.status === "working") return (
+    <div className="ib-draft working" role="status"><span className="spin" /> <b>TrustiHost AI is writing a reply to {first}…</b> <span className="muted small">You'll approve it before anything is sent.</span></div>
+  );
+  if (draft.status === "failed") return (
+    <div className="ib-draft failed"><b>The AI couldn't write a draft this time.</b>
+      <div className="ib-draft-acts"><button type="button" className="btn small" disabled={!!busy} onClick={() => act("again")}>{busy === "again" ? "Writing…" : "Try again"}</button></div></div>
+  );
+  return (
+    <div className={`ib-draft${draft.needs_host ? " check" : ""}`} aria-label="AI reply draft">
+      <div className="ib-draft-h"><b>✨ AI draft</b><span>Waiting for your approval{lang ? ` · sent in ${langEn(lang)}` : ""}</span></div>
+      {(draft.missing.length > 0 || draft.warnings.length > 0) && (
+        <div className="ib-draft-check"><b>Check before sending</b>
+          <ul>{[...draft.warnings, ...draft.missing].map((m, i) => <li key={i}>{m}</li>)}</ul></div>
+      )}
+      {editing
+        ? <textarea aria-label="Edit the AI draft" value={text} rows={5} onChange={(e) => setText(e.target.value)} />
+        : <p className="ib-draft-body">{text}</p>}
+      {gaps && <p className="ib-draft-gap small">Fill in the [gaps] before sending.</p>}
+      <div className="ib-draft-acts">
+        <button type="button" className="btn primary small" disabled={!!busy || gaps || !text.trim()} onClick={() => act("send")}>{busy === "send" ? "Sending…" : editing ? "Send edited reply" : "Approve & send"}</button>
+        {!editing && <button type="button" className="btn small" disabled={!!busy} onClick={() => setEditing(true)}>Edit</button>}
+        <button type="button" className="btn small" disabled={!!busy} onClick={() => act("again")}>{busy === "again" ? "Writing…" : "Write again"}</button>
+        <button type="button" className="btn small ghost" disabled={!!busy} onClick={() => act("discard")}>{busy === "discard" ? "…" : "Discard"}</button>
+      </div>
+    </div>
+  );
 }

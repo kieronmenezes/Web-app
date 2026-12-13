@@ -4,7 +4,8 @@ import { getAccount, type Account } from "./billing";
 import { randomUUID } from "node:crypto";
 import { repull, repullChannel, repullConfigured, repullCred, type Cred } from "./repull";
 import { hostsOf, send } from "./notifications";
-import { aiConfigured, toEnglish, translate } from "./ai";
+import { aiConfigured, draftGuestReply, toEnglish, translate } from "./ai";
+import { rawProfile, replyKnowledge } from "./property-profile-server";
 
 /**
  * Unified Inbox: guest conversations from Airbnb, Booking.com, Vrbo and the rest, through Repull, copied into the
@@ -43,6 +44,21 @@ alter table inbox_threads add column if not exists offer jsonb;
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
 alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
 alter table inbox_messages add column if not exists tr_done boolean not null default false;
+-- AI reply drafts, waiting for the host to approve. One per guest message it answers.
+create table if not exists inbox_drafts (
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid not null references inbox_threads(id) on delete cascade,
+  for_message uuid not null,               -- the guest's latest message when it was drafted
+  status text not null default 'working',  -- working | ready | failed | sent | discarded
+  body text not null default '',           -- in English
+  needs_host boolean not null default false,
+  missing jsonb not null default '[]',
+  warnings jsonb not null default '[]',
+  decided_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (thread_id, for_message)
+);
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -263,6 +279,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     if (r[0]?.inserted) { added++; if (incoming && Date.now() - at.getTime() < 3 * 86400_000) fresh.push(body || "Sent a photo"); }
   }
   await refreshThread(t, threadId, started);
+  // New guest messages get an AI reply drafted for the host to approve.
+  if (announce && fresh.length) await makeDraft(accountId, threadId).catch((e) => console.error("AI draft failed", e));
   if (announce && fresh.length) {
     const [x] = await t<{ guest_name: string | null; channel: string | null }[]>`select guest_name, channel from inbox_threads where id = ${threadId}`;
     const site = ({ airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia" } as Record<string, string>)[x?.channel ?? ""] ?? "a booking site";
@@ -541,4 +559,130 @@ export async function guestLanguage(accountId: string, threadId: string): Promis
   const t = await inboxDb(accountId);
   const [m] = await t<{ lang: string }[]>`select lang from inbox_messages where thread_id = ${threadId} and incoming and lang is not null order by sent_at desc limit 1`;
   return m && m.lang !== "en" ? m.lang : null;
+}
+
+/* ---------- AI reply drafts (the host approves every one) ---------- */
+
+const SITE_NAME: Record<string, string> = { airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia", direct: "the host's booking website" };
+const STATUS_TEXT: Record<string, string> = {
+  inquiry: "Enquiry (not booked yet)", request: "Booking request waiting for the host (not booked yet)", preapproved: "Pre-approved enquiry (not booked yet)",
+  offered: "Special offer sent (not booked yet)", confirmed: "Confirmed booking", cancelled: "Cancelled booking", declined: "Request declined", expired: "Request expired",
+};
+const BOOKED = new Set(["confirmed"]);
+
+/** AI drafts are on unless the host switched them off. */
+export async function draftsOn(accountId: string) {
+  const a = await getAccount(accountId);
+  return aiConfigured() && (a as (Account & { ai_drafts?: boolean }) | null)?.ai_drafts !== false;
+}
+
+/**
+ * Drafts a reply to the guest's latest message, if the conversation is waiting on the host and has no draft for that
+ * message yet (or `again` asks for a fresh one). Returns the draft's id, or null when there's nothing to draft.
+ */
+export async function makeDraft(accountId: string, threadId: string, again = false): Promise<string | null> {
+  if (!(await draftsOn(accountId))) return null;
+  const t = await inboxDb(accountId);
+  const [last] = await t<{ id: string; incoming: boolean; sent_at: Date }[]>`
+    select id, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc, external_id desc limit 1`;
+  if (!last?.incoming || Date.now() - last.sent_at.getTime() > 14 * 86400_000) return null; // the host already replied, or it's old
+  const claimed = again
+    ? await t<{ id: string }[]>`update inbox_drafts set status = 'working', updated_at = now() where thread_id = ${threadId} and for_message = ${last.id} and status <> 'sent' returning id`
+    : await t<{ id: string }[]>`insert into inbox_drafts (thread_id, for_message) values (${threadId}, ${last.id}) on conflict do nothing returning id`;
+  const id = claimed[0]?.id;
+  if (!id) return null; // already drafted (or being drafted)
+  try {
+    await translateThread(accountId, threadId).catch(() => undefined);
+    const [th] = await t<{ guest_name: string | null; channel: string | null; property_id: string | null; check_in: string | null; check_out: string | null; guests: number | null; reservation_status: string | null }[]>`
+      select guest_name, channel, property_id, to_char(check_in, 'Dy DD Mon YYYY') as check_in, to_char(check_out, 'Dy DD Mon YYYY') as check_out, guests, reservation_status
+      from inbox_threads where id = ${threadId}`;
+    const msgs = (await t<{ incoming: boolean; body: string; body_en: string | null }[]>`
+      select incoming, body, body_en from inbox_messages where thread_id = ${threadId} and body <> '' order by sent_at desc limit 16`).reverse();
+    const booked = BOOKED.has(th.reservation_status ?? "");
+    const props = await accountProperties(accountId);
+    const p = props.find((x) => x.id === th.property_id);
+    const site = SITE_NAME[th.channel ?? ""] ?? "the booking site";
+    const out = await draftGuestReply({
+      guest: (th.guest_name || "there").split(/\s+/)[0], site, booked,
+      status: STATUS_TEXT[th.reservation_status ?? ""] ?? "Not known (treat as not booked)",
+      stay: th.check_in && th.check_out ? `${th.check_in} to ${th.check_out}${th.guests ? `, ${th.guests} guest${th.guests === 1 ? "" : "s"}` : ""}` : "dates not known",
+      listing: p ? `${p.name}${p.city ? `, ${p.city}` : ""}` : "not matched to a TrustiHost listing",
+      today: new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" }),
+      knowledge: p ? await replyKnowledge(p.id, booked) : "",
+      messages: msgs.map((m) => ({ from: m.incoming ? "guest" : "host", text: (m.body_en || m.body).slice(0, 2000) })),
+    });
+    if (!out?.reply.trim()) throw new Error("no draft");
+    const warnings = checkDraft(out.reply, booked, p ? await hiddenUntilBooked(p.id) : []);
+    await t`update inbox_drafts set status = 'ready', body = ${out.reply.trim()}, needs_host = ${out.needs_host || warnings.length > 0},
+      missing = ${t.json(out.missing.slice(0, 8))}, warnings = ${t.json(warnings)}, updated_at = now() where id = ${id}`;
+  } catch (e) {
+    await t`update inbox_drafts set status = 'failed', updated_at = now() where id = ${id}`;
+    throw e;
+  }
+  return id;
+}
+
+/** Things in a draft that break the booking sites' rules, caught even if the AI slipped. */
+function checkDraft(text: string, booked: boolean, hidden: string[]): string[] {
+  const w: string[] = [];
+  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|co\.uk|uk|net|org|io)\b/i.test(text)) w.push("It contains a link. Booking sites don't allow links in messages.");
+  if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) w.push("It contains an email address. Booking sites don't allow these.");
+  if (/(\+?\d[\d\s-]{8,}\d)/.test(text.replace(/\b\d{1,2}[:.]\d{2}\b/g, ""))) w.push("It may contain a phone number. Booking sites don't allow these.");
+  if (/\[[^\]]{2,60}\]/.test(text)) w.push("It has a [gap] for you to fill in.");
+  const low = text.toLowerCase();
+  if (!booked && (/password|passcode|lock ?box|key ?safe|key box|door code|keypad|entry code|access code/i.test(text) || hidden.some((h) => low.includes(h))))
+    w.push("It may give away the Wi-Fi password or how to get in, before the booking is confirmed. Airbnb only allows these after booking.");
+  return w;
+}
+
+/** Bits of the property info that only booked guests may see (the Wi-Fi password, a short run of the arrival steps). */
+async function hiddenUntilBooked(propertyId: string): Promise<string[]> {
+  try {
+    const d = await rawProfile(propertyId);
+    const a = (d.arrival ?? {}) as Record<string, unknown>;
+    const out: string[] = [];
+    if (typeof a.wifi_password === "string" && a.wifi_password.trim().length >= 4) out.push(a.wifi_password.trim().toLowerCase());
+    for (const k of d.knowledge ?? []) if (/arrival|access/i.test(k.topic)) out.push(...(k.body.toLowerCase().match(/\b\w{6,}\b/g) ?? []).filter((x) => /\d/.test(x)));
+    return out;
+  } catch { return []; }
+}
+
+export type Draft = { id: string; status: string; body: string; needs_host: boolean; missing: string[]; warnings: string[]; created_at: string };
+
+/** The draft waiting on this conversation's latest guest message, if any. */
+export async function currentDraft(accountId: string, threadId: string): Promise<Draft | null> {
+  const t = await inboxDb(accountId);
+  const [d] = await t<Draft[]>`
+    select d.id, d.status, d.body, d.needs_host, d.missing, d.warnings, d.created_at from inbox_drafts d
+    where d.thread_id = ${threadId} and d.status in ('working', 'ready', 'failed')
+      and d.for_message = (select id from inbox_messages where thread_id = ${threadId} order by sent_at desc, external_id desc limit 1)
+    order by d.created_at desc limit 1`;
+  if (d?.status === "working" && Date.now() - new Date(d.created_at).getTime() > 3 * 60_000) return { ...d, status: "failed" };
+  return d ?? null;
+}
+
+/** Sends an approved draft (as written, or as the host edited it), or discards it. */
+export async function decideDraft(accountId: string, threadId: string, draftId: string, action: "send" | "discard", staffName: string, text?: string, translateTo?: string | null) {
+  const t = await inboxDb(accountId);
+  const [d] = await t<{ body: string; status: string }[]>`select body, status from inbox_drafts where id = ${draftId} and thread_id = ${threadId}`;
+  if (!d) throw new HttpError(404, "That draft has gone. It may have been replaced by a newer one.");
+  if (d.status === "sent") throw new HttpError(409, "This draft has already been sent.");
+  if (action === "discard") { await t`update inbox_drafts set status = 'discarded', decided_by = ${staffName}, updated_at = now() where id = ${draftId}`; return null; }
+  const body = (text ?? d.body).trim();
+  if (!body) throw new HttpError(400, "The reply is empty.");
+  if (/\[[^\]]{2,60}\]/.test(body)) throw new HttpError(400, "Fill in the [gaps] in the reply before sending it.");
+  // Claim it first, so a double tap can't send it twice.
+  const [ok] = await t<{ id: string }[]>`update inbox_drafts set status = 'sent', decided_by = ${staffName}, body = ${body}, updated_at = now() where id = ${draftId} and status in ('ready', 'failed') returning id`;
+  if (!ok) throw new HttpError(409, "This draft is being sent or has changed. Refresh and try again.");
+  try { return await sendMessage(accountId, threadId, body, staffName, translateTo); }
+  catch (e) { await t`update inbox_drafts set status = 'ready', updated_at = now() where id = ${draftId}`; throw e; }
+}
+
+/** Conversations with a draft ready for the host, for the list. */
+export async function threadsWithDrafts(accountId: string): Promise<Set<string>> {
+  const t = await inboxDb(accountId);
+  const rows = await t<{ thread_id: string }[]>`
+    select d.thread_id::text from inbox_drafts d join lateral (select id from inbox_messages m where m.thread_id = d.thread_id order by sent_at desc, external_id desc limit 1) l on l.id = d.for_message
+    where d.status = 'ready'`;
+  return new Set(rows.map((r) => r.thread_id));
 }

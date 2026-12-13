@@ -1,8 +1,9 @@
+import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { markRead } from "@/lib/notifications";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
-import { guestLanguage, inboxDb, offerCurrency, requireInbox, syncThreadMessages, translateThread } from "@/lib/inbox";
+import { currentDraft, draftsOn, guestLanguage, inboxDb, makeDraft, offerCurrency, requireInbox, syncThreadMessages, translateThread } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -40,7 +41,15 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     select id, ref, title, status from issues where property_id = ${thread.property_id as string} and status not in ('fixed', 'resolved') order by created_at desc limit 5` : [];
   // The currency guests pay in on this listing, for the special-offer form.
   const currency = await offerCurrency(t, (thread.property_id as string | null) ?? null, (thread.channel as string | null) ?? null);
-  return json({ thread, messages, property: prop ?? null, issues, currency, guestLang });
+  // The AI reply draft waiting for approval. If the guest's latest message has none yet, start one in the background.
+  const aiOn = await draftsOn(me.account_id);
+  let draft = aiOn ? await currentDraft(me.account_id, id) : null;
+  const last = messages[messages.length - 1] as { incoming?: boolean } | undefined;
+  if (aiOn && !draft && last?.incoming) {
+    const [done] = await t`select 1 from inbox_drafts where thread_id = ${id} and for_message = ${(last as { id: string }).id}`;
+    if (!done) { after(() => makeDraft(me.account_id, id).catch((e) => console.error("AI draft failed", e))); draft = { id: "", status: "working", body: "", needs_host: false, missing: [], warnings: [], created_at: new Date().toISOString() }; }
+  }
+  return json({ thread, messages, property: prop ?? null, issues, currency, guestLang, draft, aiDrafts: aiOn });
 });
 
 /** Archive or unarchive a conversation (in TrustiHost only), or mark it unread. */

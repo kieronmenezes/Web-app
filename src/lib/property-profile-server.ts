@@ -210,6 +210,38 @@ export async function assistantKnowledge(propertyId: string): Promise<string> {
   return lines.join("\n");
 }
 
+/**
+ * What an AI reply to a guest may use about a home: the listing essentials, settings and Knowledge hub. Before a booking is
+ * confirmed, the Wi-Fi password, arrival steps and anything filed under "Arrival and access" are held back (Airbnb shares
+ * those only once a guest has booked). Door, lockbox and alarm codes are never included.
+ */
+export async function replyKnowledge(propertyId: string, booked: boolean): Promise<string> {
+  let d: ProfileData;
+  try { d = await rawProfile(propertyId); } catch { return ""; }
+  const lines: string[] = [];
+  const add = (label: string, v: unknown) => { const t = Array.isArray(v) ? v.join(", ") : str(v); if (t) lines.push(`${label}: ${t}`); };
+  const e = d.essentials ?? {};
+  add("Listing title", e.listing_title); add("Type of home", e.type); add("Bedrooms", e.bedrooms); add("Beds", e.beds); add("Bathrooms", e.bathrooms);
+  add("Sleeps (most guests)", e.sleeps); add("Description", typeof e.summary === "string" ? e.summary.slice(0, 1500) : "");
+  const a = d.arrival ?? {};
+  add("Check-in from", a.checkin_from); add("Latest check-in", a.checkin_until); add("Check-out by", a.checkout_by); add("How guests get in", a.checkin_method);
+  if (booked) { add("Arrival instructions", a.arrival_steps); add("Wi-Fi network", a.wifi_name); add("Wi-Fi password", a.wifi_password); }
+  else if (a.wifi_name || a.wifi_password) lines.push("Wi-Fi: yes (details are shared once the booking is confirmed)");
+  add("Parking", a.parking);
+  const l = d.location ?? {}; add("Neighbourhood", l.area); add("Getting there", l.getting_there);
+  const am = d.amenities ?? {}; add("Amenities", am.list); add("Other amenities", am.extra);
+  const r = d.rules ?? {};
+  add("Pets", r.pets); add("Smoking", r.smoking); add("Parties", r.parties); add("Children", r.children);
+  if (r.quiet_from && r.quiet_to) add("Quiet hours", `${r.quiet_from} to ${r.quiet_to}`); add("House rules", r.house_rules);
+  const g = d.guidebook ?? {}; add("Where to eat and drink", g.eat); add("Things to do", g.do); add("Shops and essentials", g.shops); add("In an emergency", g.emergency);
+  if (booked) { const u = d.upkeep ?? {}; add("Bin day", u.bin_day); add("Bins and recycling", u.bins); add("Boiler", u.boiler); add("Fuse box", u.fuse_box); }
+  for (const k of d.knowledge ?? []) {
+    if (!booked && /arrival|access/i.test(k.topic)) continue;
+    lines.push(`${k.topic}${k.title ? ` - ${k.title}` : ""}: ${k.body}`);
+  }
+  return lines.join("\n");
+}
+
 /** The price and minimum stay for each night, for the calendars. */
 export async function nightlyRates(propertyIds: string[], from: string, to: string) {
   const out: Record<string, { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> }> = {};

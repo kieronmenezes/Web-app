@@ -3967,3 +3967,23 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 @media (max-width: 760px) { .dp-about-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .dp-events { display: flex; flex-direction: column; gap: 6px } .dp-events > div { display: flex; gap: 6px; flex-wrap: wrap }
 .dp-ev { font-size: .8rem; background: var(--ios-fill); border-radius: 999px; padding: 4px 10px } .dp-ev i { font-style: normal; font-weight: 700; color: var(--dp-up, #c2410c) }
+/* AI reply drafts (Inbox) */
+.ib-aiswitch { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: .82rem; font-weight: 700; color: #4b5b52; cursor: pointer }
+.ib-aiswitch .sw { width: 30px; height: 18px; border-radius: 9px; background: #c9d3cd; position: relative; transition: background .15s }
+.ib-aiswitch .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s }
+.ib-aiswitch.on { color: #1b7a4b } .ib-aiswitch.on .sw { background: #1b7a4b } .ib-aiswitch.on .sw::after { transform: translateX(12px) }
+.ib-draftpill { background: #e3f1e7 !important; color: #1b7a4b !important }
+.ib-draft { border: 1px solid #b9dcc6; border-left: 4px solid #1b7a4b; background: #f4faf6; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px }
+.ib-draft.check { border-left-color: #c77d12; background: #fffaf1; border-color: #f0d9ae }
+.ib-draft.working, .ib-draft.failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.ib-draft-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 6px }
+.ib-draft-h b { color: #0f3b26 } .ib-draft-h span { font-size: .8rem; color: #5d6b63 }
+.ib-draft-check { background: #fff; border: 1px solid #f0d9ae; border-radius: 8px; padding: 8px 10px; margin: 6px 0 8px; font-size: .86rem }
+.ib-draft-check b { color: #8a5308 } .ib-draft-check ul { margin: 4px 0 0; padding-left: 18px } .ib-draft-check li { margin: 2px 0 }
+.ib-draft-body { white-space: pre-wrap; margin: 4px 0 10px; line-height: 1.5; color: #1d2a23 }
+.ib-draft textarea { width: 100%; box-sizing: border-box; min-height: 110px; font: inherit; padding: 8px 10px; border: 1px solid #b9dcc6; border-radius: 8px; margin: 4px 0 8px; resize: vertical }
+.ib-draft-gap { color: #8a5308; margin: 0 0 8px; font-weight: 600 }
+.ib-draft-acts { display: flex; flex-wrap: wrap; gap: 8px }
+.ib-compose > .ib-draft { display: block; flex: 0 0 auto; width: 100%; box-sizing: border-box; max-height: 46vh; overflow-y: auto }
+.ib-compose > .ib-draft.working, .ib-compose > .ib-draft.failed { display: flex }
+.ib-compose > .ib-draft .ib-draft-acts { display: flex }
