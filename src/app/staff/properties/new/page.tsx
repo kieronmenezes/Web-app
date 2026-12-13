@@ -98,7 +98,7 @@ function Wizard() {
     try { return await job; } finally { clearInterval(tick); setBusy({ lines, done: lines.length }); await new Promise((r) => setTimeout(r, 350)); setBusy(null); }
   }
 
-  const areaKey = (x: WizardData) => addrKey(x.address);
+  const areaKey = (x: WizardData) => pickKey(x.address);
   // The area texts take a while (they search the web), so they start as soon as the address is known.
   function startArea(data: WizardData) {
     if (areaFor.current === areaKey(data) && area.current) return area.current;
