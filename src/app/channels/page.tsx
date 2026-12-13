@@ -27,6 +27,23 @@ const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", 
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
 const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 const todayIso = () => iso(new Date());
+/** Each booking site's own web address, for its real logo. */
+const OTA_DOMAIN: Record<string, string> = { airbnb: "airbnb.com", booking: "booking.com", vrbo: "vrbo.com", expedia: "expedia.com", google: "calendar.google.com", plumguide: "plumguide.com" };
+
+/** The booking site's real logo (direct bookings get TrustiHost's own mark). Falls back to a coloured letter. */
+function Ota({ k, size = 22 }: { k: string; size?: number }) {
+  const [bad, setBad] = useState(false);
+  const d = OTA_DOMAIN[k];
+  if (k === "direct") return <span className="mc-ota direct" style={{ width: size, height: size }} title="Direct booking" aria-label="Direct booking">
+    <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5" /></svg></span>;
+  if (d && !bad) return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="mc-ota" src={`https://www.google.com/s2/favicons?domain=${d}&sz=64`} width={size} height={size} alt={channelName(k)} title={channelName(k)} loading="lazy"
+      onError={() => setBad(true)} onLoad={(e) => { if (e.currentTarget.naturalWidth <= 16) setBad(true); }} />
+  );
+  return <span className="mc-ota txt" style={{ width: size, height: size, background: colorOf({ channel: k }) }} title={channelName(k)}>{LETTER[k] ?? "•"}</span>;
+}
+const covers = (b: Booking, d: string) => b.check_in <= d && d < b.check_out;
 
 export default function ChannelsPage() {
   return <StaffGate>{(me) => <main className="mc-page"><Suspense fallback={<p className="muted">Loading your calendar…</p>}><ChannelManager me={me} /></Suspense></main>}</StaffGate>;
@@ -72,6 +89,8 @@ function ChannelManager({ me }: { me: Me }) {
         <button className="mc-ib" aria-label="Later" onClick={() => setFrom(addDays(from, STEP))}><Ic n="chev" s={18} /></button>
       </div>
       <button className="mc-btn" onClick={() => setFrom(addDays(todayIso(), -1))}>Today</button>
+      <label className="mc-jump" title="Jump to a date"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+        <input type="date" aria-label="Jump to a date" value="" onChange={(e) => e.target.value && setFrom(addDays(e.target.value, -1))} /></label>
       <span className="grow" />
       <button className="mc-btn" disabled={!!busy || !s.connections} onClick={() => run("sync", () => api<{ synced: number }>("/api/channels/sync", { body: {} }), (r) => `Synced ${(r as { synced: number }).synced} booking site link(s).`)}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
       <div className="mc-seg" role="tablist" aria-label="View">
@@ -117,6 +136,9 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
   const [narrow, setNarrow] = useState(false);
   const [only, setOnly] = useState<"all" | "booked" | "free">("all");
   const [menu, setMenu] = useState(false);
+  const [zoom, setZoom] = useState<"comfy" | "compact">("comfy");
+  useEffect(() => { try { if (localStorage.getItem("mc:zoom") === "compact") setZoom("compact"); } catch { /* ignore */ } }, []);
+  const pickZoom = (z: "comfy" | "compact") => { setZoom(z); try { localStorage.setItem("mc:zoom", z); } catch { /* ignore */ } };
   const today = todayIso();
   const tIdx = diff(from, today);
   const dates = useMemo(() => Array.from({ length: DAYS }, (_, i) => addDays(from, i)), [from]);
@@ -132,8 +154,27 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
     return only === "all" || (only === "booked" ? booked : !booked);
   });
 
+  // Today at a glance, and how full the weeks on screen are.
+  const stays = data.bookings.filter((b) => b.kind === "booking");
+  const arriving = stays.filter((b) => b.check_in === today), leaving = stays.filter((b) => b.check_out === today);
+  const staying = stays.filter((b) => b.check_in < today && today < b.check_out);
+  const shown = new Set(props.map((p) => p.id));
+  const nightsBooked = dates.reduce((n, d) => n + stays.filter((b) => shown.has(b.property_id) && covers(b, d)).length, 0);
+  const occ = props.length ? Math.round((nightsBooked / (props.length * DAYS)) * 100) : 0;
+  const takenOn = (d: string) => new Set(data.bookings.filter((b) => shown.has(b.property_id) && covers(b, d)).map((b) => b.property_id)).size;
+
   return (<>
-    <div className={`mc-grid${narrow ? " narrow" : ""}`} style={{ ["--days" as string]: DAYS }}>
+    <div className="mc-glance">
+      <div className="mc-g"><span className="mc-g-dot in" /><b>{arriving.length}</b><span>arriving today</span></div>
+      <div className="mc-g"><span className="mc-g-dot out" /><b>{leaving.length}</b><span>leaving today</span></div>
+      <div className="mc-g"><span className="mc-g-dot stay" /><b>{staying.length}</b><span>staying tonight</span></div>
+      <div className="mc-g wide"><b>{occ}%</b><span>booked over these {DAYS / 7} weeks</span><span className="mc-occ" aria-hidden="true"><i style={{ width: `${occ}%` }} /></span></div>
+      <div className="mc-zoom" role="group" aria-label="Day size">
+        <button aria-pressed={zoom === "comfy"} onClick={() => pickZoom("comfy")}>Detailed</button>
+        <button aria-pressed={zoom === "compact"} onClick={() => pickZoom("compact")}>More days</button>
+      </div>
+    </div>
+    <div className={`mc-grid${narrow ? " narrow" : ""}${zoom === "compact" ? " compact" : ""}`} style={{ ["--days" as string]: DAYS }}>
       <div className="mc-corner">
         <div className="mc-corner-top">
           <b>{data.properties.length} listing{data.properties.length === 1 ? "" : "s"}</b>
@@ -152,9 +193,12 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
       </div>
       {dates.map((d, i) => {
         const wd = new Date(d + "T00:00:00Z").getUTCDay();
+        const free = props.length - takenOn(d);
         return <div key={d} className={`mc-day${d === today ? " today" : ""}${wd === 0 || wd === 6 ? " we" : ""}${i === 0 || d.endsWith("-01") ? " m" : ""}`}>
           {(i === 0 || d.endsWith("-01")) && <small>{nice(d, { month: "short" })}</small>}
-          <span>{nice(d, { weekday: "short" })} <b>{Number(d.slice(8))}</b></span>
+          <span className="mc-wd">{nice(d, { weekday: "short" })}</span>
+          <b className="mc-dn">{Number(d.slice(8))}</b>
+          <em className={`mc-free-n${free === 0 ? " full" : ""}`} title={`${free} of ${props.length} free`}>{free === 0 ? "Full" : `${free} free`}</em>
         </div>;
       })}
       {props.map((p) => {
@@ -163,7 +207,9 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
           <div key={p.id + "n"} className="mc-name" title={p.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {p.cover ? <img className="mc-thumb" src={p.cover} alt="" /> : <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
-            <span className="mc-nm"><b>{p.name}</b><small>{p.feeds.length ? p.feeds.map((f) => channelName(f.channel)).join(", ") : p.fromRepull ? "Connected booking site" : "No sites linked"}</small></span>
+            <span className="mc-nm"><b>{p.name}</b>
+              {(() => { const ch = [...new Set([...p.feeds.map((f) => f.channel), ...mine.map((b) => b.channel)])].filter((c) => c !== "other");
+                return ch.length ? <span className="mc-otas">{ch.slice(0, 5).map((c) => <Ota key={c} k={c} size={16} />)}</span> : <small>{p.fromRepull ? "Connected booking site" : "No sites linked"}</small>; })()}</span>
             <Link href={`/staff/properties/${p.id}?s=calendar`} className="mc-go" aria-label={`Open ${p.name}`}><Ic n="chev" s={16} /></Link>
           </div>,
           <div key={p.id + "r"} className="mc-track" title="Click a free day to add a booking or block"
@@ -185,9 +231,8 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
                 <button key={b.id} className={`mc-bar${blocked ? " blocked" : ""}${b.conflict ? " conflict" : ""}${sel?.id === b.id ? " sel" : ""}${start === 0 ? " cut-l" : ""}${stop === DAYS ? " cut-r" : ""}`}
                   style={{ left: `calc(var(--cell) * ${start} + 2px)`, width: `calc(var(--cell) * ${stop - start} - 4px)`, ["--c" as string]: blocked ? undefined : colorOf(b) }}
                   onClick={() => setSel(b)} title={`${channelName(b.channel)} · ${name} · ${nice(b.check_in)} – ${nice(b.check_out)}`}>
-                  {!blocked && <span className="mc-av" aria-hidden="true">{b.guest_name ? initials(b.guest_name) : LETTER[b.channel] ?? "•"}</span>}
-                  <span className="mc-bt"><b>{b.conflict && "⚠ "}{name}</b>{!blocked && <small>{b.monthly ? `${money(b.monthly, b.currency).replace(/\.00$/, "")}/mo` : `${nights} night${nights === 1 ? "" : "s"}`}{b.guests ? ` · ${b.guests} guest${b.guests === 1 ? "" : "s"}` : ""}</small>}{blocked && b.note && <small>{b.note}</small>}</span>
-                  {!blocked && <i className="mc-ch" title={channelName(b.channel)}>{LETTER[b.channel] ?? "•"}</i>}
+                  {!blocked && <Ota k={b.channel} size={zoom === "compact" ? 18 : 24} />}
+                  <span className="mc-bt"><b>{b.conflict && "⚠ "}{name}</b>{!blocked && <small>{b.monthly ? `${money(b.monthly, b.currency).replace(/\.00$/, "")}/mo` : `${nights} night${nights === 1 ? "" : "s"}`}{b.guests ? ` · ${b.guests} guest${b.guests === 1 ? "" : "s"}` : ""}{b.total && !b.monthly ? ` · ${money(b.total, b.currency).replace(/\.00$/, "")}` : ""}</small>}{blocked && <small>{b.note || "Not bookable"}</small>}</span>
                 </button>
               );
             })}
@@ -197,12 +242,12 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
       {props.length === 0 && <p className="muted small mc-none">No homes match.</p>}
     </div>
     <div className="mc-legend small">
-      {[...PLATFORMS.filter((p) => used.has(p.key)).map((p) => [p.key, p.name, p.color] as const), ...(["direct", "plumguide"] as const).filter((k) => used.has(k)).map((k) => [k, channelName(k), colorOf({ channel: k })] as const)].map(([k, n, c]) => (
-        <span key={k}><i style={{ background: c }} />{n}</span>
+      {[...PLATFORMS.filter((p) => used.has(p.key)).map((p) => [p.key, p.name] as const), ...(["direct", "plumguide"] as const).filter((k) => used.has(k)).map((k) => [k, channelName(k)] as const)].map(([k, n]) => (
+        <span key={k}><Ota k={k} size={16} />{n}</span>
       ))}
       <span><i className="blocked" />Blocked</span>
       <span><i className="clash" />Double booking</span>
-      <span className="muted">Click a free day to add a booking or block it.</span>
+      <span className="muted">Tap a booking for details, or a free day to add a booking or block it.</span>
     </div>
     {sel && <Sheet title={sel.kind === "blocked" ? "Blocked dates" : sel.guest_name || "Booking"} onClose={() => setSel(null)}><BookingDetail key={sel.id} b={sel} prop={data.properties.find((p) => p.id === sel.property_id)} currency={data.rates?.[sel.property_id]?.currency} onDeleted={() => { setSel(null); reload(); }} onChanged={reload} /></Sheet>}
   </>);
@@ -236,11 +281,18 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
   return (
     <div className="field" style={{ gap: 12 }}>
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
+      {b.kind !== "blocked" && <div className="mc-bd-head" style={{ ["--c" as string]: colorOf(b) }}>
+        <Ota k={b.channel} size={40} />
+        <div className="grow"><b>{channelName(b.channel)}</b><span className="muted small">{prop?.name}{b.source === "repull" ? "" : b.source === "hospitable" ? " · from Hospitable" : b.source === "manual" ? " · added in TrustiHost" : " · calendar link"}</span></div>
+        {b.total && !b.monthly ? <b className="mc-bd-total">{money(b.total, b.currency)}</b> : null}
+      </div>}
+      <div className="mc-bd-dates">
+        <div><small>Check-in</small><b>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short" })}</b></div>
+        <span className="mc-bd-n">{nights} night{nights === 1 ? "" : "s"}</span>
+        <div><small>Check-out</small><b>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short" })}</b></div>
+      </div>
       <dl className="facts">
-        <dt>Listing</dt><dd>{prop?.name}</dd>
-        <dt>Booked on</dt><dd><span className="legend-dot" style={{ background: colorOf(b), marginRight: 6 }} />{channelName(b.channel)}{b.source === "repull" ? "" : b.source === "hospitable" ? " (from Hospitable)" : b.source === "manual" ? " (added in TrustiHost)" : " (calendar link)"}</dd>
-        <dt>Check-in</dt><dd>{nice(b.check_in, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</dd>
-        <dt>Check-out</dt><dd>{nice(b.check_out, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {nights} night{nights === 1 ? "" : "s"}</dd>
+        {b.kind === "blocked" ? <><dt>Listing</dt><dd>{prop?.name}</dd></> : null}
         {b.guests ? <><dt>Guests</dt><dd>{b.guests}</dd></> : null}
         {b.monthly ? <><dt>Rent</dt><dd>{money(b.monthly, b.currency)} a month · {money(b.total, b.currency)} in total</dd></>
           : b.total ? <><dt>{b.source === "manual" ? "Amount paid" : "Total"}</dt><dd>{money(b.total, b.currency)}</dd></> : null}
