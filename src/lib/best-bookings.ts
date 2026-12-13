@@ -222,21 +222,8 @@ export async function deleteGroup(accountId: string, id: string) {
   await s`update properties set home_group = null where account_id = ${accountId} and home_group::text = ${id}`;
 }
 
-/**
- * Stays Best Bookings passes on to other hosts that don't need a clean at this home: every passed stay more than two
- * days away, and nearer ones once another host has accepted the guest through Host Connect. A passed stay that's close
- * and still not rehomed keeps its clean, so a guest never arrives at an uncleaned home.
- */
+/** Stays Best Bookings passes on to other hosts: they never get a clean at this home. */
 export async function passedStayIds(accountId: string): Promise<Set<string>> {
-  const out = new Set<string>();
   const { plans: list } = await plans(accountId);
-  const passed = list.flatMap((g) => g.stays.filter((x) => x.decision === "pass"));
-  if (!passed.length) return out;
-  const s = await db();
-  const rehomed = await s<{ check_in: string; check_out: string }[]>`
-    select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out from connect_listings
-    where account_id = ${accountId} and accepted_offer is not null and check_out >= current_date`.catch(() => []);
-  const soon = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
-  for (const x of passed) if (x.check_in > soon || rehomed.some((r) => r.check_in === x.check_in && r.check_out === x.check_out)) out.add(x.id);
-  return out;
+  return new Set(list.flatMap((g) => g.stays.filter((x) => x.decision === "pass").map((x) => x.id)));
 }
