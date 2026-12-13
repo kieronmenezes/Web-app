@@ -332,7 +332,15 @@ export async function disconnectProvider(accountId: string, provider: string) {
 
 /** A row from `GET /v1/listings/{id}?include=amenities`. `isPresent: false` means the host has said the listing doesn't have it. */
 type Amenity = { amenityKey?: string; name?: string; isPresent?: boolean | null };
-type Photo = { url?: string; thumbnailUrl?: string | null; caption?: string | null; sortOrder?: number };
+type Photo = { url?: string; thumbnailUrl?: string | null; caption?: string | null; sortOrder?: number; [k: string]: unknown };
+/** A photo's full-size address, whatever Repull calls the field (url, largeUrl, xlPictureUrl, original…). */
+function photoUrl(x: Photo): string | null {
+  if (typeof x.url === "string" && /^https:\/\//.test(x.url)) return x.url;
+  const keys = Object.keys(x).filter((k) => /url/i.test(k) && typeof x[k] === "string" && /^https:\/\//.test(x[k] as string));
+  const rank = (k: string) => (/xx?l|large|original|full|hd/i.test(k) ? 0 : /medium|picture/i.test(k) ? 1 : /thumb|small/i.test(k) ? 3 : 2);
+  keys.sort((a, b) => rank(a) - rank(b));
+  return keys.length ? (x[keys[0]] as string) : null;
+}
 type Listing = {
   id?: string | number; name?: string; publicName?: string | null; address?: { street?: string | null; line1?: string | null; city?: string | null; postalCode?: string | null; country?: string | null } | null;
   latitude?: number | null; longitude?: number | null; thumbnailUrl?: string | null; status?: string;
@@ -344,7 +352,8 @@ type Listing = {
     wifiNetwork?: string | null; wifiPassword?: string | null; directions?: string | null } | null;
   photos?: Photo[];
 };
-export type RepullMeta = { id: string; channels: string[]; lat?: number; lng?: number; images: { id: string; url: string; caption: string }[]; imported: string[]; synced_at: string; amenities_at?: string };
+export type RepullMeta = { id: string; channels: string[]; lat?: number; lng?: number; images: { id: string; url: string; caption: string }[]; imported: string[]; synced_at: string; amenities_at?: string;
+  detail_at?: string; tries?: Record<string, number> };
 
 const txt = (v: unknown, max = 4000) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const pos = (v: unknown) => { const n = typeof v === "string" ? Number(v) : v; return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null; };
@@ -442,17 +451,48 @@ export async function syncListings(accountId: string, key: Cred) {
       await s`update properties set city = case when city = '' then ${city} else city end, address = case when address = '' then ${address} else address end where id = ${p.id}`;
     }
     const prev = ((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>;
+    // A listing with no photos here whose earlier copies all failed: start its photos again.
+    if (prev.imported?.length) {
+      const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from property_photos where property_id = ${p.id}`.catch(() => [{ n: 1 }]);
+      if (!n) { prev.imported = []; prev.tries = {}; prev.detail_at = undefined; }
+    }
     let amenitiesAt = prev.amenities_at;
     if (!amenitiesAt || Date.now() - Date.parse(amenitiesAt) > AMENITY_DAYS * 864e5) {
       const rows = await listingAmenities(key, rid);
       if (rows) { l.amenities = rows; amenitiesAt = new Date().toISOString(); }
     }
-    const images = (l.photos ?? []).filter((x) => typeof x.url === "string" && /^https:\/\//.test(x.url))
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((x) => ({ id: photoId(x.url!), url: x.url!, caption: (x.caption ?? "").slice(0, 200) }));
+    // The list can leave out a listing's description, details or photos. Then read the listing on its own (at most once
+    // a day), and if there are still no photos, read them from Airbnb's photo tour.
+    const thin = !l.content?.title && !l.content?.description || !l.details?.bedrooms && !l.details?.personCapacity || !(l.photos ?? []).some(photoUrl);
+    let detailAt = prev.detail_at;
+    if (thin && (!detailAt || Date.now() - Date.parse(detailAt) > 864e5)) {
+      detailAt = new Date().toISOString();
+      try {
+        const one = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(rid)}`, { query: { include: "content,details,photos,amenities" } });
+        const d = one?.data ?? one;
+        if (d) {
+          if (d.content) l.content = { ...(d.content ?? {}), ...Object.fromEntries(Object.entries(l.content ?? {}).filter(([, v]) => v)) };
+          if (d.details) l.details = { ...(d.details ?? {}), ...Object.fromEntries(Object.entries(l.details ?? {}).filter(([, v]) => v != null)) };
+          if (!(l.photos ?? []).some(photoUrl) && d.photos?.length) l.photos = d.photos;
+          if (d.amenities?.length && !l.amenities?.length) l.amenities = d.amenities;
+          l.address ??= d.address; l.latitude ??= d.latitude; l.longitude ??= d.longitude;
+        }
+      } catch (e) { console.warn(`repull listing ${rid} details skipped:`, (e as Error).message); }
+      if (!(l.photos ?? []).some(photoUrl) && (l.channels ?? []).some((c) => /airbnb/i.test(c.platform ?? ""))) {
+        try {
+          const r = await repull<unknown>(key, "GET", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}/photos`);
+          const rows = Array.isArray(r) ? r : ((r as { data?: unknown[]; items?: unknown[]; photos?: unknown[] })?.data ?? (r as { items?: unknown[] })?.items ?? (r as { photos?: unknown[] })?.photos ?? []);
+          l.photos = (rows as Photo[]).map((x, i) => ({ ...x, sortOrder: typeof x.sortOrder === "number" ? x.sortOrder : i }));
+        } catch (e) { console.warn(`repull airbnb photos for ${rid} skipped:`, (e as Error).message); }
+      }
+    }
+    const images = (l.photos ?? []).map((x) => ({ x, url: photoUrl(x) })).filter((y): y is { x: Photo; url: string } => !!y.url)
+      .sort((a, b) => (a.x.sortOrder ?? 0) - (b.x.sortOrder ?? 0)).map(({ x, url }) => ({ id: photoId(url), url, caption: (typeof x.caption === "string" ? x.caption : "").slice(0, 200) }));
     const meta: RepullMeta = {
       id: rid, channels: (l.channels ?? []).filter((c) => c.active !== false).map((c) => (c.platform ?? "").toLowerCase()).filter(Boolean),
       lat: coord(l.latitude, 90) ?? prev.lat, lng: coord(l.longitude, 180) ?? prev.lng,
-      images: l.photos ? images : prev.images ?? [], imported: prev.imported ?? [], synced_at: new Date().toISOString(), amenities_at: amenitiesAt,
+      images: images.length ? images : prev.images ?? [], imported: prev.imported ?? [], synced_at: new Date().toISOString(), amenities_at: amenitiesAt,
+      detail_at: detailAt, tries: prev.tries,
     };
     fields += await fillProfile(p.id, profilePatch(l), { repull: meta });
     const waiting = meta.images.filter((i) => !meta.imported.includes(i.id)).length;
@@ -509,8 +549,14 @@ export async function importRepullPhotos(accountId: string, propertyId: string) 
       await s`insert into property_photos (key, property_id, position, data, type, caption, source)
         values (${randomBytes(12).toString("hex")}, ${propertyId}, ${at++}, ${g.data}, ${g.type}, ${img.caption}, ${"repull:" + img.id})`;
       added++;
-    } else failed++;
-    meta.imported.push(img.id);
+      meta.imported.push(img.id);
+    } else {
+      // A download that fails is tried again on later syncs, up to 3 times, before it's skipped.
+      failed++;
+      meta.tries ??= {};
+      meta.tries[img.id] = (meta.tries[img.id] ?? 0) + 1;
+      if (meta.tries[img.id] >= 3) meta.imported.push(img.id);
+    }
   }
   if (!room) for (const i of todo) meta.imported.push(i.id); // no room left: skip the rest rather than waiting for ever
   await fillProfile(propertyId, {}, { repull: meta });
