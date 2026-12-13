@@ -3804,3 +3804,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bs-toggle { display: flex; gap: 12px; align-items: flex-start; cursor: pointer }
 .bs-toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: #1b7a4b; flex: none }
 .bs-toggle > span { display: flex; flex-direction: column; gap: 2px }
+/* Guest picture beside their messages */
+.ib-row { display: flex; align-items: flex-end; gap: 8px; max-width: min(84%, 600px) }
+.ib-row .bub.them { max-width: 100%; align-self: auto }
+.ib-row-av { flex: 0 0 28px; width: 28px; height: 28px; display: grid }
+.ux-pic.small { width: 28px; height: 28px }

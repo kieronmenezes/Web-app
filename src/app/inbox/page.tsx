@@ -157,11 +157,12 @@ function Inbox({ meName }: { meName: string }) {
   );
 }
 
-function Avatar({ name, pic, big }: { name: string | null; pic: string | null; big?: boolean }) {
+function Avatar({ name, pic, big, small }: { name: string | null; pic: string | null; big?: boolean; small?: boolean }) {
   const [bad, setBad] = useState(false);
+  const size = big ? " big" : small ? " small" : "";
   // eslint-disable-next-line @next/next/no-img-element
-  if (pic && !bad && /^https:\/\//.test(pic)) return <img className={`ux-pic${big ? " big" : ""}`} src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
-  return <span className={`ib-avatar${big ? " big" : ""}`}>{initials(name)}</span>;
+  if (pic && !bad && /^https:\/\//.test(pic)) return <img className={`ux-pic${size}`} src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+  return <span className={`ib-avatar${size}`} aria-hidden={small || undefined}>{initials(name)}</span>;
 }
 
 function Conversation({ id, meName, onClose, onChange }: { id: string; meName: string; onClose: () => void; onChange: () => void }) {
@@ -221,21 +222,31 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             <Answer id={id} t={t} currency={d.currency} site={cn} done={async (msg) => { await load(); onChange(); setErr(msg); }} />}
           <div className="ib-chat" ref={chat} aria-live="polite">
             {d.messages.length === 0 && <div className="ib-day">No messages in this conversation yet.</div>}
-            {d.messages.map((m) => {
+            {d.messages.map((m, i) => {
               const dl = new Date(m.sent_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
               const head = dl !== lastDay ? (lastDay = dl) : null;
               const time = new Date(m.sent_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
               return (
                 <div key={m.id} className="ux-msg">
                   {head && <div className="ib-day">{head}</div>}
-                  <div className={`bub ${m.incoming ? "them" : "me"}`}>
-                    {!m.incoming && m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === meName ? "You" : m.sender}</div>}
+                  {/* The guest's picture sits beside their messages, once per run of messages (on the last one). */}
+                  {m.incoming ? <div className="ib-row">
+                    <span className="ib-row-av">{!d.messages[i + 1]?.incoming || new Date(d.messages[i + 1].sent_at).toDateString() !== new Date(m.sent_at).toDateString() ? <Avatar name={t.guest_name} pic={t.guest_picture} small /> : null}</span>
+                  <div className="bub them">
                     {m.body}
                     {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, i) => isImage(a)
                       ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${i + 1}`} referrerPolicy="no-referrer" /></a>
                       : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
                     <time>{time}{m.comm_type && m.comm_type !== "channel" ? ` · ${m.comm_type}` : ""}</time>
                   </div>
+                  </div> : <div className="bub me">
+                    {m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === meName ? "You" : m.sender}</div>}
+                    {m.body}
+                    {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, k) => isImage(a)
+                      ? <a key={k} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${k + 1}`} referrerPolicy="no-referrer" /></a>
+                      : <a key={k} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
+                    <time>{time}{m.comm_type && m.comm_type !== "channel" ? ` · ${m.comm_type}` : ""}</time>
+                  </div>}
                 </div>
               );
             })}
