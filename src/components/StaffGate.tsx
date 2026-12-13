@@ -32,14 +32,12 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const maintOut = !!state?.me?.maintenance_only && !["/staff", "/staff/account", "/notifications"].includes(path);
   useEffect(() => { if (maintOut) window.location.replace("/staff"); }, [maintOut]);
   // Cleaners (who aren't admins) start in the Cleaning Portal.
-  useEffect(() => { if (state?.me && path === "/staff" && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
-  // The TrustiHost owner starts in the Owner Portal straight after signing in.
+  useEffect(() => { if (state?.me && (path === "/staff" || path === "/home") && state.me.is_cleaner && !state.me.is_admin) window.location.replace("/cleaning"); }, [state, path]);
+  // Everyone who runs homes (hosts, their team and the TrustiHost owner) starts on Home straight after signing in.
   const [justSignedIn, setJustSignedIn] = useState(false);
-  useEffect(() => { if (justSignedIn && state?.me?.is_owner && state.me.is_admin && path === "/staff") window.location.replace("/owner"); }, [justSignedIn, state, path]);
-  // Hosts and their team start on Home straight after signing in.
   useEffect(() => {
     const me = state?.me;
-    if (justSignedIn && me && !me.is_owner && path === "/staff" && !me.cleaning_only && !me.maintenance_only && !(me.is_cleaner && !me.is_admin)) window.location.replace("/home");
+    if (justSignedIn && me && path === "/staff" && !me.cleaning_only && !me.maintenance_only && !(me.is_cleaner && !me.is_admin)) window.location.replace("/home");
   }, [justSignedIn, state, path]);
 
   // A cleaner who works for several hosts: a link with ?as=<their login at that host> moves them to that host first.
@@ -69,7 +67,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     if (state.wrongAddress) return <><Header staff={state.me} onSignOut={signOut} /><main className="wrap"><div className="col"><section className="panel">
       <h1>This is {state.wrongAddress}&apos;s portal</h1>
       <p className="muted">You&apos;re signed in to {state.me.account_name}. Go to your own address to see your listings and jobs.</p>
-      {state.account.address ? <a className="btn primary big" href={`${state.account.address}/staff`}>Go to {state.account.address.replace("https://", "")}</a> : null}
+      {state.account.address ? <a className="btn primary big" href={`${state.account.address}/home`}>Go to {state.account.address.replace("https://", "")}</a> : null}
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
     // No portal at all until the payment has gone through: just the pay screen.
     if (!state.account.usable) return <PayGate me={state.me} account={state.account} refresh={refresh} signOut={signOut} />;

@@ -17,7 +17,7 @@ function Reset() {
   const q = useSearchParams();
   const token = q.get("t");
   const landlord = q.get("for") === "landlord";
-  const signIn = landlord ? "/landlord" : "/staff";
+  const signIn = landlord ? "/landlord" : "/home";
   return (
     <AuthShell pitch={landlord ? LANDLORD_PITCH : undefined} foot={landlord ? LANDLORD_FOOT : undefined}>
       {token ? <NewPassword token={token} signIn={signIn} landlord={landlord} /> : <Ask landlord={landlord} signIn={signIn} start={q.get("email") ?? ""} />}

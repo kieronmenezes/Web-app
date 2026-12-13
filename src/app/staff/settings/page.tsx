@@ -54,7 +54,7 @@ function SettingsForm({ me }: { me: Me }) {
               <span className="muted" style={{ whiteSpace: "nowrap" }}>.{s.rootDomain ?? "trustihost…"}</span>
             </div>
           </div>
-          {s.address ? <p className="small">Your team signs in at <a href={`${s.address}/staff`}>{s.address}/staff</a>, and your QR codes open {s.address}.</p>
+          {s.address ? <p className="small">Your team signs in at <a href={`${s.address}/home`}>{s.address}/home</a>, and your QR codes open {s.address}.</p>
             : <p className="muted small">Personal web addresses are coming soon. Your address is reserved, and your QR codes will switch over automatically once they&apos;re live.</p>}
           {s.address && f.subdomain !== s.subdomain && <p className="callout">Changing your address means QR codes you&apos;ve already printed will stop working. Print new ones from the Listings page.</p>}
         </section>

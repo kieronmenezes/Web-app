@@ -52,7 +52,7 @@ function Signup() {
         return;
       }
       // Next: sign in, and the first sign-in emails a code to confirm the address.
-      window.location.href = `/staff?welcome=1&email=${encodeURIComponent(r.email)}`;
+      window.location.href = `/home?welcome=1&email=${encodeURIComponent(r.email)}`;
     }
     catch (x) { setErr((x as Error).message); setBusy(""); }
   }
@@ -74,7 +74,7 @@ function Signup() {
               {pay.clientSecret && pay.publishableKey
                 ? <PaymentForm clientSecret={pay.clientSecret} publishableKey={pay.publishableKey} fallback={async () => (await api<{ url?: string }>("/api/signup/pay", { body: { token: pay.token, embedded: false } })).url} />
                 : <p className="callout">The payment form couldn&apos;t load. Sign in and you&apos;ll be asked for your card there.</p>}
-              <a className="muted small" href={`/staff?welcome=1&email=${encodeURIComponent(pay.email)}`}>Having trouble? Sign in and add your card later</a>
+              <a className="muted small" href={`/home?welcome=1&email=${encodeURIComponent(pay.email)}`}>Having trouble? Sign in and add your card later</a>
             </section>
           ) : (
           <form className="panel" onSubmit={submit} noValidate>

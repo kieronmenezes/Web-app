@@ -338,7 +338,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       <div className="as-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
       <aside className="as-side" aria-label="TrustiHost menu">
         <div className="as-head">
-          <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-logo" title="TrustiHost" onClick={(e) => { if (collapsed && window.innerWidth >= 900) { e.preventDefault(); toggle(); } }}>
+          <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-logo" title="TrustiHost home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
           </Link>

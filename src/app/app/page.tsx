@@ -8,7 +8,7 @@ import { isNativeApp, markAppMode } from "@/components/app-mode";
 function landing(me?: { cleaning_only?: boolean } | null) {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next && next.startsWith("/") && !next.startsWith("//")) return next;
-  return me && !me.cleaning_only && !isNativeApp() ? "/staff" : "/cleaning";
+  return me && !me.cleaning_only && !isNativeApp() ? "/home" : "/cleaning";
 }
 
 /** Where the TrustiHost iPhone app opens. Signed-in people go straight to their cleans; everyone else signs in here. */

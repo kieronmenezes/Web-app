@@ -73,7 +73,7 @@ function PhoneMenu({ close }: { close: () => void }) {
         <div className="pm-list pm-main">
           <Link href="/#pricing" onClick={close}>Pricing<span aria-hidden="true">→</span></Link>
           <Link href="/blog" onClick={close}>Guides<span aria-hidden="true">→</span></Link>
-          <Link href="/staff" onClick={close}>Sign in<span aria-hidden="true">→</span></Link>
+          <Link href="/home" onClick={close}>Sign in<span aria-hidden="true">→</span></Link>
         </div>
         <div className="pm-cta">
           <Link href="/signup" className="ed-btn" onClick={close}>Get started</Link>
@@ -84,7 +84,7 @@ function PhoneMenu({ close }: { close: () => void }) {
   );
 }
 
-export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean; cleaning_only?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
+export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; is_cleaner?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
   const path = usePathname();
   const portal = portalForPath(path);
   const [open, setOpen] = useState<Menu | null>(null);
@@ -131,7 +131,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
   return (
     <header className="top" ref={ref} onMouseLeave={() => { if (hover.current) setOpen(null); }}>
       <div className="top-in">
-        <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? "/staff" : site ? "/" : "/report"}>
+        <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? (staff.maintenance_only || (staff.is_cleaner && !staff.is_admin) ? "/staff" : "/home") : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={site ? "/logo-ink.png" : "/logo-dark.png"} alt="TrustiHost" width={166} height={30} />
           {!site && staff && <small>{path.startsWith("/owner") ? "Owner Portal" : portal.name}</small>}
@@ -147,7 +147,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
             {drop("solutions", "Solutions")}
             <Link href="/#pricing">Pricing</Link>
             <Link href="/blog">Blog</Link>
-            <Link href="/staff">Sign in</Link>
+            <Link href="/home">Sign in</Link>
             <Link href="/#demo" className="nav-demo">Book a demo</Link>
           </nav>
         )}

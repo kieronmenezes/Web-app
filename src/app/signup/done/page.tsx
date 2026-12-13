@@ -18,7 +18,7 @@ function Done() {
     const sessionId = params.get("session_id");
     if (!sessionId) { setState({ err: params.get("cancelled") ? "You didn't finish adding your card. Sign in and you'll be asked for it there." : "Something went wrong. Sign in to carry on." }); return; }
     api<{ email: string }>("/api/signup/complete", { body: { sessionId } })
-      .then((r) => { setState({ ok: true, email: r.email }); setTimeout(() => { window.location.href = `/staff?welcome=1&email=${encodeURIComponent(r.email)}`; }, 2500); })
+      .then((r) => { setState({ ok: true, email: r.email }); setTimeout(() => { window.location.href = `/home?welcome=1&email=${encodeURIComponent(r.email)}`; }, 2500); })
       .catch((e) => setState({ err: (e as Error).message }));
   }, [params]);
   return (
