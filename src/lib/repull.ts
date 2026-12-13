@@ -736,6 +736,12 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
     try {
       // First match the listings switched on in Repull to what the host pays for, so newly switched-on ones import now.
       await import("./repull-slots").then((m) => m.balanceRepull(accountId, key)).catch((e) => console.error("repull slots failed", e));
+      // A host who isn't paying (cancelled, unpaid) has had everything switched off: nothing more to read for them.
+      const now = await getAccount(accountId);
+      if (now && !paidForBookingSites(now) && !decrypt(now.repull_api_key_enc)?.trim()) {
+        await s`update accounts set repull_synced_at = now() where id = ${accountId}`;
+        return { listings: 0, added: 0, linked: 0, fields: 0, photos: [], imported: 0, removed: 0, skipped: 0, closed: 0, blocked: 0 };
+      }
       const l = await syncListings(accountId, key);
       const r = await syncReservations(accountId, key, !!a!.repull_synced_at);
       const c = await pushCalendar(accountId, key).catch((e) => { console.error("repull calendar push failed", e); return { closed: 0 }; });
@@ -756,9 +762,13 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
 /** For the 30-minute check: hosts with Repull whose last sync is older than `minutes`. */
 export async function staleRepullAccounts(minutes = 25) {
   const s = await db();
-  const rows = await s<Account[]>`select * from accounts where (repull_api_key_enc is not null or is_owner or repull_workspace_id is not null)
+  const rows = await s<(Account & { repull_on?: number | null })[]>`select * from accounts where (repull_api_key_enc is not null or is_owner or repull_workspace_id is not null)
     and (repull_synced_at is null or repull_synced_at < now() - make_interval(mins => ${minutes}))`;
-  return rows.filter((a) => repullConfigured(a)).map((a) => a.id);
+  // Hosts who stopped paying are still checked until everything of theirs is switched off (and their Stripe status is
+  // re-read each time, in case they paid again); after that, once a day.
+  const day = Date.now() - 864e5;
+  return rows.filter((a) => repullConfigured(a) && (paidForBookingSites(a) || !!decrypt(a.repull_api_key_enc)?.trim() || (a.repull_on ?? 1) > 0
+    || !a.repull_synced_at || +a.repull_synced_at < day)).map((a) => a.id);
 }
 
 /** Every host with Repull set up (for the inbox check). */

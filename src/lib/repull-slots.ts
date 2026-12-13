@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { billedCounts, getAccount, paidForBookingSites, type Account } from "./billing";
+import { billedCounts, getAccount, paidForBookingSites, syncAccount, type Account } from "./billing";
 import { channelDb } from "./channels";
 import { hostsOf, send } from "./notifications";
 import { repull, repullCred, type Cred } from "./repull";
@@ -93,8 +93,11 @@ export type SlotResult = { slots: number | null; on: number; switchedOn: number;
 
 /** Brings one host's Repull listings in line with their slots. Safe to run often: it only calls Repull when something must change. */
 export async function balanceRepull(accountId: string, cred?: Cred): Promise<SlotResult | null> {
-  const a = await getAccount(accountId);
-  if (!a) return null;
+  const raw = await getAccount(accountId);
+  if (!raw) return null;
+  // Ask Stripe for the latest status first (at most every 15 minutes), so a host who cancelled and never came back
+  // is noticed here and their listings are switched off, rather than staying on at TrustiHost's cost.
+  const a = await syncAccount(raw);
   const key = cred ?? (await repullCred(a));
   if (!key) return null;
   const s = await sdb();
@@ -166,7 +169,13 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   await s`update accounts set repull_on = ${nowOn.size}, repull_slots = ${slots}, repull_paused = ${paused}, repull_cap_error = ${capError}, repull_slots_at = now() where id = ${accountId}`;
 
   // Tell the host when more of their listings get paused, so they can pay for them.
-  if (paused > (prev?.repull_paused ?? 0)) {
+  if (paused > (prev?.repull_paused ?? 0) && slots === 0 && !paidForBookingSites(a)) {
+    await send(accountId, await hostsOf(accountId), {
+      kind: "repull_paused", title: "Booking sites paused",
+      body: "Your TrustiHost subscription isn't active, so your listings no longer sync with Airbnb, Booking.com and Vrbo. Your bookings and data are kept. Restart your subscription in Billing and they switch back on straight away.",
+      url: "/staff/billing", dedupe: `repull_ended:${new Date().toISOString().slice(0, 10)}`,
+    }).catch(() => {});
+  } else if (paused > (prev?.repull_paused ?? 0)) {
     await send(accountId, await hostsOf(accountId), {
       kind: "repull_paused", title: `${paused} listing${paused === 1 ? "" : "s"} paused`,
       body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Choose which listings stay live in Integrations, or add listings in Billing to switch ${paused === 1 ? "it" : "them"} back on.`,
