@@ -217,8 +217,8 @@ export async function priceListing(accountId: string, propertyId: string): Promi
   for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= last; d = addDays(d, 1)) booked.add(d);
   const holidays = await bankHolidays(s.region, today, last);
   const hol = new Map(holidays.map((h) => [h.date, h.title]));
-  const own = await ownSeason(t);
-  const season = SEASONS[area].map((v, i) => Math.round((own ? (v + own[i]) / 2 : v) * (s.season_pct / 100)));
+  const history = await ownSeason(t);
+  const season = SEASONS[area].map((v, i) => Math.round((history ? (v + history[i]) / 2 : v) * (s.season_pct / 100)));
   const occ = s.pace ? await pastOccupancy(t, propertyId) : 0;
   const manual = new Map((await t<{ night: string; manual: string }[]>`
     select to_char(night, 'YYYY-MM-DD') as night, manual from pricing_nights where property_id = ${propertyId} and manual is not null and night >= ${today}`).map((r) => [r.night, Number(r.manual)]));
