@@ -24,6 +24,7 @@ export const KINDS = {
   guest_review: { label: "A guest leaves a review on Airbnb, Booking.com, Vrbo or Expedia", side: "host", text: false },
   bill_due: { label: "A bill is past its due date and not marked as paid", side: "host", text: false },
   bank_reconnect: { label: "Your bank connection for bills needs reconnecting", side: "host", text: false },
+  bill_amount: { label: "A bill's amount changes, seen in your bank payments", side: "host", text: false },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },

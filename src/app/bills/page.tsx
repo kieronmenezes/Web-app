@@ -17,7 +17,8 @@ type BankAcc = { uid: string; label: string; bank: string };
 type PaidFrom = Record<string, { label: string; booked_on: string | null; declined: boolean }>;
 type Totals = { paid: { n: number; amount: number }; unpaid: { n: number; amount: number }; problem: { n: number; amount: number }; overdue: number; all: number };
 type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[]; bank_accounts: BankAcc[]; paid_from: PaidFrom;
-  usual_day?: Record<string, number>; brands?: Record<string, string>; suggestions?: Suggestion[] };
+  usual_day?: Record<string, number>; brands?: Record<string, string>; suggestions?: Suggestion[]; changes?: Record<string, Change>; matched_by?: Record<string, string> };
+type Change = { id: string; from: number | null; to: number; seen_on: string | null };
 type Suggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number; brand_domain?: string };
 type Preset = { place?: string; property_id?: string; supplier?: string; amount?: number | null; first_due?: string };
 type Filter = "all" | "unpaid" | "problem" | "paid";
@@ -72,7 +73,7 @@ function Board() {
     { key: "topay", title: "To pay", hint: "Not paid yet", bills: shown.filter((b) => b.status === "unpaid" && !b.overdue) },
     { key: "paid", title: "Paid", hint: "Done for the month", bills: shown.filter((b) => b.status === "paid") },
   ].map((x) => ({ ...x, bills: [...x.bills].sort(byDue) })).filter((x) => x.bills.length);
-  const rowProps = (b: Bill, withPlace: boolean) => ({ b, month, withPlace, accounts: d?.bank_accounts ?? [], paidFrom: d?.paid_from?.[b.id], brand: d?.brands?.[b.id], open: open === b.id,
+  const rowProps = (b: Bill, withPlace: boolean) => ({ b, month, withPlace, accounts: d?.bank_accounts ?? [], paidFrom: d?.paid_from?.[b.id], brand: d?.brands?.[b.id], change: d?.changes?.[b.id], how: d?.matched_by?.[b.id], open: open === b.id,
     toggle: () => setOpen(open === b.id ? null : b.id), onEdit: () => setEditing(b), onChange: load });
 
   return (
@@ -286,8 +287,8 @@ function Tile({ cls, label, n, amount, extra, on, onClick }: { cls: string; labe
   return <button className={`bl-tile ${cls}`} aria-pressed={on} onClick={onClick}><span><i aria-hidden="true" />{label}</span><b>{n}</b><small>{gbp(amount) || "£0.00"}{extra ? ` · ${extra}` : ""}</small></button>;
 }
 
-function Row({ b, month, withPlace, accounts, paidFrom, brand, open, toggle, onEdit, onChange }: { b: Bill; month: string; withPlace: boolean; accounts: BankAcc[];
-  paidFrom?: PaidFrom[string]; brand?: string; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
+function Row({ b, month, withPlace, accounts, paidFrom, brand, change, how, open, toggle, onEdit, onChange }: { b: Bill; month: string; withPlace: boolean; accounts: BankAcc[];
+  paidFrom?: PaidFrom[string]; brand?: string; change?: Change; how?: string; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
   const look = LOOK[b.status];
   const set = accounts.find((a) => a.uid === b.bank_account);
   const from = paidFrom ? `${paidFrom.declined ? "Declined on" : "Paid from"} ${paidFrom.label}` : set ? `Paid from ${set.label}` : b.bank_account ? "Paid from an account no longer connected" : accounts.length ? "Any connected account" : "";
@@ -307,6 +308,13 @@ function Row({ b, month, withPlace, accounts, paidFrom, brand, open, toggle, onE
     try { setLogin(await api(`/api/bills/${b.id}/login`)); } catch (e) { setErr((e as Error).message); }
   }
   const copy = (v: string) => navigator.clipboard?.writeText(v).catch(() => {});
+  async function undo() {
+    if (!change) return;
+    setBusy(true); setErr("");
+    try { await api(`/api/bills/${b.id}`, { method: "PATCH", body: { undoChange: change.id } }); onChange(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const HOW: Record<string, string> = { payee: "paid to the same payee as before", amount: "found as the rent payment from its amount and date", ai: "picked by TrustiHost AI from the payee and reference" };
   const when = b.status === "paid" ? (b.paid_on ? `Paid ${day(b.paid_on)}` : "Paid") : b.overdue ? `Overdue · was due ${day(b.due_on)}` : `Due ${day(b.due_on)}${b.first_due ? "" : " (end of month)"}`;
   return (
     <div className={`bl-row ${look.cls}${open ? " open" : ""}`}>
@@ -317,7 +325,8 @@ function Row({ b, month, withPlace, accounts, paidFrom, brand, open, toggle, onE
           <b>{b.service}{withPlace && <span className="muted bl-place"> · {b.place}</span>}</b>
           <span className="muted small bl-ellip">{[b.supplier || "Add the supplier", b.account_ref && `Acct ${b.account_ref}`].filter(Boolean).join(" · ")}</span>
           <span className="small bl-meta"><span className={`bl-when${b.overdue ? " late" : ""}`}>{when}</span>
-            {from && <span className={`bl-acct${paidFrom ? " on" : ""}`}>🏦 {from}</span>}</span>
+            {from && <span className={`bl-acct${paidFrom ? " on" : ""}`}>🏦 {from}</span>}
+            {change && <span className={`bl-acct bl-chg${change.from != null && change.to < change.from ? " down" : ""}`}>{change.from == null ? "New amount" : change.to > change.from ? "↑ Went up" : "↓ Went down"} {gbp(change.to)}</span>}</span>
         </span>
         <span className="bl-side">
           <b>{gbp(b.amount) || <span className="muted small">No amount</span>}</b>
@@ -339,7 +348,10 @@ function Row({ b, month, withPlace, accounts, paidFrom, brand, open, toggle, onE
             <button className="btn small" disabled={busy || (amount === (b.amount != null ? String(b.amount) : "") && note === b.note)} onClick={() => mark(b.status)}>Save</button>
           </div>
           {b.payer && <p className="muted small">{b.payer} pays this bill.</p>}
-          {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank{paidFrom ? ` (${paidFrom.label}${paidFrom.booked_on ? `, ${day(paidFrom.booked_on)}` : ""})` : ""}.</p>
+          {change && <p className="bl-chgnote small">
+            {change.from == null ? <>Usual amount set to <b>{gbp(change.to)}</b></> : <>Usual amount changed from {gbp(change.from)} to <b>{gbp(change.to)}</b></>}, because your last two bank payments{change.seen_on ? ` (latest ${day(change.seen_on)})` : ""} were the new amount.{" "}
+            <button className="linkish" disabled={busy} onClick={undo}>Undo</button></p>}
+          {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank{paidFrom ? ` (${paidFrom.label}${paidFrom.booked_on ? `, ${day(paidFrom.booked_on)}` : ""})` : ""}{how && HOW[how] ? `: ${HOW[how]}` : ""}.{how === "ai" && b.note ? ` ${b.note.replace(/^Matched by TrustiHost AI to .*? on \d{4}-\d{2}-\d{2}\.\s*/, "")}` : ""}</p>
             : b.updated_by && <p className="muted small">Last updated by {b.updated_by}.</p>}
           {err && <p className="callout small">{err}</p>}
           <div className="bl-tools">

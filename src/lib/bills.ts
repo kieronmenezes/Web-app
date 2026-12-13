@@ -44,6 +44,7 @@ create table if not exists bill_periods (
   unique (account_id, period)
 );
 alter table bill_accounts add column if not exists bank_account text not null default ''; -- the bank account it's paid from ('' = any)
+alter table bill_accounts add column if not exists amount_edited_at timestamptz; -- when the host last typed the usual amount
 alter table bill_accounts add column if not exists ob_key text;          -- the onboarding row it came from, so renaming the bill doesn't duplicate it
 alter table bill_accounts add column if not exists place_set boolean not null default false; -- the host moved it to another listing: onboarding leaves that alone
 update bill_accounts set ob_key = service where onboarding_id is not null and ob_key is null;
@@ -231,6 +232,8 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
       await t`update bill_accounts set property_id = ${propertyId}, place = ${propertyId ? place : place || was.place}, place_set = true where id = ${id}`;
     }
   }
+  // A usual amount the host types in themselves isn't changed back by the bank learning.
+  await t`update bill_accounts set amount_edited_at = now() where id = ${id} and amount is distinct from ${fields.amount}`;
   await t`update bill_accounts set service = ${fields.service}, supplier = ${fields.supplier}, account_ref = ${fields.account_ref}, payer = ${fields.payer},
     frequency = ${fields.frequency}, amount = ${fields.amount}, first_due = ${fields.first_due} where id = ${id}`;
   if (b.bank_account !== undefined) await t`update bill_accounts set bank_account = ${fields.bank_account} where id = ${id}`;

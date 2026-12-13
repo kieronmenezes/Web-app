@@ -3874,3 +3874,9 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 
 /* Bills: long supplier names (e.g. "Royal Borough of Kensington and Chelsea") shorten with "…" instead of widening the page on phones */
 .bl-sum .bl-main { flex: 1 1 0; width: 0 }
+
+/* Bills: usual amount learned from the bank */
+.bl-acct.bl-chg { background: #fff4e5; color: #8a4b00 }
+.bl-acct.bl-chg.down { background: #e3f1e7; color: #13603a }
+.bl-chgnote { background: #f2f7f3; border: 1px solid #e1e9e3; border-radius: 10px; padding: 10px 12px; color: #0f2a1c; margin: 4px 0 }
+.bl-chgnote .linkish { background: none; border: 0; padding: 0; color: #1b7a4b; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer }

@@ -115,6 +115,48 @@ Description: ${input.description}`,
   }
 }
 
+const RentPicks = z.object({
+  matches: z.array(z.object({
+    bill: z.string().describe("The bill's ref, like B1"),
+    payment: z.string().describe("The payment's ref, like P2"),
+    confidence: z.number().describe("0 to 1: how sure you are this payment is this month's rent for this bill"),
+    reason: z.string().describe("One short sentence a host would understand"),
+  })),
+});
+export type RentPick = z.infer<typeof RentPicks>["matches"][number];
+
+/**
+ * Picks which bank payment (if any) paid each rent bill. Only payee names, references, amounts and dates are sent.
+ * Returns only the pairs it chose; the caller keeps the confident ones.
+ */
+export async function matchRentPayments(input: {
+  bills: { ref: string; property: string; landlord: string; usual: number; due: string; paidBefore: boolean }[];
+  payments: { ref: string; date: string; amount: number; payee: string; reference: string }[];
+}): Promise<RentPick[]> {
+  const res = await ai().messages.parse({
+    model: MODEL,
+    max_tokens: 3000,
+    output_config: { effort: "low", format: zodOutputFormat(RentPicks) },
+    messages: [{
+      role: "user",
+      content: `A UK short-let host pays rent on the properties below. These payments left their bank account around the due dates and are close to the rent amounts, but none names a known supplier. Decide which payment, if any, paid each rent bill.
+
+Rules:
+- Each payment can pay at most one bill, and each bill gets at most one payment.
+- Rent is usually a standing order to a person or letting agent. A reference mentioning the property, flat number, street, "rent" or the landlord's name is strong evidence. A payee that is clearly a shop, utility, tax or card payment is not rent.
+- The amount may differ a little from the usual rent (a rent rise, or a fee). Be more doubtful the bigger the difference and the further from the due date.
+- Leave a bill out if you are not fairly sure. Never guess.
+
+Rent bills:
+${input.bills.map((b) => `${b.ref}: ${b.property}; landlord or agent: ${b.landlord || "not given"}; usual £${b.usual.toFixed(2)}; due ${b.due}`).join("\n")}
+
+Payments out:
+${input.payments.map((p) => `${p.ref}: ${p.date}; £${p.amount.toFixed(2)}; to "${p.payee || "unknown"}"; reference "${p.reference || ""}"`).join("\n")}`,
+    }],
+  });
+  return res.parsed_output?.matches ?? [];
+}
+
 function keywordTriage(text: string): TriageResult {
   const t = text.toLowerCase();
   if (/gas|smoke|fire|spark|flood|burst|locked out|lock ?out|electric shock|carbon monoxide|alarm/.test(t))

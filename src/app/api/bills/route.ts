@@ -2,7 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { markRead } from "@/lib/notifications";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { billBankInfo } from "@/lib/banking";
+import { amountChanges, billBankInfo, matchedBy } from "@/lib/banking";
 import { FREQUENCIES, SERVICES, importFromOnboarding, monthBills, monthStart, saveAccount, type BillRow } from "@/lib/bills";
 import { councilFromName, councilFromPostcode, isCouncilBill } from "@/lib/councils";
 import { rawProfile } from "@/lib/property-profile-server";
@@ -22,7 +22,8 @@ export const GET = handle(async (req: Request) => {
   const bank = await billBankInfo(me.account_id, month).catch((e) => { console.error("bill bank info failed", e); return { accounts: [], paidFrom: {}, usualDay: {}, brand: {}, suggestions: [] }; });
   // Council tax and business rates show the local council's logo (it wins over whatever the bank reported).
   const brands = { ...bank.brand, ...(await councilLogos(me.account_id, data.bills).catch((e) => { console.error("council logos failed", e); return {}; })) };
-  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES, bank_accounts: bank.accounts, paid_from: bank.paidFrom, usual_day: bank.usualDay, brands, suggestions: bank.suggestions });
+  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES, bank_accounts: bank.accounts, paid_from: bank.paidFrom, usual_day: bank.usualDay, brands, suggestions: bank.suggestions,
+    changes: await amountChanges(me.account_id).catch(() => ({})), matched_by: await matchedBy(me.account_id, month).catch(() => ({})) });
 });
 
 /** The council's web address for each council bill: from the council named on the bill, else from the property's postcode. */

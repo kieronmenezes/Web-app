@@ -53,14 +53,19 @@ const hue = (s: string) => { let h = 0; for (const c of s.toLowerCase()) h = (h 
 /** The provider's logo when we know their web address; otherwise a coloured tile with their initials. */
 export default function BrandLogo({ name, domain, size = 34, className = "" }: { name: string; domain?: string | null; size?: number; className?: string }) {
   const d = brandFor(name, domain);
-  const [failed, setFailed] = useState<string>("");
+  // 0: the usual logo service. 1: the site's own icon, fetched by TrustiHost (council sites often only give the service a
+  // tiny icon). 2: initials.
+  const [stage, setStage] = useState<{ d: string; n: number }>({ d: "", n: 0 });
+  const n = stage.d === d ? stage.n : 0;
   const style = { width: size, height: size, borderRadius: Math.round(size * 0.28), "--h": hue(name || "?") } as React.CSSProperties;
-  if (d && failed !== d) {
+  if (d && n < 2) {
+    const next = () => setStage({ d, n: n + 1 });
+    const src = n === 0 ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128` : `/api/logo?d=${encodeURIComponent(d)}`;
     return (
       <span className={`brand-logo img ${className}`} style={style} title={name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128`} alt="" width={size} height={size} loading="lazy"
-          onError={() => setFailed(d)} onLoad={(e) => { if ((e.currentTarget.naturalWidth || 0) <= 16) setFailed(d); }} />
+        <img key={src} src={src} alt="" width={size} height={size} loading="lazy"
+          onError={next} onLoad={(e) => { if (n === 0 && (e.currentTarget.naturalWidth || 0) <= 16) next(); }} />
       </span>
     );
   }
