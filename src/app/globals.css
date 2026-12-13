@@ -4062,3 +4062,9 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-autobox textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #b9dcc6; border-radius: 8px; margin-top: 4px; resize: vertical }
 .ib-autobox p { margin: 0 }
 .dp-min { position: absolute; bottom: 4px; right: 5px; font: 700 .6rem var(--ios-font); font-style: normal; background: #1d4ed8; color: #fff; border-radius: 6px; padding: 1px 4px }
+
+.bk-welcome { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--ios-sep); background: var(--surface) }
+.bk-welcome-top { display: flex; gap: 12px; align-items: flex-start } .bk-welcome-top .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0 } .bk-welcome-top small { color: var(--muted) }
+.bk-welcome .ap-link { align-self: flex-start; padding: 0 }
+.bk-welcome-edit { display: flex; flex-direction: column; gap: 8px } .bk-welcome-edit textarea { font: inherit; width: 100% } .bk-welcome-edit .btn { align-self: flex-start }
+.bk-switch { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; cursor: pointer; white-space: nowrap } .bk-switch input { width: 20px; height: 20px; accent-color: #1f8a4c }

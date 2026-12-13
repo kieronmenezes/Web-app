@@ -137,7 +137,47 @@ function Overview({ d, loadedAt, onNew, open }: { d: Data; loadedAt: string | nu
         <button className="bk-home add" onClick={onNew}><span className="bk-plus">+</span><b>New listing group</b><small>Group the listings that are really one home</small></button>
       </div>
     )}
+    {d.plans.length > 0 && <Welcome />}
   </>);
+}
+
+type Welcome = { settings: { enabled: boolean; days_before: number; message: string }; sent: Record<string, string> };
+/** Welcome questions for the guests Best Bookings keeps: sent once, a few days before arrival, in the guest's language. */
+function Welcome() {
+  const [w, setW] = useState<Welcome | null>(null);
+  const [f, setF] = useState<Welcome["settings"] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [err, setErr] = useState("");
+  useEffect(() => { api<Welcome>("/api/best-bookings/welcome").then((r) => { setW(r); setF(r.settings); }).catch(() => {}); }, []);
+  if (!w || !f) return null;
+  async function save(next: Welcome["settings"]) {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const r = await api<{ settings: Welcome["settings"]; sent: number }>("/api/best-bookings/welcome", { method: "PUT", body: next });
+      setW({ ...w!, settings: r.settings }); setF(r.settings);
+      setMsg(r.settings.enabled ? `On. ${r.sent ? `Sent to ${r.sent} guest${r.sent === 1 ? "" : "s"} arriving soon. ` : ""}Kept guests get it ${r.settings.days_before} days before arrival.` : "Switched off.");
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const sentCount = Object.keys(w.sent).length;
+  return (
+    <section className="bk-welcome">
+      <div className="bk-welcome-top">
+        <span className="bk-orb" aria-hidden="true">✉</span>
+        <div className="grow"><b>Welcome questions for kept guests</b>
+          <small>Guests whose stay you&apos;re keeping get a friendly message {f.days_before} days before arrival: arrival time, who&apos;s coming, the occasion and anything to have ready. Sent once, in their language, through the booking site.{sentCount ? ` Sent to ${sentCount} guest${sentCount === 1 ? "" : "s"} so far.` : ""}</small></div>
+        <label className="bk-switch"><input type="checkbox" checked={w.settings.enabled} disabled={busy} onChange={(e) => save({ ...f, enabled: e.target.checked })} /><span>{w.settings.enabled ? "On" : "Off"}</span></label>
+      </div>
+      <button className="ap-link small" onClick={() => setOpen(!open)}>{open ? "Hide the message" : "Edit the message"}</button>
+      {open && <div className="bk-welcome-edit">
+        <label className="field"><span className="label">Days before arrival</span><input type="number" min={1} max={30} value={f.days_before} onChange={(e) => setF({ ...f, days_before: Number(e.target.value) })} /></label>
+        <label className="field"><span className="label">Message</span><textarea rows={10} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
+          <span className="muted small">{"{first_name}"}, {"{home}"} and {"{check_in}"} are filled in for each guest.</span></label>
+        <button className="btn primary small" disabled={busy} onClick={() => save(f)}>{busy ? "Saving…" : "Save"}</button>
+      </div>}
+      {msg && <p className="callout small ok">{msg}</p>}
+      {err && <p className="callout small">{err}</p>}
+    </section>
+  );
 }
 
 function Start({ onNew }: { onNew: () => void }) {
