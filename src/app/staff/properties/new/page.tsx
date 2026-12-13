@@ -551,14 +551,28 @@ function AddressFinder({ onPick, autoFocus, initial = "" }: { onPick: (f: Found)
   }, [q]);
   const choose = (f: Found) => { onPick(f); setOpen(false); setDone(f.label); setQ(f.label); setErr(""); };
   const here = () => {
-    if (!navigator.geolocation) { setErr("Your browser can't share your location."); return; }
+    if (!navigator.geolocation) { setErr("This browser can't share your location. Search for the address instead."); return; }
     setBusy(true); setErr("");
-    navigator.geolocation.getCurrentPosition(async (p) => {
+    const ok = async (p: GeolocationPosition) => {
       try {
         const r = await api<{ place: Found }>("/api/staff/properties/wizard", { body: { action: "here", lat: p.coords.latitude, lng: p.coords.longitude } });
         choose(r.place);
       } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-    }, () => { setBusy(false); setErr("Location wasn't shared. Allow location for trustihost.com, or search instead."); }, { enableHighAccuracy: true, timeout: 12000 });
+    };
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const fail = (e: GeolocationPositionError) => {
+      setBusy(false);
+      if (e.code === e.PERMISSION_DENIED) setErr(ios
+        ? "Location is switched off for this site. On iPad or iPhone: Settings → Privacy & Security → Location Services → turn it on, then Safari Websites → While Using the App. Then tap aA in Safari's address bar → Website Settings → Location → Allow, and try again."
+        : "Location is blocked for this site. Tap the padlock or settings icon by the web address, allow Location, then try again.");
+      else if (e.code === e.TIMEOUT) setErr("Your device took too long to find where you are. Try again near a window, or search for the address instead.");
+      else setErr("Your device couldn't work out where you are (this happens on Wi-Fi-only tablets). Search for the address instead.");
+    };
+    // A quick, rough fix first (fine on Wi-Fi-only tablets); if that fails, one more go with GPS and longer to wait.
+    navigator.geolocation.getCurrentPosition(ok, (e) => {
+      if (e.code === e.PERMISSION_DENIED) return fail(e);
+      navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
   };
   return (
     <div className="aw-find">
