@@ -2,7 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { markRead } from "@/lib/notifications";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
-import { inboxDb, offerCurrency, requireInbox, syncThreadMessages } from "@/lib/inbox";
+import { guestLanguage, inboxDb, offerCurrency, requireInbox, syncThreadMessages, translateThread } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -29,7 +29,10 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
       to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, archived, messages_synced_at, offer
     from inbox_threads where id = ${id}`;
-  const messages = await t`select id, incoming, body, sent_at, comm_type, status, sender, attachments from inbox_messages where thread_id = ${id} order by sent_at, external_id`;
+  // Guest messages in another language get an English translation (waits a few seconds at most; the rest come on the next look).
+  await Promise.race([translateThread(me.account_id, id).catch((e) => console.error("inbox translate failed", e)), new Promise((r) => setTimeout(r, 8000))]);
+  const messages = await t`select id, incoming, body, sent_at, comm_type, status, sender, attachments, body_en, lang from inbox_messages where thread_id = ${id} order by sent_at, external_id`;
+  const guestLang = await guestLanguage(me.account_id, id);
   const s = await db();
   const [prop] = thread.property_id ? await s<{ name: string; city: string; slug: string; code: string | null }[]>`select name, city, slug, code from properties where id = ${thread.property_id as string}` : [];
   // Open maintenance reports from this property, so the team sees what the guest might be asking about.
@@ -37,7 +40,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     select id, ref, title, status from issues where property_id = ${thread.property_id as string} and status not in ('fixed', 'resolved') order by created_at desc limit 5` : [];
   // The currency guests pay in on this listing, for the special-offer form.
   const currency = await offerCurrency(t, (thread.property_id as string | null) ?? null, (thread.channel as string | null) ?? null);
-  return json({ thread, messages, property: prop ?? null, issues, currency });
+  return json({ thread, messages, property: prop ?? null, issues, currency, guestLang });
 });
 
 /** Archive or unarchive a conversation (in TrustiHost only), or mark it unread. */

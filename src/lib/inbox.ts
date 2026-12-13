@@ -4,6 +4,7 @@ import { getAccount, type Account } from "./billing";
 import { randomUUID } from "node:crypto";
 import { repull, repullChannel, repullConfigured, repullCred, type Cred } from "./repull";
 import { hostsOf, send } from "./notifications";
+import { aiConfigured, toEnglish, translate } from "./ai";
 
 /**
  * Unified Inbox: guest conversations from Airbnb, Booking.com, Vrbo and the rest, through Repull, copied into the
@@ -39,6 +40,9 @@ create table if not exists inbox_threads (
 );
 alter table inbox_threads add column if not exists detail_v int not null default 0;
 alter table inbox_threads add column if not exists offer jsonb;
+alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
+alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
+alter table inbox_messages add column if not exists tr_done boolean not null default false;
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -253,7 +257,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
         order by sent_at desc limit 1)`;
     const r = await t<{ inserted: boolean }[]>`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, attachments)
       values (${threadId}, ${String(m.id)}, ${incoming}, ${body}, ${at}, ${m.channel ?? null}, ${m.status === "failed" ? `failed: ${clean(m.statusReason, 200)}` : m.status ?? null}, ${t.json(files)})
-      on conflict (thread_id, external_id) do update set body = excluded.body, status = excluded.status, attachments = excluded.attachments
+      on conflict (thread_id, external_id) do update set body = excluded.body, status = excluded.status, attachments = excluded.attachments,
+        tr_done = inbox_messages.tr_done and inbox_messages.body = excluded.body
       returning (xmax = 0) as inserted`;
     if (r[0]?.inserted) { added++; if (incoming && Date.now() - at.getTime() < 3 * 86400_000) fresh.push(body || "Sent a photo"); }
   }
@@ -285,18 +290,26 @@ type Sent = { id?: string | null; status?: string; contentRewritten?: boolean; d
  * Sends a reply to the guest through Repull, on the conversation's own channel (Airbnb, Booking.com, Vrbo, ...).
  * Airbnb removes links, emails and phone numbers: when it does, the message stored is what the guest actually received.
  */
-export async function sendMessage(accountId: string, threadId: string, body: string, staffName: string) {
+export async function sendMessage(accountId: string, threadId: string, body: string, staffName: string, translateTo?: string | null) {
   const a = await requireInbox(accountId);
   const t = await inboxDb(accountId);
   const [th] = await t<{ external_id: string }[]>`select external_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) throw new HttpError(404, "Conversation not found.");
+  // Written in English, sent in the guest's language.
+  let out = body;
+  const lang = translateTo && translateTo !== "en" && /^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(translateTo) ? translateTo.toLowerCase() : null;
+  if (lang) {
+    const tr = await translate(body, lang, "en");
+    if (!tr) throw new HttpError(502, "Couldn't translate your message just now. Try again, or switch translation off to send it in English.");
+    out = tr;
+  }
   const sent = await repull<Sent>((await repullCred(a))!, "POST", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`,
-    { body: { message: body }, headers: { "Idempotency-Key": randomUUID() } });
-  const text = sent?.contentRewritten && sent.deliveredContent ? sent.deliveredContent : body;
+    { body: { message: out }, headers: { "Idempotency-Key": randomUUID() } });
+  const text = sent?.contentRewritten && sent.deliveredContent ? sent.deliveredContent : out;
   const ext = sent?.id ? String(sent.id) : `local-${Date.now()}`;
-  await t`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, sender)
-    values (${threadId}, ${ext}, false, ${text}, now(), ${sent?.channel ?? null}, ${sent?.status ?? "sent"}, ${staffName})
-    on conflict (thread_id, external_id) do update set sender = excluded.sender, body = excluded.body`;
+  await t`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, sender, body_en, lang, tr_done)
+    values (${threadId}, ${ext}, false, ${text}, now(), ${sent?.channel ?? null}, ${sent?.status ?? "sent"}, ${staffName}, ${lang ? body : null}, ${lang ?? "en"}, true)
+    on conflict (thread_id, external_id) do update set sender = excluded.sender, body = excluded.body, body_en = excluded.body_en, lang = excluded.lang, tr_done = true`;
   await t`update inbox_threads set seen_at = now() where id = ${threadId}`;
   await refreshThread(t, threadId);
   return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued" };
@@ -493,4 +506,39 @@ export async function siteCounts(accountId: string) {
   const out = Object.fromEntries(SITES.map((k) => [k, { total: 0, unread: 0 }])) as Record<Site, { total: number; unread: number }>;
   for (const r of rows) out[r.site] = { total: r.total, unread: r.unread };
   return out;
+}
+
+/* ---------- translating guest messages into English ---------- */
+
+// Plain English that clearly needs no translation (saves an AI call for most messages).
+const EN_WORDS = /\b(the|and|you|your|is|are|to|we|i|hi|hello|thanks|thank|please|for|check|what|when|can|will|would|have|our|stay|room)\b/gi;
+const looksEnglish = (s: string) => /^[\x00-\x7F\u2018\u2019\u201C\u201D\u2013\u2014\u00A3\u20AC\s]*$/.test(s) && (s.match(EN_WORDS)?.length ?? 0) >= Math.min(2, Math.ceil(s.split(/\s+/).length / 4));
+
+/**
+ * Adds an English translation to the guest's messages in a conversation (the newest 25 not yet checked). Each message is
+ * only checked once. Returns quietly if the AI isn't set up or is slow; the next look picks up the rest.
+ */
+export async function translateThread(accountId: string, threadId: string) {
+  const t = await inboxDb(accountId);
+  const rows = await t<{ id: string; body: string }[]>`
+    select id, body from inbox_messages where thread_id = ${threadId} and incoming and not tr_done and body <> '' order by sent_at desc limit 25`;
+  if (!rows.length) return;
+  const easy = rows.filter((r) => looksEnglish(r.body));
+  if (easy.length) await t`update inbox_messages set lang = 'en', body_en = null, tr_done = true where id in ${t(easy.map((r) => r.id))}`;
+  const rest = rows.filter((r) => !easy.includes(r));
+  if (!rest.length || !aiConfigured()) return;
+  const out = await toEnglish(rest.map((r) => r.body));
+  if (!out) return;
+  for (const [i, r] of rest.entries()) {
+    const o = out[i];
+    if (!o) continue;
+    await t`update inbox_messages set lang = ${o.lang}, body_en = ${o.lang === "en" ? null : o.english || null}, tr_done = true where id = ${r.id}`;
+  }
+}
+
+/** The language the guest writes in (from their latest message we know the language of), or null for English or unknown. */
+export async function guestLanguage(accountId: string, threadId: string): Promise<string | null> {
+  const t = await inboxDb(accountId);
+  const [m] = await t<{ lang: string }[]>`select lang from inbox_messages where thread_id = ${threadId} and incoming and lang is not null order by sent_at desc limit 1`;
+  return m && m.lang !== "en" ? m.lang : null;
 }

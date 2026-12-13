@@ -12,5 +12,6 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   if (!/^[0-9a-f-]{36}$/i.test(id)) bad("Conversation not found.", 404);
   const body = await req.json().catch(() => ({}));
   const text = str(body.text, 5000, "Message");
-  return json({ ok: true, ...(await sendMessage(me.account_id, id, text, me.name)) }, 201);
+  const to = typeof body.translateTo === "string" ? body.translateTo : null;
+  return json({ ok: true, ...(await sendMessage(me.account_id, id, text, me.name, to)) }, 201);
 });

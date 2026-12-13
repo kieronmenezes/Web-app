@@ -174,7 +174,7 @@ export async function translate(text: string, toLang: string, fromLang?: string)
       model: MODEL,
       max_tokens: 2000,
       output_config: { effort: "low" },
-      system: "You translate short messages between a holiday-rental guest and a maintenance team. Output only the translation, with no notes or quotes. Keep numbers, names, times and line breaks as they are. If the text is already in the target language, output it unchanged.",
+      system: "You translate short messages between a holiday-rental guest and their host or maintenance team. Output only the translation, with no notes or quotes. Keep the tone friendly and natural. Keep numbers, names, times, links and line breaks as they are. If the text is already in the target language, output it unchanged.",
       messages: [{ role: "user", content: `Target language: ${langName(toLang)}\n\nText:\n${text}` }],
     });
     if (res.stop_reason === "refusal") return null;
@@ -182,6 +182,54 @@ export async function translate(text: string, toLang: string, fromLang?: string)
     return out && out !== text.trim() ? out : null;
   } catch (e) {
     console.error("translate failed", e);
+    return null;
+  }
+}
+
+const English = z.object({
+  items: z.array(z.object({
+    lang: z.string().describe("ISO 639-1 code of the message's language, e.g. en, zh, es"),
+    english: z.string().describe("The message in natural English; empty if it is already English"),
+  })),
+});
+
+/** Detects each guest message's language and translates the non-English ones to English, in one call. Null if it fails. */
+export async function toEnglish(texts: string[]): Promise<{ lang: string; english: string }[] | null> {
+  if (!texts.length || !aiConfigured()) return null;
+  try {
+    const res = await ai().messages.parse({
+      model: MODEL,
+      max_tokens: 6000,
+      output_config: { effort: "low", format: zodOutputFormat(English) },
+      system: "You translate holiday-rental guests' messages for a UK host. For each numbered message, give its language code and a faithful, natural English translation. Keep names, numbers, dates, times and links exactly. Return one item per message, in the same order.",
+      messages: [{ role: "user", content: texts.map((x, i) => `Message ${i + 1}:\n${x.slice(0, 3000)}`).join("\n\n") }],
+    });
+    const items = res.parsed_output?.items;
+    return items && items.length === texts.length ? items.map((x) => ({ lang: x.lang.toLowerCase().slice(0, 8), english: x.english.trim() })) : null;
+  } catch (e) {
+    console.error("toEnglish failed", e);
+    return null;
+  }
+}
+
+/**
+ * Drafts the host's next reply, in English, from the conversation so far. Never invents door codes, prices or facts it
+ * wasn't given; where something is needed it leaves a [square-bracket] gap for the host to fill.
+ */
+export async function draftReply(input: { guest: string; listing: string; stay: string; site: string; status: string; messages: { from: "guest" | "host"; text: string }[] }): Promise<string | null> {
+  if (!aiConfigured()) return null;
+  try {
+    const res = await ai().messages.create({
+      model: MODEL,
+      max_tokens: 1500,
+      output_config: { effort: "low" },
+      system: `You draft replies for a UK short-let host to their guests on ${input.site}. Write in warm, clear, natural British English, as the host ("we"). Keep it short: usually 2 to 5 sentences. Answer what the guest last asked. Never invent facts you weren't given (door or key codes, Wi-Fi passwords, addresses, prices, times, policies): leave a gap in square brackets like [check-in time] for the host to fill instead. Don't share contact details or links. Output only the message text, with no greeting line like "Subject" and no sign-off name.`,
+      messages: [{ role: "user", content: `Guest: ${input.guest}\nListing: ${input.listing}\nStay: ${input.stay}\nBooking status: ${input.status}\n\nConversation so far (oldest first, translated to English where needed):\n${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}\n\nDraft the host's next reply.` }],
+    });
+    if (res.stop_reason === "refusal") return null;
+    return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim() || null;
+  } catch (e) {
+    console.error("draftReply failed", e);
     return null;
   }
 }

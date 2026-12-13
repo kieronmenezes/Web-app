@@ -11,13 +11,20 @@ type Thread = { id: string; guest_name: string; guest_picture: string | null; ch
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
 type List = { threads: Thread[]; unread: number; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
-type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[] };
+type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
+  body_en?: string | null; lang?: string | null };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
     check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean; offer: Offer | null };
   currency: string | null;
   messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
+  guestLang?: string | null;
 };
+/** "zh" → "Chinese", in English. */
+function langEn(code: string | null | undefined) {
+  if (!code) return "another language";
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
+}
 type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null; currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
 type Filter = "all" | "unread" | "stays" | "archived";
 
@@ -172,6 +179,9 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   const origin = useGuestOrigin();
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState(false);
+  const [orig, setOrig] = useState<Set<string>>(new Set()); // messages showing the original language
+  const [trOff, setTrOff] = useState(false); // send in English instead of the guest's language
+  const [drafting, setDrafting] = useState(false);
   const chat = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
   const draftKey = `th_inbox_draft_${id}`;
@@ -194,12 +204,22 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
     const body = text.trim(); if (!body || busy) return;
     setBusy(true); setErr("");
     try {
-      const r = await api<{ rewritten?: boolean; delivered?: string; queued?: boolean }>(`/api/inbox/${id}/messages`, { body: { text: body } }); setText(""); await load(); onChange();
+      const r = await api<{ rewritten?: boolean; delivered?: string; queued?: boolean }>(`/api/inbox/${id}/messages`, { body: { text: body, translateTo: d?.guestLang && !trOff ? d.guestLang : null } }); setText(""); await load(); onChange();
       if (r.rewritten) setErr(`${cn} doesn't allow links, email addresses or phone numbers in messages, so they were taken out. The guest received: “${r.delivered}”`);
       else if (r.queued) setErr(`${cn} is busy, so your message is queued and will be delivered in the next few minutes.`);
     }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
+  async function suggest() {
+    if (drafting) return;
+    setDrafting(true); setErr("");
+    try {
+      const r = await api<{ text: string }>(`/api/inbox/${id}/suggest`, { body: {} });
+      setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${r.text}` : r.text));
+      requestAnimationFrame(() => { const el = document.querySelector<HTMLTextAreaElement>(".ib-input textarea"); if (el) { el.style.height = "38px"; el.style.height = Math.min(220, el.scrollHeight) + "px"; el.focus(); } });
+    } catch (e) { setErr((e as Error).message); } finally { setDrafting(false); }
+  }
+  const flip = (mid: string) => setOrig((cur) => { const n = new Set(cur); if (n.has(mid)) n.delete(mid); else n.add(mid); return n; });
   async function patch(body: Record<string, unknown>) { try { await api(`/api/inbox/${id}`, { method: "PATCH", body }); onChange(); if (body.unread) onClose(); else load(); } catch (e) { setErr((e as Error).message); } }
 
   if (!d) return <div className="ib-none">{err ? <p className="callout">{err}</p> : <span className="spin" />}</div>;
@@ -233,7 +253,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
                   {m.incoming ? <div className="ib-row">
                     <span className="ib-row-av">{!d.messages[i + 1]?.incoming || new Date(d.messages[i + 1].sent_at).toDateString() !== new Date(m.sent_at).toDateString() ? <Avatar name={t.guest_name} pic={t.guest_picture} small /> : null}</span>
                   <div className="bub them">
-                    {m.body}
+                    {m.body_en && !orig.has(m.id) ? m.body_en : m.body}
+                    {m.body_en && <button type="button" className="ib-tr" onClick={() => flip(m.id)}>{orig.has(m.id) ? "Show English" : `Translated from ${langEn(m.lang)} · Show original`}</button>}
                     {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, i) => isImage(a)
                       ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${i + 1}`} referrerPolicy="no-referrer" /></a>
                       : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
@@ -241,7 +262,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
                   </div>
                   </div> : <div className="bub me">
                     {m.sender && <div className="who" style={{ color: "rgb(255 255 255 / .75)" }}>{m.sender === meName ? "You" : m.sender}</div>}
-                    {m.body}
+                    {m.body_en && !orig.has(m.id) ? m.body_en : m.body}
+                    {m.body_en && <button type="button" className="ib-tr me" onClick={() => flip(m.id)}>{orig.has(m.id) ? "Show English" : `Sent in ${langEn(m.lang)} · Show what they got`}</button>}
                     {m.attachments?.length > 0 && <div className="ib-photos in">{m.attachments.map((a, k) => isImage(a)
                       ? <a key={k} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={`Attachment ${k + 1}`} referrerPolicy="no-referrer" /></a>
                       : <a key={k} href={a.url} target="_blank" rel="noreferrer" className="ux-file">📎 {a.name || "Attachment"}</a>)}</div>}
@@ -253,26 +275,32 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           </div>
           <div className="ib-compose">
             {err && <p className="callout small">{err}</p>}
+            <div className="ib-quick" role="group" aria-label="Reply tools">
+              <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>
+              {d.guestLang && <button type="button" className={`ib-trtoggle${trOff ? "" : " on"}`} aria-pressed={!trOff} onClick={() => setTrOff(!trOff)}
+                title={trOff ? "Your reply goes in English" : `You write in English; ${t.guest_name.split(" ")[0]} gets it in ${langEn(d.guestLang)}`}>
+                🌐 {trOff ? "Send in English" : `Send in ${langEn(d.guestLang)}`}</button>}
             {d.property && origin && (() => {
               const link = reportLink(origin, d.property.slug);
-              return <div className="ib-quick" role="group" aria-label="Insert">
+              return <>
                 <button type="button" disabled={text.includes(link)} title={link} onClick={() => {
                   const first = (t.guest_name ?? "").split(" ")[0];
                   const line = `If anything isn't working during your stay${first ? `, ${first}` : ""}, you can report it here and we'll get it sorted quickly: ${link}`;
                   setText((cur) => cur.trim() ? `${cur.trimEnd()}\n\n${line}` : line);
                   requestAnimationFrame(() => { const el = document.querySelector<HTMLTextAreaElement>(".ib-input textarea"); if (el) { el.style.height = "38px"; el.style.height = Math.min(160, el.scrollHeight) + "px"; el.focus(); } });
                 }}>🔧 Add report-a-problem link</button>
-              </div>;
+              </>;
             })()}
+            </div>
             <div className="ib-input">
-              <textarea aria-label={`Reply to ${t.guest_name}`} placeholder={`Reply on ${cn}…`} value={text} rows={1}
-                onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(160, e.target.scrollHeight) + "px"; }}
+              <textarea aria-label={`Reply to ${t.guest_name}`} placeholder={d.guestLang && !trOff ? `Reply in English, sent in ${langEn(d.guestLang)}…` : `Reply on ${cn}…`} value={text} rows={1}
+                onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
               <button className="ib-send" aria-label="Send" disabled={busy || !text.trim()} onClick={send}>
                 {busy ? <span className="spin" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
               </button>
             </div>
-            <span className="muted small ux-hint">Goes to the guest on {cn}. Ctrl/⌘ + Enter to send.</span>
+            <span className="muted small ux-hint">{d.guestLang && !trOff ? `Write in English: it's translated to ${langEn(d.guestLang)} and sent on ${cn}.` : `Goes to the guest on ${cn}.`} Ctrl/⌘ + Enter to send.</span>
           </div>
         </div>
         <aside className="ib-info">

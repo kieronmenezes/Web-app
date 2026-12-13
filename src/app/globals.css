@@ -3880,3 +3880,25 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-acct.bl-chg.down { background: #e3f1e7; color: #13603a }
 .bl-chgnote { background: #f2f7f3; border: 1px solid #e1e9e3; border-radius: 10px; padding: 10px 12px; color: #0f2a1c; margin: 4px 0 }
 .bl-chgnote .linkish { background: none; border: 0; padding: 0; color: #1b7a4b; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer }
+
+/* Inbox: translations, suggested replies, and room to read on an iPad */
+.ib-tr { display: block; margin-top: 6px; padding: 0; border: 0; background: none; font: 600 .74rem var(--ios-font); color: #1b7a4b; cursor: pointer; text-align: left; white-space: normal }
+.ib-tr.me { color: rgb(255 255 255 / .8) }
+.ib-tr:hover { text-decoration: underline }
+.ib-quick .ib-ai { background: #1b7a4b; border-color: #1b7a4b; color: #fff }
+.ib-quick .ib-ai:hover { background: #13603a }
+.ib-quick .ib-ai:disabled { opacity: .7 }
+.ib-quick .ib-trtoggle { color: #44574b }
+.ib-quick .ib-trtoggle.on { background: #e3f1e7; border-color: #8fd6ab; color: #13603a }
+@media (min-width: 901px) and (max-width: 1399px) {
+  /* The Inbox's own menu column repeats the left-hand menu: hide it so conversations get the room. */
+  .as.has-sub:has(.ib-page) .as-sub { display: none }
+  .as.has-sub:has(.ib-page) .as-main { margin-left: var(--side-w) }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  /* One thing at a time on an iPad: the list, or the conversation full width with "‹ Inbox" to go back. */
+  .ib.ux { grid-template-columns: 1fr }
+  .ib.ux.has-job .ib-list { display: none }
+  .ib.ux:not(.has-job) .ib-detail { display: none }
+  .ib.ux .ib-back { display: inline-block; width: auto }
+}
