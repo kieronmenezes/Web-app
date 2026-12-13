@@ -9,6 +9,7 @@ import { syncInbox } from "@/lib/inbox";
 import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
+import { morningTexts } from "@/lib/morning-text";
 import { monthlyStatements } from "@/lib/landlords";
 import { overdueAlerts } from "@/lib/bills";
 import { sendKeptQuestions } from "@/lib/kept-guests";
@@ -49,6 +50,7 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 270_000) break;
     try { await requireCleaningPlan(a.id); } catch { continue; }
     try { await generateCleans(a.id); await scheduledCleanAlerts(a.id); cleaning++; } catch (e) { console.error("cleaning alerts failed for", a.id, e); }
+    try { await morningTexts(a.id); } catch (e) { console.error("morning texts failed for", a.id, e); }
   }
   // Landlord statements: once a month is over, send each landlord theirs (or ask the host for missing amounts).
   for (const a of accounts) {

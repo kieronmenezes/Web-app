@@ -54,7 +54,7 @@ function HostBoard({ me }: { me: Me }) {
   const [open, setOpen] = useState<Board | null>(null);
   const [past, setPast] = useState<Board | null>(null);
   const [err, setErr] = useState("");
-  const [sheet, setSheet] = useState<"" | "add" | "team">("");
+  const [sheet, setSheet] = useState<"" | "add" | "team" | "morning">("");
   const [filters, setFilters] = useState<Filters>(NO_FILTER);
   const [views, setViews] = useState<View[] | null>(null);
   const load = useCallback(async () => {
@@ -110,12 +110,14 @@ function HostBoard({ me }: { me: Me }) {
       </div>
       <div className="cl-actions">
         <Link className="ios-btn ghost" href="/cleaning/invoices">Invoices</Link>
+        <button className="ios-btn ghost" onClick={() => setSheet(sheet === "morning" ? "" : "morning")}>📱 Morning text</button>
         <button className="ios-btn ghost" onClick={() => setSheet(sheet === "team" ? "" : "team")}>Cleaning team</button>
         <Link className="ios-btn ghost" href="/cleaning/setup">Rooms &amp; checklists</Link>
         <button className="ios-btn" onClick={() => setSheet(sheet === "add" ? "" : "add")}>+ Add a clean</button>
       </div>
     </div>
 
+    {sheet === "morning" && <MorningText onClose={() => setSheet("")} />}
     {sheet === "team" && <CleaningTeam me={me} onClose={() => { setSheet(""); load(); }} />}
     {sheet === "add" && open && <AddClean props={open.properties} team={team} onDone={() => { setSheet(""); load(); }} />}
     {err && <p className="callout">{err}</p>}
@@ -397,4 +399,44 @@ function CleanerToday({ me }: { me: Me }) {
     )}
     {me.cleaning_only && <p className="muted small" style={{ textAlign: "center" }}>Signed in as {me.name} · <Link href="/cleaning/invoices">Invoices</Link> · <Link href="/cleaning/account">My account</Link></p>}
   </>);
+}
+
+/** Your morning text with the day's cleaning schedule: on/off, what time, and a test. */
+function MorningText({ onClose }: { onClose: () => void }) {
+  const [d, setD] = useState<{ on: boolean; time: string; phone: string; ready: boolean; times: string[] } | null>(null);
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<NonNullable<typeof d>>("/api/cleaning/morning-text").then(setD).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  async function save(on: boolean, time: string) {
+    setBusy(true); setErr(""); setMsg("");
+    try { await api("/api/cleaning/morning-text", { body: { on, time } }); await load(); setMsg(on ? `Done. You'll get a text at ${time} every morning.` : "Morning texts are off."); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function test() {
+    setBusy(true); setErr(""); setMsg("");
+    try { await api("/api/cleaning/morning-text", { body: { test: true } }); setMsg("Sent. Check your phone."); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <section className="ios-card cl-morning" aria-label="Morning text">
+      <div className="row" style={{ alignItems: "baseline" }}><h2 className="grow" style={{ margin: 0 }}>📱 Morning cleaning text</h2><button className="ios-btn ghost" onClick={onClose}>Close</button></div>
+      <p className="muted small">Each morning we text you today&rsquo;s cleans: each home with check-out and check-in times, guests and cleaner, anything that still needs a cleaner, cleans not finished from earlier, and how many are tomorrow.</p>
+      {!d ? <span className="spin" /> : <>
+        {!d.ready && <p className="callout small">Texts aren&rsquo;t switched on for TrustiHost yet, so nothing can be sent.</p>}
+        {!d.phone
+          ? <p className="callout small">Add your mobile number first: <Link href="/staff/account">Account → Mobile for job texts</Link>.</p>
+          : <p className="small">Sent to <b>{d.phone}</b> · <Link href="/staff/account">change</Link></p>}
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="small">Time
+            <select value={d.time} disabled={busy} onChange={(e) => (d.on ? save(true, e.target.value) : setD({ ...d, time: e.target.value }))}>
+              {d.times.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select></label>
+          <button className={`ios-btn${d.on ? " ghost" : ""}`} disabled={busy || !d.phone} onClick={() => save(!d.on, d.time)}>{d.on ? "Turn off" : "Text me every morning"}</button>
+          <button className="ios-btn ghost" disabled={busy || !d.phone || !d.ready} onClick={test}>Send a test now</button>
+        </div>
+        {d.on && <p className="small" style={{ color: "#1b7a4b", fontWeight: 700 }}>✓ On: every morning at {d.time} (UK time).</p>}
+      </>}
+      {msg && <p className="small" role="status">{msg}</p>}
+      {err && <p className="callout small">{err}</p>}
+    </section>
+  );
 }
