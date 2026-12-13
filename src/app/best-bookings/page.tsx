@@ -1,5 +1,5 @@
 "use client";
-import { confirmBox } from "@/lib/dialog";
+import { alertBox, confirmBox } from "@/lib/dialog";
 import { DUPLICATE_PENCE } from "@/lib/plans";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -197,6 +197,12 @@ function Start({ onNew }: { onNew: () => void }) {
 /* ---------- one home ---------- */
 
 function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolean; onEdit: () => void; reload: () => void }) {
+  const [blocking, setBlocking] = useState(false);
+  async function unblock(b: { check_in: string; check_out: string; note: string }) {
+    if (!(await confirmBox(`Open ${day(b.check_in)} – ${day(addDays(b.check_out, -1))} again?\n\nThe “${b.note}” block is removed from all ${p.listings.length} listings${autoClose ? ", and the nights open again on Airbnb, Booking.com and Vrbo unless another booking needs them" : ""}.`, { ok: "Open the dates" }))) return;
+    try { await api("/api/best-bookings/block", { method: "DELETE", body: { groupId: p.id, from: b.check_in, to: b.check_out, note: b.note } }); reload(); }
+    catch (e) { alertBox((e as Error).message); }
+  }
   const [all, setAll] = useState(false);
   const overlapping = p.stays.filter((x) => x.decision === "pass" || p.stays.some((y) => y !== x && y.check_in < x.check_out && x.check_in < y.check_out));
   const shown = all ? p.stays : overlapping;
@@ -227,8 +233,10 @@ function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolea
       <p className="small">Duplicate listings are {gbp(DUPLICATE_PENCE / 100)} a month because they&apos;re the same home. {p.review.decision === "rejected" ? "If something has changed, contact TrustiHost support." : "If these really are one home, fix the postcode on the Listings page, or contact TrustiHost support to review it."} Best Bookings keeps working either way.</p>
     </section>}
     <section className="bk-panel">
-      <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span></div>
-      <Timeline p={p} />
+      <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span>
+        <button className="bk-blockbtn" aria-expanded={blocking} onClick={() => setBlocking(!blocking)}>{blocking ? "Close" : "Block dates"}</button></div>
+      {blocking && <BlockForm p={p} autoClose={autoClose} done={() => { setBlocking(false); reload(); }} />}
+      <Timeline p={p} onBlock={unblock} />
     </section>
     <Months p={p} />
     <section className="bk-panel">
@@ -384,7 +392,32 @@ function Months({ p }: { p: Plan }) {
   );
 }
 
-function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact?: boolean }) {
+const REASONS = ["Owner stay", "Repairs", "Not available", "Deep clean"];
+function BlockForm({ p, autoClose, done }: { p: Plan; autoClose: boolean; done: () => void }) {
+  const [from, setFrom] = useState(addDays(today(), 1)), [last, setLast] = useState(addDays(today(), 1));
+  const [why, setWhy] = useState(REASONS[0]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const to = last >= from ? addDays(last, 1) : "";
+  const clash = to ? p.stays.filter((x) => x.decision !== "pass" && x.check_in < to && from < x.check_out) : [];
+  async function save() {
+    setBusy(true); setErr("");
+    try { await api("/api/best-bookings/block", { body: { groupId: p.id, from, to, note: why.trim() || "Blocked" } }); done(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const n = to ? diff(from, to) : 0;
+  return (
+    <form className="bk-blockform" onSubmit={(e) => { e.preventDefault(); if (to) save(); }}>
+      <label>First night<input type="date" required value={from} min={today()} onChange={(e) => { setFrom(e.target.value); if (last < e.target.value) setLast(e.target.value); }} /></label>
+      <label>Last night<input type="date" required value={last} min={from} onChange={(e) => setLast(e.target.value)} /></label>
+      <label>Reason<input list="bk-reasons" maxLength={80} value={why} onChange={(e) => setWhy(e.target.value)} /><datalist id="bk-reasons">{REASONS.map((r) => <option key={r} value={r} />)}</datalist></label>
+      <p className="bk-blockhint">{to ? <>Blocks {n} night{n === 1 ? "" : "s"} ({day(from)} – {day(last)}) on all {p.listings.length} listings{autoClose ? ", and closes them on Airbnb, Booking.com and Vrbo straight away." : ". Calendar changes to the booking sites are switched off, so close them there yourself."}</> : "The last night must be on or after the first night."}</p>
+      {clash.length > 0 && <p className="bk-blockwarn" role="alert">{clash.map((x) => `${x.guest} (${x.listing}, ${day(x.check_in)} – ${day(x.check_out)})`).join(", ")} {clash.length === 1 ? "is" : "are"} booked then. Blocking moves {clash.length === 1 ? "it" : "them"} to pass on. The booking itself isn&apos;t cancelled on Airbnb.</p>}
+      {err && <p className="bk-blockwarn" role="alert">{err}</p>}
+      <button className="bk-cta" disabled={busy || !to}>{busy ? "Blocking…" : `Block ${n || ""} night${n === 1 ? "" : "s"}`}</button>
+    </form>
+  );
+}
+
+function Timeline({ p, days: fixed, compact, onBlock }: { p: Plan; days?: number; compact?: boolean; onBlock?: (b: { check_in: string; check_out: string; note: string }) => void }) {
   const start = today();
   const last = p.stays.reduce((m, x) => (x.check_out > m ? x.check_out : m), addDays(start, 28));
   const days = fixed ?? Math.min(120, Math.max(28, diff(start, last) + 2));
@@ -415,7 +448,9 @@ function Timeline({ p, days: fixed, compact }: { p: Plan; days?: number; compact
           </div>}
           {lanes.map((l) => (
             <div key={l.id} className="bk-tl-lane">
-              {p.blocks.filter((b) => b.listing_id === l.id).map((b) => { const q = pos(b.check_in, b.check_out); return q && <span key={b.id} className="bk-bar block" style={q} title={b.note}>{b.note}</span>; })}
+              {p.blocks.filter((b) => b.listing_id === l.id).map((b) => { const q = pos(b.check_in, b.check_out); return q && (onBlock
+                ? <button key={b.id} type="button" className="bk-bar block" style={q} title={`${b.note} · ${day(b.check_in)} – ${day(b.check_out)} · tap to open the dates again`} onClick={() => onBlock(b)}>{b.note}</button>
+                : <span key={b.id} className="bk-bar block" style={q} title={b.note}>{b.note}</span>); })}
               {p.stays.filter((x) => x.listing_id === l.id).map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className={`bk-bar ${x.decision}`} style={q} title={`${x.guest} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"} · ${x.why}`}>{x.decision === "pass" ? "↗ " : ""}{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</span>; })}
             </div>
           ))}
