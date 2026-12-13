@@ -4056,3 +4056,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .lv-pick button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12) }
 .lv-pick button:disabled { opacity: .45; cursor: default }
 .ib-draft-learn { font-size: .78rem !important; color: #1b7a4b !important; background: #e3f1e7; border-radius: 999px; padding: 1px 8px }
+.ib-autorow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px }
+.ib-autoedit { background: none; border: 0; padding: 4px 0; font: inherit; font-size: .8rem; font-weight: 700; color: #1b7a4b; text-decoration: underline; cursor: pointer }
+.ib-autobox { border: 1px solid #b9dcc6; background: #f4faf6; border-radius: 10px; padding: 10px 12px; margin-top: 6px; display: grid; gap: 6px }
+.ib-autobox textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #b9dcc6; border-radius: 8px; margin-top: 4px; resize: vertical }
+.ib-autobox p { margin: 0 }

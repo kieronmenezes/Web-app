@@ -10,7 +10,7 @@ import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoReply?: { on: boolean; text: string; standard: string }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
@@ -100,6 +100,10 @@ function Inbox({ meName }: { meName: string }) {
   }
   const rows = data?.threads ?? null;
   const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.aiDrafts || data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"]];
+  const [autoEdit, setAutoEdit] = useState<string | null>(null); // the instant-reply wording being edited
+  async function autoSave(body: { on?: boolean; text?: string }) {
+    try { await api("/api/inbox/auto-reply", { body }); await load(); setAutoEdit(null); } catch (e) { setErr((e as Error).message); }
+  }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
     if (!on && !confirm("Stop TrustiHost AI drafting replies to guests? Drafts already written stay until you send or discard them.")) return;
@@ -120,6 +124,22 @@ function Inbox({ meName }: { meName: string }) {
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="TrustiHost AI writes a reply to each new guest message. Nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
+          {data?.autoReply && <div className="ib-autorow">
+            <button type="button" className={`ib-aiswitch${data.autoReply.on ? " on" : ""}`} aria-pressed={data.autoReply.on}
+              onClick={() => { if (data.autoReply!.on || confirm(`Send this straight away to every guest's first enquiry or booking request?\n\n“${data.autoReply!.text}”`)) autoSave({ on: !data.autoReply!.on }); }}
+              title="Sent automatically, once, to a guest's first message on an enquiry or booking request.">
+              <span className="sw" aria-hidden="true" /> Instant reply to first enquiries {data.autoReply.on ? "on" : "off"}</button>
+            <button type="button" className="ib-autoedit" onClick={() => setAutoEdit(autoEdit === null ? data.autoReply!.text : null)}>{autoEdit === null ? "Edit message" : "Close"}</button>
+          </div>}
+          {data?.autoReply && autoEdit !== null && <div className="ib-autobox">
+            <label className="small"><b>Instant reply</b> · sent once, straight away, to a guest's first enquiry or booking request
+              <textarea rows={3} maxLength={1000} value={autoEdit} onChange={(e) => setAutoEdit(e.target.value)} /></label>
+            <p className="muted small">{"{name}"} becomes the guest's first name and {"{listing}"} the listing's name. Guests writing in another language get it in theirs.</p>
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn primary small" onClick={() => autoSave({ text: autoEdit })}>Save</button>
+              <button type="button" className="btn small" onClick={() => setAutoEdit(data.autoReply!.standard)}>Use the standard message</button>
+            </div>
+          </div>}
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
             <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />

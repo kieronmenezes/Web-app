@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn } from "@/lib/inbox";
+import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn, autoSettings, AUTO_DEFAULT } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -49,6 +49,7 @@ export const GET = handle(async (req: Request) => {
   return json({
     threads: rows.map((r) => ({ ...r, has_draft: drafts.has(r.id as string), property: r.property_id ? names.get(r.property_id as string) ?? null : null })),
     unread, sites, drafts: drafts.size, aiDrafts: await draftsOn(me.account_id),
+    autoReply: await autoSettings(me.account_id).then((a) => ({ on: a.on, text: a.text, standard: AUTO_DEFAULT })),
     sync: { at: sync?.synced_at ?? null, error: sync?.error ?? null, running: age > 60_000 },
   });
 });

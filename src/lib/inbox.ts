@@ -62,6 +62,13 @@ create table if not exists inbox_drafts (
   unique (thread_id, for_message)
 );
 alter table inbox_drafts add column if not exists learned int not null default 0;
+-- Instant "thanks, we'll be with you shortly" replies to a guest's first enquiry. One per conversation.
+create table if not exists inbox_auto (
+  thread_id uuid primary key references inbox_threads(id) on delete cascade,
+  ext text,                                 -- the sent message's id, so drafts answer the guest, not this
+  status text not null default 'sending',   -- sending | sent | failed
+  created_at timestamptz not null default now()
+);
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -282,7 +289,9 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     if (r[0]?.inserted) { added++; if (incoming && Date.now() - at.getTime() < 3 * 86400_000) fresh.push(body || "Sent a photo"); }
   }
   await refreshThread(t, threadId, started);
-  // New guest messages get an AI reply drafted for the host to approve.
+  // A guest's first enquiry gets an instant "thanks, we'll be with you shortly" (if the host switched it on)...
+  if (announce && fresh.length) await autoFirstReply(accountId, threadId).catch((e) => console.error("auto reply failed", e));
+  // ...and new guest messages get an AI reply drafted for the host to approve.
   if (announce && fresh.length) await makeDraft(accountId, threadId).catch((e) => console.error("AI draft failed", e));
   if (announce && fresh.length) {
     const [x] = await t<{ guest_name: string | null; channel: string | null }[]>`select guest_name, channel from inbox_threads where id = ${threadId}`;
@@ -333,7 +342,7 @@ export async function sendMessage(accountId: string, threadId: string, body: str
     on conflict (thread_id, external_id) do update set sender = excluded.sender, body = excluded.body, body_en = excluded.body_en, lang = excluded.lang, tr_done = true`;
   await t`update inbox_threads set seen_at = now() where id = ${threadId}`;
   await refreshThread(t, threadId);
-  return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued" };
+  return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued", id: ext };
 }
 
 export const DECLINE_REASONS = ["dates_not_available", "not_comfortable", "listing_not_ready", "different_dates_needed", "spam", "other"] as const;
@@ -587,7 +596,7 @@ export async function makeDraft(accountId: string, threadId: string, again = fal
   if (!(await draftsOn(accountId))) return null;
   const t = await inboxDb(accountId);
   const [last] = await t<{ id: string; incoming: boolean; sent_at: Date }[]>`
-    select id, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc, external_id desc limit 1`;
+    select id, incoming, sent_at from inbox_messages m where thread_id = ${threadId} and not exists (select 1 from inbox_auto x where x.thread_id = ${threadId} and x.ext = m.external_id) order by sent_at desc, external_id desc limit 1`;
   if (!last?.incoming || Date.now() - last.sent_at.getTime() > 14 * 86400_000) return null; // the host already replied, or it's old
   const claimed = again
     ? await t<{ id: string }[]>`update inbox_drafts set status = 'working', updated_at = now() where thread_id = ${threadId} and for_message = ${last.id} and status <> 'sent' returning id`
@@ -705,7 +714,7 @@ export async function currentDraft(accountId: string, threadId: string): Promise
   const [d] = await t<Draft[]>`
     select d.id, d.status, d.body, d.needs_host, d.missing, d.warnings, d.learned, d.created_at from inbox_drafts d
     where d.thread_id = ${threadId} and d.status in ('working', 'ready', 'failed')
-      and d.for_message = (select id from inbox_messages where thread_id = ${threadId} order by sent_at desc, external_id desc limit 1)
+      and d.for_message = (select id from inbox_messages m where thread_id = ${threadId} and not exists (select 1 from inbox_auto x where x.thread_id = ${threadId} and x.ext = m.external_id) order by sent_at desc, external_id desc limit 1)
     order by d.created_at desc limit 1`;
   if (d?.status === "working" && Date.now() - new Date(d.created_at).getTime() > 3 * 60_000) return { ...d, status: "failed" };
   return d ?? null;
@@ -732,7 +741,56 @@ export async function decideDraft(accountId: string, threadId: string, draftId: 
 export async function threadsWithDrafts(accountId: string): Promise<Set<string>> {
   const t = await inboxDb(accountId);
   const rows = await t<{ thread_id: string }[]>`
-    select d.thread_id::text from inbox_drafts d join lateral (select id from inbox_messages m where m.thread_id = d.thread_id order by sent_at desc, external_id desc limit 1) l on l.id = d.for_message
+    select d.thread_id::text from inbox_drafts d join lateral (select id from inbox_messages m where m.thread_id = d.thread_id and not exists (select 1 from inbox_auto x where x.thread_id = d.thread_id and x.ext = m.external_id) order by sent_at desc, external_id desc limit 1) l on l.id = d.for_message
     where d.status = 'ready'`;
   return new Set(rows.map((r) => r.thread_id));
+}
+
+/* ---------- Instant reply to a guest's first enquiry (sent automatically, if the host switches it on) ---------- */
+
+export const AUTO_SENDER = "TrustiHost auto-reply";
+export const AUTO_DEFAULT = "Hi {name}, thank you so much for your message about {listing}! We've received it and someone from our team will be with you shortly.";
+const FIRST_ENQUIRY = new Set(["inquiry", "request"]);
+
+type AutoSettings = { on: boolean; text: string; since: Date | null };
+export async function autoSettings(accountId: string): Promise<AutoSettings> {
+  const a = (await getAccount(accountId)) as (Account & { auto_first_reply?: boolean; auto_first_text?: string | null; auto_first_since?: Date | null }) | null;
+  return { on: !!a?.auto_first_reply, text: a?.auto_first_text?.trim() || AUTO_DEFAULT, since: a?.auto_first_since ?? null };
+}
+
+/**
+ * Sends the instant reply when this conversation is a new enquiry or booking request whose guest has only just written
+ * for the first time: the host hasn't replied, nothing was auto-sent before, and the message arrived after the setting
+ * was switched on (and within the last 2 hours). Never sent twice to the same conversation.
+ */
+export async function autoFirstReply(accountId: string, threadId: string): Promise<boolean> {
+  const set = await autoSettings(accountId);
+  if (!set.on) return false;
+  const t = await inboxDb(accountId);
+  const [th] = await t<{ reservation_status: string | null; guest_name: string | null; property_id: string | null; first_in: Date | null; outgoing: number }[]>`
+    select th.reservation_status, th.guest_name, th.property_id,
+      (select min(sent_at) from inbox_messages m where m.thread_id = th.id and m.incoming) as first_in,
+      (select count(*)::int from inbox_messages m where m.thread_id = th.id and not m.incoming) as outgoing
+    from inbox_threads th where th.id = ${threadId}`;
+  if (!th || !FIRST_ENQUIRY.has(th.reservation_status ?? "") || th.outgoing > 0 || !th.first_in) return false;
+  const since = Math.max(Date.now() - 2 * 3600_000, set.since?.getTime() ?? 0);
+  if (th.first_in.getTime() < since - 60_000) return false; // an old conversation: don't reply out of the blue
+  const [claim] = await t<{ thread_id: string }[]>`insert into inbox_auto (thread_id) values (${threadId}) on conflict do nothing returning thread_id`;
+  if (!claim) return false;
+  const props = await accountProperties(accountId);
+  const p = props.find((x) => x.id === th.property_id);
+  const first = (th.guest_name || "").trim().split(/\s+/)[0] || "there";
+  const text = set.text.replace(/\{name\}/g, first).replace(/\{listing\}/g, p?.name || "our place").trim();
+  try {
+    await translateThread(accountId, threadId).catch(() => undefined); // so a guest writing in another language gets it in theirs
+    const lang = await guestLanguage(accountId, threadId).catch(() => null);
+    let sent;
+    try { sent = await sendMessage(accountId, threadId, text, AUTO_SENDER, lang); }
+    catch (e) { if (!lang) throw e; sent = await sendMessage(accountId, threadId, text, AUTO_SENDER, null); } // translation failed: send in English
+    await t`update inbox_auto set status = 'sent', ext = ${sent.id} where thread_id = ${threadId}`;
+    return true;
+  } catch (e) {
+    await t`update inbox_auto set status = 'failed' where thread_id = ${threadId}`;
+    throw e;
+  }
 }

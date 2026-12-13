@@ -278,7 +278,10 @@ alter table accounts add column if not exists repull_synced_at timestamptz;
 alter table accounts add column if not exists repull_error text;
 create unique index if not exists accounts_repull_hook_idx on accounts(repull_hook_token) where repull_hook_token is not null;
 alter table accounts add column if not exists repull_workspace_id text;
-alter table accounts add column if not exists ai_drafts boolean not null default true; -- AI drafts replies to guests (the host approves each one)
+alter table accounts add column if not exists ai_drafts boolean not null default true;
+alter table accounts add column if not exists auto_first_reply boolean not null default false; -- instant reply to a guest's first enquiry
+alter table accounts add column if not exists auto_first_text text;
+alter table accounts add column if not exists auto_first_since timestamptz; -- AI drafts replies to guests (the host approves each one)
 alter table accounts add column if not exists repull_push_calendar boolean not null default true; -- false: TrustiHost never writes to the booking sites' calendars
 alter table accounts add column if not exists stripe_room_item_id text;   -- the fixed-price rooms item
 alter table accounts add column if not exists billed_rooms int;
