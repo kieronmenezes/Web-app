@@ -1,0 +1,193 @@
+import { db } from "./db";
+import { USABLE, billedCounts, getAccount, type Account } from "./billing";
+import { channelDb } from "./channels";
+import { hostsOf, send } from "./notifications";
+import { repull, repullCred, type Cred } from "./repull";
+import { decrypt } from "./crypto";
+
+/**
+ * Keeps each host's ACTIVE Repull listings in line with what they pay TrustiHost for.
+ *
+ * Repull bills TrustiHost per active listing, and every host's sub-workspace counts toward TrustiHost's one plan. Listings
+ * past a plan are "held back" (connected, but not served) until someone switches them on with POST /v1/listings/status,
+ * and switched-off listings cost nothing. So for every host we:
+ *  - work out how many listings they pay for (their slots),
+ *  - switch on held-back listings while they have free slots,
+ *  - switch off listings beyond their slots (the ones with no upcoming bookings first), pausing them in TrustiHost too so
+ *    they aren't billed, and switch them back on as soon as the host pays for more,
+ *  - tell the TrustiHost owner if Repull itself refuses (the plan's cap or the spending cap), with Repull's upgrade link.
+ * TrustiHost's own account (Repull's main workspace) and hosts on their own Repull key are only counted, never changed.
+ */
+
+const SCHEMA = `
+alter table accounts add column if not exists repull_on int;
+alter table accounts add column if not exists repull_slots int;
+alter table accounts add column if not exists repull_paused int not null default 0;
+alter table accounts add column if not exists repull_cap_error text;
+alter table accounts add column if not exists repull_slots_at timestamptz;
+alter table properties add column if not exists repull_held boolean not null default false;
+`;
+let ready: Promise<void> | null = null;
+async function sdb() {
+  const s = await db();
+  if (!ready) ready = s.unsafe(SCHEMA).then(() => undefined).catch((e) => { ready = null; throw e; });
+  await ready;
+  return s;
+}
+
+/** Statuses where Stripe is actually charging the host for every live listing. */
+const CHARGED = ["active", "past_due"];
+
+/**
+ * How many Repull listings this host may have switched on: the listings they chose to pay for (homes + duplicates + rooms),
+ * or what Stripe is really charging them if that's more, less any live listings that aren't on Repull.
+ * Null means no limit (TrustiHost's own account).
+ */
+export async function repullSlots(a: Account): Promise<number | null> {
+  if (a.is_owner) return null;
+  if (!USABLE.includes(a.plan_status)) return 0; // cancelled or unpaid: nothing stays switched on
+  const s = await sdb();
+  const chose = Math.max(1, a.paid_homes ?? 0) + (a.paid_dups ?? 0) + (a.paid_rooms ?? 0);
+  let total = chose;
+  if (CHARGED.includes(a.plan_status) && a.stripe_subscription_id) {
+    const b = await billedCounts(a);
+    total = Math.max(chose, b.homes + b.dups + b.rooms);
+  }
+  const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from properties where account_id = ${a.id} and active and repull_id is null`;
+  return Math.max(0, total - n);
+}
+
+type Row = { id?: string | number; name?: string | null; status?: string | null; inactiveReason?: string | null };
+type Page = { data?: Row[]; pagination?: { nextCursor?: string | null; hasMore?: boolean } };
+async function list(cred: Cred, status?: "inactive") {
+  const out: Row[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 40; i++) {
+    const p = await repull<Page>(cred, "GET", "/v1/listings", { query: { limit: 100, cursor, ...(status ? { status } : {}) } });
+    out.push(...(p.data ?? []));
+    cursor = p.pagination?.nextCursor ?? undefined;
+    if (!p.pagination?.hasMore || !cursor) break;
+  }
+  return out;
+}
+
+type Upgrade = { plan?: string; checkout_url?: string; contact_email?: string };
+class CapError extends Error { constructor(message: string, public upgrade?: Upgrade) { super(message); } }
+
+async function setActive(cred: Cred, ids: string[], active: boolean) {
+  for (let i = 0; i < ids.length; i += 500) {
+    try {
+      await repull(cred, "POST", "/v1/listings/status", { body: { listingIds: ids.slice(i, i + 500), active } });
+    } catch (e) {
+      const err = e as Error & { status?: number; code?: string };
+      if (active && /listings_limit_exceeded|spend_cap|billing_required|credits_exhausted|status 402/i.test(`${err.code ?? ""} ${err.message}`)) throw new CapError(err.message);
+      throw e;
+    }
+  }
+}
+
+export type SlotResult = { slots: number | null; on: number; switchedOn: number; switchedOff: number; paused: number; capError: string | null };
+
+/** Brings one host's Repull listings in line with their slots. Safe to run often: it only calls Repull when something must change. */
+export async function balanceRepull(accountId: string, cred?: Cred): Promise<SlotResult | null> {
+  const a = await getAccount(accountId);
+  if (!a) return null;
+  const key = cred ?? (await repullCred(a));
+  if (!key) return null;
+  const s = await sdb();
+  const slots = await repullSlots(a);
+
+  // Only hosts on TrustiHost's platform key, in their own sub-workspace, are balanced. TrustiHost's own account and hosts
+  // who pay Repull themselves (their own key) are just counted.
+  const managed = !a.is_owner && !decrypt(a.repull_api_key_enc)?.trim() && !!key.ws;
+  if (!managed) {
+    const active = await list(key);
+    const n = active.filter((r) => r.id !== undefined && r.status !== "archived").length;
+    await s`update accounts set repull_on = ${n}, repull_slots = ${a.is_owner ? null : slots}, repull_paused = 0, repull_cap_error = null, repull_slots_at = now() where id = ${accountId}`;
+    return { slots: null, on: n, switchedOn: 0, switchedOff: 0, paused: 0, capError: null };
+  }
+
+  const [activeRows, inactiveRows] = await Promise.all([list(key), list(key, "inactive")]);
+  const on = new Set(activeRows.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => String(r.id)));
+  // Held back by the plan, or switched off by us earlier. Listings unlisted on Airbnb itself are left alone.
+  const off = inactiveRows.filter((r) => r.id !== undefined && r.status !== "archived" && r.inactiveReason !== "unlisted_on_airbnb").map((r) => String(r.id));
+
+  const props = await s<{ id: string; repull_id: string; active: boolean; repull_held: boolean; created_at: Date }[]>`
+    select id, repull_id, active, repull_held, created_at from properties where account_id = ${accountId} and repull_id is not null`;
+  const byRid = new Map(props.map((p) => [p.repull_id, p]));
+  // Listings the host switched off in TrustiHost themselves shouldn't cost anything either.
+  const hostOff = new Set(props.filter((p) => !p.active && !p.repull_held).map((p) => p.repull_id));
+
+  const t = await channelDb(accountId).catch(() => null);
+  const upcoming = new Map<string, number>();
+  if (t) {
+    const rows = await t<{ property_id: string; n: number }[]>`
+      select property_id::text, count(*)::int as n from bookings where kind = 'booking' and check_out >= current_date group by property_id`.catch(() => []);
+    for (const r of rows) upcoming.set(r.property_id, r.n);
+  }
+
+  // Who keeps a slot: upcoming bookings first, then listings already on, then the oldest.
+  const want = [...on, ...off].filter((id) => !hostOff.has(id));
+  const rank = (id: string) => { const p = byRid.get(id); return [-(p ? upcoming.get(p.id) ?? 0 : 0), on.has(id) ? 0 : 1, p ? +p.created_at : Number.MAX_SAFE_INTEGER, id] as const; };
+  want.sort((x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] < q[i] ? -1 : 1; return 0; });
+  const keep = new Set(slots === null ? want : want.slice(0, slots));
+
+  const toOff = [...on].filter((id) => !keep.has(id));
+  let toOn = [...keep].filter((id) => !on.has(id));
+  let capError: string | null = null;
+
+  if (toOff.length) await setActive(key, toOff, false);
+  if (toOn.length) {
+    try { await setActive(key, toOn, true); }
+    catch (e) {
+      if (!(e instanceof CapError)) throw e;
+      // Repull's own plan is full: switch on as many as it allows, one at a time.
+      capError = e.message;
+      const done: string[] = [];
+      for (const id of toOn) { try { await setActive(key, [id], true); done.push(id); } catch (x) { if (x instanceof CapError) break; throw x; } }
+      toOn = done;
+    }
+  }
+
+  // Mirror it in TrustiHost: paused listings aren't live (so they aren't billed); unpaused ones come straight back.
+  const nowOn = new Set([...[...on].filter((id) => !toOff.includes(id)), ...toOn]);
+  const pause = props.filter((p) => p.active && !nowOn.has(p.repull_id) && (toOff.includes(p.repull_id) || off.includes(p.repull_id))).map((p) => p.id);
+  const resume = props.filter((p) => p.repull_held && nowOn.has(p.repull_id)).map((p) => p.id);
+  if (pause.length) await s`update properties set active = false, repull_held = true where id = any(${pause})`;
+  if (resume.length) await s`update properties set active = true, repull_held = false where id = any(${resume})`;
+  const paused = [...off, ...toOff].filter((id) => !nowOn.has(id) && !hostOff.has(id)).length;
+
+  const [prev] = await s<{ repull_paused: number; repull_cap_error: string | null }[]>`select repull_paused, repull_cap_error from accounts where id = ${accountId}`;
+  await s`update accounts set repull_on = ${nowOn.size}, repull_slots = ${slots}, repull_paused = ${paused}, repull_cap_error = ${capError}, repull_slots_at = now() where id = ${accountId}`;
+
+  // Tell the host when more of their listings get paused, so they can pay for them.
+  if (paused > (prev?.repull_paused ?? 0)) {
+    await send(accountId, await hostsOf(accountId), {
+      kind: "repull_paused", title: `${paused} listing${paused === 1 ? "" : "s"} paused`,
+      body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Add listings in Billing to switch ${paused === 1 ? "it" : "them"} back on straight away.`,
+      url: "/staff/billing", dedupe: `repull_paused:${paused}`,
+    }).catch(() => {});
+  }
+  // Tell TrustiHost's owner when Repull itself refuses (plan or spending cap).
+  if (capError && !prev?.repull_cap_error) await tellOwner(`Repull refused to switch on listings for ${a.name}`, `${capError} Upgrade or raise the spending cap at repull.dev/dashboard/billing.`).catch(() => {});
+
+  return { slots, on: nowOn.size, switchedOn: toOn.length, switchedOff: toOff.length, paused, capError };
+}
+
+async function tellOwner(title: string, body: string) {
+  const s = await db();
+  const [o] = await s<{ id: string }[]>`select id from accounts where is_owner order by created_at limit 1`;
+  if (o) await send(o.id, await hostsOf(o.id), { kind: "repull_cap", title, body, url: "/owner", dedupe: `repull_cap:${new Date().toISOString().slice(0, 10)}` });
+}
+
+/** Every host's Repull listings switched on against their slots, for the Owner Portal. */
+export async function repullOverview() {
+  const s = await sdb();
+  const rows = await s<{ id: string; name: string; is_owner: boolean; repull_on: number | null; repull_slots: number | null; repull_paused: number; repull_cap_error: string | null; repull_slots_at: Date | null }[]>`
+    select id, name, is_owner, repull_on, repull_slots, repull_paused, repull_cap_error, repull_slots_at from accounts where repull_on is not null order by is_owner desc, name`;
+  const on = rows.reduce((t, r) => t + (r.repull_on ?? 0), 0);
+  // Repull Starter: $99 a month with 10 listings included, then $5 a listing (repull.dev/pricing, Dec 2026).
+  const costUsd = 99 + Math.max(0, on - 10) * 5;
+  return { hosts: rows, on, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
+    capError: rows.find((r) => r.repull_cap_error)?.repull_cap_error ?? null };
+}

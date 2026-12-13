@@ -2,6 +2,7 @@ import { db } from "./db";
 import { tenantDb } from "./tenant";
 import { billingConfigured, listingCounts, monthlyEquivalent, stripe } from "./billing";
 import { DUPLICATE_PENCE, roomPence, PLANS, periodPence } from "./plans";
+import { repullOverview } from "./repull-slots";
 
 /**
  * Figures for the TrustiHost Owner Portal: revenue, listings, customers and how much each tool is used.
@@ -158,6 +159,7 @@ export async function ownerMetrics() {
   });
   const sum = (k: keyof HostUsage) => customers.reduce((t, h) => t + (h.usage[k] as number), 0);
   const ownUsage = hosts.find((h) => h.is_owner)?.usage;
+  const repull = await repullOverview().catch((e) => { console.error("repull overview failed", e); return null; });
   const [money, demosRows, waitlist, calendly] = await Promise.all([
     collected(),
     s`select id, name, email, phone, company, listings, best_time, message, created_at from demo_requests order by created_at desc limit 500`,
@@ -184,6 +186,6 @@ export async function ownerMetrics() {
       channels: { hosts: customers.filter((h) => h.usage.calendars > 0 || h.usage.upcomingBookings > 0).length, calendars: sum("calendars"), bookings30: sum("bookings30"), upcoming: sum("upcomingBookings") },
       own: ownUsage ?? null,
     },
-    signups, byPlan, money, moneyError, hosts, demos: demosRows, waitlist, calendly,
+    signups, byPlan, money, moneyError, hosts, demos: demosRows, waitlist, calendly, repull,
   };
 }

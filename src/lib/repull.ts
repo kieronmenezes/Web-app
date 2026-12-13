@@ -95,11 +95,18 @@ type Query = Record<string, string | number | boolean | undefined>;
  * guest messages, accepting or declining a booking request, review replies, and opening or closing calendar nights. Anything else is
  * refused here, before it reaches Repull, so no future change can switch a host's settings by accident.
  */
-const WRITES = [/^\/v1\/connect(\/|$)/, /^\/v1\/webhooks(\/|$)/, /^\/v1\/conversations\//, /^\/v1\/reviews\//, /^\/v1\/reservations\/[^/]+\/(accept|decline)$/, /^\/v1\/availability\/[^/]+$/];
+const WRITES = [/^\/v1\/listings\/status$/, /^\/v1\/connect(\/|$)/, /^\/v1\/webhooks(\/|$)/, /^\/v1\/conversations\//, /^\/v1\/reviews\//, /^\/v1\/reservations\/[^/]+\/(accept|decline)$/, /^\/v1\/availability\/[^/]+$/];
 function guardWrite(method: string, path: string, body: unknown) {
   if (method === "GET" || method === "HEAD") return;
   const p = path.split("?")[0];
   if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
+  // Switching a listing on or off in Repull (what TrustiHost pays Repull for) never touches the booking site itself.
+  if (p === "/v1/listings/status") {
+    const b = body as { listingIds?: unknown; active?: unknown } | null;
+    const ok = method === "POST" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "listingIds" || k === "active")
+      && Array.isArray(b.listingIds) && typeof b.active === "boolean";
+    if (!ok) throw new HttpError(403, "Only switching listings on or off is allowed here.");
+  }
   // Calendar writes may only open or close nights: never minimum stay, price or booking mode.
   if (p.startsWith("/v1/availability/")) {
     const b = body as { dates?: unknown } | null;
@@ -704,6 +711,8 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
     if (!key) throw new HttpError(400, "Connect a booking site first.");
     const s = await db();
     try {
+      // First match the listings switched on in Repull to what the host pays for, so newly switched-on ones import now.
+      await import("./repull-slots").then((m) => m.balanceRepull(accountId, key)).catch((e) => console.error("repull slots failed", e));
       const l = await syncListings(accountId, key);
       const r = await syncReservations(accountId, key, !!a!.repull_synced_at);
       const c = await pushCalendar(accountId, key).catch((e) => { console.error("repull calendar push failed", e); return { closed: 0 }; });

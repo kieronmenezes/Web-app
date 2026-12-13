@@ -21,6 +21,8 @@ type Metrics = {
   moneyError?: string | null;
   hosts: Host[]; demos: Demo[]; waitlist: { plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[];
   calendly: { connected: boolean; error?: string; demos: CalDemo[] };
+  repull: { on: number; paid: number; paused: number; costUsd: number; capError: string | null;
+    hosts: { id: string; name: string; is_owner: boolean; repull_on: number | null; repull_slots: number | null; repull_paused: number; repull_cap_error: string | null; repull_slots_at: string | null }[] } | null;
 };
 
 const STATUS: Record<string, [string, string]> = {
@@ -98,6 +100,8 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
       <Kpi v={t.newLast30} label="New sign-ups" sub="last 30 days" />
     </div>
 
+    {m.repull && <RepullPanel r={m.repull} />}
+
     <div className="own-grid">
       <section className="panel">
         <h3>Money collected</h3>
@@ -143,6 +147,35 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
     </div>
     <p className="muted small">Monthly revenue counts paying customers&apos; listings (minimum 1 each); yearly plans are shown as a twelfth of the yearly price. Stripe has the exact figures, refunds and VAT.</p>
   </>);
+}
+
+/** Listings switched on in Repull (what TrustiHost pays Repull for) against what each host pays TrustiHost for. */
+function RepullPanel({ r }: { r: NonNullable<Metrics["repull"]> }) {
+  const [open, setOpen] = useState(false);
+  const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+  return (
+    <section className="panel">
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <h3 style={{ margin: 0 }}>Booking-site connection (Repull)</h3>
+        <button className="ap-link small" onClick={() => setOpen(!open)}>{open ? "Hide hosts" : "By host"}</button>
+      </div>
+      <p className="muted small">TrustiHost switches each host&apos;s listings on or off in Repull to match what they pay for, every 30 minutes and whenever they change their listings in Billing.</p>
+      {r.capError && <p className="callout small">Repull refused to switch on more listings: <i>{r.capError}</i> Upgrade or raise the spending cap at repull.dev → Dashboard → Billing.</p>}
+      <div className="kpis">
+        <Kpi v={r.on} label="Listings switched on" sub="across all hosts, including yours" />
+        <Kpi v={r.paid} label="Listings hosts pay for" />
+        <Kpi v={r.paused} label="Paused" sub="connected but over a host's plan" />
+        <Kpi v={usd(r.costUsd)} label="Repull cost (estimate)" sub="a month on Starter: $99 incl. 10, then $5 each" />
+      </div>
+      {open && <div className="table-wrap"><table className="table">
+        <thead><tr><th>Host</th><th>Switched on</th><th>Pays for</th><th>Paused</th><th>Checked</th></tr></thead>
+        <tbody>{r.hosts.map((h) => <tr key={h.id}>
+          <td><b>{h.name}</b>{h.is_owner && <span className="muted small"> · you</span>}{h.repull_cap_error && <div className="small" style={{ color: "#a86a00" }}>Repull refused: {h.repull_cap_error}</div>}</td>
+          <td>{h.repull_on ?? "–"}</td><td>{h.is_owner ? "No limit" : h.repull_slots ?? "–"}</td><td>{h.repull_paused || "–"}</td>
+          <td className="muted small">{h.repull_slots_at ? day(h.repull_slots_at) : "–"}</td></tr>)}</tbody>
+      </table></div>}
+    </section>
+  );
 }
 
 function Kpi({ v, label, sub }: { v: number | string; label: string; sub?: string }) {
