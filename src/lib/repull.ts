@@ -91,12 +91,13 @@ type Query = Record<string, string | number | boolean | undefined>;
 /** One call to the Repull API. Retries briefly when Repull is busy. */
 /**
  * TrustiHost never changes a listing's own settings on a booking site (instant book or request to book, minimum
- * stay, prices, rules, descriptions). The only writes allowed are: connecting and disconnecting sites, webhooks,
+ * stay, prices, rules, descriptions), except nightly prices for listings where the host switched on Dynamic Pricing
+ * with "Send to booking sites" (see lib/pricing). The only writes allowed are: connecting and disconnecting sites, webhooks,
  * guest messages, accepting or declining a booking request, review replies, and opening or closing calendar nights. Anything else is
  * refused here, before it reaches Repull, so no future change can switch a host's settings by accident.
  */
 const WRITES = [/^\/v1\/listings\/status$/, /^\/v1\/connect(\/|$)/, /^\/v1\/webhooks(\/|$)/, /^\/v1\/conversations\//, /^\/v1\/reviews\//, /^\/v1\/reservations\/[^/]+\/(accept|decline)$/, /^\/v1\/availability\/[^/]+$/];
-function guardWrite(method: string, path: string, body: unknown) {
+function guardWrite(method: string, path: string, body: unknown, priceWrite = false) {
   if (method === "GET" || method === "HEAD") return;
   const p = path.split("?")[0];
   if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
@@ -108,6 +109,14 @@ function guardWrite(method: string, path: string, body: unknown) {
     if (!ok) throw new HttpError(403, "Only switching listings on or off is allowed here.");
   }
   // Calendar writes may only open or close nights: never minimum stay, price or booking mode.
+  // Dynamic Pricing (only for listings the host switched it on for): nightly prices and nothing else.
+  if (priceWrite && p.startsWith("/v1/availability/")) {
+    const b = body as { dates?: unknown; price?: unknown } | null;
+    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || k === "price")
+      && Array.isArray(b.dates) && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) && typeof b.price === "number" && b.price > 0;
+    if (!ok) throw new HttpError(403, "Dynamic Pricing only sends nightly prices.");
+    return;
+  }
   if (p.startsWith("/v1/availability/")) {
     const b = body as { dates?: unknown } | null;
     const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates") && Array.isArray(b.dates)
@@ -116,8 +125,8 @@ function guardWrite(method: string, path: string, body: unknown) {
   }
 }
 
-export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
-  guardWrite(method.toUpperCase(), path, opts.body);
+export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string>; priceWrite?: boolean } = {}): Promise<T> {
+  guardWrite(method.toUpperCase(), path, opts.body, !!opts.priceWrite);
   const { key, ws } = typeof cred === "string" ? { key: cred, ws: null } : cred;
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
