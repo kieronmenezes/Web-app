@@ -8,7 +8,7 @@ export type SiteStats = { listings: number; linked: number; bookings: number; bl
 type Owner = { keySaved: boolean; fromEnv: boolean; platform?: boolean } | null;
 export type Status =
   | { configured: false; available: boolean; owner: Owner }
-  | { configured: true; available: true; owner: Owner; connections: Conn[]; problem: string | null; syncedAt: string | null; live: boolean; stats: SiteStats | null };
+  | { configured: true; available: true; owner: Owner; connections: Conn[]; problem: string | null; syncedAt: string | null; pushCalendar: boolean; live: boolean; stats: SiteStats | null };
 type Sync = { listings: number; added: number; linked: number; imported: number; removed: number; blocked?: number };
 
 const SITES: { key: string; name: string; color: string; text: string }[] = [
@@ -101,6 +101,18 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
             {st.live ? "New bookings and messages arrive instantly. Everything is also checked every 10 minutes." : "Checked every 10 minutes."}
           </p>
           {st.problem && <p className="callout">{st.problem}</p>}
+          <div className="bs-rules">
+            <b>Your listing settings stay as you set them</b>
+            <p className="muted small">TrustiHost never changes instant book or request to book, minimum stays, prices, house rules or descriptions on Airbnb, Booking.com or Vrbo. Change those on the booking site yourself.</p>
+            <label className="bs-toggle">
+              <input type="checkbox" checked={st.pushCalendar} disabled={!!busy} onChange={(e) => {
+                const on = e.target.checked;
+                if (!on && !confirm("Stop TrustiHost closing dates on the booking sites?\n\nBookings made in TrustiHost (direct bookings and blocks) will no longer close those dates on Airbnb, Booking.com or Vrbo, so you'll need to block them yourself to avoid double bookings.")) return;
+                act("push", { action: "push-calendar", on }, () => on ? "TrustiHost will close booked dates on the booking sites again." : "TrustiHost now only reads from the booking sites. It won't change anything there.");
+              }} />
+              <span><b>Close booked dates on the booking sites</b><span className="muted small">{st.pushCalendar ? "On: when a stay is booked or blocked in TrustiHost, those nights are closed on your other sites. This is the only change TrustiHost makes there." : "Off: TrustiHost only reads from the booking sites and changes nothing on them."}</span></span>
+            </label>
+          </div>
         </>}
       </>)}
       {st.owner && <RepullKey owner={st.owner} busy={busy} act={act} />}

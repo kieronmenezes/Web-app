@@ -24,7 +24,7 @@ export const GET = handle(async () => {
   try { connections = await repullConnections(me.account_id); } catch (e) { problem = (e as Error).message; }
   return json({
     configured: true, available: true, owner, connections, problem: problem ?? a!.repull_error,
-    syncedAt: a!.repull_synced_at, live: await live(a!), stats: await stats(me.account_id).catch(() => null),
+    syncedAt: a!.repull_synced_at, pushCalendar: a!.repull_push_calendar !== false, live: await live(a!), stats: await stats(me.account_id).catch(() => null),
   });
 });
 
@@ -41,6 +41,12 @@ export const POST = handle(async (req: Request) => {
     }
     case "disconnect": await disconnectProvider(me.account_id, String(b.provider ?? "")); return json({ ok: true });
     case "sync": return json(await syncRepull(me.account_id));
+    case "push-calendar": {
+      const on = b.on === true;
+      const s = await db();
+      await s`update accounts set repull_push_calendar = ${on} where id = ${me.account_id}`;
+      return json({ ok: true, on });
+    }
     default: bad("Unknown action.");
   }
 });

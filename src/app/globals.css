@@ -3799,3 +3799,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .cl-editbox .field { display: flex; flex-direction: column; gap: 6px; margin: 0 }
 .cl-editbox input[type="date"], .cl-editbox select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #c9d8ce; border-radius: 12px; background: #fff; font: 600 .95rem inherit; color: #0f2a1c }
 .cl-editbox input[type="date"]:focus, .cl-editbox select:focus { outline: none; border-color: #1b7a4b; box-shadow: 0 0 0 3px #cfe8d7 }
+.bs-rules { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid #e1e9e3; border-radius: 12px; background: #f2f7f3 }
+.bs-rules p { margin: 0 }
+.bs-toggle { display: flex; gap: 12px; align-items: flex-start; cursor: pointer }
+.bs-toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: #1b7a4b; flex: none }
+.bs-toggle > span { display: flex; flex-direction: column; gap: 2px }

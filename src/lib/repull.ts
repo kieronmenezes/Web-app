@@ -89,7 +89,28 @@ export const repullFromEnv = (a?: Account | null) => !!a?.is_owner && !decrypt(a
 type Query = Record<string, string | number | boolean | undefined>;
 
 /** One call to the Repull API. Retries briefly when Repull is busy. */
+/**
+ * TrustiHost never changes a listing's own settings on a booking site (instant book or request to book, minimum
+ * stay, prices, rules, descriptions). The only writes allowed are: connecting and disconnecting sites, webhooks,
+ * guest messages, accepting or declining a booking request, review replies, and opening or closing calendar nights. Anything else is
+ * refused here, before it reaches Repull, so no future change can switch a host's settings by accident.
+ */
+const WRITES = [/^\/v1\/connect(\/|$)/, /^\/v1\/webhooks(\/|$)/, /^\/v1\/conversations\//, /^\/v1\/reviews\//, /^\/v1\/reservations\/[^/]+\/(accept|decline)$/, /^\/v1\/availability\/[^/]+$/];
+function guardWrite(method: string, path: string, body: unknown) {
+  if (method === "GET" || method === "HEAD") return;
+  const p = path.split("?")[0];
+  if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
+  // Calendar writes may only open or close nights: never minimum stay, price or booking mode.
+  if (p.startsWith("/v1/availability/")) {
+    const b = body as { dates?: unknown } | null;
+    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates") && Array.isArray(b.dates)
+      && b.dates.every((d) => !!d && typeof d === "object" && Object.keys(d).every((k) => k === "date" || k === "available"));
+    if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
+  }
+}
+
 export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+  guardWrite(method.toUpperCase(), path, opts.body);
   const { key, ws } = typeof cred === "string" ? { key: cred, ws: null } : cred;
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
@@ -566,8 +587,15 @@ export function pushCalendarSoon(accountId: string) {
   after(() => pushCalendar(accountId).then(() => undefined).catch((e) => console.error("repull calendar push failed", accountId, e)));
 }
 
+/** Repull's calendar body: one entry per night with only the date and open/closed. Price and minimum stay are
+ *  never sent, so the host's own prices and minimum stays on the booking site are left exactly as they are. */
+const nights = (dates: string[], available: boolean) => ({ dates: dates.map((date) => ({ date, available })) });
+
 export async function pushCalendar(accountId: string, key?: Cred) {
-  key ??= await repullCred(await getAccount(accountId));
+  const acct = await getAccount(accountId);
+  // The host chose "Don't change anything on the booking sites": TrustiHost only reads.
+  if (acct?.repull_push_calendar === false) return { closed: 0, opened: 0, failed: 0 };
+  key ??= await repullCred(acct);
   if (!key) return { closed: 0, opened: 0, failed: 0 };
   const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
   if (!props.length) return { closed: 0, opened: 0, failed: 0 };
@@ -596,13 +624,13 @@ export async function pushCalendar(accountId: string, key?: Cred) {
     try {
       for (let i = 0; i < close.length; i += 365) {
         const dates = close.slice(i, i + 365);
-        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: { dates, available: false } });
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: nights(dates, false) });
         await t`insert into repull_blocks ${t(dates.map((night) => ({ property_id: p.id, night })))} on conflict do nothing`;
         closed += dates.length;
       }
       for (let i = 0; i < open.length; i += 365) {
         const dates = open.slice(i, i + 365);
-        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: { dates, available: true } });
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { body: nights(dates, true) });
         await t`delete from repull_blocks where property_id = ${p.id} and night = any(${dates})`;
         opened += dates.length;
       }

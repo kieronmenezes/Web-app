@@ -33,7 +33,7 @@ export type Account = {
   wa_sid: string | null; wa_token_enc: string | null; wa_number: string | null; wa_last_hook_at: Date | null; wa_last_hook: string | null;
   stripe_extra_item_id: string | null; billed_extra: number | null; stripe_room_item_id: string | null; billed_rooms: number | null;
   paid_homes: number; paid_rooms: number; paid_dups: number;
-  repull_api_key_enc: string | null; repull_hook_token: string | null; repull_webhook_id: string | null; repull_synced_at: Date | null; repull_error: string | null; repull_workspace_id: string | null;
+  repull_api_key_enc: string | null; repull_hook_token: string | null; repull_webhook_id: string | null; repull_synced_at: Date | null; repull_error: string | null; repull_workspace_id: string | null; repull_push_calendar?: boolean;
 };
 
 let client: Stripe | null = null;
