@@ -4510,3 +4510,16 @@ a.pp-add { display: inline-flex; align-items: center; text-decoration: none }
 .aw-done > :first-child { margin-top: auto } .aw-done > :last-child { margin-bottom: auto }
 .aw-opts + .aw-field { margin-top: 18px }
 @media (max-width: 560px) { .aw-cover { aspect-ratio: 16/9 } .aw-done { padding-top: 20px } }
+/* Add property: address search */
+.aw-find { position: relative; margin: 0 0 22px }
+.aw-find-box { display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1.5px solid var(--aw-g); border-radius: 12px; background: #fff; color: var(--aw-ink2); box-shadow: 0 0 0 3px rgb(27 122 75 / .08) }
+.aw-find-box input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 1rem; padding: 14px 0; background: transparent; color: var(--aw-ink); min-width: 0 }
+.aw-find-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--aw-rule); border-top-color: var(--aw-g); animation: aw-spin .8s linear infinite; flex: none }
+@keyframes aw-spin { to { transform: rotate(360deg) } }
+.aw-find-list { list-style: none; margin: 6px 0 0; padding: 6px; border: 1px solid var(--aw-rule); border-radius: 12px; background: #fff; box-shadow: 0 12px 30px rgba(0,0,0,.12); position: absolute; left: 0; right: 0; z-index: 20; max-height: 320px; overflow-y: auto }
+.aw-find-list button { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; padding: 11px 10px; border-radius: 9px; font: inherit; color: var(--aw-ink); cursor: pointer; line-height: 1.35 }
+.aw-find-list button:hover, .aw-find-list button:focus-visible { background: rgb(27 122 75 / .08) }
+.aw-find-list svg { flex: none; margin-top: 1px; color: var(--aw-g) }
+.aw-find-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap }
+.aw-find-ok { color: var(--aw-g); font-weight: 700; font-size: .9rem; margin-top: 10px }
+.aw-hint { color: var(--aw-ink2); font-size: .92rem; margin: -6px 0 16px; line-height: 1.45 } .aw-hint.bad { color: #b42318 }

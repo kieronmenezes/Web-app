@@ -64,6 +64,14 @@ function Wizard() {
   const asHome = (place: WizardData["place"]) => { setFromBuilding(false); setD((x) => ({ ...x, kind: "property", place, type: x.kind === "room" ? "" : x.type, bathroom_type: "" })); };
   const asRoom = () => setD((x) => ({ ...x, kind: "room", place: "Private room", type: "Private room", bedrooms: 1, layout: [x.layout[0] ?? { Double: 1 }], bathroom_type: x.bathroom_type || "Private en-suite" }));
   const call = <T,>(action: string, extra: Record<string, unknown> = {}, data = d) => api<T>("/api/staff/properties/wizard", { body: { action, data, ...extra } });
+  // An address picked from the search (or the host's own location) already has its exact pin.
+  const picked = useRef<{ key: string; pin: { lat: number; lng: number }; area: string } | null>(null);
+  const addrKey = (a: WizardData["address"]) => [a.line1, a.city, a.postcode].join("|").toLowerCase();
+  const pick = (f: Found) => {
+    const address = { ...d.address, line1: f.line1 || d.address.line1, city: f.city || d.address.city, postcode: f.postcode || d.address.postcode };
+    picked.current = { key: addrKey(address), pin: { lat: f.lat, lng: f.lng }, area: f.area };
+    set({ address, pin: { lat: f.lat, lng: f.lng }, area: d.area || f.area });
+  };
 
   const steps: Step[] = useMemo(() => {
     const room = kind === "room";
@@ -140,7 +148,8 @@ function Wizard() {
         setFromBuilding(false);
       }
       if (step.id === "address") {
-        const r = await working(["Finding the address on the map", "Gathering data about your area", "Finding nearby highlights and transport"],
+        const p = picked.current && picked.current.key === addrKey(d.address) ? picked.current : null;
+        const r = p ? { pin: { ...p.pin, area: p.area } } : await working(["Finding the address on the map", "Gathering data about your area", "Finding nearby highlights and transport"],
           call<{ pin: { lat: number; lng: number; area: string } | null }>("locate"));
         const data = { ...d, pin: r.pin ? { lat: r.pin.lat, lng: r.pin.lng } : null, area: d.area || r.pin?.area || "" };
         setD(data);
@@ -301,15 +310,17 @@ function Wizard() {
       {step.id === "address" && <>
         <h1>Where is the {kind === "room" ? "building" : noun}?</h1>
         <p className="aw-lead">Guests only see the exact address once they&apos;ve booked.</p>
+        <AddressFinder onPick={pick} />
         <label className="aw-field"><span>Flat, unit or building (optional)</span><input value={d.address.line2} onChange={(e) => set({ address: { ...d.address, line2: e.target.value } })} placeholder="e.g. Flat 3" autoComplete="address-line2" /></label>
         <label className="aw-field"><span>Street address</span><input value={d.address.line1} onChange={(e) => set({ address: { ...d.address, line1: e.target.value } })} placeholder="e.g. 15 Pangbourne Street" autoComplete="address-line1" /></label>
         <div className="aw-two">
           <label className="aw-field"><span>Town or city</span><input value={d.address.city} onChange={(e) => set({ address: { ...d.address, city: e.target.value } })} autoComplete="address-level2" /></label>
           <label className="aw-field"><span>Postcode</span><input value={d.address.postcode} onChange={(e) => set({ address: { ...d.address, postcode: e.target.value.toUpperCase() } })} autoComplete="postal-code" /></label>
         </div>
+        {/^[A-Z]{1,2}\d[A-Z\d]?$/i.test(d.address.postcode.trim()) && <p className="aw-hint">That&apos;s only the first half of the postcode. Add the rest (like <b>{d.address.postcode.trim()} 8AB</b>), or search for the address above to fill it in.</p>}
       </>}
 
-      {step.id === "pin" && <Pin d={d} set={set} />}
+      {step.id === "pin" && <Pin d={d} set={set} onPick={pick} />}
 
       {step.id === "neighbourhood" && <AiText title="About the neighbourhood" lead="Written by TrustiHost AI from what's near the address. Change anything that isn't right." value={d.neighbourhood} onChange={(v) => set({ neighbourhood: v })} label="Neighbourhood" />}
       {step.id === "around" && <AiText title="Getting around" lead="How guests get about: stations, buses and walking." value={d.getting_around} onChange={(v) => set({ getting_around: v })} label="Getting around" />}
@@ -490,9 +501,12 @@ function AiText({ title, lead, value, onChange, label }: { title: string; lead: 
     <label className="aw-field"><span>{label}</span><textarea rows={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder="TrustiHost AI couldn't find enough about the area. Write a few lines in your own words, or leave it for later." /></label></>;
 }
 
-function Pin({ d, set }: { d: WizardData; set: (p: Partial<WizardData>) => void }) {
+function Pin({ d, set, onPick }: { d: WizardData; set: (p: Partial<WizardData>) => void; onPick: (f: Found) => void }) {
   const [moving, setMoving] = useState(false);
-  if (!d.pin) return <><h1>We couldn&apos;t place the pin</h1><p className="aw-lead">The address wasn&apos;t found on the map. Go back and check the postcode, or carry on: guests will still get the address once they&apos;ve booked.</p></>;
+  if (!d.pin) return <><h1>Let&apos;s find it on the map</h1>
+    <p className="aw-lead">We couldn&apos;t match &ldquo;{[d.address.line1, d.address.city, d.address.postcode].filter(Boolean).join(", ")}&rdquo;. Search for the street or a full postcode, or use your location if you&apos;re at the property.</p>
+    <AddressFinder onPick={onPick} autoFocus initial={[d.address.line1, d.address.city].filter(Boolean).join(", ")} />
+    <p className="aw-hint">You can also carry on without a pin: guests still get the address once they&apos;ve booked.</p></>;
   const { lat, lng } = d.pin;
   const bbox = [lng - 0.006, lat - 0.0035, lng + 0.006, lat + 0.0035].map((x) => x.toFixed(5)).join(",");
   const nudge = (dl: number, dg: number) => set({ pin: { lat: +(lat + dl).toFixed(6), lng: +(lng + dg).toFixed(6) } });
@@ -507,6 +521,62 @@ function Pin({ d, set }: { d: WizardData; set: (p: Partial<WizardData>) => void 
         <button onClick={() => nudge(-0.0002, 0)} aria-label="Move south">↓</button>
       </div>}
   </>;
+}
+
+type Found = { label: string; line1: string; city: string; postcode: string; lat: number; lng: number; area: string };
+
+/** Search box with address suggestions as you type (OpenStreetMap and postcodes.io), plus "use my location". */
+function AddressFinder({ onPick, autoFocus, initial = "" }: { onPick: (f: Found) => void; autoFocus?: boolean; initial?: string }) {
+  const [q, setQ] = useState(initial);
+  const [list, setList] = useState<Found[]>([]);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [done, setDone] = useState("");
+  const [open, setOpen] = useState(false);
+  const seq = useRef(0);
+  useEffect(() => {
+    const t = q.trim();
+    if (t.length < 3) { setList([]); return; }
+    const n = ++seq.current;
+    const h = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const r = await api<{ results: Found[] }>("/api/staff/properties/wizard", { body: { action: "search", q: t } });
+        if (n === seq.current) { setList(r.results); setOpen(true); }
+      } catch { if (n === seq.current) setList([]); } finally { if (n === seq.current) setBusy(false); }
+    }, 350);
+    return () => clearTimeout(h);
+  }, [q]);
+  const choose = (f: Found) => { onPick(f); setOpen(false); setDone(f.label); setQ(f.label); setErr(""); };
+  const here = () => {
+    if (!navigator.geolocation) { setErr("Your browser can't share your location."); return; }
+    setBusy(true); setErr("");
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      try {
+        const r = await api<{ place: Found }>("/api/staff/properties/wizard", { body: { action: "here", lat: p.coords.latitude, lng: p.coords.longitude } });
+        choose(r.place);
+      } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    }, () => { setBusy(false); setErr("Location wasn't shared. Allow location for trustihost.com, or search instead."); }, { enableHighAccuracy: true, timeout: 12000 });
+  };
+  return (
+    <div className="aw-find">
+      <label className="aw-find-box">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input value={q} autoFocus={autoFocus} onChange={(e) => { setQ(e.target.value); setDone(""); }} onFocus={() => list.length && setOpen(true)}
+          placeholder="Search for the address or postcode" aria-label="Search for the address" autoComplete="off" />
+        {busy && <span className="aw-find-spin" aria-hidden="true" />}
+      </label>
+      {open && list.length > 0 && <ul className="aw-find-list" role="listbox">
+        {list.map((f, i) => <li key={f.label + i}><button type="button" onClick={() => choose(f)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+          <span>{f.label}</span></button></li>)}
+      </ul>}
+      {open && !busy && q.trim().length >= 3 && !list.length && !done && <p className="aw-hint">No matches yet. Try just the street and town, like &ldquo;Lovat Lane, London&rdquo;, or a full postcode.</p>}
+      <div className="aw-find-row">
+        <button type="button" className="aw-link" onClick={here} disabled={busy}>📍 Use my current location</button>
+        {done && <span className="aw-find-ok">✓ Address filled in and pinned</span>}
+      </div>
+      {err && <p className="aw-hint bad">{err}</p>}
+    </div>
+  );
 }
 
 type SpeechRec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void };

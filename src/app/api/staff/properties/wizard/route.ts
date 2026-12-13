@@ -55,26 +55,98 @@ const where = (d: WizardData) => [d.address.line2, d.address.line1, d.area, d.ad
   + (d.pin ? ` (map position ${d.pin.lat.toFixed(5)}, ${d.pin.lng.toFixed(5)})` : "");
 
 /** Finds the map position (and neighbourhood name) for a UK address. */
-async function locate(d: WizardData): Promise<{ lat: number; lng: number; area: string } | null> {
-  const pc = d.address.postcode.replace(/\s+/g, "");
-  if (pc) {
-    try {
-      const r = await fetch(`${process.env.POSTCODES_API ?? "https://api.postcodes.io"}/postcodes/${encodeURIComponent(pc)}`, { signal: AbortSignal.timeout(6000) });
-      if (r.ok) {
-        const j = (await r.json()) as { result?: { latitude: number; longitude: number; admin_ward?: string; admin_district?: string } };
-        if (j.result?.latitude) return { lat: j.result.latitude, lng: j.result.longitude, area: j.result.admin_ward || j.result.admin_district || "" };
-      }
-    } catch { /* try the full address below */ }
-  }
-  const q = [d.address.line1, d.address.city, d.address.postcode, d.address.country].filter(Boolean).join(", ");
-  if (!q) return null;
+type Found = { label: string; line1: string; city: string; postcode: string; lat: number; lng: number; area: string };
+const UK_BOX = "-8.7,49.8,1.9,60.9";
+const FULL_PC = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+
+/** Addresses matching what the host typed, from OpenStreetMap (Photon), biased to the UK. */
+async function photon(q: string, limit = 6): Promise<Found[]> {
+  if (q.trim().length < 3) return [];
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
-      { headers: { "user-agent": "TrustiHost property setup" }, signal: AbortSignal.timeout(6000) });
-    const j = r.ok ? ((await r.json()) as { lat: string; lon: string }[]) : [];
-    if (j[0]) return { lat: Number(j[0].lat), lng: Number(j[0].lon), area: "" };
-  } catch { /* no map position */ }
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${limit}&lang=en&bbox=${UK_BOX}`,
+      { headers: { "user-agent": "TrustiHost property setup (trustihost.com)" }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }[] };
+    const out: Found[] = [];
+    for (const f of j.features ?? []) {
+      const p = f.properties ?? {}, c = f.geometry?.coordinates;
+      if (!c || (p.countrycode && p.countrycode !== "GB")) continue;
+      const street = p.street ?? (p.osm_key === "highway" ? p.name : undefined);
+      const line1 = [p.housenumber, street ?? p.name].filter(Boolean).join(" ");
+      const city = p.city ?? p.town ?? p.village ?? p.county ?? "";
+      const label = [p.name && p.name !== street ? p.name : null, line1 || null, p.district ?? p.locality, city, p.postcode].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
+      if (!label) continue;
+      out.push({ label, line1, city, postcode: (p.postcode ?? "").toUpperCase(), lat: c[1], lng: c[0], area: p.district ?? p.locality ?? "" });
+    }
+    return out.filter((x, i, a) => a.findIndex((y) => y.label === x.label) === i);
+  } catch { return []; }
+}
+
+/** A full postcode, or a partial one ("EC1Y"), as a point on the map. */
+async function postcodePoint(raw: string): Promise<Found | null> {
+  const pc = raw.replace(/\s+/g, "").toUpperCase();
+  if (!pc) return null;
+  const base = process.env.POSTCODES_API ?? "https://api.postcodes.io";
+  try {
+    if (FULL_PC.test(pc)) {
+      const r = await fetch(`${base}/postcodes/${encodeURIComponent(pc)}`, { signal: AbortSignal.timeout(6000) });
+      if (r.ok) {
+        const j = (await r.json()) as { result?: { postcode: string; latitude: number; longitude: number; admin_ward?: string; admin_district?: string } };
+        if (j.result?.latitude) return { label: j.result.postcode, line1: "", city: j.result.admin_district ?? "", postcode: j.result.postcode, lat: j.result.latitude, lng: j.result.longitude, area: j.result.admin_ward || j.result.admin_district || "" };
+      }
+    } else if (/^[A-Z]{1,2}\d[A-Z\d]?$/.test(pc)) {
+      const r = await fetch(`${base}/outcodes/${encodeURIComponent(pc)}`, { signal: AbortSignal.timeout(6000) });
+      if (r.ok) {
+        const j = (await r.json()) as { result?: { latitude: number; longitude: number; admin_district?: string[] } };
+        if (j.result?.latitude) return { label: pc, line1: "", city: j.result.admin_district?.[0] ?? "", postcode: pc, lat: j.result.latitude, lng: j.result.longitude, area: j.result.admin_district?.[0] ?? "" };
+      }
+    }
+  } catch { /* fall through */ }
   return null;
+}
+
+/**
+ * Puts the address on the map, trying the most precise answer first: the full postcode, then the street (without the
+ * postcode, in case the two disagree), then OpenStreetMap's own search, then the middle of a part postcode.
+ */
+async function locate(d: WizardData): Promise<{ lat: number; lng: number; area: string; approx?: boolean } | null> {
+  const full = await postcodePoint(FULL_PC.test(d.address.postcode.trim()) ? d.address.postcode : "");
+  if (full) return { lat: full.lat, lng: full.lng, area: full.area };
+  const street = [d.address.line1, d.address.city].filter(Boolean).join(", ");
+  const hit = (await photon(street, 1))[0];
+  if (hit) return { lat: hit.lat, lng: hit.lng, area: hit.area };
+  const q = [d.address.line1, d.address.city, d.address.country || "United Kingdom"].filter(Boolean).join(", ");
+  if (d.address.line1) {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=gb&q=${encodeURIComponent(q)}`,
+        { headers: { "user-agent": "TrustiHost property setup (trustihost.com)" }, signal: AbortSignal.timeout(6000) });
+      const j = r.ok ? ((await r.json()) as { lat: string; lon: string }[]) : [];
+      if (j[0]) return { lat: Number(j[0].lat), lng: Number(j[0].lon), area: "" };
+    } catch { /* keep going */ }
+  }
+  const rough = await postcodePoint(d.address.postcode);
+  return rough ? { lat: rough.lat, lng: rough.lng, area: rough.area, approx: true } : null;
+}
+
+/** Suggestions as the host types: addresses, or full postcodes when they type the start of one. */
+async function searchAddress(q: string): Promise<Found[]> {
+  const t = q.trim();
+  if (t.length < 3) return [];
+  const pcLike = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d?[A-Z]{0,2}$/i.test(t);
+  if (pcLike && FULL_PC.test(t)) { const p = await postcodePoint(t); if (p) return [p, ...(await photon(t, 4))]; }
+  return photon(t);
+}
+
+/** Where the host is standing (their phone's location), as an address. */
+async function reverse(lat: number, lng: number): Promise<Found | null> {
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=en`, { headers: { "user-agent": "TrustiHost property setup (trustihost.com)" }, signal: AbortSignal.timeout(6000) });
+    const j = r.ok ? ((await r.json()) as { features?: { properties?: Record<string, string | undefined> }[] }) : {};
+    const p = j.features?.[0]?.properties ?? {};
+    const line1 = [p.housenumber, p.street ?? p.name].filter(Boolean).join(" ");
+    const city = p.city ?? p.town ?? p.village ?? p.county ?? "";
+    return { label: [line1, city, p.postcode].filter(Boolean).join(", ") || "Your location", line1, city, postcode: (p.postcode ?? "").toUpperCase(), lat, lng, area: p.district ?? p.locality ?? "" };
+  } catch { return { label: "Your location", line1: "", city: "", postcode: "", lat, lng, area: "" }; }
 }
 
 /** The location details another room in the same building already has, so new rooms don't ask again. */
@@ -104,6 +176,13 @@ export const POST = handle(async (req: Request) => {
     const imgs = (Array.isArray(body.images) ? body.images : []).slice(0, 12)
       .filter((x: { data?: unknown; type?: unknown }) => typeof x?.data === "string" && x.data.length < 2_000_000 && ["image/jpeg", "image/png", "image/webp"].includes(String(x.type)));
     return json({ captions: (await photoCaptions(imgs)) ?? [] });
+  }
+
+  if (action === "search") return json({ results: await searchAddress(String(body.q ?? "").slice(0, 120)) });
+  if (action === "here") {
+    const lat = Number(body.lat), lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) bad("Location not available.");
+    return json({ place: await reverse(lat, lng) });
   }
 
   const d = clean((body.data ?? {}) as Record<string, unknown>);
