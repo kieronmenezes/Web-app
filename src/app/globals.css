@@ -2924,7 +2924,7 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-sites button[aria-pressed="true"] .n { background: #fff; color: var(--site, var(--ink)) }
 
 /* Bills portal: green paid, red not paid, amber problem */
-.bl-page { --bl-paid: #1f8a4c; --bl-unpaid: #d93636; --bl-problem: #d98a00 }
+.bl-page { --bl-paid: #1f8a4c; --bl-unpaid: #d93636; --bl-problem: #ee7a12 }
 .bl-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap }
 .bl-head h1 { margin: 0 }
 .bl-month { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
@@ -2941,6 +2941,19 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-tile.bl-unpaid span i { background: var(--bl-unpaid) } .bl-tile.bl-unpaid b { color: var(--bl-unpaid) }
 .bl-tile.bl-problem span i { background: var(--bl-problem) } .bl-tile.bl-problem b { color: var(--bl-problem) }
 .bl-tile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink) inset }
+.bl-tile { transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; position: relative; overflow: hidden }
+.bl-tile:not(.bl-total):hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.06) }
+.bl-tile.bl-paid { background: color-mix(in srgb, var(--bl-paid) 7%, var(--surface)); border-color: color-mix(in srgb, var(--bl-paid) 25%, transparent) }
+.bl-tile.bl-unpaid { background: color-mix(in srgb, var(--bl-unpaid) 7%, var(--surface)); border-color: color-mix(in srgb, var(--bl-unpaid) 25%, transparent) }
+.bl-tile.bl-problem { background: color-mix(in srgb, var(--bl-problem) 8%, var(--surface)); border-color: color-mix(in srgb, var(--bl-problem) 28%, transparent) }
+.bl-progress { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--ios-sep); border-radius: 16px; padding: 12px 14px }
+.bl-progress-top { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap }
+.bl-progress-top b { font-size: 1.05rem }
+.bl-track { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--ios-fill); gap: 2px }
+.bl-track span { display: block; height: 100%; transition: width .4s ease }
+.bl-track .bl-paid { background: var(--bl-paid) } .bl-track .bl-unpaid { background: var(--bl-unpaid) } .bl-track .bl-problem { background: var(--bl-problem) }
+.bk-state { width: 10px; height: 10px; border-radius: 50%; flex: none }
+.bk-state.bl-paid { background: var(--bl-paid) } .bk-state.bl-problem { background: var(--bl-problem) }
 .bl-total { cursor: default; background: var(--ios-fill); border-color: transparent }
 @media (max-width: 640px) { .bl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .bl-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
@@ -2954,7 +2967,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-main { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .bl-when { color: var(--muted) } .bl-when.late { color: var(--bl-unpaid); font-weight: 700 }
 .bl-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none }
-.bl-pill { font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: #fff }
+.bl-pill { font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: #fff; letter-spacing: .01em }
+.bl-row.bl-unpaid .bl-sum:has(.late) { background: color-mix(in srgb, var(--bl-unpaid) 4%, transparent) }
 .bl-pill.bl-paid { background: var(--bl-paid) } .bl-pill.bl-unpaid { background: var(--bl-unpaid) } .bl-pill.bl-problem { background: var(--bl-problem) }
 .bl-more { padding: 4px 14px 14px 17px; display: flex; flex-direction: column; gap: 10px }
 .bl-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
@@ -2983,7 +2997,7 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-line { display: flex; gap: 10px; align-items: flex-start }
 .bk-line .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .bk-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bl-paid, #1f8a4c); margin-top: 5px; flex: none }
-.bk-dot.warn { background: var(--bl-problem, #d98a00) } .bk-dot.bad { background: var(--bl-unpaid, #d93636) }
+.bk-dot.warn { background: var(--bl-problem, #ee7a12) } .bk-dot.bad { background: var(--bl-unpaid, #d93636) }
 .bk-warn { color: #a86a00 }
 .bk-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px }
 .bk-steps code { overflow-wrap: anywhere; font-size: 12px; background: var(--ios-fill); padding: 1px 4px; border-radius: 4px }

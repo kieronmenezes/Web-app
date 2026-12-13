@@ -7,8 +7,9 @@ import { hostsOf, send } from "./notifications";
 
 /**
  * Open Banking through Enable Banking (read-only account information). The host links the bank account that pays
- * their bills; every few hours we read its recent payments and, when one matches a bill's supplier, mark that bill
- * paid (green) with the amount and date. A payment the bank sends back (a returned direct debit) marks it as a problem.
+ * their bills; every few hours we read its recent payments. Only payments that match one of their bills are kept:
+ * a match marks the bill paid (green), a payment the bank declined or sent back marks it declined (orange), and a bill
+ * past its due date with no payment stays not paid (red).
  *
  * Set ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY (the .pem file Enable Banking gives you) in Vercel, and add
  * <your site>/api/bank/callback as a redirect URL on the Enable Banking application.
@@ -134,6 +135,7 @@ create table if not exists bank_pending (
   created_at timestamptz not null default now()
 );
 alter table bill_periods add column if not exists source text not null default '';
+alter table bank_transactions add column if not exists state text not null default 'booked'; -- booked | declined
 `;
 type Sql = Awaited<ReturnType<typeof billsDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -222,11 +224,11 @@ export async function connections(accountId: string): Promise<Connection[]> {
   const out: Connection[] = [];
   for (const r of rows) {
     const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from bank_transactions where connection_id = ${r.id} and bill_id is not null`;
-    const recent = await t<{ booked_on: string | null; amount: string; counterparty: string; description: string; bill: string | null }[]>`
-      select to_char(x.booked_on, 'YYYY-MM-DD') as booked_on, x.amount, x.counterparty, x.description,
+    const recent = await t<{ booked_on: string | null; amount: string; counterparty: string; description: string; bill: string | null; state: string }[]>`
+      select to_char(x.booked_on, 'YYYY-MM-DD') as booked_on, x.amount, x.counterparty, x.description, x.state,
         case when b.id is null then null else b.service || ' · ' || b.place end as bill
       from bank_transactions x left join bill_accounts b on b.id = x.bill_id
-      where x.connection_id = ${r.id} and x.amount < 0 order by x.booked_on desc nulls last, x.created_at desc limit 8`;
+      where x.connection_id = ${r.id} and x.bill_id is not null order by x.booked_on desc nulls last, x.created_at desc limit 10`;
     out.push({ id: r.id, bank: r.bank, status: r.status, valid_until: r.valid_until?.toISOString() ?? null, last_sync: r.last_sync?.toISOString() ?? null,
       last_error: r.last_error, accounts: r.accounts, matched: n, recent: recent.map((x) => ({ ...x, amount: Number(x.amount) })) });
   }
@@ -251,12 +253,14 @@ export async function syncConnection(accountId: string, id: string, psu: Psu = n
   if (c.status === "expired") throw new HttpError(409, "This bank connection has expired. Reconnect it to keep bills up to date.");
   const from = new Date(c.last_sync ? +c.last_sync - 7 * 86400_000 : Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
   let added = 0;
+  // Only payments that belong to one of the host's bills are kept; everything else in the account is ignored.
+  const bills = await activeBills(t);
   try {
     for (const acc of c.accounts) {
       let path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}`;
       for (let page = 0; page < MAX_PAGES; page++) {
         const r = await eb<{ transactions?: RawTx[]; continuation_key?: string | null }>("GET", path, undefined, psu);
-        for (const x of r.transactions ?? []) added += await store(t, c.id, acc.uid, x);
+        for (const x of r.transactions ?? []) added += await store(t, c.id, acc.uid, x, bills);
         if (!r.continuation_key) break;
         path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}&continuation_key=${encodeURIComponent(r.continuation_key)}`;
       }
@@ -273,8 +277,19 @@ export async function syncConnection(accountId: string, id: string, psu: Psu = n
   return { added, matched };
 }
 
-async function store(t: Sql, connectionId: string, uid: string, x: RawTx) {
-  if (x.status && !/^(BOOK|booked)$/i.test(x.status)) return 0; // only money that has actually moved
+type BillKey = { supplier: string; account_ref: string; service: string };
+const activeBills = (t: Sql) => t<BillKey[]>`select supplier, account_ref, service from bill_accounts where active`;
+
+/** Booked = money moved. Declined = the bank rejected or cancelled it. Anything still pending is skipped until it settles. */
+function stateOf(status: string | undefined): "booked" | "declined" | null {
+  if (!status || /^(BOOK|booked)$/i.test(status)) return "booked";
+  if (/^(RJCT|CNCL|rejected|declined|cancell?ed|failed)$/i.test(status)) return "declined";
+  return null;
+}
+
+async function store(t: Sql, connectionId: string, uid: string, x: RawTx, bills: BillKey[]) {
+  const state = stateOf(x.status);
+  if (!state) return 0;
   const n = Number(x.transaction_amount?.amount);
   if (!Number.isFinite(n)) return 0;
   const out = x.credit_debit_indicator === "DBIT";
@@ -282,12 +297,13 @@ async function store(t: Sql, connectionId: string, uid: string, x: RawTx) {
   const party = (out ? x.creditor?.name : x.debtor?.name) || "";
   const rem = x.remittance_information;
   const description = (Array.isArray(rem) ? rem.filter(Boolean).join(" ") : rem || "") || x.bank_transaction_code?.description || "";
+  if (!bills.some((b) => score(b, { counterparty: party, description }) > 0)) return 0; // not a bill: never stored
   const date = x.booking_date || x.value_date || x.transaction_date || null;
   const key = x.entry_reference || x.transaction_id || `${date}|${amount}|${party}|${description}`.slice(0, 300);
-  const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description)
+  const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description, state)
     values (${connectionId}, ${uid}, ${key.slice(0, 300)}, ${date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : null}, ${amount},
-      ${x.transaction_amount?.currency || "GBP"}, ${party.slice(0, 200)}, ${description.slice(0, 500)})
-    on conflict (connection_id, account_uid, tx_key) do nothing`;
+      ${x.transaction_amount?.currency || "GBP"}, ${party.slice(0, 200)}, ${description.slice(0, 500)}, ${state})
+    on conflict (connection_id, account_uid, tx_key) do update set state = excluded.state where bank_transactions.state <> excluded.state`;
   return r.count;
 }
 
@@ -328,14 +344,14 @@ export async function matchBills(accountId: string) {
   const bills = await t<{ id: string; supplier: string; account_ref: string; service: string; place: string; frequency: string; first_due: string | null; created_at: Date; amount: string | null }[]>`
     select id, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount from bill_accounts where active`;
   if (!bills.length) return 0;
-  const txs = await t<{ id: string; booked_on: string; amount: string; counterparty: string; description: string }[]>`
-    select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description from bank_transactions
+  const txs = await t<{ id: string; booked_on: string; amount: string; counterparty: string; description: string; state: string }[]>`
+    select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state from bank_transactions
     where bill_id is null and booked_on is not null and booked_on > now() - interval '120 days' order by booked_on`;
   let marked = 0;
   for (const x of txs) {
     const amount = Number(x.amount);
     const cands = bills.map((b) => ({ b, s: score(b, x) })).filter((c) => c.s > 0);
-    if (!cands.length) continue;
+    if (!cands.length) { await t`delete from bank_transactions where id = ${x.id}`; continue; } // no longer matches any bill
     // Prefer the strongest name match, then the closest usual amount.
     cands.sort((p, q) => q.s - p.s || Math.abs(Math.abs(amount) - Number(p.b.amount ?? Math.abs(amount))) - Math.abs(Math.abs(amount) - Number(q.b.amount ?? Math.abs(amount))));
     const b = cands[0].b;
@@ -350,17 +366,30 @@ export async function matchBills(accountId: string) {
       }
       if (!best) continue;
       const pay = Math.abs(amount);
+      if (x.state === "declined") {
+        // The bank refused this payment: orange, unless the host or an earlier payment already marked the month paid.
+        const note = `Your bank declined a payment of £${pay.toFixed(2)} to ${x.counterparty || b.supplier || "the supplier"} on ${x.booked_on}.`;
+        const [done] = await t<{ id: string }[]>`
+          insert into bill_periods (account_id, period, status, amount, note, paid_on, updated_by, source)
+          values (${b.id}, ${best.period}, 'problem', ${pay}, ${note}, null, 'Bank', 'bank')
+          on conflict (account_id, period) do update set status = 'problem', note = excluded.note, paid_on = null, updated_by = 'Bank', source = 'bank', updated_at = now()
+          where bill_periods.status = 'unpaid'
+          returning id`;
+        await t`update bank_transactions set bill_id = ${b.id}, period = ${best.period} where id = ${x.id}`;
+        if (done) marked++;
+        continue;
+      }
       const note = `Matched to a bank payment to ${x.counterparty || "the supplier"} on ${x.booked_on}.`;
       const [done] = await t<{ id: string }[]>`
         insert into bill_periods (account_id, period, status, amount, note, paid_on, updated_by, source)
         values (${b.id}, ${best.period}, 'paid', ${pay}, ${note}, ${x.booked_on}, 'Bank', 'bank')
         on conflict (account_id, period) do update set status = 'paid', amount = excluded.amount, note = excluded.note, paid_on = excluded.paid_on,
           updated_by = 'Bank', source = 'bank', updated_at = now()
-        where bill_periods.status = 'unpaid'
+        where bill_periods.status = 'unpaid' or (bill_periods.status = 'problem' and bill_periods.source = 'bank')
         returning id`;
       await t`update bank_transactions set bill_id = ${b.id}, period = ${best.period} where id = ${x.id}`;
       if (done) marked++;
-    } else {
+    } else if (x.state === "booked") {
       // Money back from a supplier we paid recently, for the same amount: the payment bounced.
       const [paid] = await t<{ period: string }[]>`
         select to_char(period, 'YYYY-MM-DD') as period from bank_transactions

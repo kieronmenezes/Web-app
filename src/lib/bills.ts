@@ -8,7 +8,7 @@ import { hostsOf, send } from "./notifications";
 /**
  * Bills portal: each property's bills (electricity, gas, water, council tax...) and, month by month, whether each one
  * has been paid. Bill providers collected during Property Onboarding are brought in automatically, with their online
- * login kept encrypted. Statuses are set by the host: paid (green), not paid (red), problem (amber, e.g. a declined
+ * login kept encrypted. Statuses are set by the host or the bank: paid (green), not paid (red), declined (orange, e.g. a declined
  * payment). Stored in the host's own database.
  */
 
@@ -228,7 +228,7 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
 /** Marks a bill paid, not paid, or a problem for one month. */
 export async function setStatus(accountId: string, id: string, month: string, b: Record<string, unknown>, who: string) {
   const t = await billsDb(accountId);
-  if (!STATUSES.includes(b.status as Status)) throw new HttpError(400, "Choose paid, not paid or problem.");
+  if (!STATUSES.includes(b.status as Status)) throw new HttpError(400, "Choose paid, not paid or declined.");
   const status = b.status as Status;
   const [acc] = await t<{ id: string }[]>`select id from bill_accounts where id = ${id}`;
   if (!acc) throw new HttpError(404, "Bill not found.");

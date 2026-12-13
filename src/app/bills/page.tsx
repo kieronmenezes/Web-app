@@ -16,9 +16,9 @@ type Totals = { paid: { n: number; amount: number }; unpaid: { n: number; amount
 type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[] };
 type Filter = "all" | "unpaid" | "problem" | "paid";
 
-/** Green when paid, red when not, amber when something went wrong (a declined payment, a dispute...). */
+/** Green: the payment went through. Red: no payment yet. Orange: the payment was declined or sent back. */
 const LOOK: Record<Status, { label: string; cls: string }> = {
-  paid: { label: "Paid", cls: "bl-paid" }, unpaid: { label: "Not paid", cls: "bl-unpaid" }, problem: { label: "Problem", cls: "bl-problem" },
+  paid: { label: "Paid", cls: "bl-paid" }, unpaid: { label: "Not paid", cls: "bl-unpaid" }, problem: { label: "Declined", cls: "bl-problem" },
 };
 const OFTEN: Record<string, string> = { monthly: "Monthly", quarterly: "Every 3 months", yearly: "Yearly", once: "One-off" };
 const PAYERS = ["Host", "Landlord", "Included in rent", "Guest / tenant"];
@@ -57,7 +57,7 @@ function Board() {
   return (
     <div className="col" style={{ gap: 16 }}>
       <header className="bl-head">
-        <div className="grow"><h1>Bills</h1><p className="muted">Every property&apos;s bills, month by month. Tap a bill to mark it paid, not paid or a problem.</p></div>
+        <div className="grow"><h1>Bills</h1><p className="muted">Every property&apos;s bills, month by month. Green means paid, red means not paid yet and orange means a payment was declined.</p></div>
         <button className="btn primary small" onClick={() => setEditing("new")}>+ Add a bill</button>
       </header>
 
@@ -75,15 +75,17 @@ function Board() {
         <div className="bl-tiles">
           <Tile cls="bl-paid" label="Paid" n={d.totals.paid.n} amount={d.totals.paid.amount} on={filter === "paid"} onClick={() => setFilter(filter === "paid" ? "all" : "paid")} />
           <Tile cls="bl-unpaid" label="Not paid" n={d.totals.unpaid.n} amount={d.totals.unpaid.amount} extra={d.totals.overdue ? `${d.totals.overdue} overdue` : undefined} on={filter === "unpaid"} onClick={() => setFilter(filter === "unpaid" ? "all" : "unpaid")} />
-          <Tile cls="bl-problem" label="Problems" n={d.totals.problem.n} amount={d.totals.problem.amount} on={filter === "problem"} onClick={() => setFilter(filter === "problem" ? "all" : "problem")} />
+          <Tile cls="bl-problem" label="Declined" n={d.totals.problem.n} amount={d.totals.problem.amount} on={filter === "problem"} onClick={() => setFilter(filter === "problem" ? "all" : "problem")} />
           <div className="bl-tile bl-total"><span>This month</span><b>{gbp(d.totals.all) || "£0.00"}</b><small>{d.bills.length} bill{d.bills.length === 1 ? "" : "s"}</small></div>
         </div>
+
+        <Progress t={d.totals} />
 
         <BankCard />
 
         {d.bills.length > 0 && <div className="bl-filters">
           <div className="ib-filters" role="group" aria-label="Show">
-            {([["all", "All"], ["unpaid", "Not paid"], ["problem", "Problems"], ["paid", "Paid"]] as [Filter, string][]).map(([k, l]) =>
+            {([["all", "All"], ["unpaid", "Not paid"], ["problem", "Declined"], ["paid", "Paid"]] as [Filter, string][]).map(([k, l]) =>
               <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
           {places.length > 1 && <select aria-label="Property" value={place} onChange={(e) => setPlace(e.target.value)}>
@@ -110,6 +112,24 @@ function Board() {
       </>}
 
       {editing && d && <EditBill bill={editing === "new" ? null : editing} d={d} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </div>
+  );
+}
+
+/** One bar showing how much of the month is green, orange and red. */
+function Progress({ t }: { t: Totals }) {
+  const n = t.paid.n + t.unpaid.n + t.problem.n;
+  if (!n) return null;
+  const pc = (x: number) => `${(x / n) * 100}%`;
+  const done = Math.round((t.paid.n / n) * 100);
+  return (
+    <div className="bl-progress">
+      <div className="bl-progress-top"><b>{done}% paid</b><span className="muted small">{t.paid.n} of {n} bill{n === 1 ? "" : "s"}{t.problem.n ? ` · ${t.problem.n} declined` : ""}{t.unpaid.n ? ` · ${t.unpaid.n} to pay` : ""}</span></div>
+      <div className="bl-track" role="img" aria-label={`${t.paid.n} paid, ${t.problem.n} declined, ${t.unpaid.n} not paid`}>
+        {t.paid.n > 0 && <span className="bl-paid" style={{ width: pc(t.paid.n) }} />}
+        {t.problem.n > 0 && <span className="bl-problem" style={{ width: pc(t.problem.n) }} />}
+        {t.unpaid.n > 0 && <span className="bl-unpaid" style={{ width: pc(t.unpaid.n) }} />}
+      </div>
     </div>
   );
 }
@@ -156,13 +176,13 @@ function Row({ b, month, open, toggle, onEdit, onChange }: { b: Bill; month: str
           <div className="bl-marks" role="group" aria-label={`Mark ${b.service}`}>
             {(["paid", "unpaid", "problem"] as Status[]).map((s) => (
               <button key={s} className={LOOK[s].cls} aria-pressed={b.status === s} disabled={busy} onClick={() => mark(s)}>
-                <i aria-hidden="true" />{s === "paid" ? "Paid" : s === "unpaid" ? "Not paid" : "Problem / declined"}
+                <i aria-hidden="true" />{s === "paid" ? "Paid" : s === "unpaid" ? "Not paid" : "Declined"}
               </button>
             ))}
           </div>
           <div className="bl-fields">
             <label className="field"><span className="label">Amount this month</span><input inputMode="decimal" value={amount} placeholder={b.usual != null ? String(b.usual) : "e.g. 85.40"} onChange={(e) => setAmount(e.target.value)} /></label>
-            <label className="field grow"><span className="label">Note</span><input value={note} maxLength={500} placeholder={b.status === "problem" ? "What happened? e.g. direct debit declined" : "Optional"} onChange={(e) => setNote(e.target.value)} /></label>
+            <label className="field grow"><span className="label">Note</span><input value={note} maxLength={500} placeholder={b.status === "problem" ? "What happened? e.g. card declined, direct debit returned" : "Optional"} onChange={(e) => setNote(e.target.value)} /></label>
             <button className="btn small" disabled={busy || (amount === (b.amount != null ? String(b.amount) : "") && note === b.note)} onClick={() => mark(b.status)}>Save</button>
           </div>
           {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank.</p>
@@ -237,11 +257,11 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
   );
 }
 
-/* ---------- Open Banking (Enable Banking) ---------- */
+/* ---------- Open Banking ---------- */
 
 type Conn = { id: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
   accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number;
-  recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null }[] };
+  recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null; state: string }[] };
 type BankResp = { ready: boolean; setup: { problem: string | null; redirect: string } | null; connections: Conn[] };
 type BankOpt = { name: string; logo: string | null; business: boolean; personal: boolean; beta: boolean };
 
@@ -303,7 +323,7 @@ function BankCard() {
       <div className="bk-head">
         <span className="bk-icon" aria-hidden="true">🏦</span>
         <div className="grow"><b>{d.connections.length ? "Your bank" : "Connect your bank"}</b>
-          <p className="muted small">We read payments out of the account and mark a bill green when we see it paid. Read-only: no money can ever be moved.</p></div>
+          <p className="muted small">We only look at payments to your bill suppliers and ignore everything else. Paid bills turn green and declined ones orange. Read-only: no money can ever be moved.</p></div>
         {d.connections.length === 0 && <button className="btn primary small" onClick={() => setPicking("")}>Connect</button>}
       </div>
       {d.connections.map((c) => {
@@ -325,12 +345,13 @@ function BankCard() {
             <div className="bl-tools">
               {expired || soon ? <button className="ios-btn" onClick={() => setPicking(c.bank)}>Reconnect</button>
                 : <button className="ios-btn" disabled={busy === c.id} onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>}
-              {c.recent.length > 0 && <button className="ios-btn" onClick={() => setShowTx(showTx === c.id ? null : c.id)}>{showTx === c.id ? "Hide payments" : "Recent payments"}</button>}
+              {c.recent.length > 0 && <button className="ios-btn" onClick={() => setShowTx(showTx === c.id ? null : c.id)}>{showTx === c.id ? "Hide payments" : "Bill payments"}</button>}
               <button className="ap-link small" style={{ color: "#9b2c2c" }} disabled={busy === c.id} onClick={() => remove(c)}>Disconnect</button>
             </div>
             {showTx === c.id && <ul className="bk-tx">
               {c.recent.map((x, i) => <li key={i}>
-                <span className="grow"><b>{x.counterparty || x.description || "Payment"}</b><span className="muted small">{x.booked_on ? day(x.booked_on) : ""}{x.bill ? ` · ✓ ${x.bill}` : " · not a bill we know"}</span></span>
+                <span className={`bk-state ${x.state === "declined" ? "bl-problem" : x.amount > 0 ? "bl-problem" : "bl-paid"}`} aria-hidden="true" />
+                <span className="grow"><b>{x.bill || x.counterparty || "Payment"}</b><span className="muted small">{[x.booked_on && day(x.booked_on), x.counterparty, x.state === "declined" ? "Declined" : x.amount > 0 ? "Sent back" : "Paid"].filter(Boolean).join(" · ")}</span></span>
                 <b>{gbp(Math.abs(x.amount))}</b>
               </li>)}
             </ul>}
