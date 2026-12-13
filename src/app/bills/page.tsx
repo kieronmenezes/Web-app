@@ -10,11 +10,14 @@ type Status = "paid" | "unpaid" | "problem";
 type Bill = {
   id: string; property_id: string | null; place: string; service: string; supplier: string; account_ref: string; payer: string;
   frequency: string; usual: number | null; first_due: string | null; from_onboarding: boolean; has_login: boolean;
-  due_on: string; status: Status; overdue: boolean; amount: number | null; note: string; paid_on: string | null; updated_by: string;
+  due_on: string; status: Status; overdue: boolean; amount: number | null; note: string; paid_on: string | null; updated_by: string; bank_account: string;
 };
+type BankAcc = { uid: string; label: string; bank: string };
+type PaidFrom = Record<string, { label: string; booked_on: string | null; declined: boolean }>;
 type Totals = { paid: { n: number; amount: number }; unpaid: { n: number; amount: number }; problem: { n: number; amount: number }; overdue: number; all: number };
-type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[] };
+type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[]; bank_accounts: BankAcc[]; paid_from: PaidFrom };
 type Filter = "all" | "unpaid" | "problem" | "paid";
+type View = "status" | "property";
 
 /** Green: the payment went through. Red: no payment yet. Orange: the payment was declined or sent back. */
 const LOOK: Record<Status, { label: string; cls: string }> = {
@@ -43,6 +46,10 @@ function Board() {
   const [err, setErr] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [place, setPlace] = useState("");
+  const [view, setView] = useState<View>("status");
+  useEffect(() => { try { if (localStorage.getItem("bills:view") === "property") setView("property"); } catch { /* ignore */ } }, []);
+  const [showPaid, setShowPaid] = useState(false);
+  const pickView = (v: View) => { setView(v); try { localStorage.setItem("bills:view", v); } catch { /* ignore */ } };
   const [open, setOpen] = useState<string | null>(params?.get("b") ?? null);
   const [editing, setEditing] = useState<Bill | "new" | null>(null);
   const load = useCallback(() => api<Resp>(`/api/bills?m=${month}`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message)), [month]);
@@ -53,6 +60,15 @@ function Board() {
   const places = useMemo(() => [...new Set((d?.bills ?? []).map((b) => b.place))].sort(), [d]);
   const shown = (d?.bills ?? []).filter((b) => (filter === "all" || b.status === filter) && (!place || b.place === place));
   const groups = places.filter((p) => !place || p === place).map((p) => ({ place: p, bills: shown.filter((b) => b.place === p) })).filter((g) => g.bills.length);
+  const rank = (b: Bill) => (b.status === "problem" ? 0 : b.overdue ? 1 : b.status === "unpaid" ? 2 : 3);
+  const byDue = (a: Bill, b: Bill) => rank(a) - rank(b) || a.due_on.localeCompare(b.due_on);
+  const sections = [
+    { key: "attention", title: "Needs attention", hint: "Declined or overdue", bills: shown.filter((b) => b.status === "problem" || b.overdue) },
+    { key: "topay", title: "To pay", hint: "Not paid yet", bills: shown.filter((b) => b.status === "unpaid" && !b.overdue) },
+    { key: "paid", title: "Paid", hint: "Done for the month", bills: shown.filter((b) => b.status === "paid") },
+  ].map((x) => ({ ...x, bills: [...x.bills].sort(byDue) })).filter((x) => x.bills.length);
+  const rowProps = (b: Bill, withPlace: boolean) => ({ b, month, withPlace, accounts: d?.bank_accounts ?? [], paidFrom: d?.paid_from?.[b.id], open: open === b.id,
+    toggle: () => setOpen(open === b.id ? null : b.id), onEdit: () => setEditing(b), onChange: load });
 
   return (
     <div className="col" style={{ gap: 16 }}>
@@ -81,12 +97,16 @@ function Board() {
 
         <Progress t={d.totals} />
 
-        <BankCard />
+        <BankCard bills={d.bills} />
 
         {d.bills.length > 0 && <div className="bl-filters">
           <div className="ib-filters" role="group" aria-label="Show">
             {([["all", "All"], ["unpaid", "Not paid"], ["problem", "Declined"], ["paid", "Paid"]] as [Filter, string][]).map(([k, l]) =>
               <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+          </div>
+          <div className="ib-filters bl-view" role="group" aria-label="Group by">
+            <button aria-pressed={view === "status"} onClick={() => pickView("status")}>By status</button>
+            <button aria-pressed={view === "property"} onClick={() => pickView("property")}>By property</button>
           </div>
           {places.length > 1 && <select aria-label="Property" value={place} onChange={(e) => setPlace(e.target.value)}>
             <option value="">All properties</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -99,12 +119,24 @@ function Board() {
             <p className="muted">Bill providers you collect in <Link href="/onboarding">Property Onboarding</Link> appear here automatically. You can also add a bill yourself.</p>
             <button className="btn primary small" onClick={() => setEditing("new")}>+ Add a bill</button>
           </section>
-        ) : groups.length === 0 ? <p className="muted">Nothing matches. <button className="ap-link" onClick={() => { setFilter("all"); setPlace(""); }}>Show all</button></p>
+        ) : shown.length === 0 ? <p className="muted">Nothing matches. <button className="ap-link" onClick={() => { setFilter("all"); setPlace(""); }}>Show all</button></p>
+          : view === "status" ? sections.map((x) => {
+            const folded = x.key === "paid" && filter !== "paid" && !showPaid && sections.length > 1;
+            return (
+              <section key={x.key} className={`bl-group bl-sec-${x.key}`}>
+                <h2>{x.title}<span className="muted small"> · {x.bills.length} · {gbp(x.bills.reduce((n, b) => n + (b.amount ?? 0), 0)) || "£0.00"}</span>
+                  {x.key === "paid" && filter !== "paid" && sections.length > 1 && <button className="ap-link small bl-fold" onClick={() => setShowPaid(!showPaid)}>{showPaid ? "Hide" : "Show"}</button>}</h2>
+                {folded ? <button className="bl-folded" onClick={() => setShowPaid(true)}><span className="bl-dots" aria-hidden="true">{x.bills.slice(0, 12).map((b) => <i key={b.id} />)}</span>
+                  <span>{x.bills.length} bill{x.bills.length === 1 ? "" : "s"} paid. Tap to show</span></button>
+                  : <div className="ios-group">{x.bills.map((b) => <Row key={b.id} {...rowProps(b, places.length > 1)} />)}</div>}
+              </section>
+            );
+          })
           : groups.map((g) => (
             <section key={g.place} className="bl-group">
               <h2>{g.place}<span className="muted small"> · {g.bills.length} bill{g.bills.length === 1 ? "" : "s"}</span></h2>
               <div className="ios-group">
-                {g.bills.map((b) => <Row key={b.id} b={b} month={month} open={open === b.id} toggle={() => setOpen(open === b.id ? null : b.id)} onEdit={() => setEditing(b)} onChange={load} />)}
+                {[...g.bills].sort(byDue).map((b) => <Row key={b.id} {...rowProps(b, false)} />)}
               </div>
             </section>
           ))}
@@ -138,8 +170,11 @@ function Tile({ cls, label, n, amount, extra, on, onClick }: { cls: string; labe
   return <button className={`bl-tile ${cls}`} aria-pressed={on} onClick={onClick}><span><i aria-hidden="true" />{label}</span><b>{n}</b><small>{gbp(amount) || "£0.00"}{extra ? ` · ${extra}` : ""}</small></button>;
 }
 
-function Row({ b, month, open, toggle, onEdit, onChange }: { b: Bill; month: string; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
+function Row({ b, month, withPlace, accounts, paidFrom, open, toggle, onEdit, onChange }: { b: Bill; month: string; withPlace: boolean; accounts: BankAcc[];
+  paidFrom?: PaidFrom[string]; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
   const look = LOOK[b.status];
+  const set = accounts.find((a) => a.uid === b.bank_account);
+  const from = paidFrom ? `${paidFrom.declined ? "Declined on" : "Paid from"} ${paidFrom.label}` : set ? `Paid from ${set.label}` : b.bank_account ? "Paid from an account no longer connected" : accounts.length ? "Any connected account" : "";
   const [amount, setAmount] = useState(b.amount != null ? String(b.amount) : "");
   const [note, setNote] = useState(b.note);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
@@ -162,9 +197,10 @@ function Row({ b, month, open, toggle, onEdit, onChange }: { b: Bill; month: str
       <button className="bl-sum" onClick={toggle} aria-expanded={open}>
         <span className="bl-bar" aria-hidden="true" />
         <span className="grow bl-main">
-          <b>{b.service}</b>
-          <span className="muted small">{[b.supplier, b.account_ref && `Acct ${b.account_ref}`, b.payer && `${b.payer} pays`].filter(Boolean).join(" · ") || "Add the supplier"}</span>
-          <span className={`small bl-when${b.overdue ? " late" : ""}`}>{when}</span>
+          <b>{b.service}{withPlace && <span className="muted bl-place"> · {b.place}</span>}</b>
+          <span className="muted small bl-ellip">{[b.supplier || "Add the supplier", b.account_ref && `Acct ${b.account_ref}`].filter(Boolean).join(" · ")}</span>
+          <span className="small bl-meta"><span className={`bl-when${b.overdue ? " late" : ""}`}>{when}</span>
+            {from && <span className={`bl-acct${paidFrom ? " on" : ""}`}>🏦 {from}</span>}</span>
         </span>
         <span className="bl-side">
           <b>{gbp(b.amount) || <span className="muted small">No amount</span>}</b>
@@ -185,7 +221,8 @@ function Row({ b, month, open, toggle, onEdit, onChange }: { b: Bill; month: str
             <label className="field grow"><span className="label">Note</span><input value={note} maxLength={500} placeholder={b.status === "problem" ? "What happened? e.g. card declined, direct debit returned" : "Optional"} onChange={(e) => setNote(e.target.value)} /></label>
             <button className="btn small" disabled={busy || (amount === (b.amount != null ? String(b.amount) : "") && note === b.note)} onClick={() => mark(b.status)}>Save</button>
           </div>
-          {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank.</p>
+          {b.payer && <p className="muted small">{b.payer} pays this bill.</p>}
+          {b.updated_by === "Bank" ? <p className="muted small">🏦 Marked automatically from your bank{paidFrom ? ` (${paidFrom.label}${paidFrom.booked_on ? `, ${day(paidFrom.booked_on)}` : ""})` : ""}.</p>
             : b.updated_by && <p className="muted small">Last updated by {b.updated_by}.</p>}
           {err && <p className="callout small">{err}</p>}
           <div className="bl-tools">
@@ -210,7 +247,7 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
   const [f, setF] = useState({
     property_id: bill?.property_id ?? (d.properties[0]?.id ?? ""), place: bill?.place ?? "", service: bill?.service ?? "Electricity", supplier: bill?.supplier ?? "",
     account_ref: bill?.account_ref ?? "", payer: bill?.payer ?? "Host", frequency: bill?.frequency ?? "monthly", amount: bill?.usual != null ? String(bill.usual) : "",
-    first_due: bill?.first_due ?? "", login: "", password: "",
+    first_due: bill?.first_due ?? "", login: "", password: "", bank_account: bill?.bank_account ?? "",
   });
   const [changeLogin, setChangeLogin] = useState(!bill);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
@@ -240,6 +277,13 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
         <label className="field"><span className="label">Account number</span><input value={f.account_ref} onChange={set("account_ref")} /></label>
         <label className="field"><span className="label">Who pays</span><select value={f.payer} onChange={set("payer")}>{(PAYERS.includes(f.payer) || !f.payer ? PAYERS : [f.payer, ...PAYERS]).map((p) => <option key={p}>{p}</option>)}</select></label>
         <label className="field"><span className="label">How often</span><select value={f.frequency} onChange={set("frequency")}>{d.frequencies.map((x) => <option key={x} value={x}>{OFTEN[x] ?? x}</option>)}</select></label>
+        {d.bank_accounts.length > 0 && <label className="field"><span className="label">Paid from</span>
+          <select value={f.bank_account} onChange={set("bank_account")}>
+            <option value="">Any connected account</option>
+            {d.bank_accounts.map((a) => <option key={a.uid} value={a.uid}>{a.label}</option>)}
+            {f.bank_account && !d.bank_accounts.some((a) => a.uid === f.bank_account) && <option value={f.bank_account}>An account no longer connected</option>}
+          </select>
+          <span className="muted small">Only payments out of this account will mark the bill paid.</span></label>}
         <label className="field"><span className="label">Usual amount (£)</span><input inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="85.40" /></label>
         <label className="field"><span className="label">{f.frequency === "monthly" ? "Next due date (sets the day each month)" : "Next due date"}</span><input type="date" value={f.first_due} onChange={set("first_due")} /></label>
         {changeLogin ? <>
@@ -272,13 +316,14 @@ const ago = (iso: string) => {
 const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** Link the bank account that pays the bills; payments to a bill's supplier mark it paid. Read-only: no money can move. */
-function BankCard() {
+function BankCard({ bills }: { bills: Bill[] }) {
   const params = useSearchParams();
   const router = useRouter();
   const [d, setD] = useState<BankResp | null>(null);
   const [picking, setPicking] = useState<string | null>(null); // "" = new, or the bank to reconnect
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [msg, setMsg] = useState("");
   const [showTx, setShowTx] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const load = useCallback(() => api<BankResp>("/api/bank").then(setD).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const back = params?.get("bank"), backMsg = params?.get("bank_msg");
@@ -337,8 +382,23 @@ function BankCard() {
       </section>
     );
   }
+  const anyAcc = bills.filter((b) => !b.bank_account);
+  if (d.connections.length && !expanded && !banner && !msg && !err) {
+    const bad = d.connections.some((c) => c.status === "expired" || c.last_error);
+    const last = d.connections.map((c) => c.last_sync).filter(Boolean).sort().pop();
+    const accs = d.connections.reduce((n, c) => n + c.accounts.length, 0);
+    return (
+      <button className="bk-mini" onClick={() => setExpanded(true)}>
+        <span className={`bk-dot${bad ? " warn" : ""}`} aria-hidden="true" />
+        <span className="grow"><b>{d.connections.length} bank{d.connections.length === 1 ? "" : "s"} · {accs} account{accs === 1 ? "" : "s"}</b>
+          <span className="muted small">{bad ? "Needs a look" : last ? `Checked ${ago(last)}` : "Not checked yet"}</span></span>
+        <span className="muted small">Accounts &amp; links ›</span>
+      </button>
+    );
+  }
   return (
     <section className="ios-card bk-card">
+      {d.connections.length > 0 && <button className="ap-link small bk-collapse" onClick={() => setExpanded(false)}>Hide</button>}
       {banner && <p className={`callout small${banner.ok ? " ok" : ""}`}>{banner.text} <button className="ap-link small" onClick={clearBanner}>OK</button></p>}
       <div className="bk-head">
         <span className="bk-icon" aria-hidden="true">🏦</span>
@@ -370,6 +430,16 @@ function BankCard() {
               {c.recent.length > 0 && <button className="ios-btn" onClick={() => setShowTx(showTx === c.id ? null : c.id)}>{showTx === c.id ? "Hide payments" : "Bill payments"}</button>}
               <button className="ap-link small" style={{ color: "#9b2c2c" }} disabled={busy === c.id} onClick={() => remove(c)}>Disconnect</button>
             </div>
+            <div className="bk-accts">
+              {c.accounts.map((a) => {
+                const linked = bills.filter((b) => b.bank_account === a.uid);
+                return <div key={a.uid} className="bk-acct">
+                  <b>{a.name}{a.number ? <span className="muted"> ••{a.number}</span> : null}</b>
+                  {linked.length ? <span className="bk-links">{linked.map((b) => <span key={b.id} className={`bk-link ${LOOK[b.status].cls}`}><i aria-hidden="true" />{b.service} · {b.place}</span>)}</span>
+                    : <span className="muted small">No bills set to this account. Choose it as “Paid from” on a bill.</span>}
+                </div>;
+              })}
+            </div>
             {showTx === c.id && <ul className="bk-tx">
               {c.recent.map((x, i) => <li key={i}>
                 <span className={`bk-state ${x.state === "declined" ? "bl-problem" : x.amount > 0 ? "bl-problem" : "bl-paid"}`} aria-hidden="true" />
@@ -380,6 +450,7 @@ function BankCard() {
           </div>
         );
       })}
+      {d.connections.length > 0 && anyAcc.length > 0 && <p className="muted small">{anyAcc.length} bill{anyAcc.length === 1 ? " is" : "s are"} set to “Any connected account”: a payment from any of your accounts to that supplier marks {anyAcc.length === 1 ? "it" : "them"} paid. Edit a bill to tie it to one account.</p>}
       {d.connections.length > 0 && d.enable && <button className="ap-link small" onClick={() => setPicking("")}>+ Connect another bank</button>}
       {d.connections.length > 0 && d.endute && !hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>+ Link Endute</button>}
       {hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>{busy === "endute" ? "Refreshing…" : "Refresh banks from Endute"}</button>}

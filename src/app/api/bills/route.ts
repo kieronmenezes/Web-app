@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { markRead } from "@/lib/notifications";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
+import { billBankInfo } from "@/lib/banking";
 import { FREQUENCIES, SERVICES, importFromOnboarding, monthBills, monthStart, saveAccount } from "@/lib/bills";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,8 @@ export const GET = handle(async (req: Request) => {
   await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: "/bills" }).catch(() => {});
   const data = await monthBills(me.account_id, month);
   const properties = (await accountProperties(me.account_id)).map((p) => ({ id: p.id, name: p.name }));
-  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES });
+  const bank = await billBankInfo(me.account_id, month).catch((e) => { console.error("bill bank info failed", e); return { accounts: [], paidFrom: {} }; });
+  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES, bank_accounts: bank.accounts, paid_from: bank.paidFrom });
 });
 
 /** Adds a bill to track. */

@@ -43,6 +43,7 @@ create table if not exists bill_periods (
   notified_at timestamptz,                -- when the host was told it's overdue
   unique (account_id, period)
 );
+alter table bill_accounts add column if not exists bank_account text not null default ''; -- the bank account it's paid from ('' = any)
 `;
 
 type Sql = Awaited<ReturnType<typeof tenantDb>>;
@@ -135,15 +136,15 @@ export async function importFromOnboarding(accountId: string) {
 export type BillRow = {
   id: string; property_id: string | null; place: string; service: string; supplier: string; account_ref: string; payer: string;
   frequency: Frequency; usual: number | null; first_due: string | null; from_onboarding: boolean; has_login: boolean;
-  due_on: string; status: Status; overdue: boolean; amount: number | null; note: string; paid_on: string | null; updated_by: string;
+  due_on: string; status: Status; overdue: boolean; amount: number | null; note: string; paid_on: string | null; updated_by: string; bank_account: string;
 };
 
 export async function monthBills(accountId: string, month: string) {
   const t = await billsDb(accountId);
   const accs = await t<{ id: string; property_id: string | null; place: string; service: string; supplier: string; account_ref: string; payer: string;
-    frequency: Frequency; amount: string | null; first_due: string | null; created_at: Date; onboarding_id: string | null; has_login: boolean }[]>`
+    frequency: Frequency; amount: string | null; first_due: string | null; created_at: Date; onboarding_id: string | null; has_login: boolean; bank_account: string }[]>`
     select id, property_id::text, place, service, supplier, account_ref, payer, frequency, amount, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at,
-      onboarding_id, login_enc is not null as has_login
+      onboarding_id, login_enc is not null as has_login, bank_account
     from bill_accounts where active order by place, service`;
   const periods = await t<{ account_id: string; status: Status; amount: string | null; note: string; paid_on: string | null; updated_by: string }[]>`
     select account_id, status, amount, note, to_char(paid_on, 'YYYY-MM-DD') as paid_on, updated_by from bill_periods where period = ${month}`;
@@ -161,7 +162,7 @@ export async function monthBills(accountId: string, month: string) {
       id: a.id, property_id: a.property_id, place: (a.property_id && props.get(a.property_id)) || a.place, service: a.service, supplier: a.supplier,
       account_ref: a.account_ref, payer: a.payer, frequency: a.frequency, usual, first_due: a.first_due, from_onboarding: !!a.onboarding_id, has_login: a.has_login,
       due_on: due, status, overdue: status === "unpaid" && due < now, amount: p?.amount != null ? Number(p.amount) : usual,
-      note: p?.note ?? "", paid_on: p?.paid_on ?? null, updated_by: p?.updated_by ?? "",
+      note: p?.note ?? "", paid_on: p?.paid_on ?? null, updated_by: p?.updated_by ?? "", bank_account: a.bank_account,
     });
   }
   const sum = (s: Status) => bills.filter((b) => b.status === s).reduce((n, b) => n + (b.amount ?? 0), 0);
@@ -193,7 +194,7 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
   const frequency = FREQUENCIES.includes(b.frequency as Frequency) ? (b.frequency as Frequency) : "monthly";
   const fields = {
     service, supplier: txt(b.supplier, 120), account_ref: txt(b.account_ref, 80), payer: txt(b.payer, 40), frequency,
-    amount: money(b.amount), first_due: isoDate(b.first_due),
+    amount: money(b.amount), first_due: isoDate(b.first_due), bank_account: txt(b.bank_account, 100),
   };
   let propertyId: string | null = typeof b.property_id === "string" && /^[0-9a-f-]{36}$/i.test(b.property_id) ? b.property_id : null;
   let place = txt(b.place, 120);
@@ -207,8 +208,8 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
     if (!place) throw new HttpError(400, "Pick the property this bill is for.");
     if (fields.frequency !== "monthly" && !fields.first_due) throw new HttpError(400, "Add the next date it's due, so we know which months it falls in.");
     const login = sealLogin({ login: txt(b.login, 200), password: typeof b.password === "string" ? b.password.slice(0, 200) : "" });
-    const [r] = await t<{ id: string }[]>`insert into bill_accounts (property_id, place, service, supplier, account_ref, payer, frequency, amount, first_due, login_enc)
-      values (${propertyId}, ${place}, ${fields.service}, ${fields.supplier}, ${fields.account_ref}, ${fields.payer}, ${fields.frequency}, ${fields.amount}, ${fields.first_due}, ${login}) returning id`;
+    const [r] = await t<{ id: string }[]>`insert into bill_accounts (property_id, place, service, supplier, account_ref, payer, frequency, amount, first_due, login_enc, bank_account)
+      values (${propertyId}, ${place}, ${fields.service}, ${fields.supplier}, ${fields.account_ref}, ${fields.payer}, ${fields.frequency}, ${fields.amount}, ${fields.first_due}, ${login}, ${fields.bank_account}) returning id`;
     return r.id;
   }
   const [cur] = await t<{ id: string }[]>`select id from bill_accounts where id = ${id}`;
@@ -218,6 +219,7 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
   if (fields.frequency !== "monthly" && !fields.first_due) throw new HttpError(400, "Add the next date it's due, so we know which months it falls in.");
   await t`update bill_accounts set service = ${fields.service}, supplier = ${fields.supplier}, account_ref = ${fields.account_ref}, payer = ${fields.payer},
     frequency = ${fields.frequency}, amount = ${fields.amount}, first_due = ${fields.first_due} where id = ${id}`;
+  if (b.bank_account !== undefined) await t`update bill_accounts set bank_account = ${fields.bank_account} where id = ${id}`;
   if (b.login !== undefined || b.password !== undefined) {
     const login = sealLogin({ login: txt(b.login, 200), password: typeof b.password === "string" ? b.password.slice(0, 200) : "" });
     await t`update bill_accounts set login_enc = ${login} where id = ${id}`;

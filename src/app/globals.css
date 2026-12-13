@@ -2952,6 +2952,28 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bl-track { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--ios-fill); gap: 2px }
 .bl-track span { display: block; height: 100%; transition: width .4s ease }
 .bl-track .bl-paid { background: var(--bl-paid) } .bl-track .bl-unpaid { background: var(--bl-unpaid) } .bl-track .bl-problem { background: var(--bl-problem) }
+.bl-place { font-weight: 500 }
+.bl-ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bl-meta { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center }
+.bl-acct { font-size: .74rem; padding: 2px 8px; border-radius: 999px; background: var(--ios-fill); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+.bl-acct.on { background: color-mix(in srgb, var(--bl-paid) 10%, transparent); color: var(--ink) }
+.bl-sum { padding-top: 9px; padding-bottom: 9px }
+.bl-view { flex: 0 0 auto !important }
+.bl-group h2 { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap }
+.bl-fold { margin-left: auto }
+.bl-sec-attention h2 { color: var(--bl-unpaid) }
+.bl-folded { display: flex; gap: 10px; align-items: center; width: 100%; border: 1px dashed color-mix(in srgb, var(--bl-paid) 40%, transparent); background: color-mix(in srgb, var(--bl-paid) 6%, var(--surface)); border-radius: 14px; padding: 12px 14px; font: inherit; color: var(--ink); cursor: pointer; text-align: left }
+.bl-dots { display: inline-flex; gap: 3px; flex-wrap: wrap } .bl-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--bl-paid) }
+.bk-mini { display: flex; gap: 10px; align-items: center; width: 100%; border: 1px solid var(--ios-sep); background: var(--surface); border-radius: 14px; padding: 10px 14px; font: inherit; color: var(--ink); cursor: pointer; text-align: left }
+.bk-mini .grow { display: flex; flex-direction: column; min-width: 0 }
+.bk-mini .bk-dot { margin-top: 0 }
+.bk-card { position: relative } .bk-collapse { position: absolute; top: 10px; right: 12px }
+.bk-accts { display: flex; flex-direction: column; gap: 8px; padding-left: 20px }
+.bk-acct { display: flex; flex-direction: column; gap: 4px }
+.bk-links { display: flex; gap: 6px; flex-wrap: wrap }
+.bk-link { display: inline-flex; gap: 5px; align-items: center; font-size: .78rem; padding: 3px 9px; border-radius: 999px; background: var(--ios-fill) }
+.bk-link i { width: 8px; height: 8px; border-radius: 50% }
+.bk-link.bl-paid i { background: var(--bl-paid) } .bk-link.bl-unpaid i { background: var(--bl-unpaid) } .bk-link.bl-problem i { background: var(--bl-problem) }
 .bk-state { width: 10px; height: 10px; border-radius: 50%; flex: none }
 .bk-state.bl-paid { background: var(--bl-paid) } .bk-state.bl-problem { background: var(--bl-problem) }
 .bl-total { cursor: default; background: var(--ios-fill); border-color: transparent }

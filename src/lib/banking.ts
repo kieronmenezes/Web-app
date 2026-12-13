@@ -395,17 +395,20 @@ const daysBetween = (a: string, b: string) => Math.abs(+new Date(a + "T00:00:00Z
  */
 export async function matchBills(accountId: string) {
   const t = await bankDb(accountId);
-  const bills = await t<{ id: string; supplier: string; account_ref: string; service: string; place: string; frequency: string; first_due: string | null; created_at: Date; amount: string | null }[]>`
-    select id, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount from bill_accounts where active`;
+  const bills = await t<{ id: string; supplier: string; account_ref: string; service: string; place: string; frequency: string; first_due: string | null; created_at: Date; amount: string | null; bank_account: string }[]>`
+    select id, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount, bank_account from bill_accounts where active`;
   if (!bills.length) return 0;
-  const txs = await t<{ id: string; booked_on: string; amount: string; counterparty: string; description: string; state: string }[]>`
-    select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state from bank_transactions
+  const txs = await t<{ id: string; booked_on: string; amount: string; counterparty: string; description: string; state: string; account_uid: string }[]>`
+    select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state, account_uid from bank_transactions
     where bill_id is null and booked_on is not null and booked_on > now() - interval '120 days' order by booked_on`;
   let marked = 0;
   for (const x of txs) {
     const amount = Number(x.amount);
-    const cands = bills.map((b) => ({ b, s: score(b, x) })).filter((c) => c.s > 0);
-    if (!cands.length) { await t`delete from bank_transactions where id = ${x.id}`; continue; } // no longer matches any bill
+    const named = bills.map((b) => ({ b, s: score(b, x) })).filter((c) => c.s > 0);
+    if (!named.length) { await t`delete from bank_transactions where id = ${x.id}`; continue; } // no longer matches any bill
+    // A bill set to be paid from one account only counts payments out of that account.
+    const cands = named.filter((c) => !c.b.bank_account || c.b.bank_account === x.account_uid);
+    if (!cands.length) continue;
     // Prefer the strongest name match, then the closest usual amount.
     cands.sort((p, q) => q.s - p.s || Math.abs(Math.abs(amount) - Number(p.b.amount ?? Math.abs(amount))) - Math.abs(Math.abs(amount) - Number(q.b.amount ?? Math.abs(amount))));
     const b = cands[0].b;
@@ -457,6 +460,25 @@ export async function matchBills(accountId: string) {
     }
   }
   return marked;
+}
+
+/* ---------- which account pays which bill ---------- */
+
+export type BankAccountOpt = { uid: string; label: string; bank: string };
+/** The connected bank accounts (for "Paid from"), and for this month which account each bill was actually paid from. */
+export async function billBankInfo(accountId: string, month: string) {
+  const t = await bankDb(accountId);
+  const conns = await t<{ bank: string; accounts: Connection["accounts"] }[]>`select bank, accounts from bank_connections order by created_at`;
+  const accounts: BankAccountOpt[] = conns.flatMap((c) => c.accounts.map((a) => ({
+    uid: a.uid, bank: c.bank, label: `${c.bank}${a.name && a.name !== c.bank ? ` · ${a.name}` : ""}${a.number ? ` ••${a.number}` : ""}`,
+  })));
+  const byUid = new Map(accounts.map((a) => [a.uid, a.label]));
+  const rows = await t<{ bill_id: string; account_uid: string; booked_on: string | null; state: string }[]>`
+    select distinct on (bill_id) bill_id::text, account_uid, to_char(booked_on, 'YYYY-MM-DD') as booked_on, state from bank_transactions
+    where bill_id is not null and period = ${month} and amount < 0 order by bill_id, booked_on desc nulls last`;
+  const paidFrom: Record<string, { label: string; booked_on: string | null; declined: boolean }> = {};
+  for (const r of rows) paidFrom[r.bill_id] = { label: byUid.get(r.account_uid) ?? "A bank account no longer connected", booked_on: r.booked_on, declined: r.state === "declined" };
+  return { accounts, paidFrom };
 }
 
 /* ---------- reminders and the cron ---------- */
