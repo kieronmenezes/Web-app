@@ -3771,3 +3771,17 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .cl-day-h span { color: var(--muted); font-weight: 500; font-size: .84rem }
 .cl-time { flex: none; display: grid; place-items: center; width: 56px; height: 40px; border-radius: 11px; background: var(--ios-fill); font: 700 .92rem var(--ios-font, system-ui); font-variant-numeric: tabular-nums }
 .cl-tick.miss { background: #ffe5e2; color: #c4261b }
+.cl-card-top { flex-wrap: wrap; justify-content: flex-start; align-items: center }
+.cl-due { font-size: .76rem; font-weight: 700; color: #13603a; background: #e3f1e7; border-radius: 999px; padding: 2px 9px; white-space: nowrap }
+.cl-due.late { color: #9a1f14; background: #ffe5e2 }
+.cl-card-top .ios-pill { margin-left: auto }
+.ios-btn.cl-del { color: #c4261b; border-color: #f1c6c1; margin-left: auto }
+.ios-btn.cl-del:hover { background: #ffe5e2 }
+.cl-editbox { display: flex; flex-direction: column; gap: 12px }
+.cl-editbox > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none }
+.cl-editbox > summary::-webkit-details-marker { display: none }
+.cl-editbox .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end }
+.cl-editbox .row { align-items: stretch }
+.cl-editbox .field { display: flex; flex-direction: column; gap: 6px; margin: 0 }
+.cl-editbox input[type="date"], .cl-editbox select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #c9d8ce; border-radius: 12px; background: #fff; font: 600 .95rem inherit; color: #0f2a1c }
+.cl-editbox input[type="date"]:focus, .cl-editbox select:focus { outline: none; border-color: #1b7a4b; box-shadow: 0 0 0 3px #cfe8d7 }

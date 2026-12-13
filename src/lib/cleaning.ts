@@ -277,7 +277,7 @@ export async function loadClean(me: Who, id: string) {
   const t = await cleaningDb(me.account_id);
   const ids = await propertyIdsOf(me.account_id);
   const [c] = await t<{ id: string; property_id: string; status: string; cleaner_id: string | null }[]>`select * from cleans where id = ${id} and property_id = any(${ids})`;
-  if (!c || (me.cleaning_only && c.cleaner_id !== me.id)) throw new HttpError(404, "Clean not found.");
+  if (!c || c.status === "deleted" || (me.cleaning_only && c.cleaner_id !== me.id)) throw new HttpError(404, "Clean not found.");
   return { t, clean: c };
 }
 

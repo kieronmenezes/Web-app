@@ -95,7 +95,7 @@ function Clean({ id, me, services }: { id: string; me: Me; services: Services })
 
     <Briefing d={d} open={!running} />
 
-    {me.is_admin && !done && <HostControls d={d} reload={load} />}
+    {me.is_admin && <HostControls key={`${d.clean.status}${d.clean.cleaner_id}`} d={d} reload={load} />}
     {err && <p className="callout">{err}</p>}
 
     {c.status === "scheduled" && (
@@ -408,26 +408,42 @@ function Summary({ d, avg, restock, me, reopen }: { d: Detail; avg: number | nul
   </>);
 }
 
-/* The host can change anything about a clean that isn't finished. */
+const SLOTS = Array.from({ length: 36 }, (_, i) => { const m = 360 + i * 30; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${m % 60 ? "30" : "00"}`; });
+
+/* The host can edit any clean (past, current or future), or delete it. */
 function HostControls({ d, reload }: { d: Detail; reload: () => void }) {
-  const [notes, setNotes] = useState(d.clean.host_notes ?? "");
-  const [date, setDate] = useState(d.clean.scheduled_date);
+  const c = d.clean;
+  const [f, setF] = useState({ notes: c.host_notes ?? "", date: c.scheduled_date, dueDate: c.due_date ?? "", guests: c.guests ? String(c.guests) : "", checkoutTime: c.checkout_time ?? "", checkinTime: c.checkin_time ?? "" });
   const [msg, setMsg] = useState("");
-  const patch = async (body: Record<string, unknown>, m: string) => { setMsg(""); try { await api(`/api/cleaning/cleans/${d.clean.id}`, { method: "PATCH", body }); setMsg(m); reload(); } catch (e) { setMsg((e as Error).message); } };
+  const [busy, setBusy] = useState(false);
+  const patch = async (body: Record<string, unknown>, m: string) => { setMsg(""); setBusy(true); try { await api(`/api/cleaning/cleans/${c.id}`, { method: "PATCH", body }); setMsg(m); reload(); } catch (e) { setMsg((e as Error).message); } setBusy(false); };
+  const slots = (v: string) => (v && !SLOTS.includes(v) ? [v, ...SLOTS] : SLOTS);
+  async function remove() {
+    if (!confirm(`Delete this clean at ${d.property.name} on ${nice(c.scheduled_date)}?${c.cleaner ? ` ${c.cleaner} will be told it's no longer needed.` : ""} This can't be undone.`)) return;
+    setBusy(true);
+    try { await api(`/api/cleaning/cleans/${c.id}`, { method: "DELETE" }); window.location.href = "/cleaning"; } catch (e) { setMsg((e as Error).message); setBusy(false); }
+  }
+  const save = () => patch({ hostNotes: f.notes, dueDate: f.dueDate, guests: f.guests, checkoutTime: f.checkoutTime, checkinTime: f.checkinTime, ...(c.status !== "done" && f.date !== c.scheduled_date ? { date: f.date } : {}) }, "Changes saved.");
   return (
-    <details className="ios-card cl-host" open={!d.clean.cleaner_id}>
-      <summary><b>Host controls</b><span className="muted small">{d.clean.cleaner ? `Assigned to ${d.clean.cleaner}` : "Not assigned yet"}</span></summary>
+    <details className="ios-card cl-editbox" open>
+      <summary><b>Edit this clean</b><span className="muted small">{c.cleaner ? `Assigned to ${c.cleaner}` : "Not assigned yet"}</span></summary>
       <div className="row">
         <div className="field grow"><label htmlFor="ad-c">Cleaner</label>
-          <select id="ad-c" value={d.clean.cleaner_id ?? ""} onChange={(e) => patch({ cleanerId: e.target.value || null }, "Cleaner updated.")}>
+          <select id="ad-c" value={c.cleaner_id ?? ""} onChange={(e) => patch({ cleanerId: e.target.value || null }, "Cleaner updated.")}>
             <option value="">Not assigned</option>{d.team.map((t) => <option key={t.id} value={t.id}>{t.name}{t.cleaning_only ? " (cleaning company)" : t.is_cleaner ? " (cleaner)" : ""}</option>)}
           </select></div>
-        {d.clean.status === "scheduled" && <div className="field" style={{ flex: "1 1 160px" }}><label htmlFor="ad-d">Clean on</label><input id="ad-d" type="date" value={date} onChange={(e) => { setDate(e.target.value); if (e.target.value) patch({ date: e.target.value }, "Date changed."); }} /></div>}
+        <div className="field" style={{ flex: "1 1 160px" }}><label htmlFor="ad-d">Clean on</label><input id="ad-d" type="date" value={f.date} disabled={c.status === "done"} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+        <div className="field" style={{ flex: "1 1 160px" }}><label htmlFor="ad-n2">Next guests arrive</label><input id="ad-n2" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></div>
       </div>
-      <div className="field"><label htmlFor="ad-n">Notes for the cleaner</label><textarea id="ad-n" style={{ minHeight: 64 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Guests had a dog: check sofas for hair. Deep clean the oven." /></div>
-      <div className="row"><button className="ios-btn" onClick={() => patch({ hostNotes: notes }, "Notes saved.")}>Save notes</button>
+      <div className="row">
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ad-g">Guests checking in</label><select id="ad-g" value={f.guests} onChange={(e) => setF({ ...f, guests: e.target.value })}><option value="">Not sure yet</option>{Array.from({ length: 20 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} guest{n === 1 ? "" : "s"}</option>)}</select></div>
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ad-o">Check-out time</label><select id="ad-o" value={f.checkoutTime} onChange={(e) => setF({ ...f, checkoutTime: e.target.value })}><option value="">Not set</option>{slots(f.checkoutTime).map((x) => <option key={x} value={x}>{x}</option>)}</select></div>
+        <div className="field" style={{ flex: "1 1 120px" }}><label htmlFor="ad-i">Check-in time</label><select id="ad-i" value={f.checkinTime} onChange={(e) => setF({ ...f, checkinTime: e.target.value })}><option value="">Not set</option>{slots(f.checkinTime).map((x) => <option key={x} value={x}>{x}</option>)}</select></div>
+      </div>
+      <div className="field"><label htmlFor="ad-n">Notes for the cleaner</label><textarea id="ad-n" style={{ minHeight: 64 }} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Guests had a dog: check sofas for hair. Deep clean the oven." /></div>
+      <div className="row"><button className="ios-btn" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
         <Link className="ios-btn ghost" href="/cleaning/setup">Edit rooms &amp; checklist</Link>
-        {d.clean.status === "scheduled" && <button className="ios-btn ghost" onClick={() => { if (confirm("Cancel this clean?")) patch({ cancel: true }, "Clean cancelled."); }}>Cancel clean</button>}</div>
+        <button className="ios-btn ghost cl-del" disabled={busy} onClick={remove}>Delete clean</button></div>
       {msg && <p className="small muted" role="status">{msg}</p>}
     </details>
   );

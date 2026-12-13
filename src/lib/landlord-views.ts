@@ -28,7 +28,7 @@ export async function landlordCleaning(l: Landlord) {
       (select count(*)::int from clean_tasks k where k.clean_id = c.id) as tasks,
       (select count(*)::int from clean_tasks k where k.clean_id = c.id and k.done) as done,
       (select count(*)::int from clean_media m where m.clean_id = c.id and m.stage = 'damage') as damage
-    from cleans c where c.property_id::text = any(${homes.map((h) => h.id)}) and c.status <> 'cancelled'
+    from cleans c where c.property_id::text = any(${homes.map((h) => h.id)}) and c.status not in ('cancelled', 'deleted')
       and c.scheduled_date between ${addDays(today, -60)}::date and ${addDays(today, 30)}::date
     order by c.scheduled_date desc, c.property_id`;
   const ids = rows.map((r) => r.id);

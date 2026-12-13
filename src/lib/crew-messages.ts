@@ -103,7 +103,7 @@ async function propertyFor(accountId: string, cleanerId: string, cleanId: string
   const t = await crewDb(accountId);
   const [c] = cleanId
     ? await t<{ property_id: string }[]>`select property_id::text from cleans where id = ${cleanId}`
-    : await t<{ property_id: string }[]>`select property_id::text from cleans where cleaner_id = ${cleanerId} and status <> 'cancelled'
+    : await t<{ property_id: string }[]>`select property_id::text from cleans where cleaner_id = ${cleanerId} and status not in ('cancelled', 'deleted')
         and (status = 'in_progress' or scheduled_date = current_date) order by (status = 'in_progress') desc, scheduled_date limit 1`;
   if (!c) return null;
   const s = await db();

@@ -273,7 +273,7 @@ function BoardCard({ c, today, team, onAssign }: { c: Clean; today: string; team
   return (
     <article className={`cl-card${urgent ? " urgent" : ""}`}>
       <Link href={`/cleaning/${c.id}`} className="cl-card-link">
-        <div className="cl-card-top"><b>{c.property}</b>{late ? <span className="ios-pill red">Overdue</span> : urgent ? <span className="ios-pill amber">Guests today</span> : null}</div>
+        <div className="cl-card-top"><b>{c.property}</b><span className={`cl-due${late ? " late" : ""}`}>{c.scheduled_date === today ? "Today" : nice(c.scheduled_date)}</span>{late ? <span className="ios-pill red">Overdue</span> : urgent ? <span className="ios-pill amber">Guests today</span> : null}</div>
         <span className="muted small">{c.status === "done" ? `Guest ready ${c.finished_at ? ago(c.finished_at) : ""}` : c.status === "in_progress" && c.started_at ? `Started ${ago(c.started_at)} · ${hm(mins(c.started_at))}` : [times(c), nextGuests(c, today)].filter(Boolean).join(" · ")}</span>
         {c.status !== "scheduled" && <div className="cl-bar" aria-label={`${p}% done`}><span style={{ width: `${p}%` }} /></div>}
         <div className="cl-flags">

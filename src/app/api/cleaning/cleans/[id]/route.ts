@@ -67,6 +67,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   }
   if (body.hostNotes !== undefined) await t`update cleans set host_notes = ${str(body.hostNotes, 2000, "Notes", false) || null} where id = ${id}`;
   if (body.date !== undefined) { const d = str(body.date, 10, "Date"); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) bad("Enter the date as YYYY-MM-DD."); await t`update cleans set scheduled_date = ${d} where id = ${id}`; }
+  if (body.dueDate !== undefined) { const d = str(body.dueDate, 10, "Next check-in", false); if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) bad("Enter the date as YYYY-MM-DD."); await t`update cleans set due_date = ${d || null} where id = ${id}`; }
   if (body.guests !== undefined) await t`update cleans set guests = ${guestsOf(body.guests)} where id = ${id}`;
   if (body.checkoutTime !== undefined) await t`update cleans set checkout_time = ${timeOf(body.checkoutTime, "check-out")} where id = ${id}`;
   if (body.checkinTime !== undefined) await t`update cleans set checkin_time = ${timeOf(body.checkinTime, "check-in")} where id = ${id}`;
@@ -75,5 +76,24 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   // Tell the cleaners affected (new clean, taken off, moved or cancelled).
   const now = await cleanRow(me.account_id, id);
   after(() => cleanChanged(me.account_id, before, now).catch((e) => console.error("clean alert failed", e)));
+  return json({ ok: true });
+});
+
+/** Admin: delete a clean (past, current or future). Cleans made from bookings are kept as 'deleted'
+ *  so the booking sync doesn't create them again; cleans added by hand are removed completely. */
+export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  const me = await requireStaff(true);
+  await requireCleaningPlan(me.account_id);
+  const { id } = await ctx.params;
+  const { t } = await loadClean(me, id);
+  const before = await cleanRow(me.account_id, id);
+  const [row] = await t<{ auto_key: string | null }[]>`select auto_key from cleans where id = ${id}`;
+  if (row?.auto_key) await t`update cleans set status = 'deleted' where id = ${id}`;
+  else await t`delete from cleans where id = ${id}`;
+  // Let the cleaner know if a clean they were due to do has gone.
+  if (before && before.cleaner_id && (before.status === "scheduled" || before.status === "in_progress")) {
+    const gone = { ...before, status: "cancelled" };
+    after(() => cleanChanged(me.account_id, before, gone).catch((e) => console.error("clean alert failed", e)));
+  }
   return json({ ok: true });
 });
