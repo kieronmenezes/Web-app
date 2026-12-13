@@ -29,6 +29,7 @@ function langEn(code: string | null | undefined) {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
 }
 type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null; currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
+const CLOSED = ["declined", "cancelled", "expired"];
 type Filter = "all" | "unread" | "drafts" | "stays" | "archived";
 
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
@@ -108,6 +109,13 @@ function Inbox({ meName }: { meName: string }) {
   const [ciEdit, setCiEdit] = useState<{ text: string; at: string } | null>(null); // the check-in message being edited
   async function ciSave(body: { on?: boolean; text?: string; at?: string }) {
     try { await api("/api/inbox/checkin-message", { body }); await load(); setCiEdit(null); } catch (e) { setErr((e as Error).message); }
+  }
+  async function archiveRow(id: string, archived: boolean) {
+    // Take it out of the list straight away, then tell the server.
+    setData((d) => d ? { ...d, threads: d.threads.filter((x) => x.id !== id) } : d);
+    if (id === selected) select(null);
+    try { await api(`/api/inbox/${id}`, { method: "PATCH", body: { archived } }); } catch (e) { setErr((e as Error).message); }
+    load();
   }
   async function archiveSwitch() {
     const on = !data?.autoArchive;
@@ -203,7 +211,8 @@ function Inbox({ meName }: { meName: string }) {
             {rows.map((r) => {
               const [cn, cc] = chan(r.channel); const st = stay(r);
               return (
-                <button key={r.id} role="listitem" className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
+                <div key={r.id} role="listitem" className="ib-rowwrap ib-arch-wrap">
+                <button className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
                   <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /></span>
                   <span className="ib-main">
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
@@ -213,6 +222,15 @@ function Inbox({ meName }: { meName: string }) {
                   </span>
                   {r.unread && <span className="ib-dot" aria-label="Unread" />}
                 </button>
+                {!(r.archived && data?.autoArchive && CLOSED.includes(r.reservation_status ?? "")) &&
+                  <button type="button" className="ib-qarch" onClick={() => archiveRow(r.id, !r.archived)}
+                    aria-label={r.archived ? `Move ${r.guest_name} back to the inbox` : `Archive ${r.guest_name}`} title={r.archived ? "Move back to inbox" : "Archive"}>
+                    {r.archived
+                      ? <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>
+                      : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></svg>}
+                    <span>{r.archived ? "Unarchive" : "Archive"}</span>
+                  </button>}
+                </div>
               );
             })}
           </div>

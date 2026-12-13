@@ -3877,8 +3877,8 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bs-toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: #1b7a4b; flex: none }
 .bs-toggle > span { display: flex; flex-direction: column; gap: 2px }
 /* Guest picture beside their messages */
-.ib-row { display: flex; align-items: flex-end; gap: 8px; max-width: min(84%, 600px) }
-.ib-row .bub.them { max-width: 100%; align-self: auto }
+.ux-msg > .ib-row { display: flex; align-items: flex-end; gap: 8px; max-width: min(84%, 600px) }
+.ux-msg > .ib-row .bub.them { max-width: 100%; align-self: auto }
 .ib-row-av { flex: 0 0 28px; width: 28px; height: 28px; display: grid }
 .ux-pic.small { width: 28px; height: 28px }
 
@@ -4566,3 +4566,17 @@ a.pp-add { display: inline-flex; align-items: center; text-decoration: none }
 .au-hist button { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; color: var(--ink) }
 .au-hist button.on { border-color: var(--accent) } .au-hist b.ok { color: #1f8a4c } .au-hist b.bad { color: #b42318 }
 @media print { .no-print, header.app-top, nav, aside { display: none !important } .au-steps > li { border-color: #999 } }
+
+/* Inbox list: an Archive button on each conversation (always shown on touch screens, on hover with a mouse) */
+.ib-arch-wrap .ib-row { padding-right: 104px }
+.ib-qarch { position: absolute; right: 10px; bottom: 12px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ios-sep, #d9e2dc);
+  background: #fff; color: #0f3b26; border-radius: 999px; padding: 5px 11px 5px 9px; font: 700 .78rem var(--ios-font, inherit); cursor: pointer;
+  transition: background .15s, color .15s, opacity .15s }
+.ib-qarch:hover { background: #0f3b26; color: #fff; border-color: #0f3b26 }
+.ib-qarch:focus-visible { outline: 2px solid #1b7a4b; outline-offset: 2px }
+.ib-arch-wrap:has(.ib-row[aria-current="true"]) .ib-qarch { background: rgb(255 255 255 / .12); color: #fff; border-color: rgb(255 255 255 / .3) }
+@media (hover: hover) and (pointer: fine) {
+  .ib-qarch { opacity: 0 }
+  .ib-arch-wrap:hover .ib-qarch, .ib-qarch:focus-visible, .ib-arch-wrap:has(.ib-row[aria-current="true"]) .ib-qarch { opacity: 1 }
+}
+@media (max-width: 700px) { .ib-arch-wrap .ib-row { padding-right: 50px } .ib-qarch span { display: none } .ib-qarch { padding: 7px; bottom: 10px } }
