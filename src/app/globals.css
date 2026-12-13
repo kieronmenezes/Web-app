@@ -4040,3 +4040,18 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-draft.compact .ib-draft-acts .btn { padding-top: 6px; padding-bottom: 6px }
 @media (max-width: 700px) { .ib-compose > .ib-draft { max-height: 42vh } }
 @media (max-width: 700px) { .ib-draft.compact .ib-draft-acts { gap: 6px } .ib-draft.compact .ib-draft-acts .btn { padding: 5px 11px; font-size: .86rem } }
+
+/* ---------- Live on the booking sites ---------- */
+.lv { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 80px }
+.lv-head { display: flex; gap: 12px; align-items: flex-start } .lv-head h3 { margin: 0 } .lv-head p { margin: 4px 0 0 }
+.lv-meter { display: flex; flex-direction: column; align-items: center; flex: none; background: var(--ios-fill); border-radius: 14px; padding: 8px 14px }
+.lv-meter b { font-size: 1.4rem; line-height: 1 } .lv-meter b span { font-size: .95rem; color: var(--muted) } .lv-meter small { color: var(--muted); font-size: .72rem }
+.lv-bar { height: 6px; border-radius: 999px; background: var(--ios-fill); overflow: hidden } .lv-bar span { display: block; height: 100%; background: #1f8a4c; border-radius: 999px }
+.lv-list { display: flex; flex-direction: column; border: 1px solid var(--ios-sep); border-radius: 14px; overflow: hidden }
+.lv-row { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--ios-sep); flex-wrap: wrap } .lv-row:last-child { border-bottom: 0 }
+.lv-row .grow { display: flex; flex-direction: column; min-width: 160px }
+.lv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ios-sep); flex: none } .lv-dot.on { background: #1f8a4c } .lv-dot.held { background: #ee7a12 }
+.lv-pick { display: inline-flex; background: var(--ios-fill); border-radius: 999px; padding: 3px; gap: 2px }
+.lv-pick button { border: 0; background: none; border-radius: 999px; padding: 6px 12px; font: 600 .8rem var(--ios-font); color: var(--ink); cursor: pointer; white-space: nowrap }
+.lv-pick button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12) }
+.lv-pick button:disabled { opacity: .45; cursor: default }

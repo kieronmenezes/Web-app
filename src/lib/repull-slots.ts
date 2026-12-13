@@ -26,6 +26,13 @@ alter table accounts add column if not exists repull_paused int not null default
 alter table accounts add column if not exists repull_cap_error text;
 alter table accounts add column if not exists repull_slots_at timestamptz;
 alter table properties add column if not exists repull_held boolean not null default false;
+create table if not exists repull_choices (
+  account_id uuid not null,
+  repull_id text not null,
+  choice text not null,               -- on | off: what the host picked (no row: TrustiHost decides)
+  updated_at timestamptz not null default now(),
+  primary key (account_id, repull_id)
+);
 `;
 let ready: Promise<void> | null = null;
 async function sdb() {
@@ -115,8 +122,10 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   const props = await s<{ id: string; repull_id: string; active: boolean; repull_held: boolean; created_at: Date }[]>`
     select id, repull_id, active, repull_held, created_at from properties where account_id = ${accountId} and repull_id is not null`;
   const byRid = new Map(props.map((p) => [p.repull_id, p]));
-  // Listings the host switched off in TrustiHost themselves shouldn't cost anything either.
-  const hostOff = new Set(props.filter((p) => !p.active && !p.repull_held).map((p) => p.repull_id));
+  // Listings the host switched off (here, or in TrustiHost's listings) shouldn't cost anything either.
+  const choices = await s<{ repull_id: string; choice: string }[]>`select repull_id, choice from repull_choices where account_id = ${accountId}`;
+  const picked = new Set(choices.filter((c) => c.choice === "on").map((c) => c.repull_id));
+  const hostOff = new Set([...props.filter((p) => !p.active && !p.repull_held).map((p) => p.repull_id), ...choices.filter((c) => c.choice === "off").map((c) => c.repull_id)]);
 
   const t = await channelDb(accountId).catch(() => null);
   const upcoming = new Map<string, number>();
@@ -126,10 +135,10 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
     for (const r of rows) upcoming.set(r.property_id, r.n);
   }
 
-  // Who keeps a slot: upcoming bookings first, then listings already on, then the oldest.
+  // Who keeps a slot: the listings the host picked, then upcoming bookings, then listings already on, then the oldest.
   const want = [...on, ...off].filter((id) => !hostOff.has(id));
-  const rank = (id: string) => { const p = byRid.get(id); return [-(p ? upcoming.get(p.id) ?? 0 : 0), on.has(id) ? 0 : 1, p ? +p.created_at : Number.MAX_SAFE_INTEGER, id] as const; };
-  want.sort((x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] < q[i] ? -1 : 1; return 0; });
+  const rank = (id: string) => { const p = byRid.get(id); return [picked.has(id) ? 0 : 1, -(p ? upcoming.get(p.id) ?? 0 : 0), on.has(id) ? 0 : 1, p ? +p.created_at : Number.MAX_SAFE_INTEGER, id] as const; };
+  want.sort((x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < 5; i++) if (p[i] !== q[i]) return p[i] < q[i] ? -1 : 1; return 0; });
   const keep = new Set(slots === null ? want : want.slice(0, slots));
 
   const toOff = [...on].filter((id) => !keep.has(id));
@@ -164,8 +173,8 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   if (paused > (prev?.repull_paused ?? 0)) {
     await send(accountId, await hostsOf(accountId), {
       kind: "repull_paused", title: `${paused} listing${paused === 1 ? "" : "s"} paused`,
-      body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Add listings in Billing to switch ${paused === 1 ? "it" : "them"} back on straight away.`,
-      url: "/staff/billing", dedupe: `repull_paused:${paused}`,
+      body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Choose which listings stay live in Integrations, or add listings in Billing to switch ${paused === 1 ? "it" : "them"} back on.`,
+      url: "/staff/integrations#live-listings", dedupe: `repull_paused:${paused}`,
     }).catch(() => {});
   }
   // Tell TrustiHost's owner when Repull itself refuses (plan or spending cap).
@@ -190,4 +199,49 @@ export async function repullOverview() {
   const costUsd = 99 + Math.max(0, on - 10) * 5;
   return { hosts: rows, on, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
     capError: rows.find((r) => r.repull_cap_error)?.repull_cap_error ?? null };
+}
+
+/* ---------- the host picks which listings are live ---------- */
+
+export type LiveRow = { id: string; name: string; on: boolean; choice: "on" | "off" | null; upcoming: number; reason: string | null };
+/** Every listing on the host's booking-site connection, whether it's live, and what they picked. */
+export async function liveListings(accountId: string) {
+  const a = await getAccount(accountId);
+  if (!a) return null;
+  const key = await repullCred(a);
+  if (!key) return { managed: false, slots: null, rows: [] as LiveRow[] };
+  const s = await sdb();
+  const managed = !a.is_owner && !decrypt(a.repull_api_key_enc)?.trim() && !!key.ws;
+  const slots = managed ? await repullSlots(a) : null;
+  const [activeRows, inactiveRows] = await Promise.all([list(key), managed ? list(key, "inactive") : Promise.resolve([] as Row[])]);
+  const choices = new Map((await s<{ repull_id: string; choice: "on" | "off" }[]>`select repull_id, choice from repull_choices where account_id = ${accountId}`).map((c) => [c.repull_id, c.choice]));
+  const props = await s<{ id: string; repull_id: string; name: string }[]>`select id, repull_id, name from properties where account_id = ${accountId} and repull_id is not null`;
+  const byRid = new Map(props.map((p) => [p.repull_id, p]));
+  const t = await channelDb(accountId).catch(() => null);
+  const upcoming = new Map<string, number>();
+  if (t) for (const r of await t<{ property_id: string; n: number }[]>`select property_id::text, count(*)::int as n from bookings where kind = 'booking' and check_out >= current_date group by property_id`.catch(() => [])) upcoming.set(r.property_id, r.n);
+  const row = (r: Row, on: boolean): LiveRow => {
+    const id = String(r.id), p = byRid.get(id);
+    return { id, name: p?.name || r.name || `Listing ${id}`, on, choice: choices.get(id) ?? null, upcoming: p ? upcoming.get(p.id) ?? 0 : 0,
+      reason: on ? null : r.inactiveReason === "unlisted_on_airbnb" ? "Unlisted on Airbnb" : r.inactiveReason === "plan_limit" ? "Over your plan" : r.inactiveReason === "deactivated" ? "Switched off" : null };
+  };
+  const rows = [...activeRows.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => row(r, true)),
+    ...inactiveRows.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => row(r, false))].sort((x, y) => Number(y.on) - Number(x.on) || x.name.localeCompare(y.name));
+  return { managed, slots, rows };
+}
+
+/** The host picks a listing to keep live ("on"), to switch off ("off"), or leaves it to TrustiHost (null). Applied straight away. */
+export async function chooseLive(accountId: string, repullId: string, choice: "on" | "off" | null) {
+  const s = await sdb();
+  if (!/^[\w-]{1,64}$/.test(repullId)) throw new Error("Unknown listing.");
+  if (choice === "on") {
+    const a = await getAccount(accountId);
+    const slots = a ? await repullSlots(a) : 0;
+    const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from repull_choices where account_id = ${accountId} and choice = 'on' and repull_id <> ${repullId}`;
+    if (slots !== null && n >= slots) throw Object.assign(new Error(`You pay for ${slots} listing${slots === 1 ? "" : "s"} and have already picked ${n}. Switch one off first, or add listings in Billing.`), { status: 400 });
+  }
+  if (choice) await s`insert into repull_choices (account_id, repull_id, choice) values (${accountId}, ${repullId}, ${choice})
+    on conflict (account_id, repull_id) do update set choice = excluded.choice, updated_at = now()`;
+  else await s`delete from repull_choices where account_id = ${accountId} and repull_id = ${repullId}`;
+  return balanceRepull(accountId);
 }

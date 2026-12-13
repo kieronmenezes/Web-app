@@ -6,6 +6,7 @@ import WhatsAppConnect from "@/components/WhatsAppConnect";
 import HospitableConnect from "@/components/HospitableConnect";
 import { ago } from "@/components/client";
 import BookingSites, { type Status } from "./BookingSites";
+import LiveListings from "./LiveListings";
 
 /** Integrations: booking sites (Airbnb, Booking.com, Vrbo, Plum Guide), what's coming in from them, and WhatsApp. Admins only. */
 export default function IntegrationsPage() {
@@ -56,6 +57,7 @@ function Integrations({ refresh }: { refresh: () => void }) {
           <p className="muted small">{on.syncedAt ? `Last full check ${ago(on.syncedAt)}. ` : ""}Dates closed by hand on a booking site show up within 10 minutes.</p>
         </div>
       )}
+      {on && <LiveListings />}
     </section>
     <section className="ig-sec" id="hospitable">
       <div className="ig-sec-h"><span className="ig-logo hz-logo" aria-hidden="true">H</span><div><h2>Hospitable <span className="hz-tag">Testing</span></h2><p className="muted small">Bring in your properties and reservations from Hospitable. They show in your calendar, Best bookings and cleaning.</p></div></div>
