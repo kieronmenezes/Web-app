@@ -84,7 +84,10 @@ function HostBoard({ me }: { me: Me }) {
   const lanes = { todo: live.filter((c) => lane(c) === "todo"), now: live.filter((c) => lane(c) === "now"), ready: live.filter((c) => lane(c) === "ready") };
   const upcoming = (open?.cleans ?? []).filter((c) => c.scheduled_date > t && matches(c, filters));
   const unassigned = [...live, ...upcoming].filter((c) => !c.cleaner_id && c.status !== "done").length;
-  const team = today?.team ?? [];
+  // Only actual cleaners (people marked as a cleaner, and cleaning companies) are offered for cleans; anyone else
+  // still shows if a clean is already assigned to them, so it doesn't look unassigned.
+  const assigned = new Set([...(today?.cleans ?? []), ...(open?.cleans ?? [])].map((c) => c.cleaner_id).filter(Boolean));
+  const team = (today?.team ?? []).filter((p) => p.is_cleaner || p.cleaning_only || assigned.has(p.id));
   const properties = open?.properties ?? today?.properties ?? [];
   const pastCleans = [...missed, ...(past?.cleans ?? [])].filter((c) => matches(c, filters));
   const filtered = filters.cleaners.length > 0 || !!filters.propertyId;
