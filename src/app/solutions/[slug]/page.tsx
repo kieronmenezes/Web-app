@@ -7,6 +7,7 @@ import "../../site.css";
 import { AUDIENCES, AUDIENCE_GROUPS, audienceBySlug, solutionByKey } from "@/lib/site-menu";
 import { PLANS, gbp } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
+import { breadcrumbLd, ldJson } from "@/lib/seo";
 
 export const generateStaticParams = () => AUDIENCES.map((a) => ({ slug: a.slug }));
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -23,10 +24,12 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
   const plan = PLANS.find((p) => p.key === a.plan)!;
   const group = AUDIENCE_GROUPS.find((g) => g.key === a.group)!;
   const more = AUDIENCES.filter((x) => x.group === a.group && x.slug !== a.slug);
+  const ld = breadcrumbLd([["Home", "/"], ["Who it's for", "/#who"], [a.name, `/solutions/${a.slug}`]]);
   return (
     <div className="site ed">
       <a className="ed-skip" href="#main">Skip to content</a>
       <Header site />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <main id="main">
         <header className="ed-page-head">
           <div className="ed-wrap">

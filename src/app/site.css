@@ -755,3 +755,12 @@
   .bf-steps li { opacity: 1 }
   .bf-steps li .bf-n { background: var(--green); border-color: var(--green); color: #fff }
 }
+
+/* Home page FAQ */
+.ed-faq { display: flex; flex-direction: column; border-top: 1px solid var(--rule) }
+.ed-faq details { border-bottom: 1px solid var(--rule) }
+.ed-faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; padding: 18px 0; font-weight: 600; font-size: 1.05rem }
+.ed-faq summary::-webkit-details-marker { display: none }
+.ed-faq summary::after { content: "+"; flex: none; font-weight: 400; font-size: 1.3rem; line-height: 1; color: var(--ink-3) }
+.ed-faq details[open] summary::after { content: "–" }
+.ed-faq p { margin: 0 0 18px; max-width: 40em; color: var(--ink-2); line-height: 1.6 }

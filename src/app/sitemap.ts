@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${url}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
     { url: `${url}/signup`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
-    ...SOLUTIONS.map((s) => ({ url: `${url}/platform/${s.key}`, lastModified: now, changeFrequency: "monthly" as const, priority: s.live ? 0.8 : 0.5 })),
+    ...SOLUTIONS.filter((s) => s.live).map((s) => ({ url: `${url}/platform/${s.key}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 })),
     { url: `${url}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     ...POSTS.map((p) => ({ url: `${url}/blog/${p.slug}`, lastModified: new Date(`${p.updated ?? p.published}T12:00:00Z`), changeFrequency: "monthly" as const, priority: 0.7 })),
     ...AUDIENCES.map((a) => ({ url: `${url}/solutions/${a.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.7 })),

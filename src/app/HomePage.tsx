@@ -7,6 +7,7 @@ import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp as gbpFull, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, ROOM_QUOTE_OVER, QUOTE_EMAIL, billTotal, extrasText } from "@/lib/plans";
 import { SOLUTIONS } from "@/lib/solutions";
+import { HOME_FAQ } from "@/lib/seo";
 import { useTween } from "@/components/Motion";
 import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
 import { AUDIENCES, AUDIENCE_GROUPS } from "@/lib/site-menu";
@@ -241,6 +242,17 @@ export default function HomePage() {
               </tbody>
             </table>
             {!allTools && <button type="button" className="ed-btn ghost ed-more" onClick={() => setAllTools(true)}>Show the {SOLUTIONS.filter((x) => !x.live).length} tools in development</button>}
+          </div>
+        </section>
+
+        <section className="ed-sec" id="faq" aria-labelledby="faq-h">
+          <div className="ed-wrap ed-grid">
+            <div className="c-1-5"><h2 id="faq-h" style={{ fontSize: "clamp(1.7rem, 3vw, 2.4rem)" }}>Questions hosts ask</h2></div>
+            <div className="ed-faq c-6-13" data-rv>
+              {HOME_FAQ.map((f) => (
+                <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>
+              ))}
+            </div>
           </div>
         </section>
 

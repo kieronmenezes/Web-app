@@ -7,14 +7,19 @@ import "../../site.css";
 import { SOLUTIONS } from "@/lib/solutions";
 import { AUDIENCES, PLATFORM_GROUPS, SOLUTION_PLAN, SOLUTION_POINTS, solutionByKey } from "@/lib/site-menu";
 import { PLANS, gbp } from "@/lib/plans";
+import { PLATFORM_SEO, breadcrumbLd, ldJson } from "@/lib/seo";
 
 export const generateStaticParams = () => SOLUTIONS.map((s) => ({ key: s.key }));
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
   const s = solutionByKey((await params).key);
   if (!s) return {};
-  const title = `${s.name} for Short-Let & Holiday Let Hosts`;
+  const title = PLATFORM_SEO[s.key]?.title ?? `${s.name} for Short-Let & Holiday Let Hosts`;
   const description = `${s.text} Part of TrustiHost, the UK channel manager and property management software for short-let hosts.`;
-  return { title, description, alternates: { canonical: `/platform/${s.key}` }, openGraph: { title: `${title} | TrustiHost`, description, url: `/platform/${s.key}` } };
+  return {
+    title, description, alternates: { canonical: `/platform/${s.key}` }, openGraph: { title: `${title} | TrustiHost`, description, url: `/platform/${s.key}` },
+    // Tools still being built have short pages; keep them out of Google until they launch so they don't weigh down the site.
+    ...(s.live ? {} : { robots: { index: false, follow: true } }),
+  };
 }
 
 export default async function PlatformPage({ params }: { params: Promise<{ key: string }> }) {
@@ -25,16 +30,18 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
   const plan = PLANS.find((p) => p.key === SOLUTION_PLAN[key]);
   const related = group.keys.filter((k) => k !== key).map((k) => solutionByKey(k)!);
   const forWho = AUDIENCES.filter((a) => a.helps.some((h) => h.key === key)).slice(0, 4);
+  const ld = breadcrumbLd([["Home", "/"], ["Platform", "/#solutions"], [s.name, `/platform/${key}`]]);
   return (
     <div className="site ed">
       <a className="ed-skip" href="#main">Skip to content</a>
       <Header site />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <main id="main">
         <header className="ed-page-head">
           <div className="ed-wrap">
             <nav className="ed-crumbs" aria-label="Breadcrumb"><Link href="/">TrustiHost</Link><span aria-hidden="true">/</span><Link href="/#solutions">Platform</Link><span aria-hidden="true">/</span><span>{group.title}</span></nav>
-            <p className="ed-label" style={{ marginBottom: 18 }}>{s.live ? "Available now" : "In development"}</p>
-            <h1>{s.name}</h1>
+            <p className="ed-label" style={{ marginBottom: 18 }}>{s.name} · {s.live ? "Available now" : "In development"}</p>
+            <h1>{PLATFORM_SEO[key]?.h1 ?? s.name}</h1>
             <p className="ed-lede">{s.text}</p>
             <div className="ed-actions">
               <Link className="ed-btn" href="/#pricing">{s.live ? "Get started" : "See packages"}</Link>

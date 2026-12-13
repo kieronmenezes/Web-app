@@ -14,7 +14,7 @@ export default function SiteFooter() {
             <p style={{ maxWidth: "22em" }}>Bookings, cleaning and maintenance for short-let hosts and property managers.</p>
           </div>
           <nav aria-label="Platform"><b>Platform</b>{SOLUTIONS.filter((x) => x.live).map((x) => <Link key={x.key} href={`/platform/${x.key}`}>{x.name}</Link>)}</nav>
-          <nav aria-label="Solutions"><b>Who it&apos;s for</b>{AUDIENCES.slice(0, 6).map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`}>{a.name}</Link>)}</nav>
+          <nav aria-label="Solutions"><b>Who it&apos;s for</b>{AUDIENCES.map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`}>{a.name}</Link>)}</nav>
           <nav aria-label="TrustiHost"><b>TrustiHost</b><Link href="/#pricing">Pricing</Link><Link href="/blog">Guides</Link><Link href="/#demo">Book a demo</Link><Link href="/staff">Sign in</Link><Link href="/report">Guest support</Link></nav>
         </div>
         <div className="ed-foot-fine"><span>© {new Date().getFullYear()} TrustiHost</span><span>Prices exclude VAT where it applies. Names and bookings in screenshots are sample data.</span></div>
