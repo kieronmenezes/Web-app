@@ -10,6 +10,7 @@ import { reviewsToDo } from "./reviews";
 import { homeLocation } from "./local-guide";
 import { repeatQuestions, aiConfigured } from "./ai";
 import { addDays } from "./home";
+import { plans } from "./best-bookings";
 import type { Staff } from "./auth";
 
 /**
@@ -86,51 +87,81 @@ export async function suggestions(me: Staff, today: string): Promise<{ items: Su
     }
   }
 
-  // Empty nights between two stays in the next 45 days, and listings that are quiet for the next fortnight.
-  const quiet: { id: string; pct: number; worth: number | null }[] = [];
+  // Calendar: worked out per real home. Duplicate listings grouped in Best Bookings count as one home, and bookings
+  // the Best Bookings plan passes on don't count as staying. Blocked dates (the host's, or closed by a booking on a
+  // twin listing) count as taken.
   if (ids.length) await safe(async () => {
+    const { plans: homes } = await plans(me.account_id);
+    const pass = new Set(homes.flatMap((h) => h.stays.filter((x) => x.decision === "pass").map((x) => x.id)));
+    const inGroup = new Set(homes.flatMap((h) => h.listings.map((l) => l.id)));
+    type Unit = { key: string; name: string; ids: Set<string>; href: string };
+    const units: Unit[] = [
+      ...homes.map((h) => ({ key: h.id, name: h.name, ids: new Set(h.listings.map((l) => l.id).filter((x) => ids.includes(x))), href: `/best-bookings?home=${h.id}` })),
+      ...props.filter((p) => !inGroup.has(p.id)).map((p) => ({ key: p.id, name: p.name, ids: new Set([p.id]), href: `/staff/properties/${p.id}` })),
+    ].filter((u) => u.ids.size);
+
+    // Best Bookings: overlapping bookings to pass on.
+    for (const h of homes) {
+      const toPass = h.stays.filter((x) => x.decision === "pass" && x.check_in > today).sort((a, b) => a.check_in.localeCompare(b.check_in));
+      if (!toPass.length) continue;
+      const soon = nightsBetween(today, toPass[0].check_in);
+      out.push({ key: `bb:${h.id}:${toPass.map((x) => x.id).join(",").slice(0, 120)}`, kind: "money", rank: 88 - Math.min(10, soon / 3),
+        title: `Pass on ${toPass.length} overlapping booking${toPass.length === 1 ? "" : "s"} at ${h.name}`,
+        detail: `${toPass[0].guest} (${short(toPass[0].check_in)}, ${toPass[0].listing}) ${toPass.length > 1 ? `and ${toPass.length - 1} more overlap` : "overlaps"} stays that earn more. Pass ${toPass.length === 1 ? "it" : "them"} to another host, then cancel on the booking site.`,
+        value: h.pass.total ? gbp(h.pass.total) : undefined, href: `/best-bookings?home=${h.id}`, action: "Open Best Bookings" });
+    }
+
     const t = await channelDb(me.account_id);
-    const rows = await t<{ property_id: string; check_in: string; check_out: string; kind: string; total: string | null }[]>`
-      select property_id::text, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, kind, total from bookings
-      where property_id = any(${ids}) and kind in ('booking', 'blocked') and check_out > ${addDays(today, -180)} and check_in < ${addDays(today, 45)}`;
-    for (const id of ids) {
-      const mine = rows.filter((r) => r.property_id === id);
-      // What a night usually earns here, from past stays with an amount.
+    const rows = await t<{ id: string; property_id: string; check_in: string; check_out: string; kind: string; total: string | null }[]>`
+      select id::text, property_id::text, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, kind, total from bookings
+      where property_id = any(${ids}) and kind in ('booking', 'blocked') and check_out > ${addDays(today, -180)} and check_in < ${addDays(today, 40)}`;
+    const HORIZON = 30;
+    const free: { u: Unit; runs: { from: string; to: string; n: number }[]; nights: number; perNight: number | null; firstIn: number }[] = [];
+    for (const u of units) {
+      const mine = rows.filter((r) => u.ids.has(r.property_id) && !pass.has(r.id));
+      // Only homes that are taking guests: a stay in the last 4 months or one coming up.
+      if (!mine.some((r) => r.kind === "booking" && r.check_out > addDays(today, -120))) continue;
       const paid = mine.filter((r) => r.kind === "booking" && r.total && Number(r.total) > 0);
-      const nights = paid.reduce((n, r) => n + nightsBetween(r.check_in, r.check_out), 0);
-      const perNight = nights ? paid.reduce((n, r) => n + Number(r.total), 0) / nights : null;
-      const ahead = mine.filter((r) => r.check_out > today).sort((a, b) => a.check_in.localeCompare(b.check_in));
-      for (let i = 0; i + 1 < ahead.length; i++) {
-        const gapStart = ahead[i].check_out, gapEnd = ahead[i + 1].check_in;
-        const n = nightsBetween(gapStart, gapEnd);
-        if (n < 1 || n > 3 || gapStart < today) continue;
-        if (ahead.some((r) => r.check_in < gapEnd && r.check_out > gapStart)) continue; // something already sits in the gap
-        out.push({ key: `gap:${id}:${gapStart}`, kind: "gap", rank: 70 + (perNight ? Math.min(15, perNight * n / 50) : 0),
-          title: `${n} empty night${n === 1 ? "" : "s"} at ${name.get(id)} (${short(gapStart)} to ${short(gapEnd)})`,
-          detail: `It's squeezed between two stays, so it may be shorter than your minimum stay. Lower the minimum stay or the price for ${n === 1 ? "that night" : "those nights"} to fill ${n === 1 ? "it" : "them"}.`,
-          value: perNight ? `≈ ${gbp(perNight * n)}` : undefined, href: `/staff/properties/${id}`, action: "Open calendar" });
+      const pn = paid.reduce((n, r) => n + nightsBetween(r.check_in, r.check_out), 0);
+      const perNight = pn ? paid.reduce((n, r) => n + Number(r.total), 0) / pn : null;
+      const taken = (d: string) => mine.some((r) => r.check_in <= d && r.check_out > d);
+      const guestOn = (d: string) => mine.some((r) => r.kind === "booking" && r.check_in <= d && r.check_out > d);
+      const runs: { from: string; to: string; n: number }[] = [];
+      for (let k = 0; k < HORIZON; k++) {
+        const d = addDays(today, k);
+        if (taken(d)) continue;
+        const last = runs[runs.length - 1];
+        if (last && last.to === d) { last.to = addDays(d, 1); last.n++; } else runs.push({ from: d, to: addDays(d, 1), n: 1 });
       }
-      // Quiet: under 25% booked over the next 14 nights, for a listing that has had guests recently.
-      const recent = mine.some((r) => r.kind === "booking" && r.check_in >= addDays(today, -90));
-      if (!recent) continue;
-      let booked = 0;
-      for (let k = 0; k < 14; k++) { const d = addDays(today, k); if (mine.some((r) => r.check_in <= d && r.check_out > d)) booked++; }
-      if (booked / 14 < 0.25) quiet.push({ id, pct: Math.round((booked / 14) * 100), worth: perNight ? perNight * (14 - booked) : null });
+      // Short gaps squeezed between two guests' stays: often shorter than the minimum stay, so they never sell by
+      // themselves. Not next to dates the host blocked (a cleaning buffer or owner stay is on purpose).
+      for (const r of runs) {
+        if (r.n > 3 || r.from === today || r.to === addDays(today, HORIZON) || !guestOn(addDays(r.from, -1)) || !guestOn(r.to)) continue;
+        out.push({ key: `gap:${u.key}:${r.from}`, kind: "gap", rank: 72 + (perNight ? Math.min(12, (perNight * r.n) / 60) : 0),
+          title: `${r.n} empty night${r.n === 1 ? "" : "s"} between stays at ${u.name} (${short(r.from)} to ${short(r.to)})`,
+          detail: `Squeezed between two stays, ${r.n === 1 ? "it's" : "they're"} probably shorter than your minimum stay. Allow a shorter stay or lower the price for ${r.n === 1 ? "that night" : "those nights"}.`,
+          value: perNight ? `≈ ${gbp(perNight * r.n)}` : undefined, href: u.href, action: "Open calendar" });
+        r.n = 0; // counted as a gap, not again below
+      }
+      const open = runs.filter((r) => r.n > 0);
+      const nights = open.reduce((n, r) => n + r.n, 0);
+      if (nights >= 3) free.push({ u, runs: open, nights, perNight, firstIn: nightsBetween(today, open[0].from) });
+    }
+    // Dates still free in the next 30 days, soonest and most valuable first; one suggestion each for the top homes.
+    free.sort((a, b) => (a.firstIn - b.firstIn) || ((b.perNight ?? 0) * b.nights - (a.perNight ?? 0) * a.nights));
+    const range = (r: { from: string; to: string; n: number }) => r.n === 1 ? short(r.from) : `${short(r.from)} to ${short(r.to)}`;
+    for (const f of free.slice(0, free.length > 3 ? 2 : 3)) out.push({ key: `free:${f.u.key}:${today}`, kind: "quiet", rank: 64 - Math.min(10, f.firstIn),
+      title: `${f.u.name} has ${f.nights} free night${f.nights === 1 ? "" : "s"} in the next 30 days`,
+      detail: `Free: ${f.runs.slice(0, 2).map(range).join(", ")}${f.runs.length > 2 ? ` and ${f.runs.length - 2} more` : ""}. A short-notice price or a shorter minimum stay usually fills them.`,
+      value: f.perNight ? `up to ${gbp(f.perNight * f.nights)}` : undefined, href: f.u.href, action: "See dates" });
+    if (free.length > 3) {
+      const rest = free.slice(2);
+      out.push({ key: `free:more:${today}`, kind: "quiet", rank: 52,
+        title: `${rest.length} more homes have free dates in the next 30 days`,
+        detail: `${rest.slice(0, 3).map((f) => `${f.u.name} (${f.nights} nights)`).join(", ")}${rest.length > 3 ? ` and ${rest.length - 3} more` : ""}. Dynamic Pricing can lower prices for short-notice dates for you.`,
+        href: "/dynamic-pricing", action: "Adjust prices" });
     }
   }, undefined);
-  // One suggestion for quiet listings (one each when there are only one or two).
-  const quietTip = "A short-notice discount or a lower minimum stay usually brings bookings in. Dynamic Pricing can do this for you.";
-  quiet.sort((a, b) => a.pct - b.pct);
-  if (quiet.length <= 2) for (const q of quiet) out.push({ key: `quiet:${q.id}:${today.slice(0, 7)}`, kind: "quiet", rank: 60,
-    title: q.pct === 0 ? `${name.get(q.id)} has no bookings in the next 2 weeks` : `${name.get(q.id)} is only ${q.pct}% booked for the next 2 weeks`,
-    detail: quietTip, value: q.worth ? `up to ${gbp(q.worth)}` : undefined, href: "/dynamic-pricing", action: "Adjust prices" });
-  else {
-    const worth = quiet.reduce((n, q) => n + (q.worth ?? 0), 0);
-    out.push({ key: `quiet:many:${today.slice(0, 7)}`, kind: "quiet", rank: 62,
-      title: `${quiet.length} listings are under 25% booked for the next 2 weeks`,
-      detail: `Quietest: ${quiet.slice(0, 3).map((q) => `${name.get(q.id)} (${q.pct}%)`).join(", ")}${quiet.length > 3 ? ` and ${quiet.length - 3} more` : ""}. ${quietTip}`,
-      value: worth ? `up to ${gbp(worth)}` : undefined, href: "/dynamic-pricing", action: "Adjust prices" });
-  }
 
   // Guests: tomorrow's arrivals without the check-in message switched on; reviews waiting for a reply.
   const account = await getAccount(me.account_id);
@@ -192,7 +223,7 @@ async function award(accountId: string, today: string, now: string[], parked: Se
   const live = new Set(now);
   const gone = before.map((x) => x.key).filter((k) => !live.has(k) && !parked.has(k));
   // Only count ones that went because something was done, not because the day moved on.
-  const earned = gone.filter((k) => /^(bill|bank|setup):/.test(k) || k.endsWith(":" + today) || (k.startsWith("gap:") && k.slice(-10) > today));
+  const earned = gone.filter((k) => /^(bill|bank|setup|bb):/.test(k) || k.endsWith(":" + today) || (k.startsWith("gap:") && k.slice(-10) > today));
   for (const k of earned) await s`insert into home_points (account_id, day, key, points) values (${accountId}, ${today}, ${"tip:" + k}, ${SUGGEST_POINTS}) on conflict do nothing`;
   if (gone.length) await s`delete from home_suggest_seen where account_id = ${accountId} and key = any(${gone})`;
   if (now.length) await s`insert into home_suggest_seen ${s(now.map((key) => ({ account_id: accountId, key })))} on conflict do nothing`;
