@@ -4,7 +4,7 @@ import { db } from "./db";
 import { slugify } from "./http";
 import { HttpError } from "./auth";
 import { decrypt, encrypt } from "./crypto";
-import { getAccount, syncQuantity, type Account } from "./billing";
+import { getAccount, paidForBookingSites, syncQuantity, type Account } from "./billing";
 import { accountProperties, channelDb } from "./channels";
 import { fillProfile, pdb, rawProfile } from "./property-profile-server";
 import { hostsOf, send } from "./notifications";
@@ -280,6 +280,9 @@ export async function connectSession(accountId: string, returnTo: string, provid
   if (!/^[a-z0-9._-]{2,40}$/.test(provider)) throw new HttpError(400, "Unknown booking site.");
   const a = await getAccount(accountId);
   if (!a) throw new HttpError(404, "Account not found.");
+  // Each connected listing is billed to TrustiHost, so hosts pay first (hosts on their own Repull key pay Repull themselves).
+  if (!paidForBookingSites(a) && !decrypt(a.repull_api_key_enc)?.trim())
+    throw new HttpError(402, "Booking sites can be connected once your TrustiHost subscription is paid. Go to Billing to start it.");
   const state = accountId.slice(0, 8);
   // Airbnb with full access, so the calendar can be kept in step both ways (and the host isn't asked to choose).
   const direct = { redirectUrl: returnTo, state, ...(provider === "airbnb" ? { accessType: "full_access" } : {}) };

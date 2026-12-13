@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { getAccount, originOf } from "@/lib/billing";
+import { getAccount, originOf, paidForBookingSites } from "@/lib/billing";
 import { connectSession, disconnectProvider, removeRepull, repullAvailable, repullConfigured, repullConnections, repullFromEnv, saveRepullKey, syncRepull } from "@/lib/repull";
 import { db } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
@@ -19,11 +19,13 @@ export const GET = handle(async () => {
   const a = await getAccount(me.account_id);
   // The Repull key: TrustiHost's own account holds the platform key; any host admin can also use their own Repull key.
   const owner = { keySaved: !!decrypt(a?.repull_api_key_enc), fromEnv: repullFromEnv(a), platform: !!a?.is_owner };
-  if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner });
+  // Hosts pay before connecting: every listing connected is billed to TrustiHost.
+  const canConnect = paidForBookingSites(a) || !!decrypt(a?.repull_api_key_enc)?.trim();
+  if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner, canConnect });
   let connections: Awaited<ReturnType<typeof repullConnections>> = [], problem: string | null = null;
   try { connections = await repullConnections(me.account_id); } catch (e) { problem = (e as Error).message; }
   return json({
-    configured: true, available: true, owner, connections, problem: problem ?? a!.repull_error,
+    configured: true, available: true, owner, canConnect, connections, problem: problem ?? a!.repull_error,
     syncedAt: a!.repull_synced_at, pushCalendar: a!.repull_push_calendar !== false, live: await live(a!), stats: await stats(me.account_id).catch(() => null),
   });
 });

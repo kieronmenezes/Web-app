@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { USABLE, billedCounts, getAccount, type Account } from "./billing";
+import { billedCounts, getAccount, paidForBookingSites, type Account } from "./billing";
 import { channelDb } from "./channels";
 import { hostsOf, send } from "./notifications";
 import { repull, repullCred, type Cred } from "./repull";
@@ -42,8 +42,6 @@ async function sdb() {
   return s;
 }
 
-/** Statuses where Stripe is actually charging the host for every live listing. */
-const CHARGED = ["active", "past_due"];
 
 /**
  * How many Repull listings this host may have switched on: the listings they chose to pay for (homes + duplicates + rooms),
@@ -52,14 +50,12 @@ const CHARGED = ["active", "past_due"];
  */
 export async function repullSlots(a: Account): Promise<number | null> {
   if (a.is_owner) return null;
-  if (!USABLE.includes(a.plan_status)) return 0; // cancelled or unpaid: nothing stays switched on
+  // Not paid (free, card not taken yet, cancelled, unpaid): nothing stays switched on, so it costs TrustiHost nothing.
+  if (!paidForBookingSites(a)) return 0;
   const s = await sdb();
   const chose = Math.max(1, a.paid_homes ?? 0) + (a.paid_dups ?? 0) + (a.paid_rooms ?? 0);
-  let total = chose;
-  if (CHARGED.includes(a.plan_status) && a.stripe_subscription_id) {
-    const b = await billedCounts(a);
-    total = Math.max(chose, b.homes + b.dups + b.rooms);
-  }
+  const b = await billedCounts(a);
+  const total = Math.max(chose, b.homes + b.dups + b.rooms);
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from properties where account_id = ${a.id} and active and repull_id is null`;
   return Math.max(0, total - n);
 }

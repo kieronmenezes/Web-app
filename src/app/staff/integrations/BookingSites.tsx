@@ -7,8 +7,8 @@ type Conn = { id: string; provider: string; status: string; name: string | null;
 export type SiteStats = { listings: number; linked: number; bookings: number; blockedNights: number; closedNights: number; conversations: number; unread: number; inboxAt: string | null };
 type Owner = { keySaved: boolean; fromEnv: boolean; platform?: boolean } | null;
 export type Status =
-  | { configured: false; available: boolean; owner: Owner }
-  | { configured: true; available: true; owner: Owner; connections: Conn[]; problem: string | null; syncedAt: string | null; pushCalendar: boolean; live: boolean; stats: SiteStats | null };
+  | { configured: false; available: boolean; owner: Owner; canConnect?: boolean }
+  | { configured: true; available: true; owner: Owner; canConnect?: boolean; connections: Conn[]; problem: string | null; syncedAt: string | null; pushCalendar: boolean; live: boolean; stats: SiteStats | null };
 type Sync = { listings: number; added: number; linked: number; imported: number; removed: number; blocked?: number };
 
 const SITES: { key: string; name: string; color: string; text: string }[] = [
@@ -65,6 +65,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
         {st.configured && <span className={`pill ${st.problem ? "s-escalated" : "s-fixed"}`}>{st.problem ? "Needs attention" : "Syncing"}</span>}
       </div>
 
+      {st.canConnect === false && <p className="callout">Airbnb, Booking.com and Vrbo can be connected once your subscription is paid. <a href="/staff/billing">Go to Billing</a> to start it, then come back here.{st.configured && conns.length ? " Your connected listings are paused until then." : ""}</p>}
       {!st.available ? (
         <p className="callout">The Connect buttons for Airbnb, Booking.com and Vrbo aren&apos;t switched on yet. You can still pull your data in with your own Repull API key below.</p>
       ) : (<>
@@ -80,7 +81,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
                   {c && (ok ? <span className="pill s-fixed">Connected</span> : <span className="pill s-escalated">{c.status === "pending" ? "Finishing" : "Sign in again"}</span>)}
                   <div className="muted small">{c ? `${c.name ? `${c.name} · ` : ""}${c.since ? `connected ${ago(c.since)}` : ""}` : site.text}</div>
                 </div>
-                {!c && <button className="btn small primary" disabled={!!busy} onClick={() => connect(site.key)}>{busy === "connect" + site.key ? "Opening…" : "Connect"}</button>}
+                {!c && <button className="btn small primary" disabled={!!busy || st.canConnect === false} onClick={() => connect(site.key)}>{busy === "connect" + site.key ? "Opening…" : "Connect"}</button>}
                 {c && !ok && <button className="btn small" disabled={!!busy} onClick={() => connect(site.key)}>Sign in again</button>}
                 {c && <button className="btn small" disabled={!!busy} onClick={() => confirm(`Disconnect ${site.name}? Its bookings stay in your calendar but stop updating.`) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => `${site.name} disconnected.`)}>Disconnect</button>}
               </div>

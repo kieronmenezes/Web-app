@@ -21,6 +21,12 @@ const intervalOf = (a: { billing_interval?: string | null }): Interval => (a.bil
 /** "free": hosts who signed up while sign-ups are free. They use everything and are never charged. */
 export const USABLE = ["free", "trialing", "active", "past_due"];
 const SYNC_EVERY_MS = 15 * 60 * 1000;
+/**
+ * Booking-site connections (Repull) cost TrustiHost money for every listing switched on, so only hosts who have
+ * actually paid can connect them: a running, paid subscription. Free and unpaid hosts can use everything else.
+ */
+export const paidForBookingSites = (a: Pick<Account, "is_owner" | "plan_status" | "stripe_subscription_id"> | null | undefined) =>
+  !!a && (a.is_owner || (["active", "past_due"].includes(a.plan_status) && !!a.stripe_subscription_id));
 
 export type Account = {
   id: string; name: string; is_owner: boolean; plan_status: string;
