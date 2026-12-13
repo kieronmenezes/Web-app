@@ -387,9 +387,12 @@ function EditBill({ bill, preset, d, onClose, onSaved }: { bill: Bill | null; pr
   return (
     <Sheet title={bill ? `${bill.service} · ${bill.place}` : "Add a bill"} sub={bill?.from_onboarding ? "Supplier, account, who pays and login update from onboarding." : undefined} onClose={onClose}>
       <div className="bl-form">
-        {!bill && (d.properties.length
-          ? <label className="field"><span className="label">Property</span><select value={f.property_id} onChange={set("property_id")}>{d.properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          : <label className="field"><span className="label">Property</span><input value={f.place} onChange={set("place")} placeholder="14 Harbour Street" /></label>)}
+        {d.properties.length
+          ? <label className="field"><span className="label">Listing</span><select value={f.property_id} onChange={set("property_id")}>
+              {bill && !bill.property_id && <option value="">{bill.place}</option>}
+              {d.properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>{bill && <span className="muted small">Put it on the wrong listing? Pick the right one here. Onboarding won&apos;t move it back.</span>}</label>
+          : <label className="field"><span className="label">Listing</span><input value={f.place} onChange={set("place")} placeholder="14 Harbour Street" /></label>}
         <label className="field"><span className="label">Bill name</span>
           <input list="bl-services" value={f.service === "Other" ? "" : f.service} maxLength={60} onChange={set("service")} placeholder="e.g. Rent, Electricity, Cleaner" />
           <datalist id="bl-services">{services.filter((x) => x !== "Other").map((x) => <option key={x} value={x} />)}</datalist>

@@ -44,6 +44,11 @@ create table if not exists bill_periods (
   unique (account_id, period)
 );
 alter table bill_accounts add column if not exists bank_account text not null default ''; -- the bank account it's paid from ('' = any)
+alter table bill_accounts add column if not exists ob_key text;          -- the onboarding row it came from, so renaming the bill doesn't duplicate it
+alter table bill_accounts add column if not exists place_set boolean not null default false; -- the host moved it to another listing: onboarding leaves that alone
+update bill_accounts set ob_key = service where onboarding_id is not null and ob_key is null;
+alter table bill_accounts drop constraint if exists bill_accounts_onboarding_id_service_key;
+create unique index if not exists bill_accounts_ob_key on bill_accounts (onboarding_id, ob_key);
 `;
 
 type Sql = Awaited<ReturnType<typeof tenantDb>>;
@@ -120,9 +125,11 @@ export async function importFromOnboarding(accountId: string) {
       const place = (o.property_id && props.get(o.property_id)) || o.name;
       const login = sealLogin({ login: r.login, password: r.password });
       const [row] = await t<{ inserted: boolean }[]>`
-        insert into bill_accounts (property_id, place, service, supplier, account_ref, payer, login_enc, onboarding_id)
-        values (${o.property_id}, ${place}, ${service}, ${r.supplier ?? ""}, ${r.account ?? ""}, ${r.payer ?? ""}, ${login}, ${o.id})
-        on conflict (onboarding_id, service) do update set property_id = coalesce(excluded.property_id, bill_accounts.property_id), place = excluded.place,
+        insert into bill_accounts (property_id, place, service, supplier, account_ref, payer, login_enc, onboarding_id, ob_key)
+        values (${o.property_id}, ${place}, ${service}, ${r.supplier ?? ""}, ${r.account ?? ""}, ${r.payer ?? ""}, ${login}, ${o.id}, ${service})
+        on conflict (onboarding_id, ob_key) do update set
+          property_id = case when bill_accounts.place_set then bill_accounts.property_id else coalesce(excluded.property_id, bill_accounts.property_id) end,
+          place = case when bill_accounts.place_set then bill_accounts.place else excluded.place end,
           supplier = excluded.supplier, account_ref = excluded.account_ref, payer = excluded.payer, login_enc = coalesce(excluded.login_enc, bill_accounts.login_enc)
         returning (xmax = 0) as inserted`;
       if (row?.inserted) added++;
@@ -217,6 +224,13 @@ export async function saveAccount(accountId: string, id: string | null, b: Recor
   if (b.active === false || b.active === true) { await t`update bill_accounts set active = ${b.active} where id = ${id}`; return id; }
   if (!service) throw new HttpError(400, "Say what the bill is for, like Electricity.");
   if (fields.frequency !== "monthly" && !fields.first_due) throw new HttpError(400, "Add the next date it's due, so we know which months it falls in.");
+  // Moving the bill to another listing.
+  if (b.property_id !== undefined || (b.place !== undefined && !propertyId)) {
+    const [was] = await t<{ property_id: string | null; place: string }[]>`select property_id::text, place from bill_accounts where id = ${id}`;
+    if (propertyId ? propertyId !== was.property_id : place && place !== was.place) {
+      await t`update bill_accounts set property_id = ${propertyId}, place = ${propertyId ? place : place || was.place}, place_set = true where id = ${id}`;
+    }
+  }
   await t`update bill_accounts set service = ${fields.service}, supplier = ${fields.supplier}, account_ref = ${fields.account_ref}, payer = ${fields.payer},
     frequency = ${fields.frequency}, amount = ${fields.amount}, first_due = ${fields.first_due} where id = ${id}`;
   if (b.bank_account !== undefined) await t`update bill_accounts set bank_account = ${fields.bank_account} where id = ${id}`;
