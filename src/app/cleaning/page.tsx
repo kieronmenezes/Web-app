@@ -77,14 +77,16 @@ function HostBoard({ me }: { me: Me }) {
   useEffect(() => { loadViews(true); }, [loadViews]);
 
   const t = iso(new Date());
-  const allLive = today?.cleans ?? [];
+  // Earlier cleans that were never started belong in Past cleans, not on today's board.
+  const missed = (today?.cleans ?? []).filter((c) => c.status === "scheduled" && c.scheduled_date < t);
+  const allLive = (today?.cleans ?? []).filter((c) => !missed.includes(c));
   const live = allLive.filter((c) => matches(c, filters));
   const lanes = { todo: live.filter((c) => lane(c) === "todo"), now: live.filter((c) => lane(c) === "now"), ready: live.filter((c) => lane(c) === "ready") };
   const upcoming = (open?.cleans ?? []).filter((c) => c.scheduled_date > t && matches(c, filters));
   const unassigned = [...live, ...upcoming].filter((c) => !c.cleaner_id && c.status !== "done").length;
   const team = today?.team ?? [];
   const properties = open?.properties ?? today?.properties ?? [];
-  const pastCleans = (past?.cleans ?? []).filter((c) => matches(c, filters));
+  const pastCleans = [...missed, ...(past?.cleans ?? [])].filter((c) => matches(c, filters));
   const filtered = filters.cleaners.length > 0 || !!filters.propertyId;
   const current = views?.find((v) => sameFilters({ cleaners: v.filters.cleaners ?? [], propertyId: v.filters.propertyId ?? "" }, filters));
 
@@ -117,7 +119,7 @@ function HostBoard({ me }: { me: Me }) {
 
     <div className="ios-seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
       <button aria-pressed={tab === "live"} onClick={() => setTab("live")}>Today &amp; upcoming</button>
-      <button aria-pressed={tab === "past"} onClick={() => setTab("past")}>Past cleans</button>
+      <button aria-pressed={tab === "past"} onClick={() => setTab("past")}>Past cleans{missed.length ? ` · ${missed.length} not finished` : ""}</button>
     </div>
 
     <FilterBar team={team} properties={properties} filters={filters} setFilters={setFilters} views={views ?? []} current={current}
@@ -167,10 +169,11 @@ function HostBoard({ me }: { me: Me }) {
       !past ? <p className="muted">Loading…</p> : pastCleans.length === 0 ? <div className="cl-empty"><b>{filtered ? "No past cleans for this view" : "No past cleans yet"}</b></div> : (
         <div className="ios-group">{pastCleans.map((c) => (
           <Link key={c.id} href={`/cleaning/${c.id}`} className="ios-cell cl-row-main">
-            <span className="cl-tick" aria-hidden="true">✓</span>
-            <span className="grow"><b>{c.property}</b><span className="muted small">{c.cleaner ?? "Unknown"} · {nice(c.scheduled_date)}{c.started_at && c.finished_at ? ` · ${hm(mins(c.started_at, c.finished_at))}` : ""}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
+            {c.status === "done" ? <span className="cl-tick" aria-hidden="true">✓</span> : <span className="cl-tick miss" aria-hidden="true">!</span>}
+            <span className="grow"><b>{c.property}</b><span className="muted small">{c.cleaner ?? (c.status === "done" ? "Unknown" : "No cleaner")} · {nice(c.scheduled_date)}{c.started_at && c.finished_at ? ` · ${hm(mins(c.started_at, c.finished_at))}` : ""}{c.guests ? ` · ${c.guests} guests` : ""}</span></span>
             {c.ghost_score !== null && <span className={`ios-pill ${c.ghost_score >= 80 ? "st-fixed" : "amber"}`}>{c.ghost_score}% match</span>}
             {c.restock > 0 && <span className="ios-pill amber">{c.restock} restock</span>}
+            {c.status !== "done" && <span className="ios-pill red">Not finished</span>}
           </Link>
         ))}</div>
       )

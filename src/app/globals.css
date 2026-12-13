@@ -3770,3 +3770,4 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .cl-day-h { display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 0; font: 700 .95rem var(--ios-font, system-ui) }
 .cl-day-h span { color: var(--muted); font-weight: 500; font-size: .84rem }
 .cl-time { flex: none; display: grid; place-items: center; width: 56px; height: 40px; border-radius: 11px; background: var(--ios-fill); font: 700 .92rem var(--ios-font, system-ui); font-variant-numeric: tabular-nums }
+.cl-tick.miss { background: #ffe5e2; color: #c4261b }
