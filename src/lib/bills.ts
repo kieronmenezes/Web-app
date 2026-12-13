@@ -55,7 +55,7 @@ export async function billsDb(accountId: string): Promise<Sql> {
   return t;
 }
 
-export const SERVICES = ["Electricity", "Gas", "Water", "Council tax / business rates", "Broadband", "TV licence", "Insurance", "Service charge", "Other"];
+export const SERVICES = ["Rent", "Mortgage", "Electricity", "Gas", "Water", "Council tax / business rates", "Broadband", "TV licence", "Insurance", "Service charge", "Cleaning", "Software", "Other"];
 export const FREQUENCIES = ["monthly", "quarterly", "yearly", "once"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 export const STATUSES = ["paid", "unpaid", "problem"] as const;

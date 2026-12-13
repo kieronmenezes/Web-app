@@ -139,6 +139,7 @@ alter table bill_periods add column if not exists source text not null default '
 alter table bank_connections add column if not exists provider text not null default 'enable'; -- enable | endute
 alter table bank_connections add column if not exists last_read int not null default 0; -- payments read on the last check
 alter table bank_transactions add column if not exists state text not null default 'booked'; -- booked | declined
+alter table bank_transactions add column if not exists brand_domain text not null default ''; -- e.g. octopus.energy, for the logo
 create table if not exists bank_dd_suggestions (
   id uuid primary key default gen_random_uuid(),
   payee_key text not null unique,          -- the payee's name, squashed
@@ -150,6 +151,7 @@ create table if not exists bank_dd_suggestions (
   dismissed boolean not null default false,
   updated_at timestamptz not null default now()
 );
+alter table bank_dd_suggestions add column if not exists brand_domain text not null default '';
 `;
 type Sql = Awaited<ReturnType<typeof billsDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -257,7 +259,7 @@ function fromEndute(x: EnduteTx): RawTx {
     transaction_id: x.id, transaction_amount: { amount: String(Math.abs(n)), currency: x.currency || "GBP" }, credit_debit_indicator: n < 0 ? "DBIT" : "CRDT",
     creditor: { name: x.counterparty || x.enrichment?.merchant_name || "" }, debtor: { name: x.counterparty || x.enrichment?.merchant_name || "" },
     remittance_information: [x.description || "", x.enrichment?.merchant_name && x.enrichment.merchant_name !== x.counterparty ? x.enrichment.merchant_name : ""].filter(Boolean),
-    booking_date: x.booking_date || undefined, value_date: x.value_date || undefined, status: "BOOK", mandate_id: x.mandate_id || undefined,
+    booking_date: x.booking_date || undefined, value_date: x.value_date || undefined, status: "BOOK", mandate_id: x.mandate_id || undefined, brand_domain: x.enrichment?.brand_domain || undefined,
     bank_transaction_code: { description: [x.bank_transaction_code, x.proprietary_bank_transaction_code].filter(Boolean).join(" ") },
   };
 }
@@ -301,7 +303,7 @@ export async function connections(accountId: string): Promise<Connection[]> {
 type RawTx = {
   entry_reference?: string; transaction_id?: string; transaction_amount?: { amount?: string; currency?: string }; credit_debit_indicator?: string;
   creditor?: { name?: string }; debtor?: { name?: string }; remittance_information?: string[] | string; booking_date?: string; value_date?: string;
-  transaction_date?: string; status?: string; bank_transaction_code?: { description?: string; code?: string; sub_code?: string }; mandate_id?: string;
+  transaction_date?: string; status?: string; bank_transaction_code?: { description?: string; code?: string; sub_code?: string }; mandate_id?: string; brand_domain?: string;
 };
 const MAX_PAGES = 20;
 
@@ -343,8 +345,8 @@ export async function syncConnection(accountId: string, id: string, psu: Psu = n
   return { added, matched, read, bills: bills.length };
 }
 
-type BillKey = { supplier: string; account_ref: string; service: string };
-const activeBills = (t: Sql) => t<BillKey[]>`select supplier, account_ref, service from bill_accounts where active`;
+type BillKey = { supplier: string; account_ref: string; service: string; amount: string | null };
+const activeBills = (t: Sql) => t<BillKey[]>`select supplier, account_ref, service, amount from bill_accounts where active`;
 
 /** Booked = money moved. Declined = the bank rejected or cancelled it. Anything still pending is skipped until it settles. */
 function stateOf(status: string | undefined): "booked" | "declined" | null {
@@ -364,17 +366,19 @@ async function store(t: Sql, connectionId: string, uid: string, x: RawTx, bills:
   const rem = x.remittance_information;
   const description = (Array.isArray(rem) ? rem.filter(Boolean).join(" ") : rem || "") || x.bank_transaction_code?.description || "";
   const date = x.booking_date || x.value_date || x.transaction_date || null;
-  if (!bills.some((b) => score(b, { counterparty: party, description }) > 0)) {
+  const brand = cleanDomain(x.brand_domain);
+  if (!bills.some((b) => score(b, { counterparty: party, description, amount }) > 0)) {
     // Not one of the host's bills, so the payment itself is never stored. A direct debit is still noted by payee alone,
     // so Bills can suggest adding it.
-    if (out && state === "booked" && party && date && isDirectDebit(x, description)) await noteDirectDebit(t, party, Math.abs(n), date.slice(0, 10), `${connectionId}|${uid}|${x.entry_reference || x.transaction_id || date}`);
+    if (out && state === "booked" && party && date && isDirectDebit(x, description)) await noteDirectDebit(t, party, Math.abs(n), date.slice(0, 10), `${connectionId}|${uid}|${x.entry_reference || x.transaction_id || date}`, brand);
     return 0;
   }
   const key = x.entry_reference || x.transaction_id || `${date}|${amount}|${party}|${description}`.slice(0, 300);
-  const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description, state)
+  const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description, state, brand_domain)
     values (${connectionId}, ${uid}, ${key.slice(0, 300)}, ${date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : null}, ${amount},
-      ${x.transaction_amount?.currency || "GBP"}, ${party.slice(0, 200)}, ${description.slice(0, 500)}, ${state})
-    on conflict (connection_id, account_uid, tx_key) do update set state = excluded.state where bank_transactions.state <> excluded.state`;
+      ${x.transaction_amount?.currency || "GBP"}, ${party.slice(0, 200)}, ${description.slice(0, 500)}, ${state}, ${brand})
+    on conflict (connection_id, account_uid, tx_key) do update set state = excluded.state, brand_domain = excluded.brand_domain
+      where bank_transactions.state <> excluded.state or bank_transactions.brand_domain <> excluded.brand_domain`;
   return r.count;
 }
 
@@ -384,11 +388,13 @@ function isDirectDebit(x: RawTx, description: string) {
 }
 // Each payment is counted once, even though a sync re-reads the last 90 days.
 const seenDd = new Set<string>();
-async function noteDirectDebit(t: Sql, payee: string, amount: number, on: string, txKey: string) {
+const cleanDomain = (d?: string | null) => { const x = (d || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]; return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x) ? x.slice(0, 100) : ""; };
+async function noteDirectDebit(t: Sql, payee: string, amount: number, on: string, txKey: string, brand = "") {
   const key = squash(payee).slice(0, 60);
   if (key.length < 3) return;
   const day = Number(on.slice(8, 10));
   const [row] = await t<{ last_on: string | null }[]>`select to_char(last_on, 'YYYY-MM-DD') as last_on from bank_dd_suggestions where payee_key = ${key}`;
+  if (brand) await t`update bank_dd_suggestions set brand_domain = ${brand} where payee_key = ${key} and brand_domain = ''`;
   if (row?.last_on && row.last_on >= on) return; // already counted this one or a later one
   if (seenDd.has(txKey)) return;
   seenDd.add(txKey);
@@ -396,18 +402,19 @@ async function noteDirectDebit(t: Sql, payee: string, amount: number, on: string
     values (${key}, ${payee.slice(0, 120)}, ${amount}, ${on}, ${[day]}, 1)
     on conflict (payee_key) do update set amount = excluded.amount, last_on = excluded.last_on, seen = bank_dd_suggestions.seen + 1,
       days = (bank_dd_suggestions.days || excluded.days)[greatest(1, array_length(bank_dd_suggestions.days, 1) - 4):], updated_at = now()`;
+  if (brand) await t`update bank_dd_suggestions set brand_domain = ${brand} where payee_key = ${key}`;
 }
 
-export type DdSuggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number };
+export type DdSuggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number; brand_domain: string };
 /** Direct debits that come out of a connected account but aren't a bill yet. */
 export async function ddSuggestions(accountId: string): Promise<DdSuggestion[]> {
   const t = await bankDb(accountId);
-  const bills = await t<BillKey[]>`select supplier, account_ref, service from bill_accounts where active`;
-  const rows = await t<{ id: string; payee: string; amount: string | null; days: number[]; last_on: string | null; seen: number }[]>`
-    select id, payee, amount, days, to_char(last_on, 'YYYY-MM-DD') as last_on, seen from bank_dd_suggestions
+  const bills = await activeBills(t);
+  const rows = await t<{ id: string; payee: string; amount: string | null; days: number[]; last_on: string | null; seen: number; brand_domain: string }[]>`
+    select id, payee, amount, days, to_char(last_on, 'YYYY-MM-DD') as last_on, seen, brand_domain from bank_dd_suggestions
     where not dismissed and last_on > now() - interval '75 days' order by last_on desc limit 30`;
-  return rows.filter((r) => !bills.some((b) => score(b, { counterparty: r.payee, description: "" }) > 0))
-    .map((r) => ({ id: r.id, payee: r.payee, amount: r.amount === null ? null : Number(r.amount), day: median(r.days), last_on: r.last_on, seen: r.seen }));
+  return rows.filter((r) => !bills.some((b) => score(b, { counterparty: r.payee, description: "", amount: r.amount }) > 0))
+    .map((r) => ({ id: r.id, payee: r.payee, amount: r.amount === null ? null : Number(r.amount), day: median(r.days), last_on: r.last_on, seen: r.seen, brand_domain: r.brand_domain }));
 }
 export async function dismissSuggestion(accountId: string, id: string) {
   const t = await bankDb(accountId);
@@ -419,10 +426,11 @@ const median = (xs: number[]) => { const a = [...xs].filter((n) => n > 0).sort((
 
 const STOP = new Set(["ltd", "limited", "plc", "llp", "the", "and", "co", "uk", "group", "services", "service", "energy", "water", "council", "dd", "direct", "debit", "payment", "bill", "bills", "account", "online", "mobile", "broadband"]);
 export const words = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+const RENT = /\brent(s|al)?\b/i;
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** How sure we are that this payment is for this bill: 0 means not at all. */
-export function score(bill: { supplier: string; account_ref: string; service: string }, tx: { counterparty: string; description: string }) {
+export function score(bill: { supplier: string; account_ref: string; service: string; amount?: string | number | null }, tx: { counterparty: string; description: string; amount?: string | number | null }) {
   const hay = `${tx.counterparty} ${tx.description}`;
   const flat = squash(hay);
   let s = 0;
@@ -436,6 +444,14 @@ export function score(bill: { supplier: string; account_ref: string; service: st
     if (w.length && w.some((x) => have.has(x) || (x.length >= 5 && flat.includes(x)))) s += 2;
   }
   if (!s && /council\s*tax/i.test(bill.service) && /council|borough|ctax|c\.?\s*tax/i.test(hay)) s += 1;
+  if (!s && RENT.test(`${bill.service} ${bill.supplier}`)) {
+    // Rent often goes to a person or an agent by standing order: match on "rent" in the payment, or on the exact usual amount.
+    const usual = bill.amount == null || bill.amount === "" ? null : Number(bill.amount);
+    const paid = tx.amount == null ? null : Math.abs(Number(tx.amount));
+    const close = (pct: number) => usual != null && paid != null && Number.isFinite(paid) && Math.abs(paid - usual) <= usual * pct;
+    if (RENT.test(hay) && (usual == null || paid == null || close(0.15))) s += 1;
+    else if (usual != null && usual >= 100 && close(0.005)) s += 1;
+  }
   return s;
 }
 
@@ -538,7 +554,12 @@ export async function billBankInfo(accountId: string, month: string) {
     where bill_id is not null and amount < 0 and state = 'booked' and booked_on > now() - interval '200 days' group by bill_id`;
   const usualDay: Record<string, number> = {};
   for (const h of hist) usualDay[h.bill_id] = median(h.days.slice(0, 4));
-  return { accounts, paidFrom, usualDay, suggestions: await ddSuggestions(accountId) };
+  // The supplier's web address as the bank reported it, for its logo.
+  const brands = await t<{ bill_id: string; brand_domain: string }[]>`
+    select distinct on (bill_id) bill_id::text, brand_domain from bank_transactions where bill_id is not null and brand_domain <> '' order by bill_id, booked_on desc nulls last`;
+  const brand: Record<string, string> = {};
+  for (const b of brands) brand[b.bill_id] = b.brand_domain;
+  return { accounts, paidFrom, usualDay, brand, suggestions: await ddSuggestions(accountId) };
 }
 
 /* ---------- reminders and the cron ---------- */

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { Sheet } from "../onboarding/kit";
+import BrandLogo from "@/components/BrandLogo";
 
 type Status = "paid" | "unpaid" | "problem";
 type Bill = {
@@ -16,8 +17,8 @@ type BankAcc = { uid: string; label: string; bank: string };
 type PaidFrom = Record<string, { label: string; booked_on: string | null; declined: boolean }>;
 type Totals = { paid: { n: number; amount: number }; unpaid: { n: number; amount: number }; problem: { n: number; amount: number }; overdue: number; all: number };
 type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[]; bank_accounts: BankAcc[]; paid_from: PaidFrom;
-  usual_day?: Record<string, number>; suggestions?: Suggestion[] };
-type Suggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number };
+  usual_day?: Record<string, number>; brands?: Record<string, string>; suggestions?: Suggestion[] };
+type Suggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number; brand_domain?: string };
 type Preset = { place?: string; property_id?: string; supplier?: string; amount?: number | null; first_due?: string };
 type Filter = "all" | "unpaid" | "problem" | "paid";
 type View = "status" | "property" | "calendar";
@@ -71,7 +72,7 @@ function Board() {
     { key: "topay", title: "To pay", hint: "Not paid yet", bills: shown.filter((b) => b.status === "unpaid" && !b.overdue) },
     { key: "paid", title: "Paid", hint: "Done for the month", bills: shown.filter((b) => b.status === "paid") },
   ].map((x) => ({ ...x, bills: [...x.bills].sort(byDue) })).filter((x) => x.bills.length);
-  const rowProps = (b: Bill, withPlace: boolean) => ({ b, month, withPlace, accounts: d?.bank_accounts ?? [], paidFrom: d?.paid_from?.[b.id], open: open === b.id,
+  const rowProps = (b: Bill, withPlace: boolean) => ({ b, month, withPlace, accounts: d?.bank_accounts ?? [], paidFrom: d?.paid_from?.[b.id], brand: d?.brands?.[b.id], open: open === b.id,
     toggle: () => setOpen(open === b.id ? null : b.id), onEdit: () => setEditing(b), onChange: load });
 
   return (
@@ -176,9 +177,6 @@ function Progress({ t }: { t: Totals }) {
 /* ---------- calendar: one listing at a time ---------- */
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const initials = (s: string) => (s.match(/[A-Za-z0-9]+/g) ?? ["?"]).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-/** A steady colour per supplier, so the same company always looks the same. */
-const hue = (s: string) => { let h = 0; for (const c of s.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 /** Where a bill sits: the day it was paid, else the day its payment usually leaves the bank, else its due date. */
 function calDay(b: Bill, month: string, usual?: number) {
@@ -248,7 +246,7 @@ function Calendar({ d, month, bills, places, rowProps, onAdd, onChange }: {
                 <span className="bl-cal-n">{n}</span>
                 {items.slice(0, 2).map((b) => (
                   <span key={b.id} className={`bl-cal-bill ${LOOK[b.status].cls}${b.overdue ? " late" : ""}`}>
-                    <span className="bl-cal-logo" style={{ "--h": hue(b.supplier || b.service) } as React.CSSProperties}>{initials(b.supplier || b.service)}</span>
+                    <BrandLogo className="bl-cal-logo" name={b.supplier || b.service} domain={d.brands?.[b.id]} size={34} />
                     <small>{b.amount != null ? `£${Math.round(b.amount)}` : "—"}</small>
                   </span>
                 ))}
@@ -272,7 +270,7 @@ function Calendar({ d, month, bills, places, rowProps, onAdd, onChange }: {
         <p className="muted small">These come out of your bank regularly but aren&apos;t tracked. Add the ones that belong to {here || "this listing"}.</p>
         {d.suggestions!.map((x) => (
           <div key={x.id} className="bl-sugg-row">
-            <span className="bl-cal-logo" style={{ "--h": hue(x.payee) } as React.CSSProperties}>{initials(x.payee)}</span>
+            <BrandLogo name={x.payee} domain={x.brand_domain} size={34} />
             <span className="grow"><b>{x.payee}</b><span className="muted small">{[x.amount != null && gbp(x.amount), `around the ${ordinal(x.day)}`, x.last_on && `last ${day(x.last_on)}`].filter(Boolean).join(" · ")}</span></span>
             <button className="btn small primary" onClick={() => onAdd({ place: here, property_id: prop?.id ?? undefined, supplier: x.payee, amount: x.amount, first_due: nextDate(x.day) })}>Add</button>
             <button className="ap-link small" disabled={busy === x.id} onClick={() => dismiss(x.id)}>Not a bill</button>
@@ -288,8 +286,8 @@ function Tile({ cls, label, n, amount, extra, on, onClick }: { cls: string; labe
   return <button className={`bl-tile ${cls}`} aria-pressed={on} onClick={onClick}><span><i aria-hidden="true" />{label}</span><b>{n}</b><small>{gbp(amount) || "£0.00"}{extra ? ` · ${extra}` : ""}</small></button>;
 }
 
-function Row({ b, month, withPlace, accounts, paidFrom, open, toggle, onEdit, onChange }: { b: Bill; month: string; withPlace: boolean; accounts: BankAcc[];
-  paidFrom?: PaidFrom[string]; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
+function Row({ b, month, withPlace, accounts, paidFrom, brand, open, toggle, onEdit, onChange }: { b: Bill; month: string; withPlace: boolean; accounts: BankAcc[];
+  paidFrom?: PaidFrom[string]; brand?: string; open: boolean; toggle: () => void; onEdit: () => void; onChange: () => void }) {
   const look = LOOK[b.status];
   const set = accounts.find((a) => a.uid === b.bank_account);
   const from = paidFrom ? `${paidFrom.declined ? "Declined on" : "Paid from"} ${paidFrom.label}` : set ? `Paid from ${set.label}` : b.bank_account ? "Paid from an account no longer connected" : accounts.length ? "Any connected account" : "";
@@ -314,6 +312,7 @@ function Row({ b, month, withPlace, accounts, paidFrom, open, toggle, onEdit, on
     <div className={`bl-row ${look.cls}${open ? " open" : ""}`}>
       <button className="bl-sum" onClick={toggle} aria-expanded={open}>
         <span className="bl-bar" aria-hidden="true" />
+        <BrandLogo name={b.supplier || b.service} domain={brand} size={36} />
         <span className="grow bl-main">
           <b>{b.service}{withPlace && <span className="muted bl-place"> · {b.place}</span>}</b>
           <span className="muted small bl-ellip">{[b.supplier || "Add the supplier", b.account_ref && `Acct ${b.account_ref}`].filter(Boolean).join(" · ")}</span>
@@ -373,7 +372,7 @@ function EditBill({ bill, preset, d, onClose, onSaved }: { bill: Bill | null; pr
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function save() {
     setBusy(true); setErr("");
-    const body: Record<string, unknown> = { ...f };
+    const body: Record<string, unknown> = { ...f, service: f.service.trim() || "Other" };
     if (!changeLogin) { delete body.login; delete body.password; }
     try {
       if (bill) await api(`/api/bills/${bill.id}`, { method: "PATCH", body }); else await api("/api/bills", { body });
@@ -391,8 +390,12 @@ function EditBill({ bill, preset, d, onClose, onSaved }: { bill: Bill | null; pr
         {!bill && (d.properties.length
           ? <label className="field"><span className="label">Property</span><select value={f.property_id} onChange={set("property_id")}>{d.properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           : <label className="field"><span className="label">Property</span><input value={f.place} onChange={set("place")} placeholder="14 Harbour Street" /></label>)}
-        <label className="field"><span className="label">Bill</span><select value={f.service} onChange={set("service")}>{services.map((s) => <option key={s}>{s}</option>)}</select></label>
-        <label className="field"><span className="label">Supplier</span><input value={f.supplier} onChange={set("supplier")} placeholder="Octopus Energy" /></label>
+        <label className="field"><span className="label">Bill name</span>
+          <input list="bl-services" value={f.service === "Other" ? "" : f.service} maxLength={60} onChange={set("service")} placeholder="e.g. Rent, Electricity, Cleaner" />
+          <datalist id="bl-services">{services.filter((x) => x !== "Other").map((x) => <option key={x} value={x} />)}</datalist>
+          <span className="muted small">Pick one or type your own. Bills named “Rent” are matched to rent payments from your bank.</span></label>
+        <label className="field"><span className="label">{/\brent\b/i.test(f.service) ? "Paid to (landlord or agent)" : "Supplier"}</span>
+          <div className="bl-sup"><BrandLogo name={f.supplier || f.service || "?"} size={30} /><input value={f.supplier} onChange={set("supplier")} placeholder={/\brent\b/i.test(f.service) ? "e.g. J Smith or Foxtons" : "Octopus Energy"} /></div></label>
         <label className="field"><span className="label">Account number</span><input value={f.account_ref} onChange={set("account_ref")} /></label>
         <label className="field"><span className="label">Who pays</span><select value={f.payer} onChange={set("payer")}>{(PAYERS.includes(f.payer) || !f.payer ? PAYERS : [f.payer, ...PAYERS]).map((p) => <option key={p}>{p}</option>)}</select></label>
         <label className="field"><span className="label">How often</span><select value={f.frequency} onChange={set("frequency")}>{d.frequencies.map((x) => <option key={x} value={x}>{OFTEN[x] ?? x}</option>)}</select></label>
