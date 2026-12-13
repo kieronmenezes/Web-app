@@ -34,14 +34,15 @@ export async function homeLocation(propertyId: string): Promise<{ line: string; 
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const address = str(loc.address) || p.address, city = str(loc.city) || p.city;
   const parts = [address, str(loc.area), city, str(loc.postcode), str(loc.country) || "United Kingdom"].filter(Boolean);
-  const lat = Number(rp.lat), lng = Number(rp.lng);
-  const pin = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? ` (map position ${lat.toFixed(4)}, ${lng.toFixed(4)})` : "";
-  if (!address && !str(loc.postcode) && !pin && !city) return null;
+  const pin = (prof as Record<string, Record<string, unknown>>).pin ?? {};
+  const lat = Number(rp.lat ?? pin.lat), lng = Number(rp.lng ?? pin.lng);
+  const pinText = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? ` (map position ${lat.toFixed(4)}, ${lng.toFixed(4)})` : "";
+  if (!address && !str(loc.postcode) && !pinText && !city) return null;
   // What the booking-site listing (imported from Airbnb through Repull) already says about the area.
   const ess = (prof as Record<string, Record<string, unknown>>).essentials ?? {};
   const about = [str(loc.getting_there) && `Getting there: ${str(loc.getting_there)}`, str(ess.summary) && `Listing description: ${str(ess.summary)}`]
     .filter(Boolean).join("\n").slice(0, 3000);
-  return { line: `${p.name}, ${[...new Set(parts)].join(", ")}${pin}`, city, about };
+  return { line: `${p.name}, ${[...new Set(parts)].join(", ")}${pinText}`, city, about };
 }
 
 /**

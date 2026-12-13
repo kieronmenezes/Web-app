@@ -473,3 +473,145 @@ ${h.questions.map((q) => `- ${q}`).join("\n")}`).join("\n\n")}`,
     return null;
   }
 }
+
+/* ---------- Add property wizard ---------- */
+
+const NO_MARKDOWN = "Write plain text only: no markdown, no asterisks, no hashes, no emoji, no links, no phone numbers.";
+
+/** Searches the web around a new home's address for its neighbourhood, getting around and directions. */
+export async function wizardArea(input: { location: string; city: string; facts: string }): Promise<{ neighbourhood: string; getting_around: string; by_car: string; by_air: string; by_train: string } | null> {
+  if (!aiConfigured()) return null;
+  try {
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: `New holiday let: ${input.location}\n${input.facts}` }];
+    let res: Anthropic.Message | null = null;
+    for (let i = 0; i < 4; i++) {
+      res = await ai().messages.create({
+        model: MODEL,
+        max_tokens: 5000,
+        output_config: { effort: "low" },
+        system: `You help a UK short-let host describe where their new listing is, for guests. Use web search to check real places near the address: the neighbourhood's character, shops, green spaces, the nearest stations and bus routes, the nearest airport, and main roads. Only name places you found. Use UK English, friendly and factual, second person ("you").
+Reply in exactly these five parts, each starting with its label on its own line, 2 to 4 sentences each:
+[NEIGHBOURHOOD]
+[GETTING AROUND]
+[BY CAR]
+[BY PLANE]
+[BY TRAIN]
+${NO_MARKDOWN}`,
+        tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 6, user_location: { type: "approximate", city: input.city || undefined, country: "GB", timezone: "Europe/London" } }],
+        messages,
+      });
+      if (res.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: res.content });
+    }
+    if (!res || res.stop_reason === "refusal" || res.stop_reason === "pause_turn") return null;
+    const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const part = (label: string) => {
+      const m = text.match(new RegExp(`\\[${label}\\]\\s*([\\s\\S]*?)(?=\\n\\s*\\[[A-Z ]+\\]|$)`));
+      return (m?.[1] ?? "").replace(/https?:\/\/\S+/g, "").replace(/[*#]+/g, "").trim().slice(0, 1500);
+    };
+    const out = { neighbourhood: part("NEIGHBOURHOOD"), getting_around: part("GETTING AROUND"), by_car: part("BY CAR"), by_air: part("BY PLANE"), by_train: part("BY TRAIN") };
+    return Object.values(out).some(Boolean) ? out : null;
+  } catch (e) {
+    console.error("wizard area failed", e);
+    return null;
+  }
+}
+
+/** Suggested stay lengths and prices for a new home, from similar listings nearby (web search). */
+export async function wizardSuggest(input: { location: string; city: string; facts: string }): Promise<{ min_stay: number; max_stay: number; nightly: number; weekend: number } | null> {
+  if (!aiConfigured()) return null;
+  try {
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: `New holiday let: ${input.location}\n${input.facts}` }];
+    let res: Anthropic.Message | null = null;
+    for (let i = 0; i < 4; i++) {
+      res = await ai().messages.create({
+        model: MODEL,
+        max_tokens: 3000,
+        output_config: { effort: "low" },
+        system: `You help a UK short-let host set up a new listing. Use web search to look at what similar short lets near this address charge per night and their usual minimum stays. Then give sensible starting values in pounds.
+End your reply with one line exactly like this, with whole numbers:
+SUGGEST {"min_stay": 2, "max_stay": 28, "nightly": 95, "weekend": 110}`,
+        tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 4, user_location: { type: "approximate", city: input.city || undefined, country: "GB", timezone: "Europe/London" } }],
+        messages,
+      });
+      if (res.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: res.content });
+    }
+    if (!res || res.stop_reason === "refusal" || res.stop_reason === "pause_turn") return null;
+    const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const m = text.match(/SUGGEST\s*(\{[^}]*\})/);
+    if (!m) return null;
+    const j = JSON.parse(m[1]) as Record<string, unknown>;
+    const num = (v: unknown, lo: number, hi: number) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null; };
+    const min = num(j.min_stay, 1, 90), max = num(j.max_stay, 1, 365), nightly = num(j.nightly, 10, 5000), weekend = num(j.weekend, 10, 5000);
+    if (!min || !max || !nightly) return null;
+    return { min_stay: min, max_stay: Math.max(min, max), nightly, weekend: weekend ?? nightly };
+  } catch (e) {
+    console.error("wizard suggest failed", e);
+    return null;
+  }
+}
+
+const WizardText = z.object({ text: z.string() });
+const WizardNames = z.object({ names: z.array(z.string()).describe("Exactly 2 listing names, each 2 to 5 words") });
+
+async function wizardParse<T extends z.ZodTypeAny>(schema: T, prompt: string, max = 1500): Promise<z.infer<T> | null> {
+  if (!aiConfigured()) return null;
+  try {
+    const res = await ai().messages.parse({
+      model: MODEL,
+      max_tokens: max,
+      output_config: { effort: "low", format: zodOutputFormat(schema) },
+      messages: [{ role: "user", content: prompt }],
+    });
+    if (res.stop_reason === "refusal") return null;
+    return (res.parsed_output as z.infer<T> | null) ?? null;
+  } catch (e) {
+    console.error("wizard text failed", e);
+    return null;
+  }
+}
+
+const clip = (t: string, n: number) => t.replace(/[*#]+/g, "").replace(/https?:\/\/\S+/g, "").trim().slice(0, n);
+
+/** Two name ideas for a new listing. */
+export async function wizardNames(facts: string): Promise<string[] | null> {
+  const r = await wizardParse(WizardNames, `Suggest 2 short, appealing names for this UK short-let listing that guests would see on booking sites. Base them on the area and what makes it special. No emoji, no quotation marks, no made-up claims.\n\n${facts}`, 400);
+  const names = (r?.names ?? []).map((n) => clip(n, 60)).filter(Boolean).slice(0, 2);
+  return names.length ? names : null;
+}
+
+/** The listing description, from everything the host entered. */
+export async function wizardDescribe(facts: string): Promise<string | null> {
+  const r = await wizardParse(WizardText, `Write the description guests will read for this UK short-let listing: one paragraph of 70 to 120 words, friendly and specific. Use only the facts given: don't invent features, distances or places. UK English. ${NO_MARKDOWN}\n\n${facts}`);
+  return r?.text ? clip(r.text, 2500) : null;
+}
+
+/** House rules written from the host's answers. */
+export async function wizardRules(facts: string): Promise<string | null> {
+  const r = await wizardParse(WizardText, `Write the house rules for this UK short-let listing as a short list, one rule per line, each line starting with "- ". Follow the host's answers exactly (what's allowed, quiet hours, check-in and check-out). Add only sensible, common rules (registered guests only, look after the home, report damage, bins, no smoking indoors if smoking isn't allowed). Under 120 words. UK English. ${NO_MARKDOWN}\n\n${facts}`);
+  return r?.text ? clip(r.text, 2500) : null;
+}
+
+const Captions = z.object({ captions: z.array(z.string()).describe("One caption per photo, in order, 3 to 8 words each") });
+
+/** Short captions for listing photos, e.g. "Bright living room with sofa bed". */
+export async function photoCaptions(images: { data: string; type: "image/jpeg" | "image/png" | "image/webp" }[]): Promise<string[] | null> {
+  if (!aiConfigured() || !images.length) return null;
+  try {
+    const res = await ai().messages.parse({
+      model: MODEL,
+      max_tokens: 800,
+      output_config: { effort: "low", format: zodOutputFormat(Captions) },
+      messages: [{ role: "user", content: [
+        ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.type, data: im.data } })),
+        { type: "text" as const, text: `Write a short caption for each of these ${images.length} photos of a holiday let, in order, for guests browsing the listing (e.g. "Bright living room with corner sofa"). Describe only what you see. No emoji.` },
+      ] }],
+    });
+    if (res.stop_reason === "refusal") return null;
+    return (res.parsed_output?.captions ?? []).map((c) => clip(c, 140));
+  } catch (e) {
+    console.error("photo captions failed", e);
+    return null;
+  }
+}

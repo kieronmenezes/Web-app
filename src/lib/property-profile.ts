@@ -41,9 +41,13 @@ export const SECTIONS: Section[] = [
     { key: "essentials", title: "Essentials", about: "The main details guests see when they book.", fields: [
       text("listing_title", "Listing title", "The headline guests see on booking sites and your direct booking page.", { maxLen: 120, placeholder: "e.g. Sleeps 5 | Award-winning apartment | Parking" }),
       long("summary", "Description", "Describe the home: the space, the feel and what's nearby.", { maxLen: 5000 }),
-      select("type", "Type of home", o("Entire home", "Apartment", "House", "Cottage", "Studio", "Townhouse", "Private room", "Shared room", "Serviced apartment", "Other")),
+      select("place", "Guests have", o("Entire place", "Private room", "Shared room")),
+      select("type", "Type of home", o("Entire home", "Apartment", "House", "Cottage", "Studio", "Townhouse", "Bungalow", "Cabin", "Villa", "Guest house", "Bed and breakfast", "Boat", "Private room", "Shared room", "Serviced apartment", "Other")),
       n("bedrooms", "Bedrooms"), n("beds", "Beds"), n("bathrooms", "Bathrooms", undefined, { max: 50 }),
       n("sleeps", "Sleeps", "The most guests who can stay."), n("size_sqm", "Size", undefined, { suffix: "m²", max: 100000 }),
+      select("bathroom_type", "Bathroom", o("Private en-suite", "Private, outside the room", "Shared"), "For rooms let separately."),
+      long("sleeping", "Sleeping arrangements", "Which beds are in which room, e.g. Bedroom 1: 1 double bed.", { maxLen: 1000 }),
+      long("special", "What makes it special", "In your own words. TrustiHost AI uses it when it writes about the home.", { maxLen: 1000 }),
     ] },
     { key: "arrival", title: "Arrival", about: "How guests get in and settle in. The guest assistant uses this to answer questions.", fields: [
       time("checkin_from", "Check-in from"), time("checkin_until", "Latest check-in"), time("checkout_by", "Check-out by"),
@@ -56,15 +60,17 @@ export const SECTIONS: Section[] = [
       text("address", "Street address", undefined, { column: "address", maxLen: 200 }), text("city", "Town or city", undefined, { column: "city", maxLen: 80 }),
       text("postcode", "Postcode", undefined, { maxLen: 12 }), text("country", "Country", undefined, { maxLen: 60, placeholder: "United Kingdom" }),
       text("area", "Neighbourhood", "e.g. Brentford, Camden, Old Town", { maxLen: 80 }),
-      long("getting_there", "Getting there", "Nearest station, airport transfers and bus routes."),
+      long("neighbourhood", "About the neighbourhood", "What the area is like, and what's nearby.", { maxLen: 2000 }),
+      long("getting_there", "Getting around", "Nearest station, bus routes and walking."),
+      long("by_car", "Directions by car", undefined, { maxLen: 1500 }), long("by_air", "Directions from the airport", undefined, { maxLen: 1500 }), long("by_train", "Directions by train", undefined, { maxLen: 1500 }),
     ] },
     { key: "amenities", title: "Amenities", about: "Tick everything the home has.", fields: [
-      { key: "list", label: "Amenities", type: "checks", options: o("Wi-Fi", "Dedicated workspace", "TV", "Streaming apps", "Kitchen", "Oven", "Hob", "Microwave", "Dishwasher", "Fridge", "Freezer", "Coffee machine", "Kettle", "Toaster", "Washing machine", "Tumble dryer", "Iron", "Hair dryer", "Heating", "Air conditioning", "Bed linen", "Towels", "Toiletries", "Cot", "High chair", "Free parking", "Paid parking", "EV charger", "Garden", "Balcony or terrace", "Lift", "Gym", "Pool", "Hot tub", "BBQ", "Smoke alarm", "Carbon monoxide alarm", "Fire extinguisher", "First aid kit", "Step-free access") },
+      { key: "list", label: "Amenities", type: "checks", options: o("Wi-Fi", "Dedicated workspace", "TV", "Streaming apps", "Kitchen", "Oven", "Hob", "Microwave", "Dishwasher", "Fridge", "Freezer", "Coffee machine", "Kettle", "Toaster", "Washing machine", "Tumble dryer", "Iron", "Hair dryer", "Heating", "Hot water", "Air conditioning", "Bed linen", "Towels", "Toiletries", "Cot", "High chair", "Free parking", "Paid parking", "EV charger", "Garden", "Balcony or terrace", "Patio", "Lift", "Gym", "Pool", "Indoor pool", "Outdoor pool", "Hot tub", "Bath", "BBQ", "Outdoor dining", "Fire pit", "Sofa bed", "Smoke alarm", "Carbon monoxide alarm", "Fire extinguisher", "First aid kit", "Step-free access") },
       text("extra", "Anything else", "Other amenities, separated by commas.", { maxLen: 300 }),
     ] },
     { key: "rules", title: "Rules", about: "House rules guests agree to.", fields: [
-      select("pets", "Pets", o("Not allowed", "Allowed", "Ask first")), select("smoking", "Smoking", o("Not allowed", "Outside only")),
-      select("parties", "Parties and events", o("Not allowed", "Small gatherings only")), select("children", "Children", o("Welcome", "Not suitable for under 12s", "Not suitable for children")),
+      select("pets", "Pets", o("Not allowed", "Allowed", "Ask first")), select("smoking", "Smoking", o("Not allowed", "Outside only", "Allowed")),
+      select("parties", "Parties and events", o("Not allowed", "Small gatherings only", "Allowed")), select("children", "Children", o("Welcome", "Babies welcome, not older children", "Not suitable for under 12s", "Not suitable for children")),
       time("quiet_from", "Quiet hours from"), time("quiet_to", "Quiet hours until"),
       long("house_rules", "Other house rules"),
     ] },
@@ -79,6 +85,7 @@ export const SECTIONS: Section[] = [
     ] },
     { key: "fees", title: "Fees", about: "One-off charges added to each booking.", fields: [
       money("cleaning", "Cleaning fee"), money("pet", "Pet fee"), money("linen", "Linen fee"),
+      pct("management", "Management fee", "Added to the price of each stay for managing the home."),
       text("other_name", "Other fee name", undefined, { maxLen: 60, placeholder: "e.g. Early check-in" }), money("other", "Other fee amount"),
     ] },
     { key: "deposit", title: "Security deposit", about: "Money held in case of damage.", fields: [
@@ -102,7 +109,7 @@ export const SECTIONS: Section[] = [
     { key: "booking_rules", title: "Booking rules", about: "Notice, gaps between stays and how far ahead guests can book.", fields: [
       select("notice", "Advance notice", o("Same day", "1 day", "2 days", "3 days", "7 days"), "How much notice you need before a guest arrives."),
       n("prep_days", "Nights blocked between stays", "For cleaning and repairs.", { suffix: "nights", max: 7 }),
-      select("window", "How far ahead guests can book", o("3 months", "6 months", "9 months", "12 months", "24 months", "Any future date")),
+      select("window", "How far ahead guests can book", o("1 month", "2 months", "3 months", "6 months", "9 months", "12 months", "24 months", "Any future date")),
       { key: "checkin_days", label: "Days guests can check in", type: "checks", options: DAYS, help: "Leave all unticked for any day." },
       { key: "checkout_days", label: "Days guests can check out", type: "checks", options: DAYS, help: "Leave all unticked for any day." },
     ] },

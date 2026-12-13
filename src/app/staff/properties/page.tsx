@@ -168,7 +168,8 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
       <button className={`pp-filter${filters ? " on" : ""}`} onClick={() => setFilters(!filters)} aria-expanded={filters}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filter{(view !== "all" || town || building) && <b className="pp-dot" />}</button>
       <span className="grow" />
       {me.is_admin && services.repull && <button className="pp-ghost" disabled={syncing} onClick={sync}>{syncing ? "Importing…" : "Import from Airbnb"}</button>}
-      {me.is_admin && <button className="pp-add" onClick={() => setAdding(!adding)}>{adding ? "Close" : kind === "room" ? "+ Add rooms" : kind === "all" ? "+ Add listing" : "+ Add property"}</button>}
+      {me.is_admin && <button className="pp-quick" onClick={() => setAdding(!adding)}>{adding ? "Close" : kind === "room" ? "Add several" : "Quick add"}</button>}
+      {me.is_admin && <Link className="pp-add" href={`/staff/properties/new${kind === "room" ? `?type=room${building ? `&building=${encodeURIComponent(building)}` : ""}` : ""}`}>{kind === "room" ? "+ Add room" : "+ Add property"}</Link>}
     </div>
     {filters && <div className="pp-chips">{chips.map(([href, label]) => <Link key={href} href={href} className="chip" aria-pressed={href === current}>{label}</Link>)}</div>}
     {me.is_admin && adding && (kind === "room"

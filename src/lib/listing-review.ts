@@ -111,8 +111,8 @@ export async function checkListings(accountId: string, force = false) {
   const props = await s<(Listing & { home_group: string | null; kind: string; building: string })[]>`
     select p.id::text, p.name, p.address, p.city, p.home_group::text, p.kind, p.building,
       nullif(pp.data->'location'->>'postcode', '') as pc,
-      case when pp.data->'repull'->>'lat' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lat')::float8 end as lat,
-      case when pp.data->'repull'->>'lng' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lng')::float8 end as lng,
+      case when coalesce(pp.data->'repull'->>'lat', pp.data->'pin'->>'lat') ~ '^-?[0-9.]+$' then coalesce(pp.data->'repull'->>'lat', pp.data->'pin'->>'lat')::float8 end as lat,
+      case when coalesce(pp.data->'repull'->>'lng', pp.data->'pin'->>'lng') ~ '^-?[0-9.]+$' then coalesce(pp.data->'repull'->>'lng', pp.data->'pin'->>'lng')::float8 end as lng,
       nullif(pp.data->'essentials'->>'type', '') as type,
       case when pp.data->'essentials'->>'bedrooms' ~ '^[0-9]+$' then (pp.data->'essentials'->>'bedrooms')::int end as bedrooms
     from properties p left join property_profiles pp on pp.property_id = p.id where p.account_id = ${accountId} and p.active`;
@@ -161,8 +161,8 @@ export async function checkListings(accountId: string, force = false) {
 export async function unlocated(ids: string[]) {
   const s = await db();
   const rows = await s<Listing[]>`select p.id::text, p.name, p.address, p.city, nullif(pp.data->'location'->>'postcode', '') as pc,
-      case when pp.data->'repull'->>'lat' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lat')::float8 end as lat,
-      case when pp.data->'repull'->>'lng' ~ '^-?[0-9.]+$' then (pp.data->'repull'->>'lng')::float8 end as lng, null as type, null::int as bedrooms
+      case when coalesce(pp.data->'repull'->>'lat', pp.data->'pin'->>'lat') ~ '^-?[0-9.]+$' then coalesce(pp.data->'repull'->>'lat', pp.data->'pin'->>'lat')::float8 end as lat,
+      case when coalesce(pp.data->'repull'->>'lng', pp.data->'pin'->>'lng') ~ '^-?[0-9.]+$' then coalesce(pp.data->'repull'->>'lng', pp.data->'pin'->>'lng')::float8 end as lng, null as type, null::int as bedrooms
     from properties p left join property_profiles pp on pp.property_id = p.id where p.id::text = any(${ids})`;
   return rows.filter((l) => !located(l)).map((l) => l.name);
 }
