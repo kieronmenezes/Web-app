@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { councilFromName } from "@/lib/council-names";
 
 /** Well-known UK bill providers and the web address their logo comes from. Matched on the supplier's name. */
 const KNOWN: [RegExp, string][] = [
@@ -43,7 +44,7 @@ const KNOWN: [RegExp, string][] = [
 export function brandFor(name: string, reported?: string | null): string {
   if (reported) return reported;
   for (const [re, domain] of KNOWN) if (re.test(name)) return domain;
-  return "";
+  return councilFromName(name); // "Westminster City Council" → its own logo
 }
 
 const initials = (s: string) => (s.match(/[A-Za-z0-9]+/g) ?? ["?"]).slice(0, 2).map((w) => w[0]).join("").toUpperCase();

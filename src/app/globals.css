@@ -3871,3 +3871,6 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-row .bub.them { max-width: 100%; align-self: auto }
 .ib-row-av { flex: 0 0 28px; width: 28px; height: 28px; display: grid }
 .ux-pic.small { width: 28px; height: 28px }
+
+/* Bills: long supplier names (e.g. "Royal Borough of Kensington and Chelsea") shorten with "…" instead of widening the page on phones */
+.bl-sum .bl-main { flex: 1 1 0; width: 0 }
