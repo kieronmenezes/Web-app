@@ -4069,3 +4069,5 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-welcome-edit { display: flex; flex-direction: column; gap: 8px } .bk-welcome-edit textarea { font: inherit; width: 100% } .bk-welcome-edit .btn { align-self: flex-start }
 .bk-switch { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; cursor: pointer; white-space: nowrap } .bk-switch input { width: 20px; height: 20px; accent-color: #1f8a4c }
 .cl-morning { display: grid; gap: 8px } .cl-morning select { margin-left: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid #c9d3cd; font: inherit }
+.ib-ci-at { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+.ib-ci-at select { width: auto; padding: 6px 10px }

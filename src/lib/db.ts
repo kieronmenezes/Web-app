@@ -281,7 +281,11 @@ alter table accounts add column if not exists repull_workspace_id text;
 alter table accounts add column if not exists ai_drafts boolean not null default true;
 alter table accounts add column if not exists auto_first_reply boolean not null default false; -- instant reply to a guest's first enquiry
 alter table accounts add column if not exists auto_first_text text;
-alter table accounts add column if not exists auto_first_since timestamptz; -- AI drafts replies to guests (the host approves each one)
+alter table accounts add column if not exists auto_first_since timestamptz;
+alter table accounts add column if not exists checkin_msg boolean not null default false; -- check-in message with the repair link
+alter table accounts add column if not exists checkin_msg_text text;
+alter table accounts add column if not exists checkin_msg_at text;
+alter table accounts add column if not exists checkin_msg_since timestamptz; -- AI drafts replies to guests (the host approves each one)
 alter table accounts add column if not exists repull_push_calendar boolean not null default true; -- false: TrustiHost never writes to the booking sites' calendars
 alter table accounts add column if not exists stripe_room_item_id text;   -- the fixed-price rooms item
 alter table accounts add column if not exists billed_rooms int;

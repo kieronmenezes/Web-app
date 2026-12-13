@@ -7,6 +7,7 @@ import { repull, repullChannel, repullConfigured, repullCred, type Cred } from "
 import { hostsOf, send } from "./notifications";
 import { aiConfigured, draftGuestReply, toEnglish, translate } from "./ai";
 import { rawProfile, replyKnowledge } from "./property-profile-server";
+import { guestOrigin } from "./domains";
 
 /**
  * Unified Inbox: guest conversations from Airbnb, Booking.com, Vrbo and the rest, through Repull, copied into the
@@ -67,6 +68,14 @@ create table if not exists inbox_auto (
   thread_id uuid primary key references inbox_threads(id) on delete cascade,
   ext text,                                 -- the sent message's id, so drafts answer the guest, not this
   status text not null default 'sending',   -- sending | sent | failed
+  created_at timestamptz not null default now()
+);
+-- The check-in message with the property's repair link. One per conversation.
+create table if not exists inbox_checkin (
+  thread_id uuid primary key references inbox_threads(id) on delete cascade,
+  ext text,
+  status text not null default 'sending',   -- sending | sent | failed
+  tries int not null default 1,
   created_at timestamptz not null default now()
 );
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
@@ -691,7 +700,7 @@ export async function pastAnswers(accountId: string, threadId: string, propertyI
     join inbox_threads th on th.id = o.thread_id
     join lateral (select body, body_en from inbox_messages g where g.thread_id = o.thread_id and g.incoming and g.sent_at < o.sent_at and g.body <> ''
                   order by g.sent_at desc limit 1) g on true
-    where not o.incoming and o.body <> '' and length(o.body) > 15 and th.id <> ${threadId}
+    where not o.incoming and o.body <> '' and length(o.body) > 15 and th.id <> ${threadId} and coalesce(o.sender, '') not in (${AUTO_SENDER}, ${CHECKIN_SENDER})
       and th.property_id::text = any(${props.map((p) => p.id)}) and o.sent_at > now() - interval '365 days'
     order by o.sent_at desc limit 400`;
   const want = words(latest);
@@ -793,4 +802,83 @@ export async function autoFirstReply(accountId: string, threadId: string): Promi
     await t`update inbox_auto set status = 'failed' where thread_id = ${threadId}`;
     throw e;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Check-in message: on the day a confirmed guest arrives, send them the link to report a problem, which goes
+   straight to the maintenance team. Sent once per stay, from the chosen time (UK) until 10pm that day. */
+
+export const CHECKIN_SENDER = "TrustiHost check-in message";
+export const CHECKIN_DEFAULT =
+  "Hi {name}, welcome to {listing}! We hope you settle in well. If anything isn't working during your stay, report it here and our maintenance team will look after you: {link}";
+export const CHECKIN_TIMES = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
+export type CheckinSettings = { on: boolean; text: string; at: string; since: Date | null };
+
+export async function checkinSettings(accountId: string): Promise<CheckinSettings> {
+  const a = (await getAccount(accountId)) as (Account & { checkin_msg?: boolean; checkin_msg_text?: string | null; checkin_msg_at?: string | null; checkin_msg_since?: Date | null }) | null;
+  return { on: !!a?.checkin_msg, text: a?.checkin_msg_text?.trim() || CHECKIN_DEFAULT, at: a?.checkin_msg_at || "15:00", since: a?.checkin_msg_since ?? null };
+}
+
+/** The guest report link for a listing: the same address its QR code opens. */
+export async function reportLink(accountId: string, propertyId: string | null): Promise<string | null> {
+  if (!propertyId) return null;
+  const s = await db();
+  const [p] = await s<{ slug: string; subdomain: string | null }[]>`
+    select p.slug, a.subdomain from properties p join accounts a on a.id = p.account_id where p.id = ${propertyId} and p.account_id = ${accountId}`;
+  return p ? `${guestOrigin(p.subdomain)}/p/${p.slug}` : null;
+}
+
+export function checkinText(template: string, guest: string | null, listing: string | null, link: string) {
+  const first = (guest || "").trim().split(/\s+/)[0] || "there";
+  let out = template.replace(/\{name\}/g, first).replace(/\{listing\}/g, listing || "your stay").replace(/\{link\}/g, link).trim();
+  if (!out.includes(link)) out += ` ${link}`; // the link is the point of the message
+  return out;
+}
+
+function london(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const g = (t: string) => parts.find((x) => x.type === t)!.value;
+  return { day: `${g("year")}-${g("month")}-${g("day")}`, time: `${g("hour")}:${g("minute")}` };
+}
+
+/** Run by the 10-minute job: sends today's check-in messages that are due. Returns how many were sent. */
+export async function checkinMessages(accountId: string, now = new Date()): Promise<number> {
+  const set = await checkinSettings(accountId);
+  if (!set.on) return 0;
+  const { day, time } = london(now);
+  if (time < set.at || time >= "22:00") return 0;
+  const t = await inboxDb(accountId);
+  const due = await t<{ id: string; guest_name: string | null; property_id: string | null }[]>`
+    select th.id, th.guest_name, th.property_id::text from inbox_threads th
+    left join inbox_checkin c on c.thread_id = th.id
+    where th.source = ${SRC} and th.check_in = ${day}::date and th.reservation_status = 'confirmed' and not th.archived
+      and (c.thread_id is null or (c.status = 'failed' and c.tries < 3))
+    limit 50`;
+  if (!due.length) return 0;
+  const props = await accountProperties(accountId);
+  let sent = 0;
+  for (const th of due) {
+    const link = await reportLink(accountId, th.property_id);
+    if (!link) continue; // no listing to link to
+    const [claim] = await t<{ thread_id: string }[]>`
+      insert into inbox_checkin (thread_id) values (${th.id})
+      on conflict (thread_id) do update set status = 'sending', tries = inbox_checkin.tries + 1
+        where inbox_checkin.status = 'failed' and inbox_checkin.tries < 3
+      returning thread_id`;
+    if (!claim) continue;
+    const text = checkinText(set.text, th.guest_name, props.find((p) => p.id === th.property_id)?.name ?? null, link);
+    try {
+      await translateThread(accountId, th.id).catch(() => undefined);
+      const lang = await guestLanguage(accountId, th.id).catch(() => null);
+      let out;
+      try { out = await sendMessage(accountId, th.id, text, CHECKIN_SENDER, lang); }
+      catch (e) { if (!lang) throw e; out = await sendMessage(accountId, th.id, text, CHECKIN_SENDER, null); }
+      await t`update inbox_checkin set status = 'sent', ext = ${out.id} where thread_id = ${th.id}`;
+      sent++;
+    } catch (e) {
+      await t`update inbox_checkin set status = 'failed' where thread_id = ${th.id}`;
+      console.error("check-in message failed", th.id, e);
+    }
+  }
+  return sent;
 }

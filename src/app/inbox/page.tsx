@@ -10,7 +10,7 @@ import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoReply?: { on: boolean; text: string; standard: string }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
@@ -104,6 +104,10 @@ function Inbox({ meName }: { meName: string }) {
   async function autoSave(body: { on?: boolean; text?: string }) {
     try { await api("/api/inbox/auto-reply", { body }); await load(); setAutoEdit(null); } catch (e) { setErr((e as Error).message); }
   }
+  const [ciEdit, setCiEdit] = useState<{ text: string; at: string } | null>(null); // the check-in message being edited
+  async function ciSave(body: { on?: boolean; text?: string; at?: string }) {
+    try { await api("/api/inbox/checkin-message", { body }); await load(); setCiEdit(null); } catch (e) { setErr((e as Error).message); }
+  }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
     if (!on && !confirm("Stop TrustiHost AI drafting replies to guests? Drafts already written stay until you send or discard them.")) return;
@@ -138,6 +142,25 @@ function Inbox({ meName }: { meName: string }) {
             <div className="row" style={{ gap: 8 }}>
               <button type="button" className="btn primary small" onClick={() => autoSave({ text: autoEdit })}>Save</button>
               <button type="button" className="btn small" onClick={() => setAutoEdit(data.autoReply!.standard)}>Use the standard message</button>
+            </div>
+          </div>}
+          {data?.checkin && <div className="ib-autorow">
+            <button type="button" className={`ib-aiswitch${data.checkin.on ? " on" : ""}`} aria-pressed={data.checkin.on}
+              onClick={() => { if (data.checkin!.on || confirm(`On each guest's check-in day, from ${data.checkin!.at}, send them this with the link to report a problem to your maintenance team?\n\n“${data.checkin!.text.replace("{link}", "[repair link]")}”`)) ciSave({ on: !data.checkin!.on }); }}
+              title="Sent once, on the day a confirmed guest checks in, with the link to report a problem for that listing.">
+              <span className="sw" aria-hidden="true" /> Check-in message with repair link {data.checkin.on ? `on · ${data.checkin.at}` : "off"}</button>
+            <button type="button" className="ib-autoedit" onClick={() => setCiEdit(ciEdit === null ? { text: data.checkin!.text, at: data.checkin!.at } : null)}>{ciEdit === null ? "Edit message" : "Close"}</button>
+          </div>}
+          {data?.checkin && ciEdit !== null && <div className="ib-autobox">
+            <label className="small"><b>Check-in message</b> · sent once, on the guest&apos;s check-in day, to confirmed bookings
+              <textarea rows={4} maxLength={1000} value={ciEdit.text} onChange={(e) => setCiEdit({ ...ciEdit, text: e.target.value })} /></label>
+            <label className="small ib-ci-at">Send from
+              <select value={ciEdit.at} onChange={(e) => setCiEdit({ ...ciEdit, at: e.target.value })}>{data.checkin.times.map((x) => <option key={x}>{x}</option>)}</select>
+              <span className="muted">UK time, on check-in day</span></label>
+            <p className="muted small">{"{link}"} becomes that listing&apos;s report-a-problem link (the same page its QR code opens), which goes straight to your maintenance team. {"{name}"} is the guest&apos;s first name and {"{listing}"} the listing&apos;s name. Guests who write in another language get it in theirs.</p>
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn primary small" onClick={() => ciSave({ text: ciEdit.text, at: ciEdit.at })}>Save</button>
+              <button type="button" className="btn small" onClick={() => setCiEdit({ ...ciEdit, text: data.checkin!.standard })}>Use the standard message</button>
             </div>
           </div>}
           <div className="ios-search">

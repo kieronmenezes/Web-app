@@ -5,7 +5,7 @@ import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
 import { USABLE, syncQuantity } from "@/lib/billing";
 import { checkListings } from "@/lib/listing-review";
-import { syncInbox } from "@/lib/inbox";
+import { syncInbox, checkinMessages } from "@/lib/inbox";
 import { syncReviews } from "@/lib/reviews";
 import { generateCleans, requireCleaningPlan } from "@/lib/cleaning";
 import { scheduledCleanAlerts } from "@/lib/clean-alerts";
@@ -70,6 +70,8 @@ export const GET = handle(async (req: Request) => {
   for (const id of await repullAccounts().catch(() => [] as string[])) {
     if (Date.now() - started > 290_000) break;
     try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { console.error("inbox sync failed for", id, e); }
+    // Check-in day: send each arriving guest the link to report a problem to the maintenance team.
+    try { await checkinMessages(id); } catch (e) { console.error("check-in messages failed for", id, e); }
     try { await syncReviews(id, 1); } catch (e) { console.error("reviews sync failed for", id, e); }
   }
   await pruneNotifications().catch((e) => console.error("notification clean-up failed", e));
