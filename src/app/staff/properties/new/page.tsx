@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
 import { api, shrinkPhoto } from "@/components/client";
 import { confirmBox } from "@/lib/dialog";
-import { confetti } from "@/lib/confetti";
+import { confetti, confettiRain } from "@/lib/confetti";
 import PinMap from "@/components/PinMap";
 import { BED_TYPES, EVERYDAY, PROPERTY_TYPES, SAFETY, STANDOUT, WINDOWS, blank, type BedType, type Kind, type WizardData } from "@/lib/add-property";
 
@@ -201,7 +201,7 @@ function Wizard() {
         })());
       try { localStorage.removeItem(store); } catch { /* fine */ }
       setDone(r);
-      requestAnimationFrame(() => { confetti(undefined, window.innerHeight * 0.3, 70); setTimeout(() => confetti(window.innerWidth * 0.25, window.innerHeight * 0.4, 40), 250); setTimeout(() => confetti(window.innerWidth * 0.75, window.innerHeight * 0.4, 40), 450); });
+      requestAnimationFrame(() => { confettiRain(); confetti(undefined, window.innerHeight * 0.35, 60); });
     } catch (e) { setErr((e as Error).message); }
   }
 

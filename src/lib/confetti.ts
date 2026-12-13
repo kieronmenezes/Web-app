@@ -37,3 +37,26 @@ export function confettiFrom(el: Element | null | undefined) {
   const r = el.getBoundingClientRect();
   confetti(r.left + r.width / 2, r.top + r.height / 2);
 }
+
+/** A shower of confetti falling from the top of the whole screen, for big moments (a new listing is ready). */
+export function confettiRain(pieces = 150, seconds = 3.2) {
+  if (typeof window === "undefined") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.className = "cf-rain";
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < pieces; i++) {
+    const p = document.createElement("i");
+    p.style.left = `${Math.random() * 100}%`;
+    p.style.setProperty("--sway", `${Math.round(Math.random() * 120 - 60)}px`);
+    p.style.setProperty("--r", `${Math.round(Math.random() * 1080 - 540)}deg`);
+    p.style.setProperty("--d", `${(seconds * (0.7 + Math.random() * 0.5)).toFixed(2)}s`);
+    p.style.animationDelay = `${(Math.random() * seconds * 0.45).toFixed(2)}s`;
+    p.style.background = COLOURS[i % COLOURS.length];
+    if (i % 3 === 0) p.style.borderRadius = "50%";
+    if (i % 4 === 1) { p.style.width = "6px"; p.style.height = "14px"; }
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), seconds * 1000 * 1.75 + 500);
+}
