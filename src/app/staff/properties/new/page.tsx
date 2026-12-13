@@ -396,8 +396,8 @@ function Wizard() {
       {step.id === "stay" && <>
         <h1>How long can guests stay?</h1>
         <p className="aw-lead">{suggested ? "Suggested by TrustiHost AI from similar homes nearby. Change them to suit you." : "You can set different minimums for particular dates later, in Calendar."}</p>
-        <label className="aw-field"><span>Shortest stay</span><div className="aw-unit"><input type="number" inputMode="numeric" min={1} max={365} value={d.min_stay} onChange={(e) => { setTouched((t) => ({ ...t, stay: true })); set({ min_stay: Number(e.target.value) || 1 }); }} /><em>nights</em></div></label>
-        <label className="aw-field"><span>Longest stay</span><div className="aw-unit"><input type="number" inputMode="numeric" min={1} max={1000} value={d.max_stay} onChange={(e) => { setTouched((t) => ({ ...t, stay: true })); set({ max_stay: Number(e.target.value) || 1 }); }} /><em>nights</em></div></label>
+        <Nights label="Shortest stay" value={d.min_stay} min={1} max={365} on={(n) => { setTouched((t) => ({ ...t, stay: true })); set({ min_stay: n, ...(d.max_stay < n ? { max_stay: n } : {}) }); }} />
+        <Nights label="Longest stay" value={d.max_stay} min={Math.max(1, d.min_stay)} max={1000} on={(n) => { setTouched((t) => ({ ...t, stay: true })); set({ max_stay: n }); }} />
       </>}
 
       {step.id === "window" && <>
@@ -485,6 +485,23 @@ function Counter({ label, sub, value, min, max, on, small }: { label: string; su
     <span><b>{label}</b>{sub && <small>{sub}</small>}</span>
     <div><button onClick={() => on(value - 1)} disabled={value <= min} aria-label={`Fewer: ${label}`}>−</button><output aria-live="polite">{value}</output><button onClick={() => on(value + 1)} disabled={value >= max} aria-label={`More: ${label}`}>+</button></div>
   </div>;
+}
+
+/** A number of nights the host can clear and retype freely; it's only checked (and kept within limits) when they leave the box. */
+function Nights({ label, value, min, max, on }: { label: string; value: number; min: number; max: number; on: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [note, setNote] = useState("");
+  useEffect(() => { setText((t) => (Number(t) === value ? t : String(value))); }, [value]);
+  const done = () => {
+    const n = Math.round(Number(text));
+    const v = !text.trim() || !Number.isFinite(n) ? value : Math.max(min, Math.min(max, n));
+    setNote(text.trim() && Number.isFinite(n) && n !== v ? (n > max ? `The most is ${max} nights.` : `It can't be less than ${min} night${min === 1 ? "" : "s"}.`) : "");
+    setText(String(v)); if (v !== value) on(v);
+  };
+  return <label className="aw-field"><span>{label}</span><div className="aw-unit"><input type="text" inputMode="numeric" pattern="[0-9]*" value={text}
+    onChange={(e) => { const t = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); setText(t); setNote(""); const n = Number(t); if (t && n >= min && n <= max) on(n); }}
+    onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /><em>nights</em></div>
+    {note && <small className="aw-warn">{note}</small>}</label>;
 }
 
 function Money({ label, sub, sym, value, on, after }: { label: string; sub?: string; sym: string; value: number | null; on: (v: number | null) => void; after?: string }) {
