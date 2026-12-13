@@ -4,6 +4,7 @@ import { handle, json, bad, str, slugify } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
 import { pdb, rawProfile, saveTab } from "@/lib/property-profile-server";
 import { photoCaptions, wizardArea, wizardDescribe, wizardNames, wizardRules, wizardSuggest } from "@/lib/ai";
+import { once } from "@/lib/once";
 import { factsOf, bedsLine, EVERYDAY, STANDOUT, SAFETY, WINDOWS, type WizardData } from "@/lib/add-property";
 
 export const dynamic = "force-dynamic";
@@ -199,11 +200,23 @@ export const POST = handle(async (req: Request) => {
     default: bad("Unknown step.");
   }
 
-  // Create the listing with everything from the walkthrough.
+  // Create the listing with everything from the walkthrough. Every required answer is checked here too, not only in
+  // the browser, and a repeat of the same request (double tap, retry) returns the first listing instead of a second.
+  const { result } = await once(me.account_id, body.requestId, () => createFromWalkthrough(me.account_id, d));
+  return json(result, 201);
+});
+
+async function createFromWalkthrough(accountId: string, d: WizardData): Promise<{ id: string }> {
+  const me = { account_id: accountId };
   const name = str(d.name, 120, "The listing name");
   if (d.kind === "room" && !d.building) bad("Choose the building this room is in.");
   const from = d.kind === "room" ? await buildingInfo(me.account_id, d.building) : null;
   const addr = d.address.line1 || d.address.city ? d.address : from?.address ?? d.address;
+  if (d.kind === "property" && !d.type) bad("Choose the type of property.");
+  if (!addr.line1.trim() || !(addr.postcode.trim() || addr.city.trim())) bad("Add the street address and a postcode or town.");
+  if (!d.summary.trim()) bad("Add a short description.");
+  if (!(d.nightly && d.nightly > 0)) bad("Add a nightly rate.");
+  if (d.max_stay < d.min_stay) bad("The longest stay can't be shorter than the shortest.");
   const s = await db();
   let slug = slugify(name);
   if ((await s`select 1 from properties where slug = ${slug}`).length) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
@@ -252,5 +265,5 @@ export const POST = handle(async (req: Request) => {
     throw e;
   }
   await syncQuantity(me.account_id, true).catch((e) => console.error("billing sync after add", e));
-  return json({ id }, 201);
-});
+  return { id };
+}

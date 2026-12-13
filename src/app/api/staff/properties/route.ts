@@ -6,6 +6,7 @@ import { tenantDb } from "@/lib/tenant";
 import { channelDb } from "@/lib/channels";
 import { coverKeys, pdb, photoUrl } from "@/lib/property-profile-server";
 import { repullChannel } from "@/lib/repull";
+import { once } from "@/lib/once";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +60,18 @@ export const POST = handle(async (req: Request) => {
   const city = str(body.city, 80, "City", false);
   const address = str(body.address, 200, "Address", false);
   const notes = str(body.notes, 8000, "Notes", false);
+  if (kind === "room" && !building) bad("Building is required for a room.");
   const s = await db();
-  let slug = slugify(name);
-  if ((await s`select 1 from properties where slug = ${slug}`).length) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
-  const [p] = await s`insert into properties (account_id, name, slug, city, address, notes, kind, building) values (${me.account_id}, ${name}, ${slug}, ${city}, ${address}, ${notes}, ${kind}, ${building}) returning *`;
-  if (!p) bad("Couldn't add the listing.");
-  await syncQuantity(me.account_id, true);
-  return json({ property: p }, 201);
+  const { result, repeat } = await once(me.account_id, req.headers.get("idempotency-key") ?? body.requestId, async () => {
+    // Without a request key, the same name saved again within 30 seconds is treated as an accidental double submit.
+    const [dup] = await s`select * from properties where account_id = ${me.account_id} and lower(name) = lower(${name}) and created_at > now() - interval '30 seconds' limit 1`;
+    if (dup) return { property: dup, duplicate: true };
+    let slug = slugify(name);
+    if ((await s`select 1 from properties where slug = ${slug}`).length) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+    const [p] = await s`insert into properties (account_id, name, slug, city, address, notes, kind, building) values (${me.account_id}, ${name}, ${slug}, ${city}, ${address}, ${notes}, ${kind}, ${building}) returning *`;
+    if (!p) bad("Couldn't add the listing.");
+    await syncQuantity(me.account_id, true);
+    return { property: p, duplicate: false };
+  });
+  return json({ property: result.property, duplicate: repeat || result.duplicate }, repeat || result.duplicate ? 200 : 201);
 });

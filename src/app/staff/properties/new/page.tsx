@@ -61,6 +61,8 @@ function Wizard() {
   const set = (p: Partial<WizardData>) => setD((x) => ({ ...x, ...p }));
   const call = <T,>(action: string, extra: Record<string, unknown> = {}, data = d) => api<T>("/api/staff/properties/wizard", { body: { action, data, ...extra } });
   // An address picked from the search (or the host's own location) already has its exact pin.
+  // One key per walkthrough: pressing Finish twice (or a retry) can't create two listings.
+  const requestId = useRef(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `w${Date.now()}${Math.random().toString(36).slice(2)}`);
   const picked = useRef<{ key: string; pin: { lat: number; lng: number }; area: string } | null>(null);
   const pickKey = (a: WizardData["address"]) => [a.line1, a.city, a.postcode].join("|").toLowerCase();
   const pick = (f: Found) => {
@@ -190,7 +192,7 @@ function Wizard() {
     try {
       const r = await working(["Saving your " + noun, photos.length ? `Adding ${photos.length} photo${photos.length === 1 ? "" : "s"}` : "Setting up its guest page", "Getting it ready"],
         (async () => {
-          const made = await call<{ id: string }>("create");
+          const made = await call<{ id: string }>("create", { requestId: requestId.current });
           for (const p of photos) {
             const f = new FormData();
             f.append("photo", new File([p.blob], "photo.jpg", { type: "image/jpeg" }));
