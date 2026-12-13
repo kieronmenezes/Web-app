@@ -198,6 +198,15 @@ function Start({ onNew }: { onNew: () => void }) {
 
 function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolean; onEdit: () => void; reload: () => void }) {
   const [blocking, setBlocking] = useState(false);
+  // Nights picked by tapping the timeline: the first tap picks one night, the second tap the other end.
+  const [sel, setSel] = useState<{ from: string; last: string } | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  function pick(d: string) {
+    if (!anchor) { setAnchor(d); setSel({ from: d, last: d }); setBlocking(true); return; }
+    const [a, b] = anchor <= d ? [anchor, d] : [d, anchor];
+    setSel({ from: a, last: b }); setAnchor(null); setBlocking(true);
+  }
+  const closeForm = () => { setBlocking(false); setSel(null); setAnchor(null); };
   async function unblock(b: { check_in: string; check_out: string; note: string }) {
     if (!(await confirmBox(`Open ${day(b.check_in)} – ${day(addDays(b.check_out, -1))} again?\n\nThe “${b.note}” block is removed from all ${p.listings.length} listings${autoClose ? ", and the nights open again on Airbnb, Booking.com and Vrbo unless another booking needs them" : ""}.`, { ok: "Open the dates" }))) return;
     try { await api("/api/best-bookings/block", { method: "DELETE", body: { groupId: p.id, from: b.check_in, to: b.check_out, note: b.note } }); reload(); }
@@ -234,9 +243,10 @@ function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolea
     </section>}
     <section className="bk-panel">
       <div className="bk-panel-h"><b>Timeline</b><span className="bk-legend"><i className="k" />Kept<i className="p" />Pass on<i className="b" />Blocked</span>
-        <button className="bk-blockbtn" aria-expanded={blocking} onClick={() => setBlocking(!blocking)}>{blocking ? "Close" : "Block dates"}</button></div>
-      {blocking && <BlockForm p={p} autoClose={autoClose} done={() => { setBlocking(false); reload(); }} />}
-      <Timeline p={p} onBlock={unblock} />
+        <button className="bk-blockbtn" aria-expanded={blocking} onClick={() => (blocking ? closeForm() : setBlocking(true))}>{blocking ? "Close" : "Block dates"}</button></div>
+      <p className="bk-pickhint">{anchor ? "Now tap the last night to block, or tap Block below for just this night." : "Tap the dates on the timeline to pick nights to block: tap the first night, then the last."}</p>
+      <Timeline p={p} onBlock={unblock} onPick={pick} sel={sel} />
+      {blocking && <BlockForm key={sel ? `${sel.from}:${sel.last}` : "new"} p={p} autoClose={autoClose} start={sel ?? undefined} done={() => { closeForm(); reload(); }} />}
     </section>
     <Months p={p} />
     <section className="bk-panel">
@@ -393,8 +403,8 @@ function Months({ p }: { p: Plan }) {
 }
 
 const REASONS = ["Owner stay", "Repairs", "Not available", "Deep clean"];
-function BlockForm({ p, autoClose, done }: { p: Plan; autoClose: boolean; done: () => void }) {
-  const [from, setFrom] = useState(addDays(today(), 1)), [last, setLast] = useState(addDays(today(), 1));
+function BlockForm({ p, autoClose, start, done }: { p: Plan; autoClose: boolean; start?: { from: string; last: string }; done: () => void }) {
+  const [from, setFrom] = useState(start?.from ?? addDays(today(), 1)), [last, setLast] = useState(start?.last ?? addDays(today(), 1));
   const [why, setWhy] = useState(REASONS[0]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const to = last >= from ? addDays(last, 1) : "";
   const clash = to ? p.stays.filter((x) => x.decision !== "pass" && x.check_in < to && from < x.check_out) : [];
@@ -417,7 +427,8 @@ function BlockForm({ p, autoClose, done }: { p: Plan; autoClose: boolean; done: 
   );
 }
 
-function Timeline({ p, days: fixed, compact, onBlock }: { p: Plan; days?: number; compact?: boolean; onBlock?: (b: { check_in: string; check_out: string; note: string }) => void }) {
+function Timeline({ p, days: fixed, compact, onBlock, onPick, sel }: { p: Plan; days?: number; compact?: boolean; onBlock?: (b: { check_in: string; check_out: string; note: string }) => void;
+  onPick?: (night: string) => void; sel?: { from: string; last: string } | null }) {
   const start = today();
   const last = p.stays.reduce((m, x) => (x.check_out > m ? x.check_out : m), addDays(start, 28));
   const days = fixed ?? Math.min(120, Math.max(28, diff(start, last) + 2));
@@ -434,11 +445,21 @@ function Timeline({ p, days: fixed, compact, onBlock }: { p: Plan; days?: number
         {lanes.map((l) => <span key={l.id} className="bk-tl-name" title={l.name}><span>{l.name}</span></span>)}
       </div>}
       <div className="bk-tl-scroll">
-        <div className="bk-tl-grid" style={{ width: days * W, backgroundSize: `${W}px 100%` }}>
+        <div className={`bk-tl-grid${onPick ? " pickable" : ""}`} style={{ width: days * W, backgroundSize: `${W}px 100%` }}
+          onClick={onPick ? (e) => {
+            if ((e.target as HTMLElement).closest("button")) return; // a block or day button handles its own tap
+            const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / W);
+            if (i >= 0 && i < days) onPick(addDays(start, i));
+          } : undefined}>
           <span className="bk-now" aria-hidden="true" />
+          {sel && (() => { const a = Math.max(0, diff(start, sel.from)), b = Math.min(days - 1, diff(start, sel.last)); return b >= a && <span className="bk-sel" aria-hidden="true" style={{ left: a * W, width: (b - a + 1) * W }} />; })()}
           {!compact && <div className="bk-tl-days">
             {months.map((m) => <em key={m.at} style={{ left: m.at * W }}>{m.label}</em>)}
-            {Array.from({ length: days }, (_, i) => { const d = addDays(start, i); const we = new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0; return <span key={i} className={we ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
+            {Array.from({ length: days }, (_, i) => { const d = addDays(start, i); const we = new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0;
+              const on = !!sel && d >= sel.from && d <= sel.last;
+              return onPick
+                ? <button key={i} type="button" className={`bk-day${we ? " we" : ""}${on ? " on" : ""}`} style={{ width: W }} aria-pressed={on} aria-label={`Night of ${day(d)}`} onClick={() => onPick(d)}>{Number(d.slice(8))}</button>
+                : <span key={i} className={we ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
           </div>}
           <div className="bk-tl-lane best">
             {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"}`}>{compact ? "" : <>{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</>}</span>; })}

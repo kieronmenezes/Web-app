@@ -4592,7 +4592,7 @@ a.pp-add { display: inline-flex; align-items: center; text-decoration: none }
 .bk-panel-h:has(.bk-blockbtn) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .bk-panel-h:has(.bk-blockbtn) .bk-legend { margin-left: auto }
 .bk-panel-h:has(.bk-blockbtn) .bk-legend + .bk-blockbtn { margin-left: 0 }
-.bk-blockform { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 0 0 16px; padding: 14px; border: 1px solid #d6e3db; border-radius: 12px; background: #f5faf7 }
+.bk-blockform { margin-top: 14px !important; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 0 0 16px; padding: 14px; border: 1px solid #d6e3db; border-radius: 12px; background: #f5faf7 }
 .bk-blockform label { display: grid; gap: 4px; font-size: .8rem; font-weight: 700; color: #0f3b26 }
 .bk-blockform input { font: inherit; font-weight: 500; font-size: 16px; padding: 8px 10px; border: 1px solid #c9d8cf; border-radius: 8px; background: #fff; color: #10231a; min-width: 0 }
 .bk-blockhint, .bk-blockwarn { grid-column: 1 / -1; margin: 0; font-size: .85rem; line-height: 1.4 }
@@ -4601,3 +4601,14 @@ a.pp-add { display: inline-flex; align-items: center; text-decoration: none }
 button.bk-bar.block { z-index: 2; border: 0; font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer }
 button.bk-bar.block:hover, button.bk-bar.block:focus-visible { outline: 2px solid #0f3b26; outline-offset: 1px }
 @media (max-width: 700px) { .bk-blockform { grid-template-columns: 1fr 1fr } .bk-blockform label:nth-of-type(3) { grid-column: 1 / -1 } }
+
+/* Best Bookings: tap dates on the timeline to pick nights to block */
+.bk-tl-grid.pickable { cursor: pointer }
+.bk-sel { position: absolute; top: 0; bottom: 0; background: rgb(27 122 75 / .16); border-left: 2px solid #1b7a4b; border-right: 2px solid #1b7a4b; pointer-events: none; z-index: 0 }
+.bk-tl-days .bk-day { flex: none; height: 32px; margin-bottom: 4px; border: 0; background: none; border-radius: 8px; font: inherit; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 }
+.bk-tl-days .bk-day.we { color: var(--ink); font-weight: 700 }
+.bk-tl-days .bk-day:hover { background: rgb(27 122 75 / .12) }
+.bk-tl-days .bk-day.on { background: #1b7a4b; color: #fff; font-weight: 800 }
+.bk-tl-days .bk-day:focus-visible { outline: 2px solid #0f3b26; outline-offset: -2px }
+.bk-pickhint { margin: -4px 0 12px; font-size: .84rem; color: var(--muted) }
+.bk-blockform .bk-cta { background: #0f3b26; color: #fff; border: 0 } .bk-blockform .bk-cta:disabled { opacity: .5 }
