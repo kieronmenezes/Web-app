@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -92,7 +93,7 @@ function View({ id, me }: { id: string; me: Me }) {
       {data.share && !host && <button className="ios-btn ghost" onClick={share}>Share link</button>}
       {!host && inv.status === "sent" && <>
         <button className="ios-btn ghost" disabled={busy} onClick={() => act("unsend", {}, "Taken back. It's a draft again, so you can change it and send it again.")}>Take back to edit</button>
-        <button className="ios-btn ghost" disabled={busy} onClick={() => { if (confirm("Cancel this invoice? The host will see it as cancelled.")) act("cancel", {}, "Invoice cancelled."); }}>Cancel invoice</button>
+        <button className="ios-btn ghost" disabled={busy} onClick={async () => { if ((await confirmBox("Cancel this invoice? The host will see it as cancelled."))) act("cancel", {}, "Invoice cancelled."); }}>Cancel invoice</button>
       </>}
     </div>
 

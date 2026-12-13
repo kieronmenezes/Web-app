@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -187,7 +188,7 @@ function Bookings({ d, reload, setErr }: { d: Data; reload: () => void; setErr: 
   const [busy, setBusy] = useState("");
   const names = new Map(d.listings.map((l) => [l.id, l.name]));
   async function act(id: string, action: string) {
-    if (action === "cancel" && !confirm("Cancel this booking and free up the dates?")) return;
+    if (action === "cancel" && !(await confirmBox("Cancel this booking and free up the dates?"))) return;
     setBusy(id); setErr("");
     try { await api(`/api/staff/website/requests/${id}`, { method: "PATCH", body: { action } }); reload(); } catch (e) { setErr((e as Error).message); }
     setBusy("");

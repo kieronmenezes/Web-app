@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -87,7 +88,7 @@ function GuestPage({ id, admin }: { id: string; admin: boolean }) {
                 </span>
                 {now ? <span className="ios-pill inv-pill paid">Now</span> : future ? <span className="ios-pill inv-pill sent">Upcoming</span> : null}
                 {d.stays.length > 1 && <button className="crm-link small" disabled={busy} title="This stay was someone else with the same name"
-                  onClick={async () => { if (!confirm(`Move the ${x.property} stay (${niceDate(x.check_in)}) to a separate guest? Use this when it was a different person with the same name.`)) return; const r = await post({ action: "separate", bookingId: x.booking_id }); if (r?.id) router.push(`/crm/${r.id}`); }}>Not this guest</button>}
+                  onClick={async () => { if (!(await confirmBox(`Move the ${x.property} stay (${niceDate(x.check_in)}) to a separate guest? Use this when it was a different person with the same name.`))) return; const r = await post({ action: "separate", bookingId: x.booking_id }); if (r?.id) router.push(`/crm/${r.id}`); }}>Not this guest</button>}
               </div>);
             })}
           </div>}
@@ -112,7 +113,7 @@ function GuestPage({ id, admin }: { id: string; admin: boolean }) {
         <Details d={d} reload={(nd, m) => { setD({ ...nd, tags: d.tags }); setMsg(m); setErr(""); }} setErr={setErr} />
         <Merge id={id} busy={busy} post={post} />
         {admin && !d.stays.length && <button className="crm-link danger small" onClick={async () => {
-          if (!confirm(`Delete ${g.name} from your guest list? Their notes are deleted too.`)) return;
+          if (!(await confirmBox(`Delete ${g.name} from your guest list? Their notes are deleted too.`))) return;
           try { await api(`/api/crm/${id}`, { method: "DELETE" }); router.push("/crm"); } catch (e) { setErr((e as Error).message); }
         }}>Delete this guest</button>}
       </div>
@@ -132,7 +133,7 @@ function Notes({ d, busy, post }: { d: Data; busy: boolean; post: (b: Record<str
     {d.notes.length > 0 && <ul className="crm-notes">
       {d.notes.map((n) => <li key={n.id}>
         <p>{n.body}</p>
-        <span className="muted small">{n.author || "Team"} · {when(n.created_at)} · <button className="crm-link" disabled={busy} onClick={() => confirm("Delete this note?") && post({ action: "delete-note", noteId: n.id })}>Delete</button></span>
+        <span className="muted small">{n.author || "Team"} · {when(n.created_at)} · <button className="crm-link" disabled={busy} onClick={async () => (await confirmBox("Delete this note?")) && post({ action: "delete-note", noteId: n.id })}>Delete</button></span>
       </li>)}
     </ul>}
   </section>);
@@ -187,7 +188,7 @@ function Merge({ id, busy, post }: { id: string; busy: boolean; post: (b: Record
     <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests" aria-label="Search guests to merge" autoFocus />
     {!list ? <p className="muted small">Loading…</p> : <div className="ios-group">
       {shown.map((x) => <button key={x.id} className="ios-cell crm-merge-row" disabled={busy} onClick={async () => {
-        if (!confirm(`Merge ${x.name} into this guest? This can't be undone.`)) return;
+        if (!(await confirmBox(`Merge ${x.name} into this guest? This can't be undone.`))) return;
         if (await post({ action: "merge", from: x.id }, `${x.name} merged in.`)) { setOpen(false); setList(null); }
       }}><span className="grow"><b>{x.name}</b><span className="muted small">{[x.email, x.phone, `${x.stays} stays`].filter(Boolean).join(" · ")}</span></span></button>)}
       {!shown.length && <p className="muted small">No match.</p>}

@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -90,7 +91,7 @@ export default function Editor({ as, hostName, existing }: { as: string; hostNam
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   async function remove() {
-    if (!existing || !confirm("Delete this draft?")) return;
+    if (!existing || !(await confirmBox("Delete this draft?"))) return;
     try { await api(`/api/cleaning/invoices/${existing.id}`, { method: "DELETE" }); router.push("/cleaning/invoices"); } catch (e) { setErr((e as Error).message); }
   }
 

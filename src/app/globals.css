@@ -4071,3 +4071,34 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .cl-morning { display: grid; gap: 8px } .cl-morning select { margin-left: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid #c9d3cd; font: inherit }
 .ib-ci-at { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px }
 .ib-ci-at select { width: auto; padding: 6px 10px }
+
+/* TrustiHost confirm / alert / prompt boxes (src/lib/dialog.tsx) */
+html.thd-open, html.thd-open body { overflow: hidden }
+.thd-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(10 30 20 / .42); animation: thd-fade .14s ease-out }
+.thd { width: min(460px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; background: #fff; color: #10261a; border-radius: 20px; padding: 26px 26px 20px; box-shadow: 0 24px 60px -20px rgb(10 30 20 / .45); animation: thd-rise .18s cubic-bezier(.2,.8,.3,1) }
+.thd-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #e3f1e7; color: #1b7a4b; font-weight: 900; font-size: 1.1rem; margin-bottom: 14px }
+.thd.danger .thd-ico { background: #fde4dc; color: #c2412d }
+.thd h2 { margin: 0 0 8px; font-size: 1.22rem; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; color: #10261a }
+.thd-body p { margin: 0 0 10px; color: #4b5d50; line-height: 1.5; font-size: .98rem }
+.thd-quote { margin: 4px 0 12px; padding: 12px 14px; background: #f3f6f1; border-left: 3px solid #1b7a4b; border-radius: 4px 12px 12px 4px; color: #10261a; line-height: 1.5; font-size: .95rem }
+.thd-chip { display: inline-block; padding: 0 7px; margin: 0 1px; border-radius: 6px; background: #fdf0c9; color: #6d4d00; font-weight: 700; font-size: .86em; line-height: 1.55 }
+.thd-in { width: 100%; margin: 6px 0 4px; padding: 12px 14px; border: 1.5px solid #cfd8cc; border-radius: 12px; font: inherit; font-size: 1rem; color: #10261a; background: #fff }
+.thd-in:focus { outline: none; border-color: #1b7a4b; box-shadow: 0 0 0 3px #e3f1e7 }
+.thd-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px }
+.thd-btn { min-height: 44px; padding: 0 20px; border-radius: 999px; font: inherit; font-weight: 800; font-size: .95rem; cursor: pointer; border: 1.5px solid transparent }
+.thd-btn.go { background: #1b7a4b; color: #fff }
+.thd-btn.go:hover { background: #156640 }
+.thd-btn.red { background: #c2412d; color: #fff }
+.thd-btn.red:hover { background: #a63623 }
+.thd-btn.ghost { background: #fff; color: #10261a; border-color: #d5ddd2 }
+.thd-btn.ghost:hover { background: #f3f6f1 }
+.thd-btn:focus-visible { outline: 3px solid #f5c33b; outline-offset: 2px }
+@media (max-width: 520px) {
+  .thd-back { place-items: end center; padding: 0 }
+  .thd { width: 100%; border-radius: 22px 22px 0 0; padding: 24px 20px calc(18px + env(safe-area-inset-bottom)); animation-name: thd-up }
+  .thd-acts { flex-direction: column-reverse } .thd-btn { width: 100%; min-height: 48px }
+}
+@keyframes thd-fade { from { opacity: 0 } }
+@keyframes thd-rise { from { opacity: 0; transform: translateY(8px) scale(.98) } }
+@keyframes thd-up { from { transform: translateY(100%) } }
+@media (prefers-reduced-motion: reduce) { .thd-back, .thd { animation: none } }

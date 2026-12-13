@@ -1,4 +1,5 @@
 "use client";
+import { promptBox } from "@/lib/dialog";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Header from "@/components/Header";
 import { api, ago, poll, savedReports, saveReport, ticket, STATUS_LABEL, type VideoItem } from "@/components/client";
@@ -78,7 +79,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
   }
   async function copyLink() {
     const url = `${window.location.origin}/i/${id}#t=${token}`;
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt("Copy this link", url); }
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { void promptBox("Copy this link", url, { ok: "Done", cancel: "Close" }); }
   }
 
   if (err && !issue) return (<><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p><a className="btn" href="/report">Go to the start page</a></div></main></>);

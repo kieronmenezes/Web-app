@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -392,7 +393,7 @@ function EditBill({ bill, preset, d, onClose, onSaved }: { bill: Bill | null; pr
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function stop() {
-    if (!bill || !confirm(`Stop tracking ${bill.service} at ${bill.place}? Its history is kept.`)) return;
+    if (!bill || !(await confirmBox(`Stop tracking ${bill.service} at ${bill.place}? Its history is kept.`))) return;
     try { await api(`/api/bills/${bill.id}`, { method: "PATCH", body: { active: false } }); onSaved(); } catch (e) { setErr((e as Error).message); }
   }
   const services = d.services.includes(f.service) ? d.services : [f.service, ...d.services];
@@ -491,7 +492,7 @@ function BankCard({ bills }: { bills: Bill[] }) {
   const connect = () => (d?.endute && !d.enable ? linkEndute() : setPicking(""));
   const hasEndute = !!d?.connections.some((c) => c.provider === "endute");
   async function remove(c: Conn) {
-    if (!confirm(`Disconnect ${c.bank}? We'll stop checking its payments. Bills already marked stay as they are.`)) return;
+    if (!(await confirmBox(`Disconnect ${c.bank}? We'll stop checking its payments. Bills already marked stay as they are.`))) return;
     setBusy(c.id); setErr("");
     try { await api(`/api/bank/${c.id}`, { method: "DELETE" }); load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }

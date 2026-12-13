@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate from "@/components/StaffGate";
@@ -151,7 +152,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
   const load = useCallback(() => api<Detail>(`/api/connect/listings/${id}`).then(setD).catch((e) => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
   async function withdraw() {
-    if (!d?.myOffer || !confirm("Withdraw your offer?")) return;
+    if (!d?.myOffer || !(await confirmBox("Withdraw your offer?"))) return;
     try { await api(`/api/connect/offers/${d.myOffer.id}`, { body: { action: "withdraw" } }); await load(); onChange(); } catch (e) { setErr((e as Error).message); }
   }
   const l = d?.listing;
@@ -254,7 +255,7 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function cancel() {
-    if (!confirm("Cancel this transfer? Hosts who offered are told, and any confirmed stay is taken out of their calendar.")) return;
+    if (!(await confirmBox("Cancel this transfer? Hosts who offered are told, and any confirmed stay is taken out of their calendar."))) return;
     try { await api(`/api/connect/listings/${l.id}`, { method: "PATCH", body: { cancel: true } }); await onChange(); onClose(); } catch (e) { setErr((e as Error).message); }
   }
   const copy = async () => { if (link) { try { await navigator.clipboard.writeText(link); setMsg("Link copied. Send it to the guest in your booking site's messages."); } catch { setMsg("Select the link and copy it."); } } };
@@ -379,7 +380,7 @@ function Offers() {
             <div className="hc-row-side">
               <span className={`ios-pill ${won ? "st-fixed" : o.status === "accepted" ? "st-assigned" : o.status === "pending" ? "amber" : "plain"}`}>{OFFER_TEXT[o.status as OfferStatus]}</span>
               <button className="ob-linkbtn" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? "Hide messages" : o.messages ? `Messages (${o.messages})` : "Message host"}</button>
-              {["pending", "accepted"].includes(o.status) && <button className="ob-linkbtn" onClick={async () => { if (confirm("Withdraw your offer?")) { await api(`/api/connect/offers/${o.id}`, { body: { action: "withdraw" } }).catch((e) => setErr(e.message)); load(); } }}>Withdraw</button>}
+              {["pending", "accepted"].includes(o.status) && <button className="ob-linkbtn" onClick={async () => { if ((await confirmBox("Withdraw your offer?"))) { await api(`/api/connect/offers/${o.id}`, { body: { action: "withdraw" } }).catch((e) => setErr(e.message)); load(); } }}>Withdraw</button>}
             </div>
           </div>
         );

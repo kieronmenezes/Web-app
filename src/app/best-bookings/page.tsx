@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { DUPLICATE_PENCE } from "@/lib/plans";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -441,7 +442,7 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   async function remove() {
-    if (!plan || !confirm("Ungroup these listings? The listings and their bookings stay as they are.")) return;
+    if (!plan || !(await confirmBox("Ungroup these listings? The listings and their bookings stay as they are."))) return;
     setBusy(true);
     try { await api(`/api/best-bookings/groups/${plan.id}`, { method: "DELETE" }); onDone(); } catch (e) { setErr((e as Error).message); setBusy(false); }
   }

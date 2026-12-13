@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
@@ -163,7 +164,7 @@ function Detail({ id, hostName }: { id: string; hostName: string }) {
               <button className="ios-btn ghost" onClick={() => setEdit("details")}>Edit details</button>
               <button className="ios-btn ghost" onClick={() => setEdit("checklist")}>Change checklist</button>
               {o.status === "archived" ? <button className="ios-btn ghost" onClick={() => patch({ archive: false }, "Restored.")}>Restore</button>
-                : <button className="ios-btn ghost" onClick={() => confirm("Archive this onboarding? The link stops working.") && patch({ archive: true }, "Archived.")}>Archive</button>}
+                : <button className="ios-btn ghost" onClick={async () => (await confirmBox("Archive this onboarding? The link stops working.")) && patch({ archive: true }, "Archived.")}>Archive</button>}
             </div>
           </section>
 

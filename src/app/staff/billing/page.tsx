@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Account, type Me } from "@/components/StaffGate";
@@ -135,7 +136,7 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
   const sameInterval = billing === (account.billingInterval === "year" ? "year" : "month");
   async function choose(key: string) {
     const p = planByKey(key)!;
-    if (running && !confirm(`Switch to ${p.name}? It takes effect straight away; the part-month difference is added to or taken off your next bill.`)) return;
+    if (running && !(await confirmBox(`Switch to ${p.name}? It takes effect straight away; the part-month difference is added to or taken off your next bill.`))) return;
     setBusy(key); setErr("");
     try { await api("/api/staff/billing/plan", { body: { plan: key, billing } }); onDone(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(""); }

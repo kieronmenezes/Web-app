@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
@@ -153,7 +154,7 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
         </div>
         <label className={`dp-switch${!l.connected ? " off" : ""}`}>
           <input type="checkbox" checked={s.push} disabled={!!busy || !l.connected}
-            onChange={(e) => (!e.target.checked || confirm("Send these prices to Airbnb, Booking.com and Vrbo?\n\nTrustiHost will change this listing's nightly prices on the booking sites every morning. Nights you've already sold aren't touched.")) && save({ push: e.target.checked }, e.target.checked ? "Prices will now be sent to the booking sites every morning." : "Prices are no longer sent to the booking sites.")} />
+            onChange={async (e) => (!e.target.checked || (await confirmBox("Send these prices to Airbnb, Booking.com and Vrbo?\n\nTrustiHost will change this listing's nightly prices on the booking sites every morning. Nights you've already sold aren't touched."))) && save({ push: e.target.checked }, e.target.checked ? "Prices will now be sent to the booking sites every morning." : "Prices are no longer sent to the booking sites.")} />
           <span><b>Send to booking sites</b>
             <small className="muted">{!l.connected ? "Connect this listing to Airbnb, Booking.com or Vrbo in Integrations first." : s.push ? `On: Airbnb, Booking.com and Vrbo get these prices every morning${s.pushed_at ? ` (last sent ${ago(s.pushed_at)})` : ""}.` : "Off: prices are only suggestions in TrustiHost."}</small></span>
         </label>
@@ -326,7 +327,7 @@ function SettingsSheet({ s, guessed, suggested, busy, onClose, onSave }: { s: Se
         ))}
         <button className="ap-link" onClick={() => { const t = ukToday(); setEvents([...events, { name: "", from: t, to: t, pct: 30 }]); }}>+ Add an event</button>
         <div className="row" style={{ gap: 8, justifyContent: "space-between", marginTop: 8 }}>
-          <button className="ap-link" style={{ color: "#9b2c2c" }} onClick={() => confirm("Switch off Dynamic Pricing for this listing? Prices already on the booking sites stay as they are.") && onSave({ enabled: false, push: false })}>Switch off</button>
+          <button className="ap-link" style={{ color: "#9b2c2c" }} onClick={async () => (await confirmBox("Switch off Dynamic Pricing for this listing? Prices already on the booking sites stay as they are.")) && onSave({ enabled: false, push: false })}>Switch off</button>
           <button className="btn primary" disabled={busy} onClick={() => onSave({ ...f, events })}>{busy ? "Saving…" : "Save and update prices"}</button>
         </div>
       </div>

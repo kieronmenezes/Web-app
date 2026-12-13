@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,7 +39,7 @@ function One({ id }: { id: string }) {
     } catch (x) { setErr((x as Error).message); }
   }
   async function remove() {
-    if (!confirm(`Remove ${l.name}? Their sign-in stops working and their homes are unlinked. Statements already sent are kept.`)) return;
+    if (!(await confirmBox(`Remove ${l.name}? Their sign-in stops working and their homes are unlinked. Statements already sent are kept.`))) return;
     try { await api(`/api/staff/landlords/${id}`, { method: "DELETE" }); router.push("/staff/landlords"); } catch (x) { setErr((x as Error).message); }
   }
 
@@ -116,7 +117,7 @@ function Statement({ id, month, setMonth, sent, onSent }: { id: string; month: s
       {msg && <p className="callout ok" role="status">{msg}</p>}
       {s && (s.canSend ? <div className="cl-actions">
         <button className="ios-btn" disabled={busy || !!st?.missing} onClick={() => send()}>{busy ? "Sending…" : s.sent ? "Send updated statement" : "Send statement"}</button>
-        {!!st?.missing && <button className="ios-btn ghost" disabled={busy} onClick={() => { if (confirm(`${st.missing} stay(s) have no amount and will show as "–". Send anyway?`)) send(true); }}>Send without missing amounts</button>}
+        {!!st?.missing && <button className="ios-btn ghost" disabled={busy} onClick={async () => { if ((await confirmBox(`${st.missing} stay(s) have no amount and will show as "–". Send anyway?`))) send(true); }}>Send without missing amounts</button>}
         <span className="muted small" style={{ alignSelf: "center" }}>{s.sent ? `Sent ${new Date(s.sent.issued_at!).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "Statements are sent automatically at the start of each month when every stay has an amount."}</span>
       </div> : <p className="muted small">This month isn&apos;t over yet. The statement goes out automatically at the start of next month.</p>)}
     </section>

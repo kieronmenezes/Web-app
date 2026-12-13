@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { upload, uploadPresigned } from "@vercel/blob/client";
@@ -419,7 +420,7 @@ function HostControls({ d, reload }: { d: Detail; reload: () => void }) {
   const patch = async (body: Record<string, unknown>, m: string) => { setMsg(""); setBusy(true); try { await api(`/api/cleaning/cleans/${c.id}`, { method: "PATCH", body }); setMsg(m); reload(); } catch (e) { setMsg((e as Error).message); } setBusy(false); };
   const slots = (v: string) => (v && !SLOTS.includes(v) ? [v, ...SLOTS] : SLOTS);
   async function remove() {
-    if (!confirm(`Delete this clean at ${d.property.name} on ${nice(c.scheduled_date)}?${c.cleaner ? ` ${c.cleaner} will be told it's no longer needed.` : ""} This can't be undone.`)) return;
+    if (!(await confirmBox(`Delete this clean at ${d.property.name} on ${nice(c.scheduled_date)}?${c.cleaner ? ` ${c.cleaner} will be told it's no longer needed.` : ""} This can't be undone.`))) return;
     setBusy(true);
     try { await api(`/api/cleaning/cleans/${c.id}`, { method: "DELETE" }); window.location.href = "/cleaning"; } catch (e) { setMsg((e as Error).message); setBusy(false); }
   }

@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, ago } from "@/components/client";
@@ -83,7 +84,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
                 </div>
                 {!c && <button className="btn small primary" disabled={!!busy || st.canConnect === false} onClick={() => connect(site.key)}>{busy === "connect" + site.key ? "Opening…" : "Connect"}</button>}
                 {c && !ok && <button className="btn small" disabled={!!busy} onClick={() => connect(site.key)}>Sign in again</button>}
-                {c && <button className="btn small" disabled={!!busy} onClick={() => confirm(`Disconnect ${site.name}? Its bookings stay in your calendar but stop updating.`) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => `${site.name} disconnected.`)}>Disconnect</button>}
+                {c && <button className="btn small" disabled={!!busy} onClick={async () => (await confirmBox(`Disconnect ${site.name}? Its bookings stay in your calendar but stop updating.`)) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => `${site.name} disconnected.`)}>Disconnect</button>}
               </div>
             );
           })}
@@ -91,7 +92,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
             <div key={c.id + c.provider} className="conn bs-site">
               <span className="bs-logo" aria-hidden="true">{siteName(c.provider)[0]}</span>
               <div className="grow"><b>{siteName(c.provider)}</b> <span className={`pill ${c.status === "active" ? "s-fixed" : "s-escalated"}`}>{c.status === "active" ? "Connected" : "Sign in again"}</span></div>
-              <button className="btn small" disabled={!!busy} onClick={() => confirm(`Disconnect ${siteName(c.provider)}?`) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => "Disconnected.")}>Disconnect</button>
+              <button className="btn small" disabled={!!busy} onClick={async () => (await confirmBox(`Disconnect ${siteName(c.provider)}?`)) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => "Disconnected.")}>Disconnect</button>
             </div>
           ))}
         </div>
@@ -106,9 +107,9 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
             <b>Your listing settings stay as you set them</b>
             <p className="muted small">TrustiHost never changes instant book or request to book, minimum stays, prices, house rules or descriptions on Airbnb, Booking.com or Vrbo. Change those on the booking site yourself.</p>
             <label className="bs-toggle">
-              <input type="checkbox" checked={st.pushCalendar} disabled={!!busy} onChange={(e) => {
+              <input type="checkbox" checked={st.pushCalendar} disabled={!!busy} onChange={async (e) => {
                 const on = e.target.checked;
-                if (!on && !confirm("Stop TrustiHost closing dates on the booking sites?\n\nBookings made in TrustiHost (direct bookings and blocks) will no longer close those dates on Airbnb, Booking.com or Vrbo, so you'll need to block them yourself to avoid double bookings.")) return;
+                if (!on && !(await confirmBox("Stop TrustiHost closing dates on the booking sites?\n\nBookings made in TrustiHost (direct bookings and blocks) will no longer close those dates on Airbnb, Booking.com or Vrbo, so you'll need to block them yourself to avoid double bookings."))) return;
                 act("push", { action: "push-calendar", on }, () => on ? "TrustiHost will close booked dates on the booking sites again." : "TrustiHost now only reads from the booking sites. It won't change anything there.");
               }} />
               <span><b>Close booked dates on the booking sites</b><span className="muted small">{st.pushCalendar ? "On: when a stay is booked or blocked in TrustiHost, those nights are closed on your other sites. This is the only change TrustiHost makes there." : "Off: TrustiHost only reads from the booking sites and changes nothing on them."}</span></span>
@@ -151,7 +152,7 @@ function RepullKey({ owner, busy, act }: { owner: NonNullable<Owner>; busy: stri
         <div className="rp-btns">
           <button className="mx-fix" disabled={!!busy} onClick={() => act("sync", { action: "sync" }, (r: Sync) => `Pulled from Repull. ${summary(r)}`)}>{busy === "sync" ? "Pulling…" : "Pull data now"}</button>
           <button className="btn" disabled={!!busy} onClick={() => setReplace(true)}>Replace key</button>
-          <button className="btn" style={{ color: "var(--red)" }} disabled={!!busy} onClick={() => confirm(owner.platform ? "Remove the Repull key? Every host's booking sites stop updating until a key is added again." : "Remove your Repull key? Your bookings stay in the calendar but stop updating.") && act("rm", { action: "remove-key" }, () => "Repull key removed.")}>Remove key</button>
+          <button className="btn" style={{ color: "var(--red)" }} disabled={!!busy} onClick={async () => (await confirmBox(owner.platform ? "Remove the Repull key? Every host's booking sites stop updating until a key is added again." : "Remove your Repull key? Your bookings stay in the calendar but stop updating.")) && act("rm", { action: "remove-key" }, () => "Repull key removed.")}>Remove key</button>
         </div>
       ) : form}
     </div>

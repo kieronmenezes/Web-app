@@ -1,4 +1,5 @@
 "use client";
+import { alertBox, confirmBox, promptBox } from "@/lib/dialog";
 import { useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
@@ -229,9 +230,9 @@ function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
     const text = action === "charge"
       ? `Start charging ${h.name}?\n\nNext time they open TrustiHost they'll be asked to choose a package and add a card. They pay per listing straight away. Until they pay, their portal is paused.`
       : `Let ${h.name} use TrustiHost free? They won't be asked for a card.`;
-    if (!confirm(text)) return;
+    if (!(await confirmBox(text))) return;
     setBusy(h.id);
-    try { await api(`/api/owner/accounts/${h.id}`, { body: { action } }); reload(); } catch (e) { alert((e as Error).message); } finally { setBusy(""); }
+    try { await api(`/api/owner/accounts/${h.id}`, { body: { action } }); reload(); } catch (e) { void alertBox((e as Error).message); } finally { setBusy(""); }
   };
   const [f, setF] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -370,7 +371,7 @@ function Charging({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
   useEffect(() => { api<{ on: boolean; stripe: boolean; payForm: boolean }>("/api/owner/charging").then(setC).catch((e) => setErr(e.message)); }, []);
   const free = hosts.filter((h) => h.plan_status === "free").length;
   async function askAll() {
-    if (!confirm(`Ask all ${free} free host${free === 1 ? "" : "s"} for a card?\n\nNext time they open TrustiHost they'll choose a package and add a card. They pay per listing straight away. Until they pay, their portal is paused.`)) return;
+    if (!(await confirmBox(`Ask all ${free} free host${free === 1 ? "" : "s"} for a card?\n\nNext time they open TrustiHost they'll choose a package and add a card. They pay per listing straight away. Until they pay, their portal is paused.`))) return;
     setBusy(true); setErr("");
     try { const r = await api<{ moved: number }>("/api/owner/charging", { body: { action: "require-all" } }); setMsg(`${r.moved} host${r.moved === 1 ? "" : "s"} will be asked for a card.`); reload(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -407,7 +408,7 @@ function ListingReviews({ reload }: { reload: () => void }) {
   useEffect(() => { api<{ reviews: Review[] }>("/api/owner/listing-reviews").then((r) => setRows(r.reviews)).catch((e) => setErr((e as Error).message)); }, []);
   async function backbill(r: Review) {
     const b = r.backbill!; const short = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-    const typed = prompt(`Add a back-bill to ${r.account}'s next bill?\n\n${r.name}: ${r.listings.length} listings on the cheaper price from ${short(b.from)} to ${short(b.to)} (${b.months} months × ${money(b.monthlyPence)}).\n\nAmount in £ (up to ${money(b.owedPence)}):`, (b.owedPence / 100).toFixed(2));
+    const typed = (await promptBox(`Add a back-bill to ${r.account}'s next bill?\n\n${r.name}: ${r.listings.length} listings on the cheaper price from ${short(b.from)} to ${short(b.to)} (${b.months} months × ${money(b.monthlyPence)}).\n\nAmount in £ (up to ${money(b.owedPence)}):`, (b.owedPence / 100).toFixed(2), { ok: "Add back-bill" }));
     if (typed === null) return;
     const pence = Math.round(Number(typed.replace(/[£,\s]/g, "")) * 100);
     if (!Number.isFinite(pence)) { setErr("Enter an amount like 45.00."); return; }

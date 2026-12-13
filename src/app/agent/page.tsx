@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
@@ -96,7 +97,7 @@ function PhotoAgent({ l, onBack }: { l: L; onBack: () => void }) {
     catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
   async function send() {
-    if (!confirm(`Send this photo order${sendCaps && capChanges ? ` and ${capChanges} caption${capChanges === 1 ? "" : "s"}` : ""} to Airbnb for ${l.name}?\n\nNo photos are deleted.`)) return;
+    if (!(await confirmBox(`Send this photo order${sendCaps && capChanges ? ` and ${capChanges} caption${capChanges === 1 ? "" : "s"}` : ""} to Airbnb for ${l.name}?\n\nNo photos are deleted.`))) return;
     setBusy("send"); setErr(""); setMsg("");
     try {
       const r = await api<{ ordered: number; captions: number }>(`/api/agent/photos/${l.id}/apply`, { body: { order, captions: sendCaps ? caps : {} } });

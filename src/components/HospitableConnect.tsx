@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, ago } from "@/components/client";
@@ -42,7 +43,7 @@ export default function HospitableConnect({ onChange }: { onChange?: () => void 
           <button className="mx-fix" disabled={!!busy} onClick={() => act("sync")}>{busy === "sync" ? "Importing…" : "Import now"}</button>
           <Link className="btn" href="/channels">Open calendar</Link>
           <Link className="btn" href="/staff/properties">Open listings</Link>
-          <button className="btn" style={{ color: "var(--red)" }} disabled={!!busy} onClick={() => { if (confirm("Disconnect Hospitable? Your listings stay, but bookings imported from Hospitable are removed from TrustiHost.")) act("disconnect"); }}>Disconnect</button>
+          <button className="btn" style={{ color: "var(--red)" }} disabled={!!busy} onClick={async () => { if ((await confirmBox("Disconnect Hospitable? Your listings stay, but bookings imported from Hospitable are removed from TrustiHost."))) act("disconnect"); }}>Disconnect</button>
         </div>
       </>) : (<>
         <ol className="hz-steps small">

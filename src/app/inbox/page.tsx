@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -110,7 +111,7 @@ function Inbox({ meName }: { meName: string }) {
   }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
-    if (!on && !confirm("Stop TrustiHost AI drafting replies to guests? Drafts already written stay until you send or discard them.")) return;
+    if (!on && !(await confirmBox("Turn off AI reply drafts? Drafts already written stay until you send or discard them.", { ok: "Turn off" }))) return;
     try { await api("/api/inbox/ai-drafts", { body: { on } }); await load(); } catch (e) { setErr((e as Error).message); }
   }
 
@@ -130,7 +131,7 @@ function Inbox({ meName }: { meName: string }) {
             <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
           {data?.autoReply && <div className="ib-autorow">
             <button type="button" className={`ib-aiswitch${data.autoReply.on ? " on" : ""}`} aria-pressed={data.autoReply.on}
-              onClick={() => { if (data.autoReply!.on || confirm(`Send this straight away to every guest's first enquiry or booking request?\n\n“${data.autoReply!.text}”`)) autoSave({ on: !data.autoReply!.on }); }}
+              onClick={async () => { if (data.autoReply!.on || (await confirmBox(`Turn on instant replies?\n\nEvery guest's first enquiry or booking request gets this straight away.\n\n“${data.autoReply!.text}”`, { ok: "Turn on" }))) autoSave({ on: !data.autoReply!.on }); }}
               title="Sent automatically, once, to a guest's first message on an enquiry or booking request.">
               <span className="sw" aria-hidden="true" /> Instant reply to first enquiries {data.autoReply.on ? "on" : "off"}</button>
             <button type="button" className="ib-autoedit" onClick={() => setAutoEdit(autoEdit === null ? data.autoReply!.text : null)}>{autoEdit === null ? "Edit message" : "Close"}</button>
@@ -146,7 +147,7 @@ function Inbox({ meName }: { meName: string }) {
           </div>}
           {data?.checkin && <div className="ib-autorow">
             <button type="button" className={`ib-aiswitch${data.checkin.on ? " on" : ""}`} aria-pressed={data.checkin.on}
-              onClick={() => { if (data.checkin!.on || confirm(`On each guest's check-in day, from ${data.checkin!.at}, send them this with the link to report a problem to your maintenance team?\n\n“${data.checkin!.text.replace("{link}", "[repair link]")}”`)) ciSave({ on: !data.checkin!.on }); }}
+              onClick={async () => { if (data.checkin!.on || (await confirmBox(`Turn on the check-in message?\n\nOn each guest's check-in day, from ${data.checkin!.at} UK time, they get this message with the link to report a problem to your maintenance team.\n\n“${data.checkin!.text.replace("{link}", "[repair link]")}”`, { ok: "Turn on" }))) ciSave({ on: !data.checkin!.on }); }}
               title="Sent once, on the day a confirmed guest checks in, with the link to report a problem for that listing.">
               <span className="sw" aria-hidden="true" /> Check-in message with repair link {data.checkin.on ? `on · ${data.checkin.at}` : "off"}</button>
             <button type="button" className="ib-autoedit" onClick={() => setCiEdit(ciEdit === null ? { text: data.checkin!.text, at: data.checkin!.at } : null)}>{ciEdit === null ? "Edit message" : "Close"}</button>

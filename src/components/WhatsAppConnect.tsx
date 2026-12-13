@@ -1,4 +1,5 @@
 "use client";
+import { confirmBox } from "@/lib/dialog";
 import { useEffect, useState } from "react";
 import { api } from "./client";
 
@@ -32,7 +33,7 @@ export default function WhatsAppConnect({ onChange }: { onChange?: () => void })
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   async function disconnect() {
-    if (!confirm("Disconnect WhatsApp? Your conversations stay in TrustiHost, but new messages won't arrive.")) return;
+    if (!(await confirmBox("Disconnect WhatsApp? Your conversations stay in TrustiHost, but new messages won't arrive."))) return;
     setBusy(true); try { await api("/api/whatsapp/settings", { method: "DELETE" }); await load(); setMsg(""); onChange?.(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   async function relink() {
