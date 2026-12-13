@@ -4143,3 +4143,31 @@ html.thd-open, html.thd-open body { overflow: hidden }
   .mc-free-n { font-size: .58rem; padding: 1px 4px }
   .mc-otas { display: none }
 }
+
+/* Bills → Bank view */
+.bv-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.bv-sum:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+@media (max-width: 700px) { .bv-sum, .bv-sum:has(> :nth-child(3):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.bv-sum > div { border: 1px solid var(--ios-sep); background: var(--surface); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px }
+.bv-sum span { font-size: .85rem; font-weight: 600 }
+.bv-sum b { font-size: 1.45rem; line-height: 1.15 }
+.bv-sum small { color: var(--muted); font-size: .8rem }
+.bv-sum .ok b { color: var(--bl-paid) } .bv-sum .ok { border-color: color-mix(in srgb, var(--bl-paid) 30%, transparent) }
+.bv-sum .warn b { color: var(--bl-problem) } .bv-sum .warn { border-color: color-mix(in srgb, var(--bl-problem) 35%, transparent) }
+.bv-wait { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-left: 4px solid var(--bl-unpaid) }
+.bv-wait + .bv-wait { border-top: 1px solid var(--ios-sep) }
+.bv-wait p { margin: 2px 0 0; color: var(--ink-2, #3a4a42) }
+.bv-tx { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "date main amt" "date acts acts"; gap: 2px 12px; padding: 11px 14px; border-left: 4px solid transparent }
+.bv-tx + .bv-tx { border-top: 1px solid var(--ios-sep) }
+.bv-tx.on { border-left-color: var(--bl-paid) } .bv-tx.bad { border-left-color: var(--bl-problem) } .bv-tx.off { opacity: .6 }
+.bv-date { grid-area: date; font-size: .82rem; font-weight: 600; color: var(--muted); padding-top: 2px }
+.bv-main { grid-area: main; display: flex; flex-direction: column; gap: 1px; min-width: 0 }
+.bv-amt { grid-area: amt; font-weight: 700; font-variant-numeric: tabular-nums }
+.bv-acts { grid-area: acts; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end }
+.bv-acts:empty { display: none }
+.bv-acts select { max-width: 220px; font-size: .85rem; padding: 5px 8px }
+.bv-tag { display: inline-block; width: fit-content; border-radius: 6px; padding: 1px 7px; margin-top: 2px; font-weight: 600 }
+.bv-tag.ok { background: color-mix(in srgb, var(--bl-paid) 12%, transparent); color: #145c33 }
+.bv-tag.bad { background: color-mix(in srgb, var(--bl-problem) 14%, transparent); color: #8a4207 }
+.bv-tag.maybe { background: #fff4d6; color: #7a5600 }
+@media (max-width: 560px) { .bv-tx { grid-template-columns: 46px minmax(0, 1fr) auto } .bv-acts { justify-content: flex-start } .bv-acts select { max-width: 100% ; flex: 1 1 100% } .bv-wait { flex-wrap: wrap } .bv-wait .btn { margin-left: 48px } }

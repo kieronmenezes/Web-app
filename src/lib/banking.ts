@@ -177,6 +177,8 @@ create table if not exists bill_amount_changes (
   created_at timestamptz not null default now()
 );
 alter table bill_accounts add column if not exists amount_edited_at timestamptz;
+-- The host said this payment isn't for any bill (or unlinked it), so it's never matched automatically.
+alter table bank_transactions add column if not exists dismissed boolean not null default false;
 `;
 type Sql = Awaited<ReturnType<typeof billsDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -405,8 +407,9 @@ async function store(t: Sql, connectionId: string, uid: string, x: RawTx, bills:
     // Not one of the host's bills, so the payment itself is never stored. A direct debit is still noted by payee alone,
     // so Bills can suggest adding it.
     if (out && state === "booked" && party && date && isDirectDebit(x, description)) await noteDirectDebit(t, party, Math.abs(n), date.slice(0, 10), `${connectionId}|${uid}|${x.entry_reference || x.transaction_id || date}`, brand);
-    // ...unless it's about the amount of a rent bill: rent is often paid to a person, so it's kept to check by amount and date.
-    if (!(out && state === "booked" && bills.some((b) => nearRent(b, Math.abs(n))))) return 0;
+    // Every other payment out is kept for 60 days, so rent paid to a person can be found by amount and date, and the
+    // host can see their payments in Bills → Bank and match one to a bill themselves. Money in isn't kept.
+    if (!(out && state === "booked")) return 0;
     candidate = true;
   }
   const key = x.entry_reference || x.transaction_id || `${date}|${amount}|${party}|${description}`.slice(0, 300);
@@ -462,7 +465,7 @@ const median = (xs: number[]) => { const a = [...xs].filter((n) => n > 0).sort((
 
 const STOP = new Set(["ltd", "limited", "plc", "llp", "the", "and", "co", "uk", "group", "services", "service", "energy", "water", "council", "dd", "direct", "debit", "payment", "bill", "bills", "account", "online", "mobile", "broadband"]);
 export const words = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
-const RENT = /\brent(s|al)?\b/i;
+const RENT = /\b(rent(s|al)?|landlord)\b/i;
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** How sure we are that this payment is for this bill: 0 means not at all. */
@@ -512,14 +515,14 @@ export async function matchBills(accountId: string) {
   const bills: MatchBill[] = rows.map((b) => ({ ...b, payees: payees.filter((p) => p.bill_id === b.id).map((p) => p.payee_key) }));
   const txs = await t<Tx[]>`
     select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state, account_uid, candidate from bank_transactions
-    where bill_id is null and booked_on is not null and booked_on > now() - interval '120 days' order by booked_on`;
+    where bill_id is null and not dismissed and booked_on is not null and booked_on > now() - interval '120 days' order by booked_on`;
   let marked = 0;
   for (const x of txs) {
     const amount = Number(x.amount);
     const named = bills.map((b) => ({ b, s: score(b, x) })).filter((c) => c.s > 0);
     if (!named.length) {
       // Kept for the rent check below while it's recent; otherwise it no longer belongs to any bill.
-      if (!(x.candidate && daysBetween(x.booked_on, today()) <= 45)) await t`delete from bank_transactions where id = ${x.id}`;
+      if (!(x.candidate && daysBetween(x.booked_on, today()) <= KEEP_DAYS)) await t`delete from bank_transactions where id = ${x.id}`;
       continue;
     }
     // A bill set to be paid from one account only counts payments out of that account.
@@ -527,14 +530,15 @@ export async function matchBills(accountId: string) {
     if (!cands.length) continue;
     // Prefer the strongest name match, then the closest usual amount.
     cands.sort((p, q) => q.s - p.s || Math.abs(Math.abs(amount) - Number(p.b.amount ?? Math.abs(amount))) - Math.abs(Math.abs(amount) - Number(q.b.amount ?? Math.abs(amount))));
+    // Only a weak hint (e.g. "RENT" in the reference) that fits two bills equally: left for the rent check below.
+    if (cands[0].s <= 1 && cands[1]?.s === cands[0].s) continue;
     const b = cands[0].b;
     if (amount < 0) {
       let best: { period: string; gap: number } | null = null;
       for (const by of [-1, 0, 1]) {
         const period = addMonths(x.booked_on.slice(0, 7), by);
-        const due = dueIn(b, period);
-        if (!due) continue;
-        const gap = daysBetween(due, x.booked_on);
+        if (!dueIn(b, period)) continue;
+        const gap = gapTo(b, period, x.booked_on);
         if (gap <= 25 && (!best || gap < best.gap)) best = { period, gap };
       }
       if (!best) continue;
@@ -608,20 +612,21 @@ async function matchRent(t: Sql, bills: MatchBill[]) {
   if (!rent.length) return 0;
   const pool = await t<(Tx & { ai_checked: boolean })[]>`
     select id, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state, account_uid, candidate, ai_checked from bank_transactions
-    where bill_id is null and candidate and state = 'booked' and amount < 0 and booked_on > now() - interval '45 days'`;
+    where bill_id is null and candidate and not dismissed and state = 'booked' and amount < 0 and booked_on > now() - interval '45 days'`;
   if (!pool.length) return 0;
   const now = today();
   type Need = { b: MatchBill; period: string; due: string; cands: { x: Tx; diff: number; gap: number }[] };
   const needs: Need[] = [];
   for (const b of rent) for (const by of [-1, 0]) {
     const period = addMonths(now.slice(0, 7), by);
-    const due = dueIn(b, period);
-    if (!due || daysBetween(due, now) > 40 || due > addDays(now, 3)) continue;
+    if (!dueIn(b, period)) continue;
+    const due = effDue(b, period)!;
+    if (daysBetween(due, now) > 40 || due > addDays(now, 3)) continue;
     const [st] = await t<{ status: string }[]>`select status from bill_periods where account_id = ${b.id} and period = ${period}`;
     if (st && st.status !== "unpaid") continue;
     const usual = Number(b.amount);
     const cands = pool.filter((x) => !b.bank_account || b.bank_account === x.account_uid)
-      .map((x) => ({ x, diff: Math.abs(Math.abs(Number(x.amount)) - usual) / usual, gap: daysBetween(due, x.booked_on) }))
+      .map((x) => ({ x, diff: Math.abs(Math.abs(Number(x.amount)) - usual) / usual, gap: gapTo(b, period, x.booked_on) }))
       .filter((c) => c.diff <= 0.2 && c.gap <= 10);
     if (cands.length) needs.push({ b, period, due, cands });
   }
@@ -629,10 +634,13 @@ async function matchRent(t: Sql, bills: MatchBill[]) {
   const used = new Set<string>();
   const unclear: Need[] = [];
   for (const n of needs) {
-    // Clear only when it's the one payment anywhere near this rent, it's within 2% and 5 days, and no other rent bill wants it.
+    // Clear only when it's the one payment of exactly the rent (to the pound) within 5 days, and no other rent bill wants
+    // it. Anything close but not exact (a £995 sofa against £1,000 rent) goes to the AI, or waits for the host in Bank.
     const left = n.cands.filter((c) => !used.has(c.x.id));
-    const close = left.length === 1 && left[0].diff <= 0.02 && left[0].gap <= 5 ? left : [];
-    const shared = close.length === 1 && needs.some((o) => o !== n && o.cands.some((c) => c.x.id === close[0].x.id));
+    const usual = Number(n.b.amount);
+    const exact = left.filter((c) => Math.abs(Math.abs(Number(c.x.amount)) - usual) <= 1 && c.gap <= 5);
+    const close = exact.length === 1 ? exact : [];
+    const shared = close.length === 1 && needs.some((o) => o !== n && !used.has(close[0].x.id) && o.cands.some((c) => c.x.id === close[0].x.id) && Math.abs(Number(o.b.amount) - usual) <= 1 && !o.b.payees.length);
     if (close.length === 1 && !shared) {
       const { x } = close[0];
       if (await markPaid(t, n.b, x, n.period, `Matched to a £${Math.abs(Number(x.amount)).toFixed(2)} payment to ${x.counterparty || "the landlord"} on ${x.booked_on}, the same amount as the rent.`, "amount")) marked++;
@@ -661,6 +669,21 @@ async function matchRent(t: Sql, bills: MatchBill[]) {
   return marked;
 }
 const addDays = (d: string, n: number) => new Date(+new Date(d + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
+const KEEP_DAYS = 60;
+/** The due date to compare payments with. A bill with no due day set counts from the 1st of the month. */
+function effDue(b: { first_due: string | null; frequency: string; created_at: Date }, period: string) {
+  return b.first_due ? dueIn(b, period) : period.slice(0, 7) + "-01";
+}
+/**
+ * How far a payment is from a bill's due date in days. Without a due day, any payment in that month counts as on time,
+ * and one up to a week before the month starts counts too (rent paid early).
+ */
+function gapTo(b: { first_due: string | null; frequency: string; created_at: Date }, period: string, on: string) {
+  if (b.first_due) { const due = dueIn(b, period); return due ? daysBetween(due, on) : 99; }
+  if (on.slice(0, 7) === period.slice(0, 7)) return 0;
+  const start = period.slice(0, 7) + "-01";
+  return on < start && daysBetween(start, on) <= 7 ? daysBetween(start, on) : 99;
+}
 
 /* ---------- learning a bill's new amount from the bank ---------- */
 
@@ -787,4 +810,134 @@ export async function syncBanks(accountId: string) {
     try { await syncConnection(accountId, c.id); n++; } catch (e) { if (!(e instanceof BankError || e instanceof HttpError)) console.error("bank sync failed", e); }
   }
   return n;
+}
+
+/* ---------- Bills → Bank: every payment out, what it paid, and why a bill isn't green yet ---------- */
+
+export type ActivityTx = {
+  id: string; booked_on: string | null; amount: number; payee: string; reference: string; account: string; declined: boolean;
+  bill_id: string | null; how: string; dismissed: boolean; suggest: string | null;
+};
+export type Waiting = { bill_id: string; amount: number | null; reason: string; suggest: string | null };
+
+const nameOf = (b: { supplier: string; service: string; place: string }) => `${b.supplier || b.service}${b.place ? ` · ${b.place}` : ""}`;
+const money = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const shortDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * The month's payments out of the connected accounts (kept for 60 days), each with the bill it paid or a likely bill,
+ * and for every bill still not paid this month, a plain reason why it hasn't turned green.
+ */
+export async function bankActivity(accountId: string, month: string) {
+  const t = await bankDb(accountId);
+  const start = `${month}-01`;
+  const conns = await t<{ bank: string; accounts: Connection["accounts"] }[]>`select bank, accounts from bank_connections`;
+  const label = new Map(conns.flatMap((c) => c.accounts.map((a) => [a.uid, `${c.bank}${a.number ? ` ••${a.number}` : ""}`] as const)));
+  const rows = await t<{ id: string; booked_on: string | null; amount: string; counterparty: string; description: string; account_uid: string; state: string; bill_id: string | null; matched_by: string; dismissed: boolean }[]>`
+    select id::text, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, account_uid, state, bill_id::text, matched_by, dismissed
+    from bank_transactions where amount < 0 and booked_on >= ${start}::date and booked_on < (${start}::date + interval '1 month')
+    order by booked_on desc, created_at desc limit 400`;
+  const bills = await t<(Omit<MatchBill, "payees"> & { place: string })[]>`
+    select id::text, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount, bank_account from bill_accounts where active`;
+  const payees = await t<{ bill_id: string; payee_key: string }[]>`select bill_id::text, payee_key from bill_payees`;
+  const all: MatchBill[] = bills.map((b) => ({ ...b, payees: payees.filter((p) => p.bill_id === b.id).map((p) => p.payee_key) }));
+  const periods = await t<{ account_id: string; status: string }[]>`select account_id::text, status from bill_periods where period = ${start}`;
+  const statusOf = new Map(periods.map((p) => [p.account_id, p.status]));
+  const due = all.filter((b) => dueIn(b, start));
+  const open = due.filter((b) => (statusOf.get(b.id) ?? "unpaid") === "unpaid");
+
+  // A likely bill for a payment no bill has claimed: named in it, or within 3% of an unpaid bill's amount around its due date.
+  const likely = (x: (typeof rows)[number]) => {
+    const pay = Math.abs(Number(x.amount));
+    const cands = open.filter((b) => !b.bank_account || b.bank_account === x.account_uid).map((b) => {
+      const s = score(b, { counterparty: x.counterparty, description: x.description, amount: x.amount });
+      const usual = Number(b.amount);
+      const diff = usual > 0 ? Math.abs(pay - usual) / usual : 1;
+      const gap = x.booked_on ? gapTo(b, start, x.booked_on) : 99;
+      return { b, s, diff, gap };
+    }).filter((c) => c.gap <= 15 && (c.s > 0 || c.diff <= 0.03)).sort((p, q) => q.s - p.s || p.diff - q.diff || p.gap - q.gap);
+    return cands[0]?.b.id ?? null;
+  };
+  const txs: ActivityTx[] = rows.filter((x) => x.booked_on && x.booked_on >= start).map((x) => ({
+    id: x.id, booked_on: x.booked_on, amount: Math.abs(Number(x.amount)), payee: x.counterparty, reference: x.description,
+    account: label.get(x.account_uid) ?? "", declined: x.state === "declined", bill_id: x.bill_id, how: x.matched_by, dismissed: x.dismissed,
+    suggest: !x.bill_id && !x.dismissed && x.state === "booked" ? likely(x) : null,
+  }));
+
+  const waiting: Waiting[] = open.map((b) => {
+    const usual = b.amount == null ? null : Number(b.amount);
+    // The best payment suggested for this bill: named in it first, then the closest amount.
+    const usualN = usual ?? 0;
+    const sugg = txs.filter((x) => x.suggest === b.id).sort((p, q) =>
+      score(b, { counterparty: q.payee, description: q.reference, amount: -q.amount }) - score(b, { counterparty: p.payee, description: p.reference, amount: -p.amount })
+      || Math.abs(p.amount - usualN) - Math.abs(q.amount - usualN))[0];
+    let reason: string;
+    if (sugg) reason = `Looks like the ${money(sugg.amount)} payment to ${sugg.payee || "someone"} on ${shortDay(sugg.booked_on!)}. Confirm it and we'll match it automatically next time.`;
+    else if (usual == null) reason = "No usual amount set, so we can't recognise the payment. Add the amount to this bill.";
+    else {
+      const near = txs.filter((x) => !x.bill_id && !x.declined && Math.abs(x.amount - usual) <= usual * 0.3).sort((p, q) => Math.abs(p.amount - usual) - Math.abs(q.amount - usual))[0];
+      reason = near
+        ? `No payment of ${money(usual)} yet. The closest is ${money(near.amount)} to ${near.payee || "someone"} on ${shortDay(near.booked_on!)}. If that's it, match it below.`
+        : `No payment of about ${money(usual)} has left your connected accounts this month yet.`;
+      if (!b.first_due && isRent(b)) reason += " Tip: add the day rent is due so we know when to look.";
+    }
+    return { bill_id: b.id, amount: usual, reason, suggest: sugg?.id ?? null };
+  });
+  const paidN = due.filter((b) => statusOf.get(b.id) === "paid").length;
+  const rentDue = due.filter(isRent);
+  return {
+    txs, waiting,
+    summary: {
+      out: txs.filter((x) => !x.declined).reduce((n, x) => n + x.amount, 0),
+      to_bills: txs.filter((x) => x.bill_id && !x.declined).reduce((n, x) => n + x.amount, 0),
+      bills_paid: paidN, bills_due: due.length,
+      rent_paid: rentDue.filter((b) => statusOf.get(b.id) === "paid").length, rent_due: rentDue.length,
+      unmatched: txs.filter((x) => !x.bill_id && !x.dismissed && !x.declined).length,
+    },
+    names: Object.fromEntries(all.map((b) => [b.id, nameOf(b)])),
+  };
+}
+
+/** The host says this payment paid this bill: marks that month paid and remembers the payee, so it's automatic next time. */
+export async function linkPayment(accountId: string, txId: string, billId: string) {
+  const t = await bankDb(accountId);
+  const [x] = await t<Tx[]>`select id::text, to_char(booked_on, 'YYYY-MM-DD') as booked_on, amount, counterparty, description, state, account_uid, candidate from bank_transactions where id = ${txId} and amount < 0`;
+  if (!x || !x.booked_on) throw new HttpError(404, "That payment isn't available any more.");
+  const [row] = await t<Omit<MatchBill, "payees">[]>`
+    select id::text, supplier, account_ref, service, place, frequency, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at, amount, bank_account from bill_accounts where id = ${billId} and active`;
+  if (!row) throw new HttpError(404, "That bill isn't tracked any more.");
+  const b: MatchBill = { ...row, payees: [] };
+  // The month it paid: the closest due date to the payment, within a month either side.
+  let best: { period: string; gap: number } | null = null;
+  for (const by of [-1, 0, 1]) {
+    const period = addMonths(x.booked_on.slice(0, 7), by);
+    if (!dueIn(b, period)) continue;
+    const gap = gapTo(b, period, x.booked_on) === 99 && !b.first_due ? 50 + Math.abs(by) : gapTo(b, period, x.booked_on);
+    if (!best || gap < best.gap) best = { period, gap };
+  }
+  const period = best?.period ?? addMonths(x.booked_on.slice(0, 7), 0);
+  await t`update bank_transactions set dismissed = false where id = ${x.id}`;
+  // A month the host already marked by hand is left alone; the payment is still linked to it.
+  const done = await markPaid(t, b, x, period, `You matched this to a ${money(Math.abs(Number(x.amount)))} payment to ${x.counterparty || "the supplier"} on ${x.booked_on}.`, "host");
+  const key = squash(x.counterparty).slice(0, 80);
+  if (key.length >= 3) await t`insert into bill_payees (bill_id, payee_key, payee, source) values (${b.id}, ${key}, ${x.counterparty.slice(0, 120)}, 'host') on conflict do nothing`;
+  return { period, marked: done };
+}
+
+/** Undo a match (automatic or the host's): the month goes back to not paid, and this payee isn't used for the bill again. */
+export async function unlinkPayment(accountId: string, txId: string) {
+  const t = await bankDb(accountId);
+  const [x] = await t<{ bill_id: string | null; period: string | null; counterparty: string }[]>`
+    select bill_id::text, to_char(period, 'YYYY-MM-DD') as period, counterparty from bank_transactions where id = ${txId}`;
+  if (!x?.bill_id) return;
+  if (x.period) await t`update bill_periods set status = 'unpaid', paid_on = null, note = '', updated_by = 'Bank', updated_at = now()
+    where account_id = ${x.bill_id} and period = ${x.period} and source = 'bank'`;
+  await t`delete from bill_payees where bill_id = ${x.bill_id} and payee_key = ${squash(x.counterparty).slice(0, 80)}`;
+  await t`update bank_transactions set bill_id = null, period = null, matched_by = '', candidate = true, dismissed = true where id = ${txId}`;
+}
+
+/** "Not a bill": never matched automatically. Undo puts it back. */
+export async function dismissPayment(accountId: string, txId: string, on: boolean) {
+  const t = await bankDb(accountId);
+  await t`update bank_transactions set dismissed = ${on} where id = ${txId} and bill_id is null`;
 }
