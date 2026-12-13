@@ -645,3 +645,113 @@
 .ed .top .mega-promo .btn:hover { background: #e3f1e7; color: #0f3b26 }
 .ed .mega-foot a span, .ed .top .nav .nav-drop[aria-expanded="true"] svg { color: var(--green) }
 .ed .top .nav .nav-drop[aria-expanded="true"] { color: var(--green) !important }
+
+/* =====================================================================
+   Colour, restored with restraint: forest green, a warm sand, marigold
+   and coral as flat accents. No gradients, glows or glass.
+   ===================================================================== */
+.ed {
+  --forest: #0f3b26;
+  --sand: #faf5ea;
+  --sun: #f5c33b; --sun-soft: #fdf0c9;
+  --coral: #e2603f; --coral-soft: #fde3da;
+  --sky: #2f6fd0; --sky-soft: #e2ecfb;
+}
+/* Hero: sand above, a forest band behind the calendar */
+.ed-hero { background: linear-gradient(var(--forest), var(--forest)) 0 100% / 100% 46% no-repeat, var(--sand) }
+.ed-hero h1 em { color: var(--green); background: linear-gradient(transparent 64%, var(--sun) 64%, var(--sun) 92%, transparent 92%); padding: 0 .06em }
+.ed-shot figcaption, .ed-shot figcaption span { color: #cfe2d6 }
+.ed-shot figcaption .ed-label { color: var(--sun) }
+.ed-hero .cs-set span { color: #9fc4ae }
+.ed-hero .cs-set span:nth-child(4n+1) { color: #ff8aa1 } .ed-hero .cs-set span:nth-child(4n+2) { color: #8fb6ff } .ed-hero .cs-set span:nth-child(4n+3) { color: var(--sun) }
+.ed-shot-frame { border-color: transparent; box-shadow: 0 30px 60px -34px rgb(0 0 0 / .55) }
+/* Section numbers as coral tabs */
+.ed-num { background: var(--coral); color: #fff !important; border-radius: 6px; padding: 3px 8px; font-size: .78rem; letter-spacing: .02em }
+.ed-sec.ink .ed-label { color: var(--sun) }
+/* Alternating warm and cool panels */
+.ed-sec.ed-feature:has(#f3) { background: var(--sand) }
+#pricing { background: var(--sand) }
+.ed-demo { background: var(--paper-2) }
+/* "Also in every package": a coloured tile for each */
+.ed-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font-style: normal; font-weight: 800; font-size: .95rem; margin-bottom: 14px }
+.ed-ico.c1 { background: var(--mint); color: var(--green) } .ed-ico.c2 { background: var(--sun-soft); color: #8a6200 }
+.ed-ico.c3 { background: var(--coral-soft); color: #b2401f } .ed-ico.c4 { background: var(--sky-soft); color: var(--sky) }
+/* Tools table status as small pills */
+.ed-table td.st { font-weight: 700 }
+.ed-table td.st.live { color: var(--green) }
+.ed-table td.st:not(.live) { color: #8a6200 }
+/* Who it's for: coloured group rules */
+.ed-index > div:nth-child(2) h3 { color: #b2401f; border-bottom-color: var(--coral) }
+/* Closing banner: marigold with forest type */
+.ed-close { background: var(--sun) !important; color: var(--forest) }
+.ed-close h2 { color: var(--forest) !important }
+.ed-close .ed-btn { background: var(--forest); border-color: var(--forest); color: #fff !important }
+.ed-close .ed-link { color: var(--forest) !important }
+/* Selected package gets a forest top edge */
+.ed-plan[aria-checked="true"] { border-top: 6px solid var(--green) }
+
+/* =====================================================================
+   Phones
+   ===================================================================== */
+.top-start, .top-burger, .pm, .ed-plan-tabs, .ed-swipe, .ed-more { display: none }
+@media (max-width: 760px) {
+  .ed .top .nav, .ed .top-demo { display: none !important }
+  .ed .top-in { flex-wrap: nowrap; padding-top: 10px; padding-bottom: 10px }
+  .ed .top-start { display: inline-flex; align-items: center; margin-left: auto; background: var(--green); color: #fff; text-decoration: none; font-weight: 800; font-size: .9rem; padding: 10px 16px; border-radius: 999px; white-space: nowrap }
+  .ed .top-burger { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); border-radius: 10px; cursor: pointer; flex: none }
+  .ed .top-burger[aria-expanded="true"] { background: var(--paper-2) }
+  .pm { display: block; position: fixed; left: 0; right: 0; top: var(--top-h, 64px); bottom: 0; background: #fff; overflow-y: auto; z-index: 30; border-top: 1px solid var(--rule); -webkit-overflow-scrolling: touch }
+  .pm-in { padding: 18px var(--gut) 40px; display: grid; gap: 10px }
+  .pm-head { font-weight: 800; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-top: 10px }
+  .pm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .pm-grid a { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--paper-2); color: var(--ink); text-decoration: none; font-weight: 700; font-size: .92rem; min-height: 48px }
+  .pm-grid .mega-ico { flex: none; color: var(--green) }
+  .pm-list a { display: flex; justify-content: space-between; align-items: center; padding: 14px 2px; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; font-weight: 600 }
+  .pm-list a span { color: var(--green) }
+  .pm-main a { font-weight: 800; font-size: 1.1rem }
+  .pm-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px }
+  .pm-cta .ed-btn { justify-content: center; padding: 0 12px }
+  html.menu-open, html.menu-open body { overflow: hidden }
+  .ed .top:has(.pm) { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff }
+  .pm { height: calc(100vh - var(--top-h, 64px)); height: calc(100dvh - var(--top-h, 64px)) }
+
+  .ed-sec { padding: 56px 0 } .ed-sec.tight { padding: 44px 0 }
+  .ed h1 { font-size: clamp(2.2rem, 10vw, 2.8rem) }
+  .ed h2 { font-size: clamp(1.7rem, 7.4vw, 2.1rem) }
+  .ed-hero { padding-top: 36px; background-size: 100% 40%, auto }
+  .ed-hero-copy { text-align: left; align-items: stretch; gap: 16px }
+  .ed-hero-copy .ed-lede { font-size: 1.02rem }
+  .ed-hero-copy .ed-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+  .ed-hero-copy .ed-actions .ed-btn { justify-content: center; padding: 0 10px }
+  .ed-terms { display: flex; flex-wrap: wrap; gap: 4px 14px } .ed-terms span + span::before { display: none }
+  .ed-shot { margin-top: 32px }
+  .ed-shot-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+  .ed-shot-scroll::-webkit-scrollbar { display: none }
+  .ed-shot-scroll .sx-board { min-width: 640px }
+  .ed-shot .sx-toasts, .hx-chips { display: none }
+  .ed-swipe { display: block; text-align: right; color: var(--sun); font-weight: 700; font-size: .82rem; margin: 10px 2px 0 }
+  .ed-shot figcaption { text-align: left; margin-top: 10px }
+
+  .ed-pair { grid-template-columns: 1fr !important; justify-items: center }
+  .ed-pair .sx-phone { max-width: 250px }
+  .ed-transcript { min-height: 300px; width: 100% }
+
+  .ed-dl > div { padding: 18px }
+  .ed-plan-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #fff; border: 1px solid var(--rule); border-radius: 16px; padding: 5px; margin: 18px 0 12px }
+  .ed-plan-tabs button { border: 0; background: none; border-radius: 12px; padding: 10px 4px; font: inherit; font-weight: 800; color: var(--ink-2); display: grid; gap: 2px; cursor: pointer }
+  .ed-plan-tabs button small { font-weight: 600; font-size: .78rem; color: var(--ink-3) }
+  .ed-plan-tabs button[aria-pressed="true"] { background: var(--green); color: #fff }
+  .ed-plan-tabs button[aria-pressed="true"] small { color: #d6ecdd }
+  .ed-plans .ed-plan[aria-checked="false"] { display: none }
+  .ed-plan, .ed-plan:first-child { padding: 24px 20px }
+  .ed-plan:hover { transform: none }
+
+  .ed-table:not(.all) tr.soon { display: none }
+  .ed-more { display: flex; width: 100%; justify-content: center; margin-top: 18px }
+  .ed-close { padding: 28px 22px !important; border-radius: 18px }
+  .ed-close .ed-actions { width: 100% }
+}
+@media (max-width: 900px) {
+  .bf-steps li { opacity: 1 }
+  .bf-steps li .bf-n { background: var(--green); border-color: var(--green); color: #fff }
+}

@@ -56,10 +56,46 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
   );
 }
 
+/** The site menu on phones: everything in one list, big enough to tap. */
+function PhoneMenu({ close }: { close: () => void }) {
+  return (
+    <nav className="pm" id="phone-menu" aria-label="Site">
+      <div className="pm-in">
+        <span className="pm-head">Platform</span>
+        <div className="pm-grid">
+          {PLATFORM_GROUPS.flatMap((g) => g.keys).map((k) => { const x = solutionByKey(k)!; return x.live ? (
+            <Link key={k} href={`/platform/${k}`} onClick={close}><Ico>{x.icon}</Ico>{x.name}</Link>) : null; })}
+        </div>
+        <span className="pm-head">Who it&apos;s for</span>
+        <div className="pm-list">
+          {AUDIENCES.slice(0, 6).map((a) => <Link key={a.slug} href={`/solutions/${a.slug}`} onClick={close}>{a.name}<span aria-hidden="true">→</span></Link>)}
+        </div>
+        <div className="pm-list pm-main">
+          <Link href="/#pricing" onClick={close}>Pricing<span aria-hidden="true">→</span></Link>
+          <Link href="/blog" onClick={close}>Guides<span aria-hidden="true">→</span></Link>
+          <Link href="/staff" onClick={close}>Sign in<span aria-hidden="true">→</span></Link>
+        </div>
+        <div className="pm-cta">
+          <Link href="/signup" className="ed-btn" onClick={close}>Get started</Link>
+          <Link href="/#demo" className="ed-btn ghost" onClick={close}>Book a demo</Link>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 export default function Header({ staff, onSignOut, site }: { staff?: { name: string; is_admin: boolean; is_owner?: boolean; cleaning_only?: boolean } | null; onSignOut?: () => void; site?: boolean }) {
   const path = usePathname();
   const portal = portalForPath(path);
   const [open, setOpen] = useState<Menu | null>(null);
+  const [phone, setPhone] = useState(false); // the phone menu
+  useEffect(() => { setPhone(false); }, [path]);
+  useEffect(() => {
+    if (!phone) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setPhone(false); };
+    document.addEventListener("keydown", key); document.documentElement.classList.add("menu-open");
+    return () => { document.removeEventListener("keydown", key); document.documentElement.classList.remove("menu-open"); };
+  }, [phone]);
   const ref = useRef<HTMLElement>(null);
   const hover = useRef(false);
   useEffect(() => { hover.current = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false; }, []);
@@ -116,8 +152,13 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
           </nav>
         )}
         {site && <Link href="/#demo" className="top-demo">Book a demo</Link>}
+        {site && <Link href="/signup" className="top-start">Get started</Link>}
+        {site && <button type="button" className="top-burger" aria-expanded={phone} aria-controls="phone-menu" aria-label={phone ? "Close menu" : "Open menu"} onClick={() => setPhone(!phone)}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">{phone ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+        </button>}
         {staff && onSignOut && <button className="btn small" onClick={onSignOut}>Sign out</button>}
       </div>
+      {site && phone && <PhoneMenu close={() => setPhone(false)} />}
       {site && open && <><div className="mega-scrim" onClick={() => setOpen(null)} /><MegaPanel menu={open} close={() => setOpen(null)} /></>}
     </header>
   );

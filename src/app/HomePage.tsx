@@ -26,6 +26,7 @@ export default function HomePage() {
   const [billing, setBilling] = useState<Interval>("month");
   const SLIDER_MAX = 100;
   const [waitlist, setWaitlist] = useState(false);
+  const [allTools, setAllTools] = useState(false); // phones: tools in development are folded away
   const n = Math.max(1, listings || 1);
   const chosen = PLANS.find((x) => x.key === pick)!;
   const total = billTotal(chosen.pence, billing, n, dups, rooms, chosen.roomPence);
@@ -51,7 +52,8 @@ export default function HomePage() {
               <p className="ed-terms"><span>From {gbp(PLANS[0].pence)} per listing a month</span><span>No setup fee</span><span>Cancel monthly plans any time</span></p>
             </div>
             <figure className="ed-shot">
-              <div className="ed-shot-frame"><ChannelBoard /></div><HeroChips />
+              <div className="ed-shot-frame"><div className="ed-shot-scroll"><ChannelBoard /></div></div><HeroChips />
+              <p className="ed-swipe" aria-hidden="true">Swipe to see the whole fortnight →</p>
               <figcaption><span className="ed-label">The calendar</span><span>A sample fortnight for five homes. Each bar is a stay, coloured by the site it came from. A booking on any site closes the same dates everywhere else.</span></figcaption>
             </figure>
             <ChannelStrip />
@@ -114,10 +116,10 @@ export default function HomePage() {
           <div className="ed-wrap ed-grid">
             <div className="c-1-4"><h2 id="also" style={{ fontSize: "clamp(1.7rem, 3vw, 2.4rem)" }}>Also in every package</h2></div>
             <dl className="ed-dl c-5-13" data-rv="stagger">
-              <div><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
-              <div><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
-              <div><dt>Texting both ways</dt><dd>Guests get a private link by text and reply to it like any other message.</dd></div>
-              <div><dt>Unlimited team members</dt><dd>Add cleaners, engineers and office staff without paying per seat.</dd></div>
+              <div><i className="ed-ico c1" aria-hidden="true">K7</i><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
+              <div><i className="ed-ico c2" aria-hidden="true">@</i><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
+              <div><i className="ed-ico c3" aria-hidden="true">⇄</i><dt>Texting both ways</dt><dd>Guests get a private link by text and reply to it like any other message.</dd></div>
+              <div><i className="ed-ico c4" aria-hidden="true">∞</i><dt>Unlimited team members</dt><dd>Add cleaners, engineers and office staff without paying per seat.</dd></div>
             </dl>
           </div>
         </section>
@@ -187,6 +189,9 @@ export default function HomePage() {
               </div>
             </div>
 
+            <div className="ed-plan-tabs" role="group" aria-label="Show package">
+              {PLANS.map((p) => <button key={p.key} type="button" aria-pressed={pick === p.key} onClick={() => setPick(p.key)}>{p.name}<small><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></small></button>)}
+            </div>
             <div className="ed-plans" data-rv="stagger" role="radiogroup" aria-label="Choose a package">
               {PLANS.map((p) => {
                 const on = pick === p.key;
@@ -223,11 +228,11 @@ export default function HomePage() {
               <div className="c-1-7"><h2 id="tools-h">Everything in the subscription</h2></div>
               <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>What&apos;s available today, and what&apos;s being built. Nothing on this list is sold as an add-on.</p>
             </div>
-            <table className="ed-table" data-rv>
+            <table className={`ed-table${allTools ? " all" : ""}`} data-rv>
               <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
               <tbody>
                 {[...SOLUTIONS].sort((a, b) => Number(b.live) - Number(a.live)).map((x) => (
-                  <tr key={x.key}>
+                  <tr key={x.key} className={x.live ? "" : "soon"}>
                     <th scope="row"><Link href={`/platform/${x.key}`}>{x.name}</Link></th>
                     <td>{x.text}</td>
                     <td className={`st${x.live ? " live" : ""}`}>{x.live ? "Available" : "In development"}</td>
@@ -235,6 +240,7 @@ export default function HomePage() {
                 ))}
               </tbody>
             </table>
+            {!allTools && <button type="button" className="ed-btn ghost ed-more" onClick={() => setAllTools(true)}>Show the {SOLUTIONS.filter((x) => !x.live).length} tools in development</button>}
           </div>
         </section>
 
