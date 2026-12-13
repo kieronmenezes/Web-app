@@ -279,6 +279,7 @@ alter table accounts add column if not exists repull_error text;
 create unique index if not exists accounts_repull_hook_idx on accounts(repull_hook_token) where repull_hook_token is not null;
 alter table accounts add column if not exists repull_workspace_id text;
 alter table accounts add column if not exists ai_drafts boolean not null default true;
+alter table accounts add column if not exists auto_archive boolean not null default true; -- declined / cancelled / expired conversations go straight to Archived
 alter table accounts add column if not exists auto_first_reply boolean not null default false; -- instant reply to a guest's first enquiry
 alter table accounts add column if not exists auto_first_text text;
 alter table accounts add column if not exists auto_first_since timestamptz;

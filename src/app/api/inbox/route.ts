@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn, autoSettings, AUTO_DEFAULT, checkinSettings, CHECKIN_DEFAULT, CHECKIN_TIMES } from "@/lib/inbox";
+import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn, autoSettings, AUTO_DEFAULT, checkinSettings, CHECKIN_DEFAULT, CHECKIN_TIMES, autoArchiveOn, ARCHIVED_SQL } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -30,13 +30,15 @@ export const GET = handle(async (req: Request) => {
   const props = await accountProperties(me.account_id);
   const names = new Map(props.map((p) => [p.id, p.name]));
   const matchingProps = term ? props.filter((p) => p.name.toLowerCase().includes(term)).map((p) => p.id) : [];
+  const autoArchive = await autoArchiveOn(me.account_id);
+  const arch = t.unsafe(ARCHIVED_SQL(autoArchive));
   const drafts = await threadsWithDrafts(me.account_id).catch(() => new Set<string>());
   const rows = await t<Record<string, unknown>[]>`
     select id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_picture, channel, property_id, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out,
-      reservation_status, guests, last_message_at, last_preview, last_incoming, archived,
+      reservation_status, guests, last_message_at, last_preview, last_incoming, ${arch} as archived,
       (last_incoming and (seen_at is null or seen_at < last_message_at)) as unread
     from inbox_threads
-    where source = 'repull' and ${filter === "archived" ? t`archived` : t`not archived`}
+    where source = 'repull' and ${filter === "archived" ? t`${arch}` : t`not ${arch}`}
       and ${filter === "unread" ? t`last_incoming and (seen_at is null or seen_at < last_message_at)` : t`true`}
       and ${filter === "drafts" ? t`id = any(${[...drafts]}::uuid[])` : t`true`}
       and ${filter === "stays" ? t`check_out >= current_date and check_in <= current_date + 7` : t`true`}
@@ -48,7 +50,7 @@ export const GET = handle(async (req: Request) => {
   const unread = site ? sites[site].unread : Object.values(sites).reduce((n, x) => n + x.unread, 0);
   return json({
     threads: rows.map((r) => ({ ...r, has_draft: drafts.has(r.id as string), property: r.property_id ? names.get(r.property_id as string) ?? null : null })),
-    unread, sites, drafts: drafts.size, aiDrafts: await draftsOn(me.account_id),
+    unread, sites, drafts: drafts.size, aiDrafts: await draftsOn(me.account_id), autoArchive,
     autoReply: await autoSettings(me.account_id).then((a) => ({ on: a.on, text: a.text, standard: AUTO_DEFAULT })),
     checkin: await checkinSettings(me.account_id).then((c) => ({ on: c.on, text: c.text, at: c.at, standard: CHECKIN_DEFAULT, times: CHECKIN_TIMES })),
     sync: { at: sync?.synced_at ?? null, error: sync?.error ?? null, running: age > 60_000 },

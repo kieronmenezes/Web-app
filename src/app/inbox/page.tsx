@@ -11,7 +11,7 @@ import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
@@ -109,6 +109,11 @@ function Inbox({ meName }: { meName: string }) {
   async function ciSave(body: { on?: boolean; text?: string; at?: string }) {
     try { await api("/api/inbox/checkin-message", { body }); await load(); setCiEdit(null); } catch (e) { setErr((e as Error).message); }
   }
+  async function archiveSwitch() {
+    const on = !data?.autoArchive;
+    if (!on && !(await confirmBox("Turn off auto-archive? Declined, cancelled and expired conversations will stay in the inbox until you archive them yourself.", { ok: "Turn off" }))) return;
+    try { await api("/api/inbox/auto-archive", { body: { on } }); await load(); } catch (e) { setErr((e as Error).message); }
+  }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
     if (!on && !(await confirmBox("Turn off AI reply drafts? Drafts already written stay until you send or discard them.", { ok: "Turn off" }))) return;
@@ -129,6 +134,9 @@ function Inbox({ meName }: { meName: string }) {
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="TrustiHost AI writes a reply to each new guest message. Nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
+          {data && <button type="button" className={`ib-aiswitch${data.autoArchive ? " on" : ""}`} aria-pressed={!!data.autoArchive} onClick={archiveSwitch}
+            title="Declined, cancelled and expired conversations go straight to Archived. If the guest writes again, it comes back until you've read it.">
+            <span className="sw" aria-hidden="true" /> Auto-archive declined &amp; cancelled {data.autoArchive ? "on" : "off"}</button>}
           {data?.autoReply && <div className="ib-autorow">
             <button type="button" className={`ib-aiswitch${data.autoReply.on ? " on" : ""}`} aria-pressed={data.autoReply.on}
               onClick={async () => { if (data.autoReply!.on || (await confirmBox(`Turn on instant replies?\n\nEvery guest's first enquiry or booking request gets this straight away.\n\n“${data.autoReply!.text}”`, { ok: "Turn on" }))) autoSave({ on: !data.autoReply!.on }); }}

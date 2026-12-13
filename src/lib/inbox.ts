@@ -44,6 +44,7 @@ create table if not exists inbox_threads (
 );
 alter table inbox_threads add column if not exists detail_v int not null default 0;
 alter table inbox_threads add column if not exists offer jsonb;
+alter table inbox_threads add column if not exists keep_open boolean not null default false; -- host moved it back to the inbox, so auto-archive leaves it alone
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
 alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
 alter table inbox_messages add column if not exists tr_done boolean not null default false;
@@ -537,12 +538,28 @@ export const isSite = (v: unknown): v is Site => typeof v === "string" && (SITES
 export const SITE_SQL = `case when channel in ('airbnb', 'booking', 'vrbo', 'direct') then channel else 'other' end`;
 
 /** How many conversations each site has, and how many are unread (archived ones left out). */
+/** Whether declined, cancelled and expired conversations go straight to Archived (on unless an admin turned it off). */
+export async function autoArchiveOn(accountId: string) {
+  const a = await getAccount(accountId);
+  return (a as (Account & { auto_archive?: boolean }) | null)?.auto_archive !== false;
+}
+
+/**
+ * SQL for "this conversation counts as archived": archived by hand, or (with auto-archive on) the booking was declined,
+ * cancelled or expired, the host hasn't moved it back, and the guest has no unread message. A new message from the
+ * guest brings it back to the inbox until it's read.
+ */
+export const ARCHIVED_SQL = (auto: boolean) => auto
+  ? `(archived or (reservation_status in ('declined','cancelled','expired') and not keep_open and not (last_incoming and (seen_at is null or seen_at < last_message_at))))`
+  : `archived`;
+
 export async function siteCounts(accountId: string) {
   const t = await inboxDb(accountId);
+  const arch = ARCHIVED_SQL(await autoArchiveOn(accountId));
   const rows = await t<{ site: Site; total: number; unread: number }[]>`
     select ${t.unsafe(SITE_SQL)} as site, count(*)::int as total,
       count(*) filter (where last_incoming and (seen_at is null or seen_at < last_message_at))::int as unread
-    from inbox_threads where source = 'repull' and not archived and last_message_at is not null group by 1`;
+    from inbox_threads where source = 'repull' and not ${t.unsafe(arch)} and last_message_at is not null group by 1`;
   const out = Object.fromEntries(SITES.map((k) => [k, { total: 0, unread: 0 }])) as Record<Site, { total: number; unread: number }>;
   for (const r of rows) out[r.site] = { total: r.total, unread: r.unread };
   return out;
