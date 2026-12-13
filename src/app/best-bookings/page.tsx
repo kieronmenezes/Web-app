@@ -23,7 +23,7 @@ type Plan = {
 type Loose = { id: string; name: string; city: string; active: boolean };
 type Data = { plans: Plan[]; loose: Loose[]; autoClose?: boolean };
 
-const SITE: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#3b6fd8"], vrbo: ["Vrbo", "#3d63e0"], direct: ["Direct", "#18c47f"], expedia: ["Expedia", "#f5a400"], google: ["Google", "#4285f4"], plumguide: ["Plum Guide", "#8b6cf0"], other: ["Other", "#64748b"] };
+const SITE: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#3b6fd8"], vrbo: ["Vrbo", "#3d63e0"], direct: ["Direct", "#3414c8"], expedia: ["Expedia", "#f5a400"], google: ["Google", "#4285f4"], plumguide: ["Plum Guide", "#8b6cf0"], other: ["Other", "#64748b"] };
 const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const wday = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });

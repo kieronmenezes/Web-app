@@ -105,7 +105,7 @@ export function BookingFlow() {
             <em>Confirmed</em>
           </div>
           <ul className="bf-chans">
-            {[["Booking.com", "#1a5fd6"], ["Vrbo", "#24356b"], ["Expedia", "#f4bf2a"], ["Plum Guide", "#1b7a4b"]].map(([n, c], i) => (
+            {[["Booking.com", "#1a5fd6"], ["Vrbo", "#24356b"], ["Expedia", "#f4bf2a"], ["Plum Guide", "#28197c"]].map(([n, c], i) => (
               <li key={n} className={step >= 1 ? "on" : ""} style={{ transitionDelay: step >= 1 ? `${i * 140}ms` : "0ms" }}>
                 <i style={{ background: c }} /><span>{n}</span><em>{step >= 1 ? "Closed" : "Open"}</em>
               </li>

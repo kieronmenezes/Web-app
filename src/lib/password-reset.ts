@@ -75,10 +75,10 @@ export async function requestReset(kind: Who, rawEmail: string, here: { id: stri
   const hello = first ? `Hi ${first},` : "Hi,";
   const where = kind === "landlord" ? "your Landlord Portal" : "TrustiHost";
   const text = `${hello}\n\nSomeone (hopefully you) asked to reset the password for ${where}.\n\nChoose a new password here:\n${link}\n\nThis link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask for this, you can ignore this email: your password stays the same.\n\nTrustiHost`;
-  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#14251b">
-<p style="font-size:20px;font-weight:700;color:#0b3d23;margin:0 0 16px">TrustiHost</p>
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#161425">
+<p style="font-size:20px;font-weight:700;color:#120a3e;margin:0 0 16px">TrustiHost</p>
 <p>${esc(hello)}</p><p>Someone (hopefully you) asked to reset the password for ${esc(where)}.</p>
-<p style="margin:24px 0"><a href="${esc(link)}" style="background:#12a36b;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;display:inline-block">Choose a new password</a></p>
+<p style="margin:24px 0"><a href="${esc(link)}" style="background:#2a0ea7;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;display:inline-block">Choose a new password</a></p>
 <p style="color:#5b6b61;font-size:14px">This link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask for this, you can ignore this email: your password stays the same.</p>
 <p style="color:#5b6b61;font-size:12px;word-break:break-all">${esc(link)}</p></div>`;
   try { await sendEmail(email, kind === "landlord" ? "Reset your Landlord Portal password" : "Reset your TrustiHost password", text, html); }

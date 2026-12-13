@@ -32,7 +32,7 @@ type Offer = { id: string; checkIn: string | null; checkOut: string | null; nigh
 const CLOSED = ["declined", "cancelled", "expired"];
 type Filter = "all" | "unread" | "drafts" | "stays" | "archived";
 
-const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#3b8d5b"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
+const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#34a853"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
 /** The inbox splits into these booking sites (the same groups as the menu on the left). */
 const SITES: [SiteKey, string, string][] = [["airbnb", "Airbnb", "#ff385c"], ["booking", "Booking.com", "#1a5fd6"], ["vrbo", "Vrbo", "#1c2f6b"], ["direct", "Direct bookings", "#b8913f"], ["other", "Other sites", "#7a6a9b"]];
@@ -41,7 +41,7 @@ const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB"
 const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
 /** What kind of conversation this is, from the booking behind it. */
 const STATUS: Record<string, [string, string]> = {
-  inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#2b8a72"],
+  inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#3e298c"],
   cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"], preapproved: ["Pre-approved", "#2f855a"],
   offered: ["Offer sent", "#6b46c1"],
 };

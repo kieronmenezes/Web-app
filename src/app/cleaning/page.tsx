@@ -433,7 +433,7 @@ function MorningText({ onClose }: { onClose: () => void }) {
           <button className={`ios-btn${d.on ? " ghost" : ""}`} disabled={busy || !d.phone} onClick={() => save(!d.on, d.time)}>{d.on ? "Turn off" : "Text me every morning"}</button>
           <button className="ios-btn ghost" disabled={busy || !d.phone || !d.ready} onClick={test}>Send a test now</button>
         </div>
-        {d.on && <p className="small" style={{ color: "#1b7a4b", fontWeight: 700 }}>✓ On: every morning at {d.time} (UK time).</p>}
+        {d.on && <p className="small" style={{ color: "#28197c", fontWeight: 700 }}>✓ On: every morning at {d.time} (UK time).</p>}
       </>}
       {msg && <p className="small" role="status">{msg}</p>}
       {err && <p className="callout small">{err}</p>}

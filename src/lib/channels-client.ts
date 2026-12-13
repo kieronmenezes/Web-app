@@ -12,7 +12,7 @@ export const PLATFORMS = [
   { key: "expedia", name: "Expedia", color: "#c9a400",
     exportHelp: "Expedia only offers a calendar link for some properties (in Partner Central, under Rooms and rates). If you can't find one, skip it.",
     importHelp: "If Partner Central offers calendar import, paste the TrustiHost link there." },
-  { key: "google", name: "Google Calendar", color: "#3b8d5b",
+  { key: "google", name: "Google Calendar", color: "#44398f",
     exportHelp: "In Google Calendar: Settings → the calendar → Integrate calendar → Secret address in iCal format.",
     importHelp: "In Google Calendar: Other calendars → + → From URL → paste the TrustiHost link." },
   { key: "other", name: "Other (iCal link)", color: "#7a6a9b",
@@ -22,4 +22,4 @@ export const PLATFORMS = [
 export type PlatformKey = (typeof PLATFORMS)[number]["key"];
 export const platform = (k: string) => PLATFORMS.find((p) => p.key === k);
 /** Extra booking sources that aren't iCal connections. */
-export const SOURCE_COLORS: Record<string, string> = { direct: "#073d1d", plumguide: "#1f2a44" };
+export const SOURCE_COLORS: Record<string, string> = { direct: "#0d063e", plumguide: "#1f2a44" };

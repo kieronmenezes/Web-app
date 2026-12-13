@@ -85,7 +85,7 @@ const loginsOf = (me: Staff) => (me.links?.length ? me.links : [me.id]);
 
 function defaults(me: Staff): Profile {
   return { business: me.name, address: "", email: me.email, phone: me.phone ?? "", payment: "", tax_label: "VAT", tax_no: "", tax_rate: 0,
-    rate: 0, terms: 14, prefix: "INV-", colour: "#1f5c3a", currency: "GBP", footer: "Thank you for your business.", logo: null, next_no: 1 };
+    rate: 0, terms: 14, prefix: "INV-", colour: "#261d5e", currency: "GBP", footer: "Thank you for your business.", logo: null, next_no: 1 };
 }
 
 export async function profileOf(me: Staff): Promise<Profile> {

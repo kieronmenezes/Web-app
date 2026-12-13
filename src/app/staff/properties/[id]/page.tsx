@@ -25,8 +25,8 @@ const diff = (a: string, b: string) => Math.round((new Date(b + "T00:00:00Z").ge
 const nice = (s: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
 const siteKey = (k: string) => (/booking/i.test(k) ? "booking" : /vrbo|homeaway/i.test(k) ? "vrbo" : /plum/i.test(k) ? "plumguide" : k.toLowerCase());
 const channelName = (k: string) => PLATFORMS.find((p) => p.key === k)?.name ?? ({ direct: "Direct", plumguide: "Plum Guide" } as Record<string, string>)[k] ?? k;
-const colorOf = (k: string) => (k === "direct" ? "#2b8a72" : PLATFORMS.find((p) => p.key === k)?.color ?? "#7a6a9b");
-const TILE = ["#0f3520", "#1d5a3a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#35593f"];
+const colorOf = (k: string) => (k === "direct" ? "#3e298c" : PLATFORMS.find((p) => p.key === k)?.color ?? "#7a6a9b");
+const TILE = ["#140e36", "#251b5c", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#38345a"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
 const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 
