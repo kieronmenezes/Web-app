@@ -167,7 +167,7 @@ export async function setPaidCounts(a: Account, body: { homes?: unknown; rooms?:
   const c = readPaidCounts(body);
   const s = await db();
   await s`update accounts set paid_homes = ${c.homes}, paid_rooms = ${c.rooms}, paid_dups = ${c.dups} where id = ${a.id}`;
-  await syncQuantity(a.id);
+  await syncQuantity(a.id, false, true); // extra listings are charged straight away
   return c;
 }
 
@@ -368,16 +368,18 @@ const DUP_NAME = "TrustiHost duplicate listing (same home)";
 const ROOM_NAME = "TrustiHost room (building let room by room)";
 
 /** Adds, changes or removes one fixed-price item (duplicates or rooms) on a subscription. */
-async function syncItem(a: Account, n: number, itemId: string | null, billed: number | null, pence: number, name: string, cols: { id: "stripe_extra_item_id" | "stripe_room_item_id"; qty: "billed_extra" | "billed_rooms" }) {
+async function syncItem(a: Account, n: number, itemId: string | null, billed: number | null, pence: number, name: string, cols: { id: "stripe_extra_item_id" | "stripe_room_item_id"; qty: "billed_extra" | "billed_rooms" }, payNow = false) {
   if (n === (billed ?? 0) && (n > 0) === !!itemId) return;
   const st = stripe(), s = await db();
+  // More listings chosen by the host: charge the part-month now, before they go live on the booking sites.
+  const up = payNow && n > (billed ?? 0) ? "always_invoice" as const : "create_prorations" as const;
   if (n > 0 && itemId) {
-    await st.subscriptionItems.update(itemId, { quantity: n, proration_behavior: "create_prorations" });
+    await st.subscriptionItems.update(itemId, { quantity: n, proration_behavior: up });
     await s`update accounts set ${s(cols.qty)} = ${n} where id = ${a.id}`;
   } else if (n > 0) {
     const product = await st.products.create({ name, tax_code: TAX_CODE });
     const item = await st.subscriptionItems.create({
-      subscription: a.stripe_subscription_id!, quantity: n, proration_behavior: "create_prorations",
+      subscription: a.stripe_subscription_id!, quantity: n, proration_behavior: up,
       price_data: { currency: "gbp", product: product.id, unit_amount: periodPence(pence, intervalOf(a)), recurring: { interval: intervalOf(a) } },
     });
     await s`update accounts set ${s(cols.id)} = ${item.id}, ${s(cols.qty)} = ${n} where id = ${a.id}`;
@@ -388,7 +390,7 @@ async function syncItem(a: Account, n: number, itemId: string | null, billed: nu
 }
 
 /** Keeps Stripe in step with the listings shown to guests: one package price per home (minimum 1), plus fixed prices for duplicates and rooms. */
-export async function syncQuantity(accountId: string, recheck = false) {
+export async function syncQuantity(accountId: string, recheck = false, payNow = false) {
   try {
     const a = await getAccount(accountId);
     if (!a || a.is_owner || !a.stripe_item_id || !a.stripe_subscription_id || !billingConfigured() || !USABLE.includes(a.plan_status) || a.plan_status === "free") return;
@@ -398,11 +400,11 @@ export async function syncQuantity(accountId: string, recheck = false) {
     const s = await db();
     const quantity = homes;
     if (quantity !== a.billed_quantity) {
-      await st.subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: "create_prorations" });
+      await st.subscriptionItems.update(a.stripe_item_id, { quantity, proration_behavior: payNow && quantity > (a.billed_quantity ?? 0) ? "always_invoice" : "create_prorations" });
       await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
     }
-    await syncItem(a, dups, a.stripe_extra_item_id, a.billed_extra, DUPLICATE_PENCE, DUP_NAME, { id: "stripe_extra_item_id", qty: "billed_extra" });
-    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, roomPence(a.plan_tier), ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" });
+    await syncItem(a, dups, a.stripe_extra_item_id, a.billed_extra, DUPLICATE_PENCE, DUP_NAME, { id: "stripe_extra_item_id", qty: "billed_extra" }, payNow);
+    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, roomPence(a.plan_tier), ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" }, payNow);
   } catch (e) {
     console.error("couldn't update listing count in Stripe", e);
   }

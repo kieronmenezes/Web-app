@@ -48,7 +48,8 @@ export const POST = handle(async (req: Request) => {
     const [t] = await tx<{ id: string }[]>`insert into technicians (account_id, name, email, phone, password_hash, is_admin) values (${a.id}, ${name}, ${email}, ${phone}, ${hash}, true) returning id`;
     return { techId: t.id, accountId: a.id };
   }));
-  await provisionTenantDb(techId.accountId); // the host's own database; falls back to the shared one if the server won't allow it
+  // The host's own database. Tried a few times: a host left on the shared database shows as "Shared" in the Owner Portal.
+  for (let i = 0; i < 3 && !(await provisionTenantDb(techId.accountId)); i++) await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
   // No session yet: they sign in next, and the first sign-in emails a code to confirm the address is theirs.
   return json({ ok: true, email, verify: mfaOn(), payToken: status === "free" ? null : await step("token", () => payToken(techId.accountId)) }, 201);
 });
