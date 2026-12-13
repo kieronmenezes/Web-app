@@ -9,7 +9,7 @@ type Settings = {
   property_id: string; enabled: boolean; push: boolean; base: number | null; floor: number | null; ceiling: number | null; currency: string; region: string;
   weekend_pct: number; holiday_pct: number; school_pct: number; season_pct: number; last_minute_days: number; last_minute_pct: number;
   far_days: number; far_pct: number; gap_pct: number; pace: boolean; events: Event[]; computed_at: string | null; pushed_at: string | null; push_error: string | null;
-  area_type: Area | null; sunday_pct: number; auto_events: boolean;
+  area_type: Area | null; sunday_pct: number; auto_events: boolean; min_stay: number | null; gap_min: boolean;
 };
 type Area = "city" | "town" | "seaside" | "countryside";
 const AREAS: Record<Area, string> = { city: "Big city", town: "Town", seaside: "Seaside", countryside: "Countryside" };
@@ -28,7 +28,7 @@ type Insight = {
 };
 type Listing = { id: string; name: string; connected: boolean; settings: Settings; next30: number | null; free30: number | null };
 type Factor = { k: string; label: string; pct: number };
-type Night = { night: string; price: number | null; booked: boolean; factors: Factor[]; manual: number | null; pushed: number | null };
+type Night = { night: string; price: number | null; booked: boolean; factors: Factor[]; manual: number | null; pushed: number | null; min: number | null };
 type Detail = { settings: Settings; suggestedBase: number | null; nights: Night[] };
 
 const gbp = (n: number | null | undefined) => (n == null ? "–" : `£${Math.round(n).toLocaleString("en-GB")}`);
@@ -178,19 +178,21 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
             const past = c < today;
             if (past || !n) return <div key={i} className="dp-day past"><span className="dp-n">{Number(c.slice(8))}</span></div>;
             if (n.booked) return <div key={i} className="dp-day booked"><span className="dp-n">{Number(c.slice(8))}</span><small>Booked</small></div>;
-            const big = n.factors.filter((f) => f.k !== "season").sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))[0];
+            const big = n.factors.filter((f) => f.k !== "season" && f.k !== "minstay").sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))[0];
+            const short = n.factors.some((f) => f.k === "minstay");
             return (
               <button key={i} className={`dp-day ${n.price != null ? tone(n.price) : ""}${c === today ? " today" : ""}${n.manual != null ? " manual" : ""}`} onClick={() => setNight(n)}
                 aria-label={`${longDay(c)}: ${gbp(n.price)}`}>
                 <span className="dp-n">{Number(c.slice(8))}</span>
                 <b>{gbp(n.price)}</b>
                 {n.manual != null ? <small>Your price</small> : big ? <small className={big.pct > 0 ? "up" : "down"}>{big.pct > 0 ? "+" : ""}{big.pct}%</small> : null}
+                {short && n.min != null && <em className="dp-min" title={`${n.min}-night stays allowed`}>{n.min}n</em>}
                 {s.push && n.price != null && n.pushed !== n.price && <i className="dp-pending" title="Not sent yet" />}
               </button>
             );
           })}
         </div>
-        <div className="dp-key small muted"><span className="lo2" />Cheaper<span className="hi1" />Busier<span className="hi3" />Peak<span className="dp-k-manual" />Your price · Tap a night to see why</div>
+        <div className="dp-key small muted"><span className="lo2" />Cheaper<span className="hi1" />Busier<span className="hi3" />Peak<span className="dp-k-manual" />Your price · <b>1n</b> shorter minimum stay · Tap a night to see why</div>
       </section>
 
       {night && <NightSheet l={l} n={night} s={s} onClose={() => setNight(null)} onSaved={async () => { setNight(null); await load(); }} />}
@@ -239,7 +241,7 @@ function NightSheet({ l, n, s, onClose, onSaved }: { l: Listing; n: Night; s: Se
         <div className="dp-night-price"><b>{gbp(n.price)}</b><span className="muted small">{n.manual != null ? "Your price" : "Dynamic price"}</span></div>
         <ul className="dp-why">
           <li><span>Base price</span><b>{gbp(s.base)}</b></li>
-          {n.factors.map((f, i) => <li key={i}><span>{f.label}</span><b className={f.pct > 0 ? "up" : "down"}>{f.pct > 0 ? "+" : ""}{f.pct}%</b></li>)}
+          {n.factors.map((f, i) => <li key={i}><span>{f.label}</span>{f.k === "minstay" ? <b>{n.min} night{n.min === 1 ? "" : "s"} min</b> : <b className={f.pct > 0 ? "up" : "down"}>{f.pct > 0 ? "+" : ""}{f.pct}%</b>}</li>)}
           {n.factors.length === 0 && <li className="muted"><span>No changes: a normal night</span></li>}
           {s.floor != null && <li className="muted small"><span>Never below</span><b>{gbp(s.floor)}</b></li>}
           {s.ceiling != null && <li className="muted small"><span>Never above</span><b>{gbp(s.ceiling)}</b></li>}
@@ -301,6 +303,11 @@ function SettingsSheet({ s, guessed, suggested, busy, onClose, onSave }: { s: Se
           {pct("far_pct", "Far-ahead change", "Use a minus number for an early-bird discount, or plus to charge more.", -50, 50)}
         </div>
         <h3 className="dp-h">Filling gaps</h3>
+        <div className="dp-two">
+          <label className="field"><span className="label">Usual minimum stay (nights)</span><input type="number" min={1} max={30} value={f.min_stay ?? ""} placeholder="From the listing, else 2" onChange={n("min_stay")} /></label>
+          <label className="dp-check" style={{ alignSelf: "end" }}><input type="checkbox" checked={f.gap_min} onChange={(e) => setF({ ...f, gap_min: e.target.checked })} />
+            <span><b>Shorter stays to fill gaps</b><small className="muted">A gap shorter than your minimum stay can be booked for exactly that long, even one night. Last-minute nights allow one night too.</small></span></label>
+        </div>
         {pct("gap_pct", "Gap-night discount", "For a single free night between two stays (half for two nights).", 0, 60)}
         <label className="dp-check"><input type="checkbox" checked={f.pace} onChange={(e) => setF({ ...f, pace: e.target.checked })} />
           <span><b>Follow booking pace</b><small className="muted">In the next 90 days, raise prices when nights around it book faster than usual, and lower them when they don&apos;t.</small></span></label>

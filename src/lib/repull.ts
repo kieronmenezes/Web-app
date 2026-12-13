@@ -122,10 +122,11 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
   // Calendar writes may only open or close nights: never minimum stay, price or booking mode.
   // Dynamic Pricing (only for listings the host switched it on for): nightly prices and nothing else.
   if (priceWrite && p.startsWith("/v1/availability/")) {
-    const b = body as { dates?: unknown; price?: unknown } | null;
-    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || k === "price")
-      && Array.isArray(b.dates) && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) && typeof b.price === "number" && b.price > 0;
-    if (!ok) throw new HttpError(403, "Dynamic Pricing only sends nightly prices.");
+    const b = body as { dates?: unknown; price?: unknown; minNights?: unknown } | null;
+    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || k === "price" || k === "minNights")
+      && Array.isArray(b.dates) && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) && typeof b.price === "number" && b.price > 0
+      && (b.minNights === undefined || (Number.isInteger(b.minNights) && (b.minNights as number) >= 1 && (b.minNights as number) <= 30));
+    if (!ok) throw new HttpError(403, "Dynamic Pricing only sends nightly prices and minimum stays.");
     return;
   }
   if (p.startsWith("/v1/availability/")) {

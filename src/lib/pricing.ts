@@ -3,6 +3,7 @@ import { HttpError } from "./errors";
 import { accountProperties, channelDb } from "./channels";
 import { getAccount } from "./billing";
 import { repull, repullCred } from "./repull";
+import { rawProfile as rawProfileOf } from "./property-profile-server";
 import { AREA_NAMES, PRESETS, SEASONS, listingFacts, nearbyEvents, recordMarket, similarHomes, type AreaType, type ListingFacts } from "./pricing-market";
 
 /**
@@ -57,6 +58,8 @@ create table if not exists pricing_settings (
 alter table pricing_settings add column if not exists area_type text;
 alter table pricing_settings add column if not exists sunday_pct int not null default -8;
 alter table pricing_settings add column if not exists auto_events boolean not null default true;
+alter table pricing_settings add column if not exists min_stay int;                -- the usual minimum stay (null: from the listing's details, else 2)
+alter table pricing_settings add column if not exists gap_min boolean not null default true; -- shorter minimum stays to fill gaps, down to one night
 create table if not exists pricing_nights (
   property_id uuid not null,
   night date not null,
@@ -66,6 +69,8 @@ create table if not exists pricing_nights (
   pushed numeric(10,2),                          -- last price sent to the booking sites
   primary key (property_id, night)
 );
+alter table pricing_nights add column if not exists min_nights int;
+alter table pricing_nights add column if not exists pushed_min int;
 `;
 type Sql = Awaited<ReturnType<typeof channelDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -81,12 +86,12 @@ export type Settings = {
   property_id: string; enabled: boolean; push: boolean; base: number | null; floor: number | null; ceiling: number | null; currency: string; region: string;
   weekend_pct: number; holiday_pct: number; school_pct: number; season_pct: number; last_minute_days: number; last_minute_pct: number;
   far_days: number; far_pct: number; gap_pct: number; pace: boolean; events: Event[]; computed_at: string | null; pushed_at: string | null; push_error: string | null;
-  area_type: AreaType | null; sunday_pct: number; auto_events: boolean;
+  area_type: AreaType | null; sunday_pct: number; auto_events: boolean; min_stay: number | null; gap_min: boolean;
 };
 const DEFAULTS: Omit<Settings, "property_id"> = {
   enabled: false, push: false, base: null, floor: null, ceiling: null, currency: "GBP", region: "england-and-wales", weekend_pct: 15, holiday_pct: 15, school_pct: 10,
   season_pct: 100, last_minute_days: 7, last_minute_pct: 15, far_days: 120, far_pct: 0, gap_pct: 20, pace: true, events: [], computed_at: null, pushed_at: null, push_error: null,
-  area_type: null, sunday_pct: -8, auto_events: true,
+  area_type: null, sunday_pct: -8, auto_events: true, min_stay: null, gap_min: true,
 };
 const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 const toSettings = (r: Record<string, unknown>): Settings => ({
@@ -191,7 +196,7 @@ async function pastOccupancy(t: Sql, propertyId: string) {
 /* ---------- working out the prices ---------- */
 
 export type Factor = { k: string; label: string; pct: number };
-export type Night = { night: string; price: number | null; booked: boolean; factors: Factor[]; manual: number | null; pushed: number | null };
+export type Night = { night: string; price: number | null; booked: boolean; factors: Factor[]; manual: number | null; pushed: number | null; min: number | null };
 
 /** Works out (and saves) every night of the next 12 months for one listing. */
 export async function priceListing(accountId: string, propertyId: string): Promise<{ nights: number }> {
@@ -223,9 +228,19 @@ export async function priceListing(accountId: string, propertyId: string): Promi
   const manual = new Map((await t<{ night: string; manual: string }[]>`
     select to_char(night, 'YYYY-MM-DD') as night, manual from pricing_nights where property_id = ${propertyId} and manual is not null and night >= ${today}`).map((r) => [r.night, Number(r.manual)]));
 
-  const rows: { property_id: string; night: string; price: number | null; factors: Factor[] }[] = [];
+  // The usual minimum stay, and how long each run of free nights is (to let shorter stays fill gaps).
+  const usualMin = Math.max(1, s.min_stay ?? (Number((await rawProfileOf(propertyId)).general?.min_stay) || 2));
+  const runLen = new Map<string, number>();
+  for (let d = today; d <= last; d = addDays(d, 1)) {
+    if (booked.has(d) || runLen.has(d)) continue;
+    const run: string[] = [];
+    for (let x = d; x <= last && !booked.has(x); x = addDays(x, 1)) run.push(x);
+    const closed = booked.has(addDays(run[run.length - 1], 1)); // ends at a stay (not just the end of the calendar)
+    for (const x of run) runLen.set(x, closed ? run.length : 999);
+  }
+  const rows: { property_id: string; night: string; price: number | null; factors: Factor[]; min_nights: number | null }[] = [];
   for (let d = today, i = 0; d <= last; d = addDays(d, 1), i++) {
-    if (booked.has(d)) { rows.push({ property_id: propertyId, night: d, price: null, factors: [] }); continue; }
+    if (booked.has(d)) { rows.push({ property_id: propertyId, night: d, price: null, factors: [], min_nights: null }); continue; }
     const f: Factor[] = [];
     const m = Number(d.slice(5, 7)) - 1;
     if (season[m]) f.push({ k: "season", label: new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }), pct: season[m] });
@@ -278,12 +293,21 @@ export async function priceListing(accountId: string, propertyId: string): Promi
     if (s.floor != null) p = Math.max(p, s.floor);
     if (s.ceiling != null) p = Math.min(p, s.ceiling);
     if (manual.has(d)) p = manual.get(d)!;
-    rows.push({ property_id: propertyId, night: d, price: p, factors: f });
+    // Minimum stay: the usual one, or shorter so a gap between stays can be filled (down to one night), and one night
+    // when it's last-minute.
+    let min = usualMin;
+    if (s.gap_min) {
+      const run = runLen.get(d) ?? 999;
+      if (run < usualMin) min = Math.max(1, run);
+      if (lead < s.last_minute_days) min = 1;
+      if (min < usualMin) f.push({ k: "minstay", label: `${min}-night stays allowed${run < usualMin ? " to fill the gap" : " (last minute)"}`, pct: 0 });
+    }
+    rows.push({ property_id: propertyId, night: d, price: p, factors: f, min_nights: min });
   }
   for (let i = 0; i < rows.length; i += 400) {
     const chunk = rows.slice(i, i + 400).map((r) => ({ ...r, factors: JSON.stringify(r.factors) }));
-    await t`insert into pricing_nights ${t(chunk, "property_id", "night", "price", "factors")}
-      on conflict (property_id, night) do update set price = excluded.price, factors = excluded.factors`;
+    await t`insert into pricing_nights ${t(chunk, "property_id", "night", "price", "factors", "min_nights")}
+      on conflict (property_id, night) do update set price = excluded.price, factors = excluded.factors, min_nights = excluded.min_nights`;
   }
   await t`delete from pricing_nights where property_id = ${propertyId} and night < ${today}`;
   await t`update pricing_settings set computed_at = now(), base = coalesce(base, ${base}) where property_id = ${propertyId}`;
@@ -302,18 +326,24 @@ export async function pushPrices(accountId: string, propertyId: string) {
   const [p] = (await accountProperties(accountId)).filter((x) => x.id === propertyId);
   const key = await repullCred(a);
   if (!p?.repull_id || !key) { await t`update pricing_settings set push_error = ${"Connect this listing to a booking site first (Integrations)."} where property_id = ${propertyId}`; return { sent: 0 }; }
-  const rows = await t<{ night: string; price: string }[]>`
-    select to_char(night, 'YYYY-MM-DD') as night, price from pricing_nights
-    where property_id = ${propertyId} and price is not null and night >= ${ukToday()} and (pushed is null or pushed <> price) order by night`;
-  const byPrice = new Map<number, string[]>();
-  for (const r of rows) { const n = Number(r.price); byPrice.set(n, [...(byPrice.get(n) ?? []), r.night]); }
+  const rows = await t<{ night: string; price: string; min_nights: number | null }[]>`
+    select to_char(night, 'YYYY-MM-DD') as night, price, min_nights from pricing_nights
+    where property_id = ${propertyId} and price is not null and night >= ${ukToday()}
+      and (pushed is null or pushed <> price or (min_nights is not null and pushed_min is distinct from min_nights)) order by night`;
+  // Nights with the same price and minimum stay go together in one call.
+  const groups = new Map<string, { price: number; min: number | null; dates: string[] }>();
+  for (const r of rows) {
+    const price = Number(r.price), min = s.gap_min ? r.min_nights : null, k = `${price}|${min ?? ""}`;
+    const g = groups.get(k) ?? { price, min, dates: [] };
+    g.dates.push(r.night); groups.set(k, g);
+  }
   let sent = 0;
   try {
-    for (const [price, dates] of byPrice) {
-      for (let i = 0; i < dates.length; i += 365) {
-        const chunk = dates.slice(i, i + 365);
-        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { body: { dates: chunk, price }, priceWrite: true });
-        await t`update pricing_nights set pushed = price where property_id = ${propertyId} and night = any(${chunk})`;
+    for (const g of groups.values()) {
+      for (let i = 0; i < g.dates.length; i += 365) {
+        const chunk = g.dates.slice(i, i + 365);
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { body: { dates: chunk, price: g.price, ...(g.min ? { minNights: g.min } : {}) }, priceWrite: true });
+        await t`update pricing_nights set pushed = price, pushed_min = min_nights where property_id = ${propertyId} and night = any(${chunk})`;
         sent += chunk.length;
       }
     }
@@ -376,6 +406,8 @@ export async function saveSettings(accountId: string, propertyId: string, b: Rec
     area_type: b.area_type === null || b.area_type === "" ? null : ["city", "town", "seaside", "countryside"].includes(String(b.area_type)) ? (b.area_type as AreaType) : cur.area_type,
     sunday_pct: b.sunday_pct !== undefined ? int(b.sunday_pct, -50, 50, "Sunday change") : cur.sunday_pct,
     auto_events: typeof b.auto_events === "boolean" ? b.auto_events : cur.auto_events,
+    min_stay: b.min_stay === null || b.min_stay === "" ? null : b.min_stay !== undefined ? int(b.min_stay, 1, 30, "Usual minimum stay") : cur.min_stay,
+    gap_min: typeof b.gap_min === "boolean" ? b.gap_min : cur.gap_min,
     events: Array.isArray(b.events) ? b.events.slice(0, 60).filter((e): e is Event => !!e && typeof e === "object").map((e) => {
       if (!isDate(e.from) || !isDate(e.to) || e.to < e.from) throw new HttpError(400, "Each event needs a start and end date.");
       return { name: String(e.name ?? "").trim().slice(0, 80) || "Event", from: e.from, to: e.to, pct: int(e.pct, -50, 300, "Event change") };
@@ -392,14 +424,14 @@ export async function saveSettings(accountId: string, propertyId: string, b: Rec
     if (n.base == null) throw new HttpError(400, "Add a base price: the usual price for a quiet weeknight.");
   }
   await t`insert into pricing_settings (property_id, enabled, push, base, floor, ceiling, region, weekend_pct, holiday_pct, school_pct, season_pct,
-      last_minute_days, last_minute_pct, far_days, far_pct, gap_pct, pace, events, area_type, sunday_pct, auto_events, updated_at)
+      last_minute_days, last_minute_pct, far_days, far_pct, gap_pct, pace, events, area_type, sunday_pct, auto_events, min_stay, gap_min, updated_at)
     values (${propertyId}, ${n.enabled}, ${n.push}, ${n.base}, ${n.floor}, ${n.ceiling}, ${n.region}, ${n.weekend_pct}, ${n.holiday_pct}, ${n.school_pct}, ${n.season_pct},
-      ${n.last_minute_days}, ${n.last_minute_pct}, ${n.far_days}, ${n.far_pct}, ${n.gap_pct}, ${n.pace}, ${t.json(n.events)}, ${n.area_type}, ${n.sunday_pct}, ${n.auto_events}, now())
+      ${n.last_minute_days}, ${n.last_minute_pct}, ${n.far_days}, ${n.far_pct}, ${n.gap_pct}, ${n.pace}, ${t.json(n.events)}, ${n.area_type}, ${n.sunday_pct}, ${n.auto_events}, ${n.min_stay}, ${n.gap_min}, now())
     on conflict (property_id) do update set enabled = excluded.enabled, push = excluded.push, base = excluded.base, floor = excluded.floor, ceiling = excluded.ceiling,
       region = excluded.region, weekend_pct = excluded.weekend_pct, holiday_pct = excluded.holiday_pct, school_pct = excluded.school_pct, season_pct = excluded.season_pct,
       last_minute_days = excluded.last_minute_days, last_minute_pct = excluded.last_minute_pct, far_days = excluded.far_days, far_pct = excluded.far_pct,
       gap_pct = excluded.gap_pct, pace = excluded.pace, events = excluded.events, area_type = excluded.area_type, sunday_pct = excluded.sunday_pct,
-      auto_events = excluded.auto_events, updated_at = now()`;
+      auto_events = excluded.auto_events, min_stay = excluded.min_stay, gap_min = excluded.gap_min, updated_at = now()`;
   if (!n.enabled) await t`delete from pricing_nights where property_id = ${propertyId} and manual is null`;
   return n;
 }
@@ -456,8 +488,8 @@ export async function listingNights(accountId: string, propertyId: string, from:
   const t = await pdb(accountId);
   const settings = await settingsFor(accountId, propertyId);
   const to = addDays(from, days - 1);
-  const rows = await t<{ night: string; price: string | null; factors: Factor[]; manual: string | null; pushed: string | null }[]>`
-    select to_char(night, 'YYYY-MM-DD') as night, price, factors, manual, pushed from pricing_nights where property_id = ${propertyId} and night between ${from} and ${to} order by night`;
+  const rows = await t<{ night: string; price: string | null; factors: Factor[]; manual: string | null; pushed: string | null; min_nights: number | null }[]>`
+    select to_char(night, 'YYYY-MM-DD') as night, price, factors, manual, pushed, min_nights from pricing_nights where property_id = ${propertyId} and night between ${from} and ${to} order by night`;
   const stays = await staysOf(t, propertyId, from);
   const booked = new Set<string>();
   for (const b of stays) for (let d = b.check_in; d < b.check_out; d = addDays(d, 1)) booked.add(d);
@@ -465,7 +497,7 @@ export async function listingNights(accountId: string, propertyId: string, from:
   const nights: Night[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const r = by.get(d);
-    nights.push({ night: d, booked: booked.has(d), price: r?.price != null ? Number(r.price) : null, factors: r?.factors ?? [], manual: r?.manual != null ? Number(r.manual) : null, pushed: r?.pushed != null ? Number(r.pushed) : null });
+    nights.push({ night: d, booked: booked.has(d), price: r?.price != null ? Number(r.price) : null, factors: r?.factors ?? [], manual: r?.manual != null ? Number(r.manual) : null, pushed: r?.pushed != null ? Number(r.pushed) : null, min: r?.min_nights ?? null });
   }
   const facts = await listingFacts(propertyId).catch(() => null);
   return { settings, suggestedBase: facts?.profileBase ?? (await averageRate(t, propertyId)) ?? (facts ? (await similarHomes(accountId, facts).catch(() => null))?.median ?? null : null), nights };

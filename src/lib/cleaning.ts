@@ -197,8 +197,10 @@ export async function generateCleans(accountId: string) {
   const rows = dedupe(await t<{ id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; guests: number | null; guest_name: string | null; kind: string }[]>`
     select id, property_id, channel, source, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, guest_name, kind
     from bookings where property_id = any(${ids}) and kind = 'booking' and check_out >= current_date - 1 and check_out <= current_date + 60 order by check_in`);
+  // Stays Best Bookings passes on to other hosts don't need a clean here (cleaners only see the stays being kept).
+  const passed = await import("./best-bookings").then((m) => m.passedStayIds(accountId)).catch(() => new Set<string>());
   const byProp = new Map<string, typeof rows>();
-  for (const r of rows) byProp.set(r.property_id, [...(byProp.get(r.property_id) ?? []), r]);
+  for (const r of rows) if (!passed.has(r.id)) byProp.set(r.property_id, [...(byProp.get(r.property_id) ?? []), r]);
   const [{ before }] = await t<{ before: number }[]>`select count(*)::int as before from cleans where property_id = any(${ids})`;
   const wanted = new Set<string>();
   const created: { id: string; property_id: string; scheduled_date: string; due_date: string | null; status: string; cleaner_id: string | null }[] = [];

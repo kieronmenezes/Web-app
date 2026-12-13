@@ -4061,3 +4061,4 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-autobox { border: 1px solid #b9dcc6; background: #f4faf6; border-radius: 10px; padding: 10px 12px; margin-top: 6px; display: grid; gap: 6px }
 .ib-autobox textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #b9dcc6; border-radius: 8px; margin-top: 4px; resize: vertical }
 .ib-autobox p { margin: 0 }
+.dp-min { position: absolute; bottom: 4px; right: 5px; font: 700 .6rem var(--ios-font); font-style: normal; background: #1d4ed8; color: #fff; border-radius: 6px; padding: 1px 4px }
