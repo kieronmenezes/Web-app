@@ -247,6 +247,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   }, [id]);
   useEffect(() => { load().then(onChange); try { setText(localStorage.getItem(draftKey) ?? ""); } catch {} }, [load, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => poll(() => load(), 20000), [load]);
+  useEffect(() => { api(`/api/inbox/${id}/nearby`, { body: {} }).catch(() => undefined); }, [id]); // look up places near this home for AI replies
   // While the AI is writing a draft, check back every few seconds.
   const writing = d?.draft?.status === "working";
   useEffect(() => { if (!writing) return; const h = setInterval(() => load(), 4000); return () => clearInterval(h); }, [writing, load]);

@@ -1,3 +1,4 @@
+import { localGuide } from "@/lib/local-guide";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
@@ -32,6 +33,7 @@ export const POST = handle(async (_req: Request, ctx: { params: Promise<{ id: st
     stay: th.check_in && th.check_out ? `${th.check_in} to ${th.check_out}${th.guests ? `, ${th.guests} guests` : ""}` : "dates not known",
     site: SITE[th.channel ?? ""] ?? "a booking site",
     status: th.reservation_status ?? "unknown",
+    nearby: th.property_id ? await localGuide(th.property_id).catch(() => null) : null,
     messages: msgs.map((m) => ({ from: m.incoming ? "guest" : "host", text: (m.body_en || m.body).slice(0, 1500) })),
   });
   if (!text) bad("Couldn't suggest a reply just now. Please try again.", 502);

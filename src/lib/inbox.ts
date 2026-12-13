@@ -8,6 +8,7 @@ import { hostsOf, send } from "./notifications";
 import { aiConfigured, draftGuestReply, toEnglish, translate } from "./ai";
 import { rawProfile, replyKnowledge } from "./property-profile-server";
 import { guestOrigin } from "./domains";
+import { localGuide } from "./local-guide";
 
 /**
  * Unified Inbox: guest conversations from Airbnb, Booking.com, Vrbo and the rest, through Repull, copied into the
@@ -633,6 +634,7 @@ export async function makeDraft(accountId: string, threadId: string, again = fal
       listing: p ? `${p.name}${p.city ? `, ${p.city}` : ""}` : "not matched to a TrustiHost listing",
       today: new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" }),
       knowledge: p ? await replyKnowledge(p.id, booked) : "",
+      nearby: p ? await localGuide(p.id).catch(() => null) : null,
       messages: msgs.map((m) => ({ from: m.incoming ? "guest" : "host", text: (m.body_en || m.body).slice(0, 2000) })),
     });
     if (!out?.reply.trim()) throw new Error("no draft");
