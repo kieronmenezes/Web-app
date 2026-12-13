@@ -137,6 +137,7 @@ create table if not exists bank_pending (
 );
 alter table bill_periods add column if not exists source text not null default '';
 alter table bank_connections add column if not exists provider text not null default 'enable'; -- enable | endute
+alter table bank_connections add column if not exists last_read int not null default 0; -- payments read on the last check
 alter table bank_transactions add column if not exists state text not null default 'booked'; -- booked | declined
 `;
 type Sql = Awaited<ReturnType<typeof billsDb>>;
@@ -203,22 +204,37 @@ export async function finishConnect(accountId: string, nonce: string, code: stri
   return c.id;
 }
 
-/** Owner account only: links the bank accounts already connected in the owner's Endute app (personal use). */
+/**
+ * Owner account only: links the bank accounts already connected in the owner's Endute app (personal use).
+ * Each bank gets its own connection, so they show and sync separately.
+ */
 export async function connectEndute(accountId: string, who: string) {
-  if (!enduteReady()) throw new HttpError(503, "Endute isn't set up yet. Add ENDUTE_API_KEY in Vercel.");
+  if (!enduteReady()) throw new HttpError(503, "Endute isn't set up yet. Add ENDUTE_API_KEY in Vercel, then redeploy.");
   const list = await wrapEndute(() => enduteAccounts());
-  if (!list.length) throw new HttpError(400, "No bank accounts found in Endute. Connect your bank in the Endute app first, then try again.");
-  const accounts = list.map((a) => ({ uid: a.id, name: [a.institution, a.name].filter(Boolean).join(" · ") || "Account", number: lastDigits(a.masked_identifier ?? ""), currency: a.currency || "GBP" }));
-  const bank = [...new Set(list.map((a) => a.institution).filter(Boolean))].join(", ") || "Endute";
-  const t = await bankDb(accountId);
-  const [old] = await t<{ id: string }[]>`select id from bank_connections where provider = 'endute'`;
-  if (old) {
-    await t`update bank_connections set bank = ${bank}, accounts = ${t.json(accounts)}, status = 'active', last_error = '' where id = ${old.id}`;
-    return old.id;
+  if (!list.length) throw new HttpError(400, "Endute didn't return any bank accounts for this API key. Connect your bank in the Endute app (and switch the accounts on for Connect), then try again.");
+  const byBank = new Map<string, Connection["accounts"]>();
+  for (const a of list) {
+    const bank = (a.institution || "").trim() || "Bank";
+    const accs = byBank.get(bank) ?? [];
+    accs.push({ uid: a.id, name: a.name || bank, number: lastDigits(a.masked_identifier ?? ""), currency: a.currency || "GBP" });
+    byBank.set(bank, accs);
   }
-  const [c] = await t<{ id: string }[]>`insert into bank_connections (bank, country, psu_type, session_enc, accounts, provider, created_by)
-    values (${bank}, 'GB', 'personal', '', ${t.json(accounts)}, 'endute', ${who}) returning id`;
-  return c.id;
+  const t = await bankDb(accountId);
+  const ids: string[] = [];
+  for (const [bank, accounts] of byBank) {
+    const [old] = await t<{ id: string }[]>`select id from bank_connections where provider = 'endute' and bank = ${bank}`;
+    if (old) {
+      await t`update bank_connections set accounts = ${t.json(accounts)}, status = 'active', last_error = '' where id = ${old.id}`;
+      ids.push(old.id);
+    } else {
+      const [c] = await t<{ id: string }[]>`insert into bank_connections (bank, country, psu_type, session_enc, accounts, provider, created_by)
+        values (${bank}, 'GB', 'personal', '', ${t.json(accounts)}, 'endute', ${who}) returning id`;
+      ids.push(c.id);
+    }
+  }
+  // Banks no longer in Endute (or the old single combined entry) are removed; bills already marked stay as they are.
+  await t`delete from bank_connections where provider = 'endute' and not (id::text = any(${t.array(ids)}))`;
+  return ids;
 }
 async function wrapEndute<T>(f: () => Promise<T>): Promise<T> {
   try { return await f(); } catch (e) { if (e instanceof EnduteError) throw new BankError(e.status, e.message); throw e; }
@@ -247,13 +263,13 @@ export async function disconnect(accountId: string, id: string) {
   await t`delete from bank_connections where id = ${id}`; // its payments go too; bills already marked stay marked
 }
 
-export type Connection = { id: string; provider: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
+export type Connection = { id: string; provider: string; last_read: number; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
   accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number; recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null }[] };
 
 export async function connections(accountId: string): Promise<Connection[]> {
   const t = await bankDb(accountId);
-  const rows = await t<{ id: string; provider: string; bank: string; status: string; valid_until: Date | null; last_sync: Date | null; last_error: string; accounts: Connection["accounts"] }[]>`
-    select id, provider, bank, status, valid_until, last_sync, last_error, accounts from bank_connections order by created_at`;
+  const rows = await t<{ id: string; provider: string; last_read: number; bank: string; status: string; valid_until: Date | null; last_sync: Date | null; last_error: string; accounts: Connection["accounts"] }[]>`
+    select id, provider, last_read, bank, status, valid_until, last_sync, last_error, accounts from bank_connections order by created_at`;
   const out: Connection[] = [];
   for (const r of rows) {
     const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from bank_transactions where connection_id = ${r.id} and bill_id is not null`;
@@ -262,7 +278,7 @@ export async function connections(accountId: string): Promise<Connection[]> {
         case when b.id is null then null else b.service || ' · ' || b.place end as bill
       from bank_transactions x left join bill_accounts b on b.id = x.bill_id
       where x.connection_id = ${r.id} and x.bill_id is not null order by x.booked_on desc nulls last, x.created_at desc limit 10`;
-    out.push({ id: r.id, provider: r.provider, bank: r.bank, status: r.status, valid_until: r.valid_until?.toISOString() ?? null, last_sync: r.last_sync?.toISOString() ?? null,
+    out.push({ id: r.id, provider: r.provider, last_read: r.last_read, bank: r.bank, status: r.status, valid_until: r.valid_until?.toISOString() ?? null, last_sync: r.last_sync?.toISOString() ?? null,
       last_error: r.last_error, accounts: r.accounts, matched: n, recent: recent.map((x) => ({ ...x, amount: Number(x.amount) })) });
   }
   return out;
@@ -284,19 +300,21 @@ export async function syncConnection(accountId: string, id: string, psu: Psu = n
     select id, session_enc, accounts, last_sync, status, provider from bank_connections where id = ${id}`;
   if (!c) throw new HttpError(404, "Bank connection not found.");
   if (c.status === "expired") throw new HttpError(409, "This bank connection has expired. Reconnect it to keep bills up to date.");
-  const from = new Date(c.last_sync ? +c.last_sync - 7 * 86400_000 : Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
-  let added = 0;
+  // Endute reads from its own copy, so it can always look back 90 days: bills added later still find older payments.
+  const back = c.provider === "endute" || !c.last_sync ? Date.now() - 90 * 86400_000 : +c.last_sync - 7 * 86400_000;
+  const from = new Date(back).toISOString().slice(0, 10);
+  let added = 0, read = 0;
   // Only payments that belong to one of the host's bills are kept; everything else in the account is ignored.
   const bills = await activeBills(t);
   try {
     if (c.provider === "endute") {
       if (!enduteReady()) throw new BankError(503, "Endute isn't set up. Add ENDUTE_API_KEY in Vercel.");
-      for (const acc of c.accounts) for (const x of await wrapEndute(() => enduteTransactions(acc.uid, from))) added += await store(t, c.id, acc.uid, fromEndute(x), bills);
+      for (const acc of c.accounts) for (const x of await wrapEndute(() => enduteTransactions(acc.uid, from))) { read++; added += await store(t, c.id, acc.uid, fromEndute(x), bills); }
     } else for (const acc of c.accounts) {
       let path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}`;
       for (let page = 0; page < MAX_PAGES; page++) {
         const r = await eb<{ transactions?: RawTx[]; continuation_key?: string | null }>("GET", path, undefined, psu);
-        for (const x of r.transactions ?? []) added += await store(t, c.id, acc.uid, x, bills);
+        for (const x of r.transactions ?? []) { read++; added += await store(t, c.id, acc.uid, x, bills); }
         if (!r.continuation_key) break;
         path = `/accounts/${encodeURIComponent(acc.uid)}/transactions?date_from=${from}&continuation_key=${encodeURIComponent(r.continuation_key)}`;
       }
@@ -308,9 +326,9 @@ export async function syncConnection(accountId: string, id: string, psu: Psu = n
     }
     throw e;
   }
-  await t`update bank_connections set last_sync = now(), last_error = '' where id = ${c.id}`;
+  await t`update bank_connections set last_sync = now(), last_error = '', last_read = ${read} where id = ${c.id}`;
   const matched = await matchBills(accountId);
-  return { added, matched };
+  return { added, matched, read, bills: bills.length };
 }
 
 type BillKey = { supplier: string; account_ref: string; service: string };

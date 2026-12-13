@@ -259,7 +259,7 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
 
 /* ---------- Open Banking ---------- */
 
-type Conn = { id: string; provider: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
+type Conn = { id: string; provider: string; last_read: number; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
   accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number;
   recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null; state: string }[] };
 type BankResp = { ready: boolean; endute: boolean; enable: boolean; setup: { problem: string | null; endute: string | null; redirect: string } | null; connections: Conn[] };
@@ -289,8 +289,8 @@ function BankCard() {
   async function check(c: Conn) {
     setBusy(c.id); setErr(""); setMsg("");
     try {
-      const r = await api<{ added: number; matched: number }>(`/api/bank/${c.id}/sync`, { method: "POST" });
-      setMsg(`${c.bank}: ${r.added} new payment${r.added === 1 ? "" : "s"}${r.matched ? `, ${r.matched} bill${r.matched === 1 ? "" : "s"} marked paid` : ""}.`);
+      const r = await api<{ added: number; matched: number; read: number }>(`/api/bank/${c.id}/sync`, { method: "POST" });
+      setMsg(`${c.bank}: read ${r.read} payment${r.read === 1 ? "" : "s"}, ${r.added} new for your bills${r.matched ? `, ${r.matched} bill${r.matched === 1 ? "" : "s"} updated` : ""}.`);
       load(); router.refresh();
       window.dispatchEvent(new Event("bills:reload"));
     } catch (e) { setErr((e as Error).message); load(); } finally { setBusy(""); }
@@ -298,8 +298,11 @@ function BankCard() {
   async function linkEndute() {
     setBusy("endute"); setErr(""); setMsg("");
     try {
-      const r = await api<{ added: number; matched: number }>("/api/bank/endute", { method: "POST" });
-      setMsg(`Endute linked: ${r.added} bill payment${r.added === 1 ? "" : "s"} found${r.matched ? `, ${r.matched} bill${r.matched === 1 ? "" : "s"} updated` : ""}.`);
+      const r = await api<{ banks: { added: number; matched: number; read: number; bills: number; error?: string }[] }>("/api/bank/endute", { method: "POST" });
+      const read = r.banks.reduce((n, b) => n + b.read, 0), matched = r.banks.reduce((n, b) => n + b.matched, 0), bills = r.banks[0]?.bills ?? 0;
+      const failed = r.banks.filter((b) => b.error);
+      setMsg(`Linked ${r.banks.length} bank${r.banks.length === 1 ? "" : "s"} from Endute and read ${read} payment${read === 1 ? "" : "s"}. ${matched ? `${matched} bill${matched === 1 ? "" : "s"} updated.` : bills ? "None matched a bill yet. Check each bill's supplier name matches how it shows on your statement." : "Add your bills with their supplier names so payments can be matched."}`);
+      if (failed.length) setErr(failed.map((b) => b.error).join(" "));
       load(); window.dispatchEvent(new Event("bills:reload"));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
@@ -339,7 +342,7 @@ function BankCard() {
       {banner && <p className={`callout small${banner.ok ? " ok" : ""}`}>{banner.text} <button className="ap-link small" onClick={clearBanner}>OK</button></p>}
       <div className="bk-head">
         <span className="bk-icon" aria-hidden="true">🏦</span>
-        <div className="grow"><b>{d.connections.length ? "Your bank" : "Connect your bank"}</b>
+        <div className="grow"><b>{d.connections.length > 1 ? "Your banks" : d.connections.length ? "Your bank" : "Connect your bank"}</b>
           <p className="muted small">We only look at payments to your bill suppliers and ignore everything else. Paid bills turn green and declined ones orange. Read-only: no money can ever be moved.</p></div>
         {d.connections.length === 0 && <button className="btn primary small" disabled={busy === "endute"} onClick={connect}>{busy === "endute" ? "Linking…" : d.endute && !d.enable ? "Connect Endute" : "Connect"}</button>}
       </div>
@@ -354,7 +357,7 @@ function BankCard() {
                 <b>{c.bank}</b>
                 <span className="muted small">{c.accounts.map((a) => `${a.name}${a.number ? ` ••${a.number}` : ""}`).join(", ") || "No accounts shared"}</span>
                 <span className="small">{expired ? "Access has expired. Reconnect to keep checking payments."
-                  : `${c.last_sync ? `Checked ${ago(c.last_sync)}` : "Not checked yet"}${c.matched ? ` · ${c.matched} payment${c.matched === 1 ? "" : "s"} matched to bills` : ""}`}</span>
+                  : `${c.last_sync ? `Checked ${ago(c.last_sync)} · ${c.last_read} payment${c.last_read === 1 ? "" : "s"} read` : "Not checked yet"}${c.matched ? ` · ${c.matched} payment${c.matched === 1 ? "" : "s"} matched to bills` : ""}`}</span>
                 {c.provider === "endute" && <span className="muted small">Through Endute · your own accounts</span>}
                 {!expired && c.valid_until && <span className={`small ${soon ? "bk-warn" : "muted"}`}>Access until {longDay(c.valid_until)}{soon ? " (reconnect soon)" : ""}</span>}
                 {c.last_error && !expired && <span className="small bk-warn">{c.last_error}</span>}
@@ -379,7 +382,7 @@ function BankCard() {
       })}
       {d.connections.length > 0 && d.enable && <button className="ap-link small" onClick={() => setPicking("")}>+ Connect another bank</button>}
       {d.connections.length > 0 && d.endute && !hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>+ Link Endute</button>}
-      {hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>{busy === "endute" ? "Refreshing…" : "Refresh Endute accounts"}</button>}
+      {hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>{busy === "endute" ? "Refreshing…" : "Refresh banks from Endute"}</button>}
       {msg && <p className="callout small ok">{msg}</p>}
       {err && <p className="callout small">{err}</p>}
       {picking !== null && <PickBank preset={picking} onClose={() => setPicking(null)} />}

@@ -19,7 +19,8 @@ const allowSandbox = () => process.env.ENDUTE_ALLOW_SANDBOX === "1";
 export class EnduteError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 async function call<T>(pathOrUrl: string): Promise<T> {
-  const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : BASE() + pathOrUrl.replace(/^\/v1/, "");
+  // "next" links are absolute; keep them on HTTPS so the key is never sent in the clear.
+  const url = /^https?:\/\//.test(pathOrUrl) ? pathOrUrl.replace(/^http:\/\//, "https://") : BASE() + pathOrUrl.replace(/^\/v1/, "");
   let res: Response;
   try {
     res = await fetch(url, { headers: { authorization: `Bearer ${key()}`, accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
