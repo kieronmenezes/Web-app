@@ -1,7 +1,7 @@
 /** The TrustiHost portals shown in the switcher, in order. Ones that aren't live open a "coming soon" page. */
 export type PortalKey =
   | "inbox" | "maintenance" | "cleaning" | "connect" | "channels"
-  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding" | "bills" | "best";
+  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding" | "bills" | "best" | "agent";
 
 export const PORTALS: { key: PortalKey; name: string; short: string; href: string; live: boolean; blurb: string; features: string[] }[] = [
   {
@@ -68,6 +68,15 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
       "Minimum stays and gap-night rules set for you",
       "Your own floor and ceiling prices, always respected",
       "Price changes sent to every booking site through the Channel Manager",
+    ],
+  },
+  {
+    key: "agent", name: "Trusti Agent", short: "Trusti Agent", href: "/agent", live: true,
+    blurb: "AI agents that do your listing admin for you, starting with putting your Airbnb photos in the order that wins bookings.",
+    features: [
+      "Photo Agent: the best cover photo and a room-by-room order, sent to Airbnb in one tap",
+      "Captions written for every photo, and weak or duplicate shots moved to the back",
+      "Nothing changes on Airbnb until you press Send",
     ],
   },
   {

@@ -11,6 +11,7 @@ export const ICONS: Record<PortalKey, React.ReactNode> = {
   channels: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /><path d="M8 14h3M13 14h3M8 17h3" /></>,
   crm: <><circle cx="9" cy="8" r="3.2" /><circle cx="17" cy="9" r="2.6" /><path d="M3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5M15 14.6c2.6.2 4.6 1.9 5.2 4.9" /></>,
   pricing: <><path d="M4 20v-3M8 20v-6M12 20v-5M16 20v-8M20 20V9" /><path d="m4 12 5-4 4 3 7-6M16 5h4v4" /></>,
+  agent: <><rect x="5" y="7" width="14" height="11" rx="3" /><path d="M12 7V4M9.5 12h.01M14.5 12h.01M9.5 15h5M3 11v3M21 11v3" /></>,
   trustiai: <><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.5l-1.8-5.9L4.5 10.8 10.2 9z" /><path d="M19 3v3M17.5 4.5h3M5 17v3M3.5 18.5h3" /></>,
   finance: <><rect x="3.5" y="5.5" width="17" height="14" rx="2.5" /><path d="M3.5 9.5h17M15.5 14.5h2" /></>,
   contractors: <><path d="M4 18h16M5 18v-2a7 7 0 0 1 14 0v2" /><path d="M10 9.5V6.5h4v3" /></>,

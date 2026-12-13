@@ -3987,3 +3987,41 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .ib-compose > .ib-draft { display: block; flex: 0 0 auto; width: 100%; box-sizing: border-box; max-height: 46vh; overflow-y: auto }
 .ib-compose > .ib-draft.working, .ib-compose > .ib-draft.failed { display: flex }
 .ib-compose > .ib-draft .ib-draft-acts { display: flex }
+
+/* ---------- Trusti Agent ---------- */
+.ag-hero { display: flex; gap: 14px; align-items: center; padding: 18px; border-radius: 20px; color: #eafff4;
+  background: radial-gradient(120% 140% at 0% 0%, #1f8a4c 0%, #0f3d2a 55%, #0b2a1e 100%) }
+.ag-hero h1 { margin: 0; color: #fff } .ag-hero p { margin: 4px 0 0; opacity: .85; max-width: 60ch }
+.ag-bot { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.12); flex: none }
+.ag-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px }
+.ag-agent { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 16px; border: 1px solid var(--ios-sep); background: var(--surface) }
+.ag-agent.on { border-color: color-mix(in srgb, #1f8a4c 45%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #1f8a4c 25%, transparent) }
+.ag-h { font-size: 1.1rem; margin: 0 }
+.ag-row { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; border-bottom: 1px solid var(--ios-sep); background: none; padding: 12px 14px; font: inherit; color: var(--ink); text-align: left; cursor: pointer }
+.ag-row:last-child { border-bottom: 0 } .ag-row .grow { display: flex; flex-direction: column; min-width: 0 } .ag-chev { font-size: 1.3rem; color: var(--muted) }
+.ag-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.ag-panel { display: flex; flex-direction: column; gap: 8px }
+.ag-panel-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap } .ag-panel-row .grow { display: flex; flex-direction: column; min-width: 0 }
+.ag-summary { margin: 0; background: var(--ios-fill); border-radius: 12px; padding: 10px 12px; font-size: .92rem }
+.ag-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap } .ag-bar .ib-filters { margin: 0; padding: 0 }
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px }
+@media (max-width: 520px) { .ag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } }
+.ag-ph { background: var(--surface); border: 1px solid var(--ios-sep); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s ease, box-shadow .15s ease }
+.ag-ph[draggable="true"] { cursor: grab } .ag-ph.dragging { opacity: .45; transform: scale(.97) }
+.ag-ph.cover { box-shadow: 0 0 0 2px #1f8a4c; grid-column: span 2; grid-row: span 2 }
+@media (max-width: 520px) { .ag-ph.cover { grid-row: auto } }
+.ag-ph.weak { border-color: color-mix(in srgb, #ee7a12 45%, transparent) }
+.ag-img { position: relative; aspect-ratio: 3 / 2; background: var(--ios-fill) } .ag-ph.cover .ag-img { aspect-ratio: auto; flex: 1; min-height: 160px }
+.ag-img img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none }
+.ag-num { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.7); color: #fff; font: 700 .75rem var(--ios-font); padding: 3px 8px; border-radius: 999px }
+.ag-ph.cover .ag-num { background: #1f8a4c }
+.ag-was { position: absolute; bottom: 8px; left: 8px; background: rgba(255,255,255,.9); color: #333; font: 600 .7rem var(--ios-font); padding: 2px 7px; border-radius: 999px }
+.ag-score { position: absolute; top: 8px; right: 8px; font: 700 .72rem var(--ios-font); padding: 3px 7px; border-radius: 999px; color: #fff }
+.ag-score.shi { background: #1f8a4c } .ag-score.smid { background: #8a7a1f } .ag-score.slo { background: #c2410c }
+.ag-meta { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px }
+.ag-meta textarea { font: inherit; font-size: .85rem; border: 1px solid var(--ios-sep); border-radius: 8px; padding: 6px 8px; resize: vertical; background: var(--surface); color: var(--ink) }
+.ag-issue { color: #c2410c; font-weight: 600 }
+.ag-move { display: flex; gap: 4px } .ag-move button { flex: 1; border: 0; background: var(--ios-fill); border-radius: 8px; padding: 6px 0; font-size: .95rem; cursor: pointer; color: var(--ink) }
+.ag-move button:disabled { opacity: .35; cursor: default }
+.ag-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.12) }
+.ag-send .dp-check { flex: 1 1 260px }

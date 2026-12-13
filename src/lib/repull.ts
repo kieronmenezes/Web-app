@@ -92,14 +92,25 @@ type Query = Record<string, string | number | boolean | undefined>;
 /**
  * TrustiHost never changes a listing's own settings on a booking site (instant book or request to book, minimum
  * stay, prices, rules, descriptions), except nightly prices for listings where the host switched on Dynamic Pricing
- * with "Send to booking sites" (see lib/pricing). The only writes allowed are: connecting and disconnecting sites, webhooks,
+ * with "Send to booking sites" (see lib/pricing), and the photo order, cover and captions when the host sends them from
+ * Trusti Agent's Photo Agent (see lib/photo-agent). The only writes allowed are: connecting and disconnecting sites, webhooks,
  * guest messages, accepting or declining a booking request, review replies, and opening or closing calendar nights. Anything else is
  * refused here, before it reaches Repull, so no future change can switch a host's settings by accident.
  */
 const WRITES = [/^\/v1\/listings\/status$/, /^\/v1\/connect(\/|$)/, /^\/v1\/webhooks(\/|$)/, /^\/v1\/conversations\//, /^\/v1\/reviews\//, /^\/v1\/reservations\/[^/]+\/(accept|decline)$/, /^\/v1\/availability\/[^/]+$/];
-function guardWrite(method: string, path: string, body: unknown, priceWrite = false) {
+function guardWrite(method: string, path: string, body: unknown, priceWrite = false, photoWrite = false) {
   if (method === "GET" || method === "HEAD") return;
   const p = path.split("?")[0];
+  // Trusti Agent → Photo Agent, after the host pressed Send: reorder, set the cover, change a caption. Never delete or upload.
+  if (photoWrite && /^\/v1\/channels\/airbnb\/listings\/[^/]+\/photos(\/order|\/cover)?$/.test(p)) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const keys = Object.keys(b);
+    const ok = (method === "PUT" && p.endsWith("/order") && keys.length === 1 && Array.isArray(b.photo_ids) && b.photo_ids.every((x) => typeof x === "string"))
+      || (method === "PUT" && p.endsWith("/cover") && keys.length === 1 && typeof b.photo_id === "string")
+      || (method === "PATCH" && p.endsWith("/photos") && keys.every((k) => k === "photo_id" || k === "caption") && typeof b.photo_id === "string" && (typeof b.caption === "string" || b.caption === null));
+    if (!ok) throw new HttpError(403, "The Photo Agent only reorders photos, sets the cover and changes captions.");
+    return;
+  }
   if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
   // Switching a listing on or off in Repull (what TrustiHost pays Repull for) never touches the booking site itself.
   if (p === "/v1/listings/status") {
@@ -125,8 +136,8 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
   }
 }
 
-export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string>; priceWrite?: boolean } = {}): Promise<T> {
-  guardWrite(method.toUpperCase(), path, opts.body, !!opts.priceWrite);
+export async function repull<T>(cred: Cred | string, method: string, path: string, opts: { query?: Query; body?: unknown; headers?: Record<string, string>; priceWrite?: boolean; photoWrite?: boolean } = {}): Promise<T> {
+  guardWrite(method.toUpperCase(), path, opts.body, !!opts.priceWrite, !!opts.photoWrite);
   const { key, ws } = typeof cred === "string" ? { key: cred, ws: null } : cred;
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));

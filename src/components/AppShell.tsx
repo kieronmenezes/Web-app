@@ -118,8 +118,10 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
     // Dynamic Pricing changes what guests pay, so only admins see it.
     ...(me.is_admin ? [p("pricing")] : []),
+    // Trusti Agent changes listings on Airbnb, so only admins see it.
+    ...(me.is_admin ? [p("agent")] : []),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "onboarding", "bills", "pricing"];
+  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "onboarding", "bills", "pricing", "agent"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
