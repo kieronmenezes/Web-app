@@ -259,10 +259,10 @@ function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; o
 
 /* ---------- Open Banking ---------- */
 
-type Conn = { id: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
+type Conn = { id: string; provider: string; bank: string; status: string; valid_until: string | null; last_sync: string | null; last_error: string;
   accounts: { uid: string; name: string; number: string; currency: string }[]; matched: number;
   recent: { booked_on: string | null; amount: number; counterparty: string; description: string; bill: string | null; state: string }[] };
-type BankResp = { ready: boolean; setup: { problem: string | null; redirect: string } | null; connections: Conn[] };
+type BankResp = { ready: boolean; endute: boolean; enable: boolean; setup: { problem: string | null; endute: string | null; redirect: string } | null; connections: Conn[] };
 type BankOpt = { name: string; logo: string | null; business: boolean; personal: boolean; beta: boolean };
 
 const ago = (iso: string) => {
@@ -295,6 +295,16 @@ function BankCard() {
       window.dispatchEvent(new Event("bills:reload"));
     } catch (e) { setErr((e as Error).message); load(); } finally { setBusy(""); }
   }
+  async function linkEndute() {
+    setBusy("endute"); setErr(""); setMsg("");
+    try {
+      const r = await api<{ added: number; matched: number }>("/api/bank/endute", { method: "POST" });
+      setMsg(`Endute linked: ${r.added} bill payment${r.added === 1 ? "" : "s"} found${r.matched ? `, ${r.matched} bill${r.matched === 1 ? "" : "s"} updated` : ""}.`);
+      load(); window.dispatchEvent(new Event("bills:reload"));
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+  const connect = () => (d?.endute && !d.enable ? linkEndute() : setPicking(""));
+  const hasEndute = !!d?.connections.some((c) => c.provider === "endute");
   async function remove(c: Conn) {
     if (!confirm(`Disconnect ${c.bank}? We'll stop checking its payments. Bills already marked stay as they are.`)) return;
     setBusy(c.id); setErr("");
@@ -307,7 +317,14 @@ function BankCard() {
     return (
       <section className="ios-card bk-card">
         <div className="bk-head"><span className="bk-icon" aria-hidden="true">🏦</span><div className="grow"><b>Connect a bank (set-up needed)</b>
-          <p className="muted small">Bank connections use Enable Banking. Only you, as the site owner, can see this.</p></div></div>
+          <p className="muted small">Only you, as the site owner, can see this. Use either option.</p></div></div>
+        <p className="small"><b>Endute (your own accounts only)</b></p>
+        <ol className="bk-steps small">
+          <li>Connect your bank in the Endute app, then create an API key in Endute Connect (it starts with <code>edk_</code>).</li>
+          <li>In Vercel, add <code>ENDUTE_API_KEY</code> with that key, then redeploy.</li>
+        </ol>
+        {d.setup.endute && <p className="muted small">Right now: {d.setup.endute}</p>}
+        <p className="small"><b>Enable Banking (for every host)</b></p>
         <ol className="bk-steps small">
           <li>In Enable Banking&apos;s control panel, create an application and download its private key (.pem file).</li>
           <li>Add this as an allowed redirect URL: <code>{d.setup.redirect || "<your site>/api/bank/callback"}</code></li>
@@ -324,7 +341,7 @@ function BankCard() {
         <span className="bk-icon" aria-hidden="true">🏦</span>
         <div className="grow"><b>{d.connections.length ? "Your bank" : "Connect your bank"}</b>
           <p className="muted small">We only look at payments to your bill suppliers and ignore everything else. Paid bills turn green and declined ones orange. Read-only: no money can ever be moved.</p></div>
-        {d.connections.length === 0 && <button className="btn primary small" onClick={() => setPicking("")}>Connect</button>}
+        {d.connections.length === 0 && <button className="btn primary small" disabled={busy === "endute"} onClick={connect}>{busy === "endute" ? "Linking…" : d.endute && !d.enable ? "Connect Endute" : "Connect"}</button>}
       </div>
       {d.connections.map((c) => {
         const expired = c.status === "expired";
@@ -338,12 +355,14 @@ function BankCard() {
                 <span className="muted small">{c.accounts.map((a) => `${a.name}${a.number ? ` ••${a.number}` : ""}`).join(", ") || "No accounts shared"}</span>
                 <span className="small">{expired ? "Access has expired. Reconnect to keep checking payments."
                   : `${c.last_sync ? `Checked ${ago(c.last_sync)}` : "Not checked yet"}${c.matched ? ` · ${c.matched} payment${c.matched === 1 ? "" : "s"} matched to bills` : ""}`}</span>
+                {c.provider === "endute" && <span className="muted small">Through Endute · your own accounts</span>}
                 {!expired && c.valid_until && <span className={`small ${soon ? "bk-warn" : "muted"}`}>Access until {longDay(c.valid_until)}{soon ? " (reconnect soon)" : ""}</span>}
                 {c.last_error && !expired && <span className="small bk-warn">{c.last_error}</span>}
               </div>
             </div>
             <div className="bl-tools">
-              {expired || soon ? <button className="ios-btn" onClick={() => setPicking(c.bank)}>Reconnect</button>
+              {c.provider === "endute" ? <button className="ios-btn" disabled={busy === c.id} onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>
+                : expired || soon ? <button className="ios-btn" onClick={() => setPicking(c.bank)}>Reconnect</button>
                 : <button className="ios-btn" disabled={busy === c.id} onClick={() => check(c)}>{busy === c.id ? "Checking…" : "Check now"}</button>}
               {c.recent.length > 0 && <button className="ios-btn" onClick={() => setShowTx(showTx === c.id ? null : c.id)}>{showTx === c.id ? "Hide payments" : "Bill payments"}</button>}
               <button className="ap-link small" style={{ color: "#9b2c2c" }} disabled={busy === c.id} onClick={() => remove(c)}>Disconnect</button>
@@ -358,7 +377,9 @@ function BankCard() {
           </div>
         );
       })}
-      {d.connections.length > 0 && <button className="ap-link small" onClick={() => setPicking("")}>+ Connect another bank</button>}
+      {d.connections.length > 0 && d.enable && <button className="ap-link small" onClick={() => setPicking("")}>+ Connect another bank</button>}
+      {d.connections.length > 0 && d.endute && !hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>+ Link Endute</button>}
+      {hasEndute && <button className="ap-link small" disabled={busy === "endute"} onClick={linkEndute}>{busy === "endute" ? "Refreshing…" : "Refresh Endute accounts"}</button>}
       {msg && <p className="callout small ok">{msg}</p>}
       {err && <p className="callout small">{err}</p>}
       {picking !== null && <PickBank preset={picking} onClose={() => setPicking(null)} />}
