@@ -6,6 +6,7 @@ import StaffGate from "@/components/StaffGate";
 import { api, shrinkPhoto } from "@/components/client";
 import { confirmBox } from "@/lib/dialog";
 import { confetti } from "@/lib/confetti";
+import PinMap from "@/components/PinMap";
 import { BED_TYPES, EVERYDAY, PROPERTY_TYPES, SAFETY, STANDOUT, WINDOWS, blank, type BedType, type Kind, type WizardData } from "@/lib/add-property";
 
 /**
@@ -496,24 +497,16 @@ function AiText({ title, lead, value, onChange, label }: { title: string; lead: 
 }
 
 function Pin({ d, set, onPick }: { d: WizardData; set: (p: Partial<WizardData>) => void; onPick: (f: Found) => void }) {
-  const [moving, setMoving] = useState(false);
   if (!d.pin) return <><h1>Let&apos;s find it on the map</h1>
     <p className="aw-lead">We couldn&apos;t match &ldquo;{[d.address.line1, d.address.city, d.address.postcode].filter(Boolean).join(", ")}&rdquo;. Search for the street or a full postcode, or use your location if you&apos;re at the property.</p>
     <AddressFinder onPick={onPick} autoFocus initial={[d.address.line1, d.address.city].filter(Boolean).join(", ")} />
     <p className="aw-hint">You can also carry on without a pin: guests still get the address once they&apos;ve booked.</p></>;
   const { lat, lng } = d.pin;
-  const bbox = [lng - 0.006, lat - 0.0035, lng + 0.006, lat + 0.0035].map((x) => x.toFixed(5)).join(",");
-  const nudge = (dl: number, dg: number) => set({ pin: { lat: +(lat + dl).toFixed(6), lng: +(lng + dg).toFixed(6) } });
   return <>
     <h1>Is the pin in the right spot?</h1>
     <p className="aw-lead">{[d.address.line1, d.address.city, d.address.postcode].filter(Boolean).join(", ")}{d.area ? ` · ${d.area}` : ""}</p>
-    <div className="aw-map"><iframe title="Map of the address" src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)},${lng.toFixed(6)}`} loading="lazy" /></div>
-    {!moving ? <button className="aw-link" onClick={() => setMoving(true)}>The pin isn&apos;t quite right: move it</button>
-      : <div className="aw-nudge" aria-label="Move the pin">
-        <button onClick={() => nudge(0.0002, 0)} aria-label="Move north">↑</button>
-        <div><button onClick={() => nudge(0, -0.0003)} aria-label="Move west">←</button><span>About 20 m a tap</span><button onClick={() => nudge(0, 0.0003)} aria-label="Move east">→</button></div>
-        <button onClick={() => nudge(-0.0002, 0)} aria-label="Move south">↓</button>
-      </div>}
+    <PinMap lat={lat} lng={lng} onMove={(pin) => set({ pin })} height={Math.min(420, typeof window !== "undefined" ? Math.round(window.innerHeight * 0.5) : 380)} label="Map of the address" />
+    <p className="aw-hint" style={{ marginTop: 12 }}>Drag the map so the pin sits on the front door. Guests only see the exact spot once they&apos;ve booked.</p>
   </>;
 }
 
