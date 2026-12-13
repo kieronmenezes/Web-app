@@ -36,6 +36,11 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   // The TrustiHost owner starts in the Owner Portal straight after signing in.
   const [justSignedIn, setJustSignedIn] = useState(false);
   useEffect(() => { if (justSignedIn && state?.me?.is_owner && state.me.is_admin && path === "/staff") window.location.replace("/owner"); }, [justSignedIn, state, path]);
+  // Hosts and their team start on Home straight after signing in.
+  useEffect(() => {
+    const me = state?.me;
+    if (justSignedIn && me && !me.is_owner && path === "/staff" && !me.cleaning_only && !me.maintenance_only && !(me.is_cleaner && !me.is_admin)) window.location.replace("/home");
+  }, [justSignedIn, state, path]);
 
   // A cleaner who works for several hosts: a link with ?as=<their login at that host> moves them to that host first.
   const [switching, setSwitching] = useState(false);

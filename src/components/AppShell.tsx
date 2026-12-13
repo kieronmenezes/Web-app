@@ -98,6 +98,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
   const live = (k: PortalKey) => portal(k).live || (k === "inbox" && !!services.inbox);
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
+    { href: "/home", label: "Home", icon: "home", match: (x) => x === "/home" },
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, Vrbo through Repull).
     { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp", "/reviews"), children: inboxItems(me, services) },
@@ -328,7 +329,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
     <div className={`as${collapsed ? " collapsed" : ""}${sub && !app ? " has-sub" : ""}${drawer ? " drawer" : ""}${app ? " as-app" : ""}`}>
       <header className="as-mtop">
         <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
-        <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
+        <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
         <span className="as-mtop-r">
           <Link className="as-ibtn as-bell" href="/notifications" aria-label={`Notifications${counts.alerts ? `, ${counts.alerts} new` : ""}`}><Ic n="bell" s={21} />{counts.alerts ? <em>{counts.alerts > 99 ? "99+" : counts.alerts}</em> : null}</Link>
           <button className="as-ibtn" onClick={() => setSearch(true)} aria-label="Search"><Ic n="search" s={20} /></button>
@@ -337,7 +338,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       <div className="as-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
       <aside className="as-side" aria-label="TrustiHost menu">
         <div className="as-head">
-          <Link href={me.cleaning_only ? "/cleaning" : "/staff"} className="as-logo" title="TrustiHost" onClick={(e) => { if (collapsed && window.innerWidth >= 900) { e.preventDefault(); toggle(); } }}>
+          <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-logo" title="TrustiHost" onClick={(e) => { if (collapsed && window.innerWidth >= 900) { e.preventDefault(); toggle(); } }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
           </Link>
