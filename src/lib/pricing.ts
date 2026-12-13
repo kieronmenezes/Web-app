@@ -3,16 +3,19 @@ import { HttpError } from "./errors";
 import { accountProperties, channelDb } from "./channels";
 import { getAccount } from "./billing";
 import { repull, repullCred } from "./repull";
+import { AREA_NAMES, PRESETS, SEASONS, listingFacts, nearbyEvents, recordMarket, similarHomes, type AreaType, type ListingFacts } from "./pricing-market";
 
 /**
  * Dynamic Pricing: a price for every free night of the next 12 months, worked out again every day (and whenever the
  * host changes a setting or asks), from data TrustiHost is allowed to use. No booking site is scraped.
  *
  * Each night starts at the listing's base price, then these adjustments are applied one after another:
- *  - Season: the month's usual demand (a UK curve, blended with the host's own booking history when there's enough).
+ *  - Season: the month's usual demand for this kind of area (city, town, seaside, countryside: worked out from the
+ *    postcode), blended with the host's own booking history when there's enough.
  *  - Weekend: Friday and Saturday nights.
  *  - Holidays: UK bank holiday weekends (from GOV.UK), school holidays (England, approximate) and Christmas / New Year.
- *  - Events: dates the host adds themselves (a festival, a big match, a conference).
+ *  - Events: dates the host adds themselves, plus big concerts and matches within 10 miles (Ticketmaster).
+ *  - Size: big homes (sleeps 8+) earn more at weekends and holidays and less midweek.
  *  - Pace: in the next 90 days, nights around it booking faster or slower than usual for that far ahead.
  *  - Gap: one or two free nights stuck between stays, made cheaper so they fill.
  *  - Timing: a last-minute discount for nights very soon, and an optional early-bird change for nights far ahead.
@@ -43,11 +46,17 @@ create table if not exists pricing_settings (
   gap_pct int not null default 20,
   pace boolean not null default true,
   events jsonb not null default '[]',            -- [{ name, from, to, pct }]
+  area_type text,                                -- city | town | seaside | countryside (null: TrustiHost's guess from the postcode)
+  sunday_pct int not null default -8,
+  auto_events boolean not null default true,     -- big concerts and matches nearby (Ticketmaster)
   computed_at timestamptz,
   pushed_at timestamptz,
   push_error text,
   updated_at timestamptz not null default now()
 );
+alter table pricing_settings add column if not exists area_type text;
+alter table pricing_settings add column if not exists sunday_pct int not null default -8;
+alter table pricing_settings add column if not exists auto_events boolean not null default true;
 create table if not exists pricing_nights (
   property_id uuid not null,
   night date not null,
@@ -72,10 +81,12 @@ export type Settings = {
   property_id: string; enabled: boolean; push: boolean; base: number | null; floor: number | null; ceiling: number | null; currency: string; region: string;
   weekend_pct: number; holiday_pct: number; school_pct: number; season_pct: number; last_minute_days: number; last_minute_pct: number;
   far_days: number; far_pct: number; gap_pct: number; pace: boolean; events: Event[]; computed_at: string | null; pushed_at: string | null; push_error: string | null;
+  area_type: AreaType | null; sunday_pct: number; auto_events: boolean;
 };
 const DEFAULTS: Omit<Settings, "property_id"> = {
   enabled: false, push: false, base: null, floor: null, ceiling: null, currency: "GBP", region: "england-and-wales", weekend_pct: 15, holiday_pct: 15, school_pct: 10,
   season_pct: 100, last_minute_days: 7, last_minute_pct: 15, far_days: 120, far_pct: 0, gap_pct: 20, pace: true, events: [], computed_at: null, pushed_at: null, push_error: null,
+  area_type: null, sunday_pct: -8, auto_events: true,
 };
 const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
 const toSettings = (r: Record<string, unknown>): Settings => ({
@@ -140,8 +151,6 @@ function schoolHoliday(d: string): string | null {
   return null;
 }
 
-/** A typical UK short-let year: how each month compares with an average month (percent). */
-const UK_SEASON = [-15, -10, -5, 0, 5, 10, 15, 20, 5, 0, -10, 0];
 
 /* ---------- reading what we need ---------- */
 
@@ -186,19 +195,30 @@ export type Night = { night: string; price: number | null; booked: boolean; fact
 
 /** Works out (and saves) every night of the next 12 months for one listing. */
 export async function priceListing(accountId: string, propertyId: string): Promise<{ nights: number }> {
+  await own(accountId, propertyId);
   const t = await pdb(accountId);
   const s = await settingsFor(accountId, propertyId);
   if (!s.enabled) return { nights: 0 };
   const today = ukToday(), last = addDays(today, HORIZON - 1);
-  const base = s.base ?? (await averageRate(t, propertyId));
+  const facts = await listingFacts(propertyId);
+  const area: AreaType = s.area_type ?? facts.guessedArea;
+  const base = s.base ?? facts.profileBase ?? (await averageRate(t, propertyId)) ?? (await similarHomes(accountId, facts))?.median ?? null;
   if (!base) throw new HttpError(400, "Set a base price first.");
+  await recordMarket(accountId, propertyId, facts, area).catch((e) => console.error("pricing market record failed", (e as Error).message));
+  const auto = s.auto_events ? await nearbyEvents(facts.place) : [];
+  const autoBy = new Map<string, { name: string; pct: number }>();
+  for (const e of auto) {
+    autoBy.set(e.date, { name: e.name, pct: Math.max(e.pct, autoBy.get(e.date)?.pct ?? 0) });
+    // Big events fill the night before too (people arrive early).
+    if (e.pct >= 20) { const b = addDays(e.date, -1); if (!autoBy.has(b)) autoBy.set(b, { name: `Night before ${e.name}`, pct: Math.round(e.pct / 2) }); }
+  }
   const stays = await staysOf(t, propertyId, today);
   const booked = new Set<string>();
   for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= last; d = addDays(d, 1)) booked.add(d);
   const holidays = await bankHolidays(s.region, today, last);
   const hol = new Map(holidays.map((h) => [h.date, h.title]));
   const own = await ownSeason(t);
-  const season = UK_SEASON.map((v, i) => Math.round((own ? (v + own[i]) / 2 : v) * (s.season_pct / 100)));
+  const season = SEASONS[area].map((v, i) => Math.round((own ? (v + own[i]) / 2 : v) * (s.season_pct / 100)));
   const occ = s.pace ? await pastOccupancy(t, propertyId) : 0;
   const manual = new Map((await t<{ night: string; manual: string }[]>`
     select to_char(night, 'YYYY-MM-DD') as night, manual from pricing_nights where property_id = ${propertyId} and manual is not null and night >= ${today}`).map((r) => [r.night, Number(r.manual)]));
@@ -211,6 +231,7 @@ export async function priceListing(accountId: string, propertyId: string): Promi
     if (season[m]) f.push({ k: "season", label: new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }), pct: season[m] });
     const w = dow(d);
     if ((w === 5 || w === 6) && s.weekend_pct) f.push({ k: "weekend", label: w === 5 ? "Friday night" : "Saturday night", pct: s.weekend_pct });
+    if (w === 0 && s.sunday_pct) f.push({ k: "weekend", label: "Sunday night", pct: s.sunday_pct });
     // Bank holidays: the night before one, and the whole weekend before a Monday one.
     const next = addDays(d, 1);
     const bh = hol.get(next) ?? ((w === 5 || w === 6) && [...hol.keys()].some((h) => dow(h) === 1 && daysBetween(d, h) > 0 && daysBetween(d, h) <= 3) ? [...hol.entries()].find(([h]) => dow(h) === 1 && daysBetween(d, h) > 0 && daysBetween(d, h) <= 3)?.[1] : undefined);
@@ -221,6 +242,13 @@ export async function priceListing(accountId: string, propertyId: string): Promi
     const school = s.school_pct && s.region !== "scotland" ? schoolHoliday(d) : null;
     if (school) f.push({ k: "school", label: school, pct: s.school_pct });
     for (const e of s.events) if (d >= e.from && d <= e.to && e.pct) f.push({ k: "event", label: e.name || "Event", pct: e.pct });
+    const ae = autoBy.get(d);
+    if (ae && !s.events.some((e) => d >= e.from && d <= e.to)) f.push({ k: "event", label: ae.name, pct: ae.pct });
+    // Big homes (sleeps 8+ or 4+ bedrooms): groups book weekends and holidays, rarely midweek.
+    if (facts.group) {
+      const busy = w === 5 || w === 6 || f.some((x) => x.k === "holiday" || x.k === "school");
+      f.push(busy ? { k: "size", label: `Sleeps ${facts.sleeps ?? "8+"}: group demand`, pct: 5 } : { k: "size", label: `Sleeps ${facts.sleeps ?? "8+"}: quiet midweek`, pct: -5 });
+    }
     // Gap between stays: one or two free nights with a stay either side.
     if (s.gap_pct) {
       let back = 0, fwd = 0;
@@ -299,6 +327,12 @@ export async function pushPrices(accountId: string, propertyId: string) {
 
 /* ---------- settings ---------- */
 
+/** Every read or change goes through here first: the listing must belong to this host. */
+async function own(accountId: string, propertyId: string) {
+  const props = await accountProperties(accountId);
+  if (!props.some((p) => p.id === propertyId)) throw new HttpError(404, "Listing not found.");
+}
+
 export async function settingsFor(accountId: string, propertyId: string): Promise<Settings> {
   const t = await pdb(accountId);
   const [r] = await t<Record<string, unknown>[]>`select * from pricing_settings where property_id = ${propertyId}`;
@@ -319,8 +353,7 @@ const money = (v: unknown, label: string) => {
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export async function saveSettings(accountId: string, propertyId: string, b: Record<string, unknown>) {
-  const props = await accountProperties(accountId);
-  if (!props.some((p) => p.id === propertyId)) throw new HttpError(404, "Listing not found.");
+  await own(accountId, propertyId);
   const cur = await settingsFor(accountId, propertyId);
   const n: Settings = {
     ...cur,
@@ -340,32 +373,40 @@ export async function saveSettings(accountId: string, propertyId: string, b: Rec
     far_pct: b.far_pct !== undefined ? int(b.far_pct, -50, 50, "Far-ahead change") : cur.far_pct,
     gap_pct: b.gap_pct !== undefined ? int(b.gap_pct, 0, 60, "Gap-night discount") : cur.gap_pct,
     pace: typeof b.pace === "boolean" ? b.pace : cur.pace,
+    area_type: b.area_type === null || b.area_type === "" ? null : ["city", "town", "seaside", "countryside"].includes(String(b.area_type)) ? (b.area_type as AreaType) : cur.area_type,
+    sunday_pct: b.sunday_pct !== undefined ? int(b.sunday_pct, -50, 50, "Sunday change") : cur.sunday_pct,
+    auto_events: typeof b.auto_events === "boolean" ? b.auto_events : cur.auto_events,
     events: Array.isArray(b.events) ? b.events.slice(0, 60).filter((e): e is Event => !!e && typeof e === "object").map((e) => {
       if (!isDate(e.from) || !isDate(e.to) || e.to < e.from) throw new HttpError(400, "Each event needs a start and end date.");
       return { name: String(e.name ?? "").trim().slice(0, 80) || "Event", from: e.from, to: e.to, pct: int(e.pct, -50, 300, "Event change") };
     }) : cur.events,
   };
   if (n.floor != null && n.ceiling != null && n.floor > n.ceiling) throw new HttpError(400, "The lowest price can't be above the highest.");
-  if (n.enabled && n.base == null) {
-    const t = await pdb(accountId);
-    n.base = await averageRate(t, propertyId);
+  const t = await pdb(accountId);
+  const [had] = await t<{ n: number }[]>`select count(*)::int as n from pricing_settings where property_id = ${propertyId}`;
+  if (n.enabled && (!had?.n || n.base == null)) {
+    const facts = await listingFacts(propertyId);
+    // First time on: start from what suits this kind of area (the host can change any of it).
+    if (!had?.n) Object.assign(n, PRESETS[n.area_type ?? facts.guessedArea], typeof b.weekend_pct === "number" ? { weekend_pct: b.weekend_pct } : {});
+    n.base ??= facts.profileBase ?? (await averageRate(t, propertyId)) ?? (await similarHomes(accountId, facts))?.median ?? null;
     if (n.base == null) throw new HttpError(400, "Add a base price: the usual price for a quiet weeknight.");
   }
-  const t = await pdb(accountId);
   await t`insert into pricing_settings (property_id, enabled, push, base, floor, ceiling, region, weekend_pct, holiday_pct, school_pct, season_pct,
-      last_minute_days, last_minute_pct, far_days, far_pct, gap_pct, pace, events, updated_at)
+      last_minute_days, last_minute_pct, far_days, far_pct, gap_pct, pace, events, area_type, sunday_pct, auto_events, updated_at)
     values (${propertyId}, ${n.enabled}, ${n.push}, ${n.base}, ${n.floor}, ${n.ceiling}, ${n.region}, ${n.weekend_pct}, ${n.holiday_pct}, ${n.school_pct}, ${n.season_pct},
-      ${n.last_minute_days}, ${n.last_minute_pct}, ${n.far_days}, ${n.far_pct}, ${n.gap_pct}, ${n.pace}, ${t.json(n.events)}, now())
+      ${n.last_minute_days}, ${n.last_minute_pct}, ${n.far_days}, ${n.far_pct}, ${n.gap_pct}, ${n.pace}, ${t.json(n.events)}, ${n.area_type}, ${n.sunday_pct}, ${n.auto_events}, now())
     on conflict (property_id) do update set enabled = excluded.enabled, push = excluded.push, base = excluded.base, floor = excluded.floor, ceiling = excluded.ceiling,
       region = excluded.region, weekend_pct = excluded.weekend_pct, holiday_pct = excluded.holiday_pct, school_pct = excluded.school_pct, season_pct = excluded.season_pct,
       last_minute_days = excluded.last_minute_days, last_minute_pct = excluded.last_minute_pct, far_days = excluded.far_days, far_pct = excluded.far_pct,
-      gap_pct = excluded.gap_pct, pace = excluded.pace, events = excluded.events, updated_at = now()`;
+      gap_pct = excluded.gap_pct, pace = excluded.pace, events = excluded.events, area_type = excluded.area_type, sunday_pct = excluded.sunday_pct,
+      auto_events = excluded.auto_events, updated_at = now()`;
   if (!n.enabled) await t`delete from pricing_nights where property_id = ${propertyId} and manual is null`;
   return n;
 }
 
 /** The host prices one night (or a few) by hand, or hands them back to the engine (price null). */
 export async function setManual(accountId: string, propertyId: string, nights: string[], price: number | null) {
+  await own(accountId, propertyId);
   const t = await pdb(accountId);
   const list = nights.filter(isDate).slice(0, 366);
   if (!list.length) throw new HttpError(400, "Pick a night.");
@@ -395,7 +436,23 @@ export async function pricingOverview(accountId: string) {
   });
 }
 
+export type Insight = { facts: ListingFacts; area: AreaType; areaName: string; comps: Awaited<ReturnType<typeof similarHomes>>; events: { date: string; name: string; pct: number }[]; eventsOn: boolean; avgRate: number | null };
+export async function listingInsight(accountId: string, propertyId: string): Promise<Insight> {
+  await own(accountId, propertyId);
+  const t = await pdb(accountId);
+  const s = await settingsFor(accountId, propertyId);
+  const facts = await listingFacts(propertyId);
+  const area = s.area_type ?? facts.guessedArea;
+  const [comps, events, avgRate] = await Promise.all([
+    similarHomes(accountId, facts).catch(() => null),
+    nearbyEvents(facts.place).catch(() => []),
+    averageRate(t, propertyId),
+  ]);
+  return { facts, area, areaName: AREA_NAMES[area], comps, events: events.filter((e) => e.pct >= 20).slice(0, 12), eventsOn: !!process.env.TICKETMASTER_API_KEY?.trim(), avgRate };
+}
+
 export async function listingNights(accountId: string, propertyId: string, from: string, days: number): Promise<{ settings: Settings; suggestedBase: number | null; nights: Night[] }> {
+  await own(accountId, propertyId);
   const t = await pdb(accountId);
   const settings = await settingsFor(accountId, propertyId);
   const to = addDays(from, days - 1);
@@ -410,7 +467,8 @@ export async function listingNights(accountId: string, propertyId: string, from:
     const r = by.get(d);
     nights.push({ night: d, booked: booked.has(d), price: r?.price != null ? Number(r.price) : null, factors: r?.factors ?? [], manual: r?.manual != null ? Number(r.manual) : null, pushed: r?.pushed != null ? Number(r.pushed) : null });
   }
-  return { settings, suggestedBase: await averageRate(t, propertyId), nights };
+  const facts = await listingFacts(propertyId).catch(() => null);
+  return { settings, suggestedBase: facts?.profileBase ?? (await averageRate(t, propertyId)) ?? (facts ? (await similarHomes(accountId, facts).catch(() => null))?.median ?? null : null), nights };
 }
 
 /* ---------- the daily run ---------- */
@@ -437,6 +495,14 @@ export async function runAll(budgetMs = 270_000) {
   let hosts = 0, priced = 0, sent = 0;
   for (const a of accounts) {
     if (Date.now() > stop) break;
+    // Every listing feeds the anonymised "similar homes nearby" figures, whether or not its host uses Dynamic Pricing.
+    try {
+      for (const p of (await accountProperties(a.id)).filter((x) => x.active)) {
+        if (Date.now() > stop) break;
+        const facts = await listingFacts(p.id);
+        if (facts.place) await recordMarket(a.id, p.id, facts, facts.guessedArea);
+      }
+    } catch (e) { console.error("pricing market refresh failed for", a.id, (e as Error).message); }
     try {
       const t = await pdb(a.id);
       const [due] = await t<{ n: number }[]>`select count(*)::int as n from pricing_settings where enabled and (computed_at is null or (computed_at at time zone 'Europe/London')::date < ${today})`;

@@ -3960,3 +3960,10 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .dp-pct-row { display: flex; gap: 6px; align-items: center } .dp-pct-row input { width: 100px }
 .dp-event { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto auto; gap: 6px; align-items: center }
 @media (max-width: 640px) { .dp-event { grid-template-columns: 1fr 1fr; } .dp-event > input:first-child { grid-column: 1 / -1 } }
+
+.dp-about { display: flex; flex-direction: column; gap: 10px }
+.dp-about-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+.dp-about-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+@media (max-width: 760px) { .dp-about-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.dp-events { display: flex; flex-direction: column; gap: 6px } .dp-events > div { display: flex; gap: 6px; flex-wrap: wrap }
+.dp-ev { font-size: .8rem; background: var(--ios-fill); border-radius: 999px; padding: 4px 10px } .dp-ev i { font-style: normal; font-weight: 700; color: var(--dp-up, #c2410c) }

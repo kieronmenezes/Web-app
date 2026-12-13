@@ -9,6 +9,22 @@ type Settings = {
   property_id: string; enabled: boolean; push: boolean; base: number | null; floor: number | null; ceiling: number | null; currency: string; region: string;
   weekend_pct: number; holiday_pct: number; school_pct: number; season_pct: number; last_minute_days: number; last_minute_pct: number;
   far_days: number; far_pct: number; gap_pct: number; pace: boolean; events: Event[]; computed_at: string | null; pushed_at: string | null; push_error: string | null;
+  area_type: Area | null; sunday_pct: number; auto_events: boolean;
+};
+type Area = "city" | "town" | "seaside" | "countryside";
+const AREAS: Record<Area, string> = { city: "Big city", town: "Town", seaside: "Seaside", countryside: "Countryside" };
+/** Same starting points as the engine (lib/pricing-market PRESETS), applied when the host changes the kind of area. */
+const PRESETS: Record<Area, Partial<Settings>> = {
+  city: { weekend_pct: 12, sunday_pct: -10, holiday_pct: 5, school_pct: 5, last_minute_pct: 15 },
+  town: { weekend_pct: 12, sunday_pct: -8, holiday_pct: 10, school_pct: 8, last_minute_pct: 15 },
+  seaside: { weekend_pct: 20, sunday_pct: -12, holiday_pct: 20, school_pct: 20, last_minute_pct: 12 },
+  countryside: { weekend_pct: 20, sunday_pct: -10, holiday_pct: 20, school_pct: 15, last_minute_pct: 12 },
+};
+type Insight = {
+  facts: { type: string | null; bedrooms: number | null; sleeps: number | null; amenities: string[]; postcode: string | null; city: string; area: string | null; group: boolean; standout: string[];
+    place: { district: string; region: string; town: string | null; rural: boolean; nationalPark: string | null } | null; guessedArea: Area; profileBase: number | null };
+  area: Area; areaName: string; comps: { median: number; low: number; high: number; homes: number; radiusKm: number } | null;
+  events: { date: string; name: string; pct: number }[]; eventsOn: boolean; avgRate: number | null;
 };
 type Listing = { id: string; name: string; connected: boolean; settings: Settings; next30: number | null; free30: number | null };
 type Factor = { k: string; label: string; pct: number };
@@ -71,6 +87,8 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
   const load = useCallback(() => api<Detail>(`/api/pricing/${l.id}?from=${today}&days=365`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message)), [l.id, today]);
   useEffect(() => { load(); }, [load]);
   const s = d?.settings ?? l.settings;
+  const [ins, setIns] = useState<Insight | null>(null);
+  useEffect(() => { api<Insight>(`/api/pricing/${l.id}/insight`).then(setIns).catch(() => setIns(null)); }, [l.id, s.area_type]);
 
   async function save(body: Partial<Settings>, note?: string) {
     setBusy("save"); setErr(""); setMsg("");
@@ -105,7 +123,8 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
   const tone = (p: number) => { if (!base) return ""; const r = p / base; return r >= 1.3 ? "hi3" : r >= 1.12 ? "hi2" : r >= 1.03 ? "hi1" : r <= 0.8 ? "lo2" : r <= 0.95 ? "lo1" : ""; };
   const shift = (by: number) => { const x = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); if (x >= today.slice(0, 7) && x <= last) setMonth(x); };
 
-  if (!s.enabled) return (
+  if (!s.enabled) return (<div className="col" style={{ gap: 12 }}>
+    <About l={l} ins={ins} base={s.base ?? d?.suggestedBase ?? null} />
     <section className="ios-card dp-off">
       <b>Dynamic Pricing is off for {l.name}</b>
       <p className="muted small">Switch it on and TrustiHost works out a price for every free night of the next 12 months, then updates them every morning. Nothing is sent to the booking sites until you choose to.</p>
@@ -116,7 +135,7 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
       <button className="btn primary" disabled={!!busy} onClick={() => save({ enabled: true, base: Number((document.getElementById(`base-${l.id}`) as HTMLInputElement)?.value) || (s.base ?? d?.suggestedBase ?? undefined) } as Partial<Settings>)}>
         {busy ? "Working out prices…" : "Switch on Dynamic Pricing"}</button>
     </section>
-  );
+  </div>);
 
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -142,6 +161,8 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
         {msg && <p className="callout small ok">{msg}</p>}
         {err && <p className="callout small">{err}</p>}
       </section>
+
+      <About l={l} ins={ins} base={s.base} />
 
       <section className="ios-card dp-cal">
         <div className="dp-cal-head">
@@ -173,8 +194,34 @@ function ListingPricing({ l, onChanged }: { l: Listing; onChanged: () => void })
       </section>
 
       {night && <NightSheet l={l} n={night} s={s} onClose={() => setNight(null)} onSaved={async () => { setNight(null); await load(); }} />}
-      {editing && <SettingsSheet s={s} suggested={d?.suggestedBase ?? null} onClose={() => setEditing(false)} onSave={async (b) => { if (await save(b)) setEditing(false); }} busy={busy === "save"} />}
+      {editing && <SettingsSheet s={s} guessed={ins?.facts.guessedArea ?? "town"} suggested={d?.suggestedBase ?? null} onClose={() => setEditing(false)} onSave={async (b) => { if (await save(b)) setEditing(false); }} busy={busy === "save"} />}
     </div>
+  );
+}
+
+/** What pricing knows about the listing: details, area, similar homes nearby and big events. */
+function About({ l, ins, base }: { l: Listing; ins: Insight | null; base: number | null }) {
+  if (!ins) return null;
+  const f = ins.facts;
+  const missing = [!f.postcode && "postcode", f.bedrooms == null && "bedrooms", f.sleeps == null && "how many it sleeps", !f.type && "type of home"].filter(Boolean) as string[];
+  const where = f.place ? [f.place.town, f.place.district, f.place.region].filter((x, i, a) => x && a.indexOf(x) === i).join(", ") : f.city || null;
+  const pos = ins.comps && base ? Math.round(((base - ins.comps.median) / ins.comps.median) * 100) : null;
+  return (
+    <section className="ios-card dp-about">
+      <div className="dp-about-grid">
+        <div><span className="muted small">Home</span><b>{[f.type, f.bedrooms != null && `${f.bedrooms} bed${f.bedrooms === 1 ? "" : "s"}`, f.sleeps != null && `sleeps ${f.sleeps}`].filter(Boolean).join(" · ") || "Details missing"}</b>
+          {f.standout.length > 0 && <small className="muted">{f.standout.join(", ")}</small>}</div>
+        <div><span className="muted small">Where</span><b>{where || "No postcode yet"}</b>{f.postcode && <small className="muted">{f.postcode}{f.place?.nationalPark ? ` · ${f.place.nationalPark}` : f.place?.rural ? " · rural" : ""}</small>}</div>
+        <div><span className="muted small">Priced as</span><b>{ins.areaName}{f.group ? " · group home" : ""}</b><small className="muted">{ins.area === f.guessedArea ? "From the postcode. Change in Settings." : "Set by you."}</small></div>
+        <div><span className="muted small">Similar homes nearby</span>
+          {ins.comps ? <><b>{gbp(ins.comps.median)} a night</b><small className="muted">{ins.comps.homes} homes within {ins.comps.radiusKm} km earn {gbp(ins.comps.low)}–{gbp(ins.comps.high)}{pos != null ? `. Your base is ${pos === 0 ? "the same" : `${Math.abs(pos)}% ${pos > 0 ? "above" : "below"}`}.` : "."}</small></>
+            : <><b className="muted">Not enough yet</b><small className="muted">Shown once 5 similar homes nearby are on TrustiHost.</small></>}</div>
+      </div>
+      {ins.avgRate && <p className="muted small" style={{ margin: 0 }}>This listing&apos;s own bookings averaged {gbp(ins.avgRate)} a night over the last year.</p>}
+      {ins.events.length > 0 && <div className="dp-events"><span className="muted small">Big events nearby, priced in automatically:</span>
+        <div>{ins.events.map((e) => <span key={e.date + e.name} className="dp-ev"><b>{new Date(e.date + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</b> {e.name} <i>+{e.pct}%</i></span>)}</div></div>}
+      {missing.length > 0 && <p className="callout small">Add the {missing.join(", ")} in <a href={`/staff/properties/${l.id}`}>this listing&apos;s details</a> so prices fit the home and its area.</p>}
+    </section>
   );
 }
 
@@ -210,7 +257,7 @@ function NightSheet({ l, n, s, onClose, onSaved }: { l: Listing; n: Night; s: Se
   );
 }
 
-function SettingsSheet({ s, suggested, busy, onClose, onSave }: { s: Settings; suggested: number | null; busy: boolean; onClose: () => void; onSave: (b: Partial<Settings>) => void }) {
+function SettingsSheet({ s, guessed, suggested, busy, onClose, onSave }: { s: Settings; guessed: Area; suggested: number | null; busy: boolean; onClose: () => void; onSave: (b: Partial<Settings>) => void }) {
   const [f, setF] = useState({ ...s, base: s.base ?? suggested });
   const [events, setEvents] = useState<Event[]>(s.events);
   const n = (k: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value === "" ? null : Number(e.target.value) });
@@ -228,8 +275,15 @@ function SettingsSheet({ s, suggested, busy, onClose, onSave }: { s: Settings; s
           <label className="field"><span className="label">Lowest price (£)</span><input inputMode="decimal" value={f.floor ?? ""} onChange={n("floor")} placeholder="No limit" /></label>
           <label className="field"><span className="label">Highest price (£)</span><input inputMode="decimal" value={f.ceiling ?? ""} onChange={n("ceiling")} placeholder="No limit" /></label>
         </div>
+        <label className="field"><span className="label">Kind of area</span>
+          <select value={f.area_type ?? ""} onChange={(e) => { const a = (e.target.value || null) as Area | null; setF({ ...f, area_type: a, ...PRESETS[a ?? guessed] }); }}>
+            <option value="">Work it out from the postcode ({AREAS[guessed]})</option>
+            {(Object.keys(AREAS) as Area[]).map((a) => <option key={a} value={a}>{AREAS[a]}</option>)}
+          </select>
+          <span className="muted small">Sets the seasons (seaside homes peak much harder in summer than city flats) and the starting percentages below.</span></label>
         <h3 className="dp-h">Demand</h3>
         {pct("weekend_pct", "Friday and Saturday nights", "Added to weekend nights.")}
+        {pct("sunday_pct", "Sunday nights", "Usually the quietest night. Use a minus number.", -50, 50)}
         {pct("holiday_pct", "Bank holiday weekends", "The night before a bank holiday and the weekend before a Monday one. Christmas and New Year's Eve get at least +25% and +40%.")}
         {pct("school_pct", "School holidays", "England's usual school holidays and half-terms.")}
         {pct("season_pct", "Season strength", "100% follows a typical UK year (quieter January, busier August), mixed with your own history once there's enough. 0% switches seasons off.", 0, 200)}
@@ -251,7 +305,9 @@ function SettingsSheet({ s, suggested, busy, onClose, onSave }: { s: Settings; s
         <label className="dp-check"><input type="checkbox" checked={f.pace} onChange={(e) => setF({ ...f, pace: e.target.checked })} />
           <span><b>Follow booking pace</b><small className="muted">In the next 90 days, raise prices when nights around it book faster than usual, and lower them when they don&apos;t.</small></span></label>
         <h3 className="dp-h">Local events</h3>
-        <p className="muted small">Festivals, big matches, conferences: anything that fills your area.</p>
+        <label className="dp-check"><input type="checkbox" checked={f.auto_events} onChange={(e) => setF({ ...f, auto_events: e.target.checked })} />
+          <span><b>Add big events nearby automatically</b><small className="muted">Concerts and matches at stadiums and arenas within 10 miles.</small></span></label>
+        <p className="muted small">Add your own too: festivals, graduations, conferences, anything that fills your area.</p>
         {events.map((e, i) => (
           <div key={i} className="dp-event">
             <input value={e.name} placeholder="e.g. Wimbledon" onChange={(x) => setEvents(events.map((y, j) => (j === i ? { ...y, name: x.target.value } : y)))} />
