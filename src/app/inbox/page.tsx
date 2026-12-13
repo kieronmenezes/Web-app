@@ -43,7 +43,7 @@ const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter
 const STATUS: Record<string, [string, string]> = {
   inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#1416a1"],
   cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"], preapproved: ["Pre-approved", "#2f855a"],
-  offered: ["Offer sent", "#6b46c1"],
+  offered: ["Offer sent", "#a5a6f8"],
 };
 const status = (k: string | null) => (k ? STATUS[k] ?? [k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), "#718096"] : null);
 const isImage = (a: { url: string; type?: string }) => (a.type ?? "").startsWith("image") || /\.(jpe?g|png|gif|webp|heic)(\?|$)/i.test(a.url);
@@ -238,7 +238,7 @@ function Inbox({ meName }: { meName: string }) {
       </aside>
       <section className="ib-detail">
         {selected ? <Conversation key={selected} id={selected} meName={meName} onClose={() => select(null)} onChange={load} />
-          : <div className="ib-none"><span className="ios-icon" style={{ background: "#0a84ff", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
+          : <div className="ib-none"><span className="ios-icon" style={{ background: "#a5a6f8", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
             <b>Every guest message, one inbox</b><span className="muted small">Pick a conversation. Replies go straight back to the guest on Airbnb, Booking.com or Vrbo.</span></div>}
       </section>
     </div>

@@ -13,7 +13,7 @@ export default async function BuildingSign({ params }: { params: Promise<{ slug:
   const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim().replace(/^www\./, "");
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", gap: 18, alignItems: "center" }}>
-      <div style={{ background: "linear-gradient(170deg, #090a45, #0a0b2b)", border: "1px solid rgb(165 166 248 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+      <div style={{ background: "linear-gradient(170deg, #171737, #0f1026)", border: "1px solid rgb(165 166 248 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-dark.png" alt="TrustiHost" style={{ width: "min(420px, 90%)", height: "auto" }} />
         <p style={{ color: "#a5a6f8", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", fontSize: ".86rem" }}>{p.name}</p>
@@ -24,7 +24,7 @@ export default async function BuildingSign({ params }: { params: Promise<{ slug:
       {p.code && (
         <div style={{ border: "2px dashed #a5a6f8", borderRadius: 16, padding: "14px 22px", display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
           <p style={{ fontWeight: 600 }}>No camera? Go to <b>{host}/report</b> and enter this stay code:</p>
-          <p style={{ fontSize: "2.6rem", fontWeight: 800, letterSpacing: ".3em", fontFamily: "ui-monospace, monospace", color: "#0a0b2b", paddingLeft: ".3em" }}>{p.code}</p>
+          <p style={{ fontSize: "2.6rem", fontWeight: 800, letterSpacing: ".3em", fontFamily: "ui-monospace, monospace", color: "#0f1026", paddingLeft: ".3em" }}>{p.code}</p>
         </div>
       )}
       <p className="muted">Works in any language. No app or sign-up needed.</p>

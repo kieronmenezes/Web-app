@@ -171,7 +171,7 @@ function Queue({ me }: { me: Me }) {
       <section className="ib-detail">
         {selected ? <JobDetail key={selected} id={selected} me={me} startFix={startFix} onChange={load} onClose={() => select(null)}
           next={view === "open" ? shown.find((r) => r.id !== selected && r.status !== "fixed" && r.status !== "resolved") ?? null : null} onNext={(id) => select(id)} />
-          : <div className="ib-none"><span className="ios-icon" style={{ background: "#0a0b2b", width: 64, height: 64 }}><Glyph d="M4 5h16v11H8l-4 4z" size={32} /></span>
+          : <div className="ib-none"><span className="ios-icon" style={{ background: "#0f1026", width: 64, height: 64 }}><Glyph d="M4 5h16v11H8l-4 4z" size={32} /></span>
               <b>Choose a job</b><span className="muted">See the photos, what the guest tried, and reply. Replies are translated for the guest.</span></div>}
       </section>
     </div>

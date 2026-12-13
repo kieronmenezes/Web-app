@@ -329,7 +329,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
     <div className={`as${collapsed ? " collapsed" : ""}${sub && !app ? " has-sub" : ""}${drawer ? " drawer" : ""}${app ? " as-app" : ""}`}>
       <header className="as-mtop">
         <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
-        <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-dark.png" alt="TrustiHost" width={133} height={24} /></Link>
+        <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-onbrand.png" alt="TrustiHost" width={133} height={24} /></Link>
         <span className="as-mtop-r">
           <Link className="as-ibtn as-bell" href="/notifications" aria-label={`Notifications${counts.alerts ? `, ${counts.alerts} new` : ""}`}><Ic n="bell" s={21} />{counts.alerts ? <em>{counts.alerts > 99 ? "99+" : counts.alerts}</em> : null}</Link>
           <button className="as-ibtn" onClick={() => setSearch(true)} aria-label="Search"><Ic n="search" s={20} /></button>
@@ -340,7 +340,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
         <div className="as-head">
           <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-logo" title="TrustiHost home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
+            <img src="/logo-ink.png" alt="TrustiHost" width={150} height={27} /><span className="as-mark" aria-hidden="true">T</span>
           </Link>
           <button className="as-ibtn as-collapse" onClick={toggle} aria-label={collapsed ? "Expand menu" : "Collapse menu"} title={collapsed ? "Expand menu" : "Collapse menu"}><Ic n={collapsed ? "expand" : "collapse"} /></button>
           <button className="as-ibtn as-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Ic n="close" /></button>

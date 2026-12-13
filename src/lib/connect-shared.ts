@@ -74,7 +74,7 @@ export const LEVELS = [
   { name: "Bronze", min: 100, color: "#b07a45" },
   { name: "Silver", min: 300, color: "#8e9aa6" },
   { name: "Gold", min: 750, color: "#a5a6f8" },
-  { name: "Platinum", min: 1500, color: "#5b6bd6" },
+  { name: "Platinum", min: 1500, color: "#a5a6f8" },
 ] as const;
 export function levelFor(points: number) {
   let i = 0;
