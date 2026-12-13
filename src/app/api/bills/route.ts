@@ -15,8 +15,8 @@ export const GET = handle(async (req: Request) => {
   await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: "/bills" }).catch(() => {});
   const data = await monthBills(me.account_id, month);
   const properties = (await accountProperties(me.account_id)).map((p) => ({ id: p.id, name: p.name }));
-  const bank = await billBankInfo(me.account_id, month).catch((e) => { console.error("bill bank info failed", e); return { accounts: [], paidFrom: {} }; });
-  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES, bank_accounts: bank.accounts, paid_from: bank.paidFrom });
+  const bank = await billBankInfo(me.account_id, month).catch((e) => { console.error("bill bank info failed", e); return { accounts: [], paidFrom: {}, usualDay: {}, suggestions: [] }; });
+  return json({ month: month.slice(0, 7), ...data, added, properties, services: SERVICES, frequencies: FREQUENCIES, bank_accounts: bank.accounts, paid_from: bank.paidFrom, usual_day: bank.usualDay, suggestions: bank.suggestions });
 });
 
 /** Adds a bill to track. */

@@ -2974,6 +2974,42 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .bk-link { display: inline-flex; gap: 5px; align-items: center; font-size: .78rem; padding: 3px 9px; border-radius: 999px; background: var(--ios-fill) }
 .bk-link i { width: 8px; height: 8px; border-radius: 50% }
 .bk-link.bl-paid i { background: var(--bl-paid) } .bk-link.bl-unpaid i { background: var(--bl-unpaid) } .bk-link.bl-problem i { background: var(--bl-problem) }
+.bl-listings { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none }
+.bl-listings::-webkit-scrollbar { display: none }
+.bl-listings button { flex: none; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--ios-sep); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 600 .88rem var(--ios-font); cursor: pointer; white-space: nowrap }
+.bl-listings button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink) }
+.bl-listings i, .bl-cal-sums i, .bl-cal-key i { width: 8px; height: 8px; border-radius: 50%; display: inline-block }
+.bl-listings .bl-paid, .bl-cal-sums .bl-paid i, .bl-cal-key .bl-paid i { background: var(--bl-paid) }
+.bl-listings .bl-unpaid, .bl-cal-sums .bl-unpaid i, .bl-cal-key .bl-unpaid i { background: var(--bl-unpaid) }
+.bl-listings .bl-problem, .bl-cal-sums .bl-problem i, .bl-cal-key .bl-problem i { background: var(--bl-problem) }
+.bl-cal { padding: 14px 12px }
+.bl-cal-head { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 10px; padding: 0 4px }
+.bl-cal-head .grow { display: flex; flex-direction: column }
+.bl-cal-sums, .bl-cal-key { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center }
+.bl-cal-sums span, .bl-cal-key span { display: inline-flex; gap: 5px; align-items: center }
+.bl-cal-key { margin-top: 10px; padding: 0 4px }
+.bl-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
+.bl-cal-wd { text-align: center; font: 700 .7rem var(--ios-font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 2px 0 4px }
+.bl-cal-day { min-height: 74px; border: 0; background: var(--ios-fill); border-radius: 12px; padding: 5px 3px; display: flex; flex-direction: column; align-items: center; gap: 3px; font: inherit; color: var(--ink); cursor: default }
+.bl-cal-day.empty { background: none }
+.bl-cal-day.has { cursor: pointer; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ios-sep) }
+.bl-cal-day.today .bl-cal-n { background: var(--ink); color: var(--surface); border-radius: 999px; padding: 0 6px }
+.bl-cal-day.on { box-shadow: inset 0 0 0 2px var(--ink) }
+.bl-cal-n { font-size: .74rem; font-weight: 600; color: var(--muted); line-height: 1.5 }
+.bl-cal-bill { display: flex; flex-direction: column; align-items: center; gap: 1px; position: relative }
+.bl-cal-bill small { font-size: .7rem; font-weight: 700 }
+.bl-cal-logo { --h: 200; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font: 800 .78rem var(--ios-font); color: #fff;
+  background: linear-gradient(145deg, hsl(var(--h) 60% 52%), hsl(calc(var(--h) + 25) 65% 40%)) }
+.bl-cal-bill .bl-cal-logo { box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px var(--c, transparent) }
+.bl-cal-bill.bl-paid { --c: var(--bl-paid) } .bl-cal-bill.bl-unpaid { --c: var(--bl-unpaid) } .bl-cal-bill.bl-problem { --c: var(--bl-problem) }
+.bl-cal-bill.bl-paid small { color: var(--bl-paid) } .bl-cal-bill.bl-problem small { color: var(--bl-problem) } .bl-cal-bill.late small { color: var(--bl-unpaid) }
+.bl-cal-bill.bl-unpaid:not(.late) .bl-cal-logo { box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px color-mix(in srgb, var(--bl-unpaid) 55%, transparent) }
+.bl-cal-more { font-size: .68rem; color: var(--muted); font-weight: 700 }
+@media (max-width: 520px) { .bl-cal { padding: 10px 6px } .bl-cal-grid { gap: 3px } .bl-cal-day { min-height: 62px; border-radius: 9px } .bl-cal-logo { width: 28px; height: 28px; border-radius: 8px; font-size: .68rem } }
+.bl-sugg { display: flex; flex-direction: column; gap: 8px }
+.bl-sugg p { margin: 0 }
+.bl-sugg-row { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--ios-sep); padding-top: 8px }
+.bl-sugg-row .grow { display: flex; flex-direction: column; min-width: 0 }
 .bk-state { width: 10px; height: 10px; border-radius: 50%; flex: none }
 .bk-state.bl-paid { background: var(--bl-paid) } .bk-state.bl-problem { background: var(--bl-problem) }
 .bl-total { cursor: default; background: var(--ios-fill); border-color: transparent }

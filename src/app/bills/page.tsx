@@ -15,9 +15,12 @@ type Bill = {
 type BankAcc = { uid: string; label: string; bank: string };
 type PaidFrom = Record<string, { label: string; booked_on: string | null; declined: boolean }>;
 type Totals = { paid: { n: number; amount: number }; unpaid: { n: number; amount: number }; problem: { n: number; amount: number }; overdue: number; all: number };
-type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[]; bank_accounts: BankAcc[]; paid_from: PaidFrom };
+type Resp = { month: string; bills: Bill[]; totals: Totals; stopped: number; added: number; properties: { id: string; name: string }[]; services: string[]; frequencies: string[]; bank_accounts: BankAcc[]; paid_from: PaidFrom;
+  usual_day?: Record<string, number>; suggestions?: Suggestion[] };
+type Suggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number };
+type Preset = { place?: string; property_id?: string; supplier?: string; amount?: number | null; first_due?: string };
 type Filter = "all" | "unpaid" | "problem" | "paid";
-type View = "status" | "property";
+type View = "status" | "property" | "calendar";
 
 /** Green: the payment went through. Red: no payment yet. Orange: the payment was declined or sent back. */
 const LOOK: Record<Status, { label: string; cls: string }> = {
@@ -47,11 +50,12 @@ function Board() {
   const [filter, setFilter] = useState<Filter>("all");
   const [place, setPlace] = useState("");
   const [view, setView] = useState<View>("status");
-  useEffect(() => { try { if (localStorage.getItem("bills:view") === "property") setView("property"); } catch { /* ignore */ } }, []);
+  useEffect(() => { try { const v = localStorage.getItem("bills:view"); if (v === "property" || v === "calendar") setView(v); } catch { /* ignore */ } }, []);
   const [showPaid, setShowPaid] = useState(false);
   const pickView = (v: View) => { setView(v); try { localStorage.setItem("bills:view", v); } catch { /* ignore */ } };
   const [open, setOpen] = useState<string | null>(params?.get("b") ?? null);
   const [editing, setEditing] = useState<Bill | "new" | null>(null);
+  const [preset, setPreset] = useState<Preset | null>(null);
   const load = useCallback(() => api<Resp>(`/api/bills?m=${month}`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message)), [month]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const f = () => load(); window.addEventListener("bills:reload", f); return () => window.removeEventListener("bills:reload", f); }, [load]);
@@ -107,8 +111,9 @@ function Board() {
           <div className="ib-filters bl-view" role="group" aria-label="Group by">
             <button aria-pressed={view === "status"} onClick={() => pickView("status")}>By status</button>
             <button aria-pressed={view === "property"} onClick={() => pickView("property")}>By property</button>
+            <button aria-pressed={view === "calendar"} onClick={() => pickView("calendar")}>Calendar</button>
           </div>
-          {places.length > 1 && <select aria-label="Property" value={place} onChange={(e) => setPlace(e.target.value)}>
+          {places.length > 1 && view !== "calendar" && <select aria-label="Property" value={place} onChange={(e) => setPlace(e.target.value)}>
             <option value="">All properties</option>{places.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>}
         </div>}
@@ -120,6 +125,8 @@ function Board() {
             <button className="btn primary small" onClick={() => setEditing("new")}>+ Add a bill</button>
           </section>
         ) : shown.length === 0 ? <p className="muted">Nothing matches. <button className="ap-link" onClick={() => { setFilter("all"); setPlace(""); }}>Show all</button></p>
+          : view === "calendar" ? <Calendar d={d} month={month} bills={(d.bills ?? []).filter((b) => filter === "all" || b.status === filter)} places={places} rowProps={rowProps}
+              onAdd={(p) => { setPreset(p); setEditing("new"); }} onChange={load} />
           : view === "status" ? sections.map((x) => {
             const folded = x.key === "paid" && filter !== "paid" && !showPaid && sections.length > 1;
             return (
@@ -143,7 +150,7 @@ function Board() {
         {d.stopped > 0 && <p className="muted small">{d.stopped} bill{d.stopped === 1 ? " is" : "s are"} no longer tracked.</p>}
       </>}
 
-      {editing && d && <EditBill bill={editing === "new" ? null : editing} d={d} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && d && <EditBill bill={editing === "new" ? null : editing} preset={editing === "new" ? preset : null} d={d} onClose={() => { setEditing(null); setPreset(null); }} onSaved={() => { setEditing(null); setPreset(null); load(); }} />}
     </div>
   );
 }
@@ -165,6 +172,117 @@ function Progress({ t }: { t: Totals }) {
     </div>
   );
 }
+
+/* ---------- calendar: one listing at a time ---------- */
+
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const initials = (s: string) => (s.match(/[A-Za-z0-9]+/g) ?? ["?"]).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+/** A steady colour per supplier, so the same company always looks the same. */
+const hue = (s: string) => { let h = 0; for (const c of s.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+
+/** Where a bill sits: the day it was paid, else the day its payment usually leaves the bank, else its due date. */
+function calDay(b: Bill, month: string, usual?: number) {
+  if (b.status === "paid" && b.paid_on?.startsWith(month)) return Number(b.paid_on.slice(8, 10));
+  const [y, m] = month.split("-").map(Number);
+  if (usual) return Math.min(usual, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  return Number(b.due_on.slice(8, 10));
+}
+
+function Calendar({ d, month, bills, places, rowProps, onAdd, onChange }: {
+  d: Resp; month: string; bills: Bill[]; places: string[]; rowProps: (b: Bill, withPlace: boolean) => React.ComponentProps<typeof Row>;
+  onAdd: (p: Preset) => void; onChange: () => void;
+}) {
+  const [listing, setListing] = useState("");
+  const [picked, setPicked] = useState<number | null>(null);
+  const [busy, setBusy] = useState("");
+  useEffect(() => { try { const l = localStorage.getItem("bills:listing"); if (l) setListing(l); } catch { /* ignore */ } }, []);
+  const here = places.includes(listing) ? listing : places[0] ?? "";
+  const choose = (p: string) => { setListing(p); setPicked(null); try { localStorage.setItem("bills:listing", p); } catch { /* ignore */ } };
+  useEffect(() => setPicked(null), [month]);
+
+  const mine = bills.filter((b) => b.place === here);
+  const [y, m] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // Monday first
+  const byDay = new Map<number, Bill[]>();
+  for (const b of mine) { const n = calDay(b, month, d.usual_day?.[b.id]); byDay.set(n, [...(byDay.get(n) ?? []), b]); }
+  const today = month === thisMonth() ? new Date().getDate() : 0;
+  const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const sum = (f: (b: Bill) => boolean) => mine.filter(f).reduce((n, b) => n + (b.amount ?? 0), 0);
+  const list = picked ? byDay.get(picked) ?? [] : [];
+  const prop = d.properties.find((p) => p.name === here) ?? (mine[0]?.property_id ? { id: mine[0].property_id, name: here } : null);
+  const nextDate = (day: number) => { const n = new Date(); const t = new Date(Date.UTC(n.getFullYear(), n.getMonth() + (n.getDate() > day ? 1 : 0), 1));
+    const dd = Math.min(day, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate()); return `${t.toISOString().slice(0, 8)}${String(dd).padStart(2, "0")}`; };
+  async function dismiss(id: string) {
+    setBusy(id);
+    try { await api(`/api/bank/suggestions/${id}`, { method: "DELETE" }); onChange(); } finally { setBusy(""); }
+  }
+
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      {places.length > 1 && <div className="bl-listings" role="tablist" aria-label="Listing">
+        {places.map((p) => {
+          const pb = bills.filter((b) => b.place === p);
+          const flag = pb.some((b) => b.status === "problem") ? "bl-problem" : pb.some((b) => b.overdue) ? "bl-unpaid" : pb.length && pb.every((b) => b.status === "paid") ? "bl-paid" : "";
+          return <button key={p} role="tab" aria-selected={p === here} onClick={() => choose(p)}>{flag && <i className={flag} aria-hidden="true" />}{p}</button>;
+        })}
+      </div>}
+
+      <section className="ios-card bl-cal">
+        <div className="bl-cal-head">
+          <div className="grow"><b>{here || "Your listing"}</b><span className="muted small">{mine.length} bill{mine.length === 1 ? "" : "s"} in {monthName(month)}</span></div>
+          <div className="bl-cal-sums small">
+            <span className="bl-paid"><i />{gbp(sum((b) => b.status === "paid")) || "£0.00"} paid</span>
+            <span className="bl-unpaid"><i />{gbp(sum((b) => b.status === "unpaid")) || "£0.00"} to pay</span>
+            {mine.some((b) => b.status === "problem") && <span className="bl-problem"><i />{gbp(sum((b) => b.status === "problem"))} declined</span>}
+          </div>
+        </div>
+        <div className="bl-cal-grid" role="grid">
+          {WEEK.map((w) => <div key={w} className="bl-cal-wd" role="columnheader">{w}</div>)}
+          {cells.map((n, i) => {
+            const items = n ? byDay.get(n) ?? [] : [];
+            return n === null ? <div key={i} className="bl-cal-day empty" /> : (
+              <button key={i} role="gridcell" className={`bl-cal-day${items.length ? " has" : ""}${n === today ? " today" : ""}${picked === n ? " on" : ""}`}
+                onClick={() => setPicked(items.length ? (picked === n ? null : n) : null)} aria-label={`${n} ${monthName(month)}: ${items.length ? items.map((b) => `${b.supplier || b.service} ${LOOK[b.status].label}`).join(", ") : "no bills"}`}>
+                <span className="bl-cal-n">{n}</span>
+                {items.slice(0, 2).map((b) => (
+                  <span key={b.id} className={`bl-cal-bill ${LOOK[b.status].cls}${b.overdue ? " late" : ""}`}>
+                    <span className="bl-cal-logo" style={{ "--h": hue(b.supplier || b.service) } as React.CSSProperties}>{initials(b.supplier || b.service)}</span>
+                    <small>{b.amount != null ? `£${Math.round(b.amount)}` : "—"}</small>
+                  </span>
+                ))}
+                {items.length > 2 && <small className="bl-cal-more">+{items.length - 2}</small>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="bl-cal-key small muted"><span className="bl-paid"><i />Paid</span><span className="bl-unpaid"><i />Not paid</span><span className="bl-problem"><i />Declined</span>
+          {Object.keys(d.usual_day ?? {}).length > 0 && <span>Dates follow when each payment usually leaves your bank.</span>}</div>
+      </section>
+
+      {picked !== null && list.length > 0 && <section className="bl-group">
+        <h2>{picked} {monthName(month)}<button className="ap-link small bl-fold" onClick={() => setPicked(null)}>Close</button></h2>
+        <div className="ios-group">{list.map((b) => <Row key={b.id} {...rowProps(b, false)} />)}</div>
+      </section>}
+      {mine.length === 0 && <p className="muted">No bills for {here} in {monthName(month)}.</p>}
+
+      {(d.suggestions?.length ?? 0) > 0 && <section className="ios-card bl-sugg">
+        <b>Direct debits not in Bills yet</b>
+        <p className="muted small">These come out of your bank regularly but aren&apos;t tracked. Add the ones that belong to {here || "this listing"}.</p>
+        {d.suggestions!.map((x) => (
+          <div key={x.id} className="bl-sugg-row">
+            <span className="bl-cal-logo" style={{ "--h": hue(x.payee) } as React.CSSProperties}>{initials(x.payee)}</span>
+            <span className="grow"><b>{x.payee}</b><span className="muted small">{[x.amount != null && gbp(x.amount), `around the ${ordinal(x.day)}`, x.last_on && `last ${day(x.last_on)}`].filter(Boolean).join(" · ")}</span></span>
+            <button className="btn small primary" onClick={() => onAdd({ place: here, property_id: prop?.id ?? undefined, supplier: x.payee, amount: x.amount, first_due: nextDate(x.day) })}>Add</button>
+            <button className="ap-link small" disabled={busy === x.id} onClick={() => dismiss(x.id)}>Not a bill</button>
+          </div>
+        ))}
+      </section>}
+    </div>
+  );
+}
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 function Tile({ cls, label, n, amount, extra, on, onClick }: { cls: string; label: string; n: number; amount: number; extra?: string; on: boolean; onClick: () => void }) {
   return <button className={`bl-tile ${cls}`} aria-pressed={on} onClick={onClick}><span><i aria-hidden="true" />{label}</span><b>{n}</b><small>{gbp(amount) || "£0.00"}{extra ? ` · ${extra}` : ""}</small></button>;
@@ -243,11 +361,12 @@ function Row({ b, month, withPlace, accounts, paidFrom, open, toggle, onEdit, on
   );
 }
 
-function EditBill({ bill, d, onClose, onSaved }: { bill: Bill | null; d: Resp; onClose: () => void; onSaved: () => void }) {
+function EditBill({ bill, preset, d, onClose, onSaved }: { bill: Bill | null; preset?: Preset | null; d: Resp; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({
-    property_id: bill?.property_id ?? (d.properties[0]?.id ?? ""), place: bill?.place ?? "", service: bill?.service ?? "Electricity", supplier: bill?.supplier ?? "",
-    account_ref: bill?.account_ref ?? "", payer: bill?.payer ?? "Host", frequency: bill?.frequency ?? "monthly", amount: bill?.usual != null ? String(bill.usual) : "",
-    first_due: bill?.first_due ?? "", login: "", password: "", bank_account: bill?.bank_account ?? "",
+    property_id: bill?.property_id ?? preset?.property_id ?? (d.properties[0]?.id ?? ""), place: bill?.place ?? preset?.place ?? "", service: bill?.service ?? (preset ? "Other" : "Electricity"),
+    supplier: bill?.supplier ?? preset?.supplier ?? "", account_ref: bill?.account_ref ?? "", payer: bill?.payer ?? "Host", frequency: bill?.frequency ?? "monthly",
+    amount: bill?.usual != null ? String(bill.usual) : preset?.amount != null ? String(preset.amount) : "",
+    first_due: bill?.first_due ?? preset?.first_due ?? "", login: "", password: "", bank_account: bill?.bank_account ?? "",
   });
   const [changeLogin, setChangeLogin] = useState(!bill);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");

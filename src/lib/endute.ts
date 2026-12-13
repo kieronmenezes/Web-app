@@ -45,6 +45,7 @@ export type EnduteAccount = { id: string; institution?: string | null; name?: st
 export type EnduteTx = {
   id: string; booking_date?: string | null; value_date?: string | null; amount: string; currency?: string | null; description?: string | null;
   counterparty?: string | null; pending?: boolean; sandbox?: boolean; enrichment?: { merchant_name?: string | null } | null;
+  mandate_id?: string | null; bank_transaction_code?: string | null; proprietary_bank_transaction_code?: string | null;
 };
 
 export async function enduteAccounts(): Promise<EnduteAccount[]> {

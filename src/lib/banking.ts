@@ -139,6 +139,17 @@ alter table bill_periods add column if not exists source text not null default '
 alter table bank_connections add column if not exists provider text not null default 'enable'; -- enable | endute
 alter table bank_connections add column if not exists last_read int not null default 0; -- payments read on the last check
 alter table bank_transactions add column if not exists state text not null default 'booked'; -- booked | declined
+create table if not exists bank_dd_suggestions (
+  id uuid primary key default gen_random_uuid(),
+  payee_key text not null unique,          -- the payee's name, squashed
+  payee text not null,
+  amount numeric(12,2),
+  last_on date,
+  days int[] not null default '{}',        -- days of the month it has come out
+  seen int not null default 0,
+  dismissed boolean not null default false,
+  updated_at timestamptz not null default now()
+);
 `;
 type Sql = Awaited<ReturnType<typeof billsDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -246,7 +257,8 @@ function fromEndute(x: EnduteTx): RawTx {
     transaction_id: x.id, transaction_amount: { amount: String(Math.abs(n)), currency: x.currency || "GBP" }, credit_debit_indicator: n < 0 ? "DBIT" : "CRDT",
     creditor: { name: x.counterparty || x.enrichment?.merchant_name || "" }, debtor: { name: x.counterparty || x.enrichment?.merchant_name || "" },
     remittance_information: [x.description || "", x.enrichment?.merchant_name && x.enrichment.merchant_name !== x.counterparty ? x.enrichment.merchant_name : ""].filter(Boolean),
-    booking_date: x.booking_date || undefined, value_date: x.value_date || undefined, status: "BOOK",
+    booking_date: x.booking_date || undefined, value_date: x.value_date || undefined, status: "BOOK", mandate_id: x.mandate_id || undefined,
+    bank_transaction_code: { description: [x.bank_transaction_code, x.proprietary_bank_transaction_code].filter(Boolean).join(" ") },
   };
 }
 
@@ -289,7 +301,7 @@ export async function connections(accountId: string): Promise<Connection[]> {
 type RawTx = {
   entry_reference?: string; transaction_id?: string; transaction_amount?: { amount?: string; currency?: string }; credit_debit_indicator?: string;
   creditor?: { name?: string }; debtor?: { name?: string }; remittance_information?: string[] | string; booking_date?: string; value_date?: string;
-  transaction_date?: string; status?: string; bank_transaction_code?: { description?: string };
+  transaction_date?: string; status?: string; bank_transaction_code?: { description?: string; code?: string; sub_code?: string }; mandate_id?: string;
 };
 const MAX_PAGES = 20;
 
@@ -351,8 +363,13 @@ async function store(t: Sql, connectionId: string, uid: string, x: RawTx, bills:
   const party = (out ? x.creditor?.name : x.debtor?.name) || "";
   const rem = x.remittance_information;
   const description = (Array.isArray(rem) ? rem.filter(Boolean).join(" ") : rem || "") || x.bank_transaction_code?.description || "";
-  if (!bills.some((b) => score(b, { counterparty: party, description }) > 0)) return 0; // not a bill: never stored
   const date = x.booking_date || x.value_date || x.transaction_date || null;
+  if (!bills.some((b) => score(b, { counterparty: party, description }) > 0)) {
+    // Not one of the host's bills, so the payment itself is never stored. A direct debit is still noted by payee alone,
+    // so Bills can suggest adding it.
+    if (out && state === "booked" && party && date && isDirectDebit(x, description)) await noteDirectDebit(t, party, Math.abs(n), date.slice(0, 10), `${connectionId}|${uid}|${x.entry_reference || x.transaction_id || date}`);
+    return 0;
+  }
   const key = x.entry_reference || x.transaction_id || `${date}|${amount}|${party}|${description}`.slice(0, 300);
   const r = await t`insert into bank_transactions (connection_id, account_uid, tx_key, booked_on, amount, currency, counterparty, description, state)
     values (${connectionId}, ${uid}, ${key.slice(0, 300)}, ${date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : null}, ${amount},
@@ -360,6 +377,43 @@ async function store(t: Sql, connectionId: string, uid: string, x: RawTx, bills:
     on conflict (connection_id, account_uid, tx_key) do update set state = excluded.state where bank_transactions.state <> excluded.state`;
   return r.count;
 }
+
+const DD = /\bDD\b|\bDDR\b|direct\s*debit|PMNT-ICDT-DMCT|PMNT-RDDT|RDDT|\bBACS\s*DD/i;
+function isDirectDebit(x: RawTx, description: string) {
+  return !!x.mandate_id || DD.test(`${description} ${x.bank_transaction_code?.description ?? ""} ${x.bank_transaction_code?.code ?? ""}-${x.bank_transaction_code?.sub_code ?? ""}`);
+}
+// Each payment is counted once, even though a sync re-reads the last 90 days.
+const seenDd = new Set<string>();
+async function noteDirectDebit(t: Sql, payee: string, amount: number, on: string, txKey: string) {
+  const key = squash(payee).slice(0, 60);
+  if (key.length < 3) return;
+  const day = Number(on.slice(8, 10));
+  const [row] = await t<{ last_on: string | null }[]>`select to_char(last_on, 'YYYY-MM-DD') as last_on from bank_dd_suggestions where payee_key = ${key}`;
+  if (row?.last_on && row.last_on >= on) return; // already counted this one or a later one
+  if (seenDd.has(txKey)) return;
+  seenDd.add(txKey);
+  await t`insert into bank_dd_suggestions (payee_key, payee, amount, last_on, days, seen)
+    values (${key}, ${payee.slice(0, 120)}, ${amount}, ${on}, ${[day]}, 1)
+    on conflict (payee_key) do update set amount = excluded.amount, last_on = excluded.last_on, seen = bank_dd_suggestions.seen + 1,
+      days = (bank_dd_suggestions.days || excluded.days)[greatest(1, array_length(bank_dd_suggestions.days, 1) - 4):], updated_at = now()`;
+}
+
+export type DdSuggestion = { id: string; payee: string; amount: number | null; day: number; last_on: string | null; seen: number };
+/** Direct debits that come out of a connected account but aren't a bill yet. */
+export async function ddSuggestions(accountId: string): Promise<DdSuggestion[]> {
+  const t = await bankDb(accountId);
+  const bills = await t<BillKey[]>`select supplier, account_ref, service from bill_accounts where active`;
+  const rows = await t<{ id: string; payee: string; amount: string | null; days: number[]; last_on: string | null; seen: number }[]>`
+    select id, payee, amount, days, to_char(last_on, 'YYYY-MM-DD') as last_on, seen from bank_dd_suggestions
+    where not dismissed and last_on > now() - interval '75 days' order by last_on desc limit 30`;
+  return rows.filter((r) => !bills.some((b) => score(b, { counterparty: r.payee, description: "" }) > 0))
+    .map((r) => ({ id: r.id, payee: r.payee, amount: r.amount === null ? null : Number(r.amount), day: median(r.days), last_on: r.last_on, seen: r.seen }));
+}
+export async function dismissSuggestion(accountId: string, id: string) {
+  const t = await bankDb(accountId);
+  await t`update bank_dd_suggestions set dismissed = true where id = ${id}`;
+}
+const median = (xs: number[]) => { const a = [...xs].filter((n) => n > 0).sort((p, q) => p - q); return a.length ? a[Math.floor((a.length - 1) / 2)] : 1; };
 
 /* ---------- matching payments to bills ---------- */
 
@@ -478,7 +532,13 @@ export async function billBankInfo(accountId: string, month: string) {
     where bill_id is not null and period = ${month} and amount < 0 order by bill_id, booked_on desc nulls last`;
   const paidFrom: Record<string, { label: string; booked_on: string | null; declined: boolean }> = {};
   for (const r of rows) paidFrom[r.bill_id] = { label: byUid.get(r.account_uid) ?? "A bank account no longer connected", booked_on: r.booked_on, declined: r.state === "declined" };
-  return { accounts, paidFrom };
+  // The day of the month each bill's payment usually leaves the account (from the last few payments), for the calendar.
+  const hist = await t<{ bill_id: string; days: number[] }[]>`
+    select bill_id::text, array_agg(extract(day from booked_on)::int order by booked_on desc) as days from bank_transactions
+    where bill_id is not null and amount < 0 and state = 'booked' and booked_on > now() - interval '200 days' group by bill_id`;
+  const usualDay: Record<string, number> = {};
+  for (const h of hist) usualDay[h.bill_id] = median(h.days.slice(0, 4));
+  return { accounts, paidFrom, usualDay, suggestions: await ddSuggestions(accountId) };
 }
 
 /* ---------- reminders and the cron ---------- */
