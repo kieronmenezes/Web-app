@@ -135,7 +135,8 @@ export async function plans(accountId: string) {
     const started = stays.filter((x) => x.check_in <= today);
     for (const x of stays) {
       if (x.check_in <= today) { x.decision = "fixed"; x.why = "Guest already staying"; continue; }
-      const blk = blocks.find((b) => overlaps(b, x));
+      // A block only stops stays on the listing it's on (block every listing to close the whole home).
+      const blk = blocks.find((b) => b.listing_id === x.listing_id && overlaps(b, x));
       if (blk) { x.decision = "pass"; x.why = `Clashes with blocked dates (${blk.note})`; continue; }
       const st = started.find((y) => overlaps(y, x));
       if (st) { x.decision = "pass"; x.why = `Clashes with ${st.guest}, who is already staying`; }
@@ -234,7 +235,7 @@ const addDay = (d: string, n = 1) => { const x = new Date(d + "T00:00:00Z"); x.s
 
 /**
  * Nights to close on each listing because another listing of the same home is taken: a stay Best Bookings keeps
- * (or a guest already staying) or dates blocked in TrustiHost. Stays it passes on don't close anything, so those
+ * (or a guest already staying). Blocks stay on the listing they were added to. Stays it passes on don't close anything, so those
  * dates stay open for a better booking. Homes TrustiHost found to be separate homes are left alone.
  */
 export function homeClosures(list: Plan[]) {
@@ -242,7 +243,8 @@ export function homeClosures(list: Plan[]) {
   const close = new Map<string, Set<string>>();
   for (const g of list) {
     if (g.review?.decision === "rejected" || g.listings.length < 2) continue;
-    const taken = [...g.stays.filter((x) => x.decision !== "pass"), ...g.blocks];
+    // Blocks stay on the listing they were added to; each listing's own blocks are sent with its calendar.
+    const taken = g.stays.filter((x) => x.decision !== "pass");
     for (const l of g.listings) {
       const set = close.get(l.id) ?? new Set<string>();
       for (const x of taken) {

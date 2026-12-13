@@ -4612,3 +4612,12 @@ button.bk-bar.block:hover, button.bk-bar.block:focus-visible { outline: 2px soli
 .bk-tl-days .bk-day:focus-visible { outline: 2px solid #150e3c; outline-offset: -2px }
 .bk-pickhint { margin: -4px 0 12px; font-size: .84rem; color: var(--muted) }
 .bk-blockform .bk-cta { background: #150e3c; color: #fff; border: 0 } .bk-blockform .bk-cta:disabled { opacity: .5 }
+/* Picked nights: one cell per listing and night */
+.bk-cell-on { position: absolute; top: 3px; bottom: 3px; background: rgb(40 25 124 / .28); border: 2px solid #28197c; border-radius: 6px; pointer-events: none; z-index: 3 }
+.bk-cell-on::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #150e3c; font-weight: 800; font-size: .8rem }
+.bk-tl-days .bk-day.part { background: rgb(40 25 124 / .16); color: #150e3c; font-weight: 800 }
+.bk-tl-days .bk-day:disabled { cursor: default; opacity: .5 }
+.bk-pickline { display: block; color: #150e3c }
+.bk-blockhint b { display: block; margin-bottom: 2px }
+.bk-blockact { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center }
+.bk-blockact .bk-ghost.sm { color: #150e3c; border-color: #b9b0e6; background: #fff }
