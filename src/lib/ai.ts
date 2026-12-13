@@ -247,6 +247,7 @@ export type GuestDraftResult = z.infer<typeof GuestDraft>;
  */
 export async function draftGuestReply(input: {
   guest: string; site: string; status: string; booked: boolean; stay: string; listing: string; today: string; knowledge: string;
+  past?: { guest: string; host: string; listing: string }[];
   messages: { from: "guest" | "host"; text: string }[];
 }): Promise<GuestDraftResult | null> {
   if (!aiConfigured()) return null;
@@ -280,6 +281,11 @@ Listing: ${input.listing}
 
 Property information:
 ${input.knowledge || "(none added yet)"}
+${input.past?.length ? `
+How the host has answered similar questions before, on this home and its duplicate listings or rooms (most relevant first).
+Use these to match the host's tone, wording and usual answers. The property information above wins if they disagree, and these may be out of date.
+Never copy another guest's name, dates, booking price, discounts or personal details, and only reuse Wi-Fi or arrival details if this booking is confirmed:
+${input.past.map((x, i) => `Example ${i + 1} (${x.listing})\n  Guest: ${x.guest}\n  Host: ${x.host}`).join("\n")}` : ""}
 
 Conversation so far (oldest first, translated to English where needed):
 ${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}

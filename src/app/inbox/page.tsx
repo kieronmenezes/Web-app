@@ -21,7 +21,7 @@ type Detail = {
   guestLang?: string | null;
   draft?: Draft | null; aiDrafts?: boolean;
 };
-type Draft = { id: string; status: "working" | "ready" | "failed"; body: string; needs_host: boolean; missing: string[]; warnings: string[] };
+type Draft = { id: string; status: "working" | "ready" | "failed"; body: string; needs_host: boolean; missing: string[]; warnings: string[]; learned?: number };
 /** "zh" → "Chinese", in English. */
 function langEn(code: string | null | undefined) {
   if (!code) return "another language";
@@ -565,6 +565,7 @@ function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; dr
       <button type="button" className="ib-draft-h" aria-expanded={full} onClick={() => !editing && setOpen(!open)}>
         <b>✨ AI draft</b><span>Waiting for your approval{lang ? ` · sent in ${langEn(lang)}` : ""}</span>
         {checks > 0 && <span className="ib-draft-n">{checks} to check</span>}
+        {!!draft.learned && full && <span className="ib-draft-learn">Based on {draft.learned} past {draft.learned === 1 ? "reply" : "replies"} for this home</span>}
         {!editing && <span className="ib-draft-more">{open ? "Show less ▴" : "Read it ▾"}</span>}
       </button>
       {full && checks > 0 && (

@@ -1,4 +1,5 @@
 import { HttpError } from "./errors";
+import { db } from "./db";
 import { channelDb, accountProperties } from "./channels";
 import { getAccount, type Account } from "./billing";
 import { randomUUID } from "node:crypto";
@@ -54,11 +55,13 @@ create table if not exists inbox_drafts (
   needs_host boolean not null default false,
   missing jsonb not null default '[]',
   warnings jsonb not null default '[]',
+  learned int not null default 0,          -- how many past host replies it learned from
   decided_by text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (thread_id, for_message)
 );
+alter table inbox_drafts add column if not exists learned int not null default 0;
 create index if not exists inbox_threads_last_idx on inbox_threads(last_message_at desc nulls last);
 create table if not exists inbox_messages (
   id uuid primary key default gen_random_uuid(),
@@ -602,7 +605,10 @@ export async function makeDraft(accountId: string, threadId: string, again = fal
     const props = await accountProperties(accountId);
     const p = props.find((x) => x.id === th.property_id);
     const site = SITE_NAME[th.channel ?? ""] ?? "the booking site";
+    const latest = msgs.filter((m) => m.incoming).slice(-3).map((m) => m.body_en || m.body).join(" ");
+    const past = p ? await pastAnswers(accountId, threadId, p.id, latest).catch(() => []) : [];
     const out = await draftGuestReply({
+      past,
       guest: (th.guest_name || "there").split(/\s+/)[0], site, booked,
       status: STATUS_TEXT[th.reservation_status ?? ""] ?? "Not known (treat as not booked)",
       stay: th.check_in && th.check_out ? `${th.check_in} to ${th.check_out}${th.guests ? `, ${th.guests} guest${th.guests === 1 ? "" : "s"}` : ""}` : "dates not known",
@@ -614,7 +620,7 @@ export async function makeDraft(accountId: string, threadId: string, again = fal
     if (!out?.reply.trim()) throw new Error("no draft");
     const warnings = checkDraft(out.reply, booked, p ? await hiddenUntilBooked(p.id) : []);
     await t`update inbox_drafts set status = 'ready', body = ${out.reply.trim()}, needs_host = ${out.needs_host || warnings.length > 0},
-      missing = ${t.json(out.missing.slice(0, 8))}, warnings = ${t.json(warnings)}, updated_at = now() where id = ${id}`;
+      missing = ${t.json(out.missing.slice(0, 8))}, warnings = ${t.json(warnings)}, learned = ${past.length}, updated_at = now() where id = ${id}`;
   } catch (e) {
     await t`update inbox_drafts set status = 'failed', updated_at = now() where id = ${id}`;
     throw e;
@@ -647,13 +653,57 @@ async function hiddenUntilBooked(propertyId: string): Promise<string[]> {
   } catch { return []; }
 }
 
-export type Draft = { id: string; status: string; body: string; needs_host: boolean; missing: string[]; warnings: string[]; created_at: string };
+export type Draft = { id: string; status: string; body: string; needs_host: boolean; missing: string[]; warnings: string[]; learned?: number; created_at: string };
+
+/** This listing plus its duplicates (same Best Bookings group) and other rooms in the same building. */
+async function relatedProperties(accountId: string, propertyId: string): Promise<{ id: string; name: string }[]> {
+  const s = await db();
+  return s<{ id: string; name: string }[]>`
+    select p.id::text, p.name from properties p, properties me
+    where me.id = ${propertyId} and p.account_id = ${accountId}
+      and (p.id = me.id or (me.home_group is not null and p.home_group = me.home_group) or (me.building <> '' and p.building = me.building))`;
+}
+
+const STOP = new Set("the a an and or but to of in on at for is are was were be been it this that with we you i me my our your can could would will do does did have has had there here what when where how any if as so not no yes hi hello thanks thank please from by about just also get just".split(" "));
+const words = (s: string) => new Set((s.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !STOP.has(w)));
+
+/**
+ * The host's past replies to guests on this home and its duplicates/rooms, most relevant to the latest question first.
+ * Each pairs a guest message with the host reply that followed it, from other conversations in the last year.
+ */
+export async function pastAnswers(accountId: string, threadId: string, propertyId: string, latest: string, max = 6) {
+  const props = await relatedProperties(accountId, propertyId);
+  if (!props.length) return [];
+  const names = new Map(props.map((p) => [p.id, p.name]));
+  const t = await inboxDb(accountId);
+  const rows = await t<{ property_id: string; guest: string; host: string; sent_at: Date }[]>`
+    select th.property_id::text, coalesce(g.body_en, g.body) as guest, coalesce(o.body_en, o.body) as host, o.sent_at
+    from inbox_messages o
+    join inbox_threads th on th.id = o.thread_id
+    join lateral (select body, body_en from inbox_messages g where g.thread_id = o.thread_id and g.incoming and g.sent_at < o.sent_at and g.body <> ''
+                  order by g.sent_at desc limit 1) g on true
+    where not o.incoming and o.body <> '' and length(o.body) > 15 and th.id <> ${threadId}
+      and th.property_id::text = any(${props.map((p) => p.id)}) and o.sent_at > now() - interval '365 days'
+    order by o.sent_at desc limit 400`;
+  const want = words(latest);
+  const scored = rows.map((r, i) => {
+    const g = words(r.guest); let hit = 0; for (const w of want) if (g.has(w)) hit++;
+    return { r, score: hit * 10 + (r.property_id === propertyId ? 2 : 0) - i / 100 };
+  }).sort((a, b) => b.score - a.score);
+  const seen = new Set<string>(); const out: { guest: string; host: string; listing: string }[] = [];
+  for (const { r } of scored) {
+    const key = r.host.slice(0, 80); if (seen.has(key)) continue; seen.add(key);
+    out.push({ guest: r.guest.slice(0, 500), host: r.host.slice(0, 700), listing: names.get(r.property_id) ?? "this home" });
+    if (out.length >= max) break;
+  }
+  return out;
+}
 
 /** The draft waiting on this conversation's latest guest message, if any. */
 export async function currentDraft(accountId: string, threadId: string): Promise<Draft | null> {
   const t = await inboxDb(accountId);
   const [d] = await t<Draft[]>`
-    select d.id, d.status, d.body, d.needs_host, d.missing, d.warnings, d.created_at from inbox_drafts d
+    select d.id, d.status, d.body, d.needs_host, d.missing, d.warnings, d.learned, d.created_at from inbox_drafts d
     where d.thread_id = ${threadId} and d.status in ('working', 'ready', 'failed')
       and d.for_message = (select id from inbox_messages where thread_id = ${threadId} order by sent_at desc, external_id desc limit 1)
     order by d.created_at desc limit 1`;

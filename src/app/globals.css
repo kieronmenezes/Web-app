@@ -4055,3 +4055,4 @@ img.wa-pic { object-fit: cover; padding: 0; background: var(--ios-fill) }
 .lv-pick button { border: 0; background: none; border-radius: 999px; padding: 6px 12px; font: 600 .8rem var(--ios-font); color: var(--ink); cursor: pointer; white-space: nowrap }
 .lv-pick button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12) }
 .lv-pick button:disabled { opacity: .45; cursor: default }
+.ib-draft-learn { font-size: .78rem !important; color: #1b7a4b !important; background: #e3f1e7; border-radius: 999px; padding: 1px 8px }
