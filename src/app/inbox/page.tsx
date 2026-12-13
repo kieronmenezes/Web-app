@@ -41,7 +41,7 @@ const day = (s: string) => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB"
 const initials = (n: string | null | undefined) => (n ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "G";
 /** What kind of conversation this is, from the booking behind it. */
 const STATUS: Record<string, [string, string]> = {
-  inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#3e298c"],
+  inquiry: ["Enquiry", "#b7791f"], request: ["Booking request", "#2b6cb0"], confirmed: ["Booking", "#1416a1"],
   cancelled: ["Cancelled", "#9b2c2c"], declined: ["Declined", "#9b2c2c"], expired: ["Request expired", "#718096"], preapproved: ["Pre-approved", "#2f855a"],
   offered: ["Offer sent", "#6b46c1"],
 };

@@ -29,7 +29,7 @@ const VIEWS: Record<string, { title: (n: string) => string; about: (n: string) =
   notes: { title: () => "Needs notes", about: (n) => `The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These ${n} don't have any yet.`, test: (p) => !p.notes.trim() },
   unlinked: { title: () => "No booking sites linked", about: (n) => `These ${n} aren't linked to Airbnb, Booking.com or Vrbo yet, so a booking on one site won't block the dates on the others.`, test: (p) => !p.channels.length && !p.repull_id },
 };
-const TILE = ["#140e36", "#251b5c", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#38345a"];
+const TILE = ["#0e0f36", "#0d0f6a", "#8a6d2b", "#2c4a63", "#5b3a5e", "#7a3b2e", "#34355a"];
 const tileColor = (s: string) => TILE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % TILE.length];
 const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "•";
 const shortDate = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

@@ -148,7 +148,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "cleaning", tint: "#3b2cb8", label: "Cleaning & supplies", category: "Other",
+    key: "cleaning", tint: "#191ccb", label: "Cleaning & supplies", category: "Other",
     icon: "M11 3.5 12.6 8l4.4 1.6-4.4 1.6L11 15.5l-1.6-4.3L5 9.6 9.4 8zM18 4.5h.01M17 16l1 2.5 2.5 1-2.5 1L17 23",
     problems: [
       { key: "not-clean", label: "Wasn't clean when I arrived" },
@@ -159,7 +159,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "outdoor", tint: "#2b0ba1", label: "Outdoors, hot tub & parking", category: "Other",
+    key: "outdoor", tint: "#0b0da1", label: "Outdoors, hot tub & parking", category: "Other",
     icon: "M4 20.5h16M7 20.5V13M17 20.5V10M12 20.5V6.5M9 9.5l3-3 3 3",
     problems: [
       { key: "hot-tub", label: "Hot tub not heating or working", tips: ["Check the lid is fully on: hot tubs heat slowly with the lid off.", "Check the control panel for an error code and take a photo of it."] },

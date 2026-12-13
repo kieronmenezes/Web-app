@@ -82,7 +82,7 @@ function Design({ d, put, reload, setMsg, setErr }: { d: Data; put: (b: unknown,
     const form = new FormData(); form.append("logo", f);
     try { await api("/api/staff/website/logo", { form }); setMsg("Logo added."); reload(); } catch (e) { setErr((e as Error).message); }
   }
-  const brand = COLOURS_PUBLIC.find((c) => c.v === s.colour)?.hex ?? "#251e52";
+  const brand = COLOURS_PUBLIC.find((c) => c.v === s.colour)?.hex ?? "#0c0e64";
   const base = d.url.slice(0, d.url.lastIndexOf("/") + 1);
   return (<form onSubmit={save} className="ws-form">
     {/* eslint-disable-next-line @next/next/no-page-custom-font */}

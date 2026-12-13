@@ -230,7 +230,7 @@
 .st-lines { margin: 4px 0 0; display: grid; gap: 8px; font-size: 16px; }
 .st-lines div { display: flex; justify-content: space-between; gap: 12px; }
 .st-lines dt, .st-lines dd { margin: 0; }
-.st-minus { color: #2e1b91; }
+.st-minus { color: #131599; }
 .st-total { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; font-weight: 800; font-size: 18px; }
 
 @media (max-width: 1000px) {

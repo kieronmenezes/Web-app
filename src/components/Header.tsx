@@ -133,7 +133,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
       <div className="top-in">
         <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? (staff.maintenance_only || (staff.is_cleaner && !staff.is_admin) ? "/staff" : "/home") : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={site ? "/logo-ink.png" : "/logo-dark.png"} alt="TrustiHost" width={166} height={30} />
+          <img src={site ? "/logo-ink.png" : "/logo-onbrand.png"} alt="TrustiHost" width={166} height={30} />
           {!site && staff && <small>{path.startsWith("/owner") ? "Owner Portal" : portal.name}</small>}
         </Link>
         {nav.length > 0 && (

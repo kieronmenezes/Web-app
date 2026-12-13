@@ -10,7 +10,7 @@ export default function InvoiceDetailsPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="col ios cl inv-wide">{me.cleaning_only ? <Details /> : <p className="callout">This page is for cleaners.</p>}</div></main>}</StaffGate>;
 }
 
-const COLOURS = ["#261d5e", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#0f766e", "#1c1c1e"];
+const COLOURS = ["#0e0f6d", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#0f766e", "#1c1c1e"];
 
 function Details() {
   const [p, setP] = useState<Profile | null>(null);
