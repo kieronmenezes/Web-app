@@ -4365,3 +4365,46 @@ button.hm-check:not(.on):hover { border-color: var(--hm-green) }
   .hm-card { height: max(320px, calc(100dvh - 450px)) }
 }
 @media (max-width: 760px) { .hm-moves > header { display: none } .hm-moves .hm-scroll { padding-top: 8px } }
+
+/* Confetti when something is ticked off */
+.cf-box { position: fixed; width: 0; height: 0; z-index: 90; pointer-events: none }
+.cf-box i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 2px; opacity: 0;
+  animation: cf-fly var(--d, 1.2s) cubic-bezier(.15,.7,.3,1) forwards }
+@keyframes cf-fly {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.6) }
+  60% { opacity: 1 }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 90px)) rotate(var(--r)) scale(1) }
+}
+
+/* Home: suggestions */
+.hm-side-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px }
+.hm-side-top .hm-seg button { padding: 6px 12px; font-size: .9rem }
+.hm-side-top .hm-seg em { font-style: normal; background: var(--hm-gold); color: #3b2c00; border-radius: 99px; padding: 0 6px; margin-left: 5px; font-size: .74rem; font-weight: 800 }
+.hm-pane { display: none; flex: 1; min-height: 0; flex-direction: column }
+.hm-side[data-side="ideas"] .hm-pane.ideas, .hm-side[data-side="moves"] .hm-pane.moves { display: flex }
+.hm-tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.hm-tip { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 10px; animation: hm-in .25s ease both }
+.hm-tip .hm-ico { width: 30px; height: 30px; border-radius: 9px; grid-row: span 2 }
+.hm-tip .hm-ico svg { width: 17px; height: 17px }
+.hm-tip-t { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere }
+.hm-tip-t .hm-val { display: inline-block; margin-left: 6px; font-size: .76rem; font-weight: 800; color: #0f3b26; background: #e3f1e7; border-radius: 99px; padding: 1px 8px; white-space: nowrap }
+.hm-tip p { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.hm-tip.open p { -webkit-line-clamp: unset }
+.hm-tip-acts { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px }
+.hm-tip-go { background: #0f3b26; color: #fff !important; border-radius: 9px; padding: 6px 12px; font-weight: 700; font-size: .85rem; text-decoration: none }
+.hm-tip-go:hover { background: #1f8a4c }
+.hm-tip-acts button { border: 0; background: none; padding: 4px 2px; color: var(--muted); font-weight: 600; font-size: .84rem; cursor: pointer }
+.hm-tip-acts button:hover { color: var(--ink) }
+.hm-tip-acts small { margin-left: auto; color: var(--hm-green); font-weight: 800; font-size: .76rem }
+.hm-ai { font-size: .7rem; font-weight: 800; letter-spacing: .03em; color: var(--hm-violet); text-transform: uppercase; margin-right: 6px }
+.t-gold { --tone: var(--hm-gold) }
+.hm-tip-more { border: 0; background: none; color: var(--hm-green); font-weight: 700; padding: 8px; cursor: pointer; align-self: flex-start }
+.hm-tip-done { text-align: center; color: var(--muted); padding: 18px 10px }
+.hm-tip-done b { display: block; color: var(--ink); font-size: 1rem; margin-bottom: 3px }
+@media (max-width: 760px) {
+  .hm-side-top { display: none }
+  .hm-side .hm-pane { display: none !important }
+  .hm-side[data-tab="ideas"] .hm-pane.ideas, .hm-side[data-tab="in"] .hm-pane.moves, .hm-side[data-tab="out"] .hm-pane.moves { display: flex !important }
+  .hm-tabs button { padding: 9px 2px; font-size: .88rem }
+}
+@media (prefers-reduced-motion: reduce) { .hm-tip { animation: none } }

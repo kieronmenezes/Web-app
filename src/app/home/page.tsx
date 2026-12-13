@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { confirmBox } from "@/lib/dialog";
+import { confetti, confettiFrom } from "@/lib/confetti";
 import { Sheet } from "../onboarding/kit";
 
 type Stay = { id: string; property: string; property_id: string; guest: string; guests: number | null; channel: string; check_in: string; check_out: string; next?: Stay };
@@ -15,6 +16,12 @@ type Data = {
   date: string; span: "day" | "week"; today: string; from: string; to: string;
   counts: { staying: number; arrivals: number; departures: number; turnovers: number; cleans: number; unassigned: number; enquiries: number | null; requests: number | null; repairs: number; occupancy: number; homes: number };
   arrivals: Stay[]; departures: Stay[]; staying: Stay[]; turnovers: Stay[]; auto: Auto[]; todos: Todo[]; game: Game;
+};
+
+type Tip = { key: string; kind: "money" | "gap" | "quiet" | "guests" | "setup" | "ai" | "reviews"; title: string; detail: string; value?: string; href: string; action: string; ai?: boolean };
+const TIP_LOOK: Record<Tip["kind"], { icon: string; tone: string }> = {
+  money: { icon: "pound", tone: "t-coral" }, gap: { icon: "cal", tone: "t-blue" }, quiet: { icon: "chart", tone: "t-amber" },
+  guests: { icon: "chat", tone: "t-green" }, reviews: { icon: "star", tone: "t-gold" }, setup: { icon: "spark", tone: "t-violet" }, ai: { icon: "spark", tone: "t-violet" },
 };
 
 const SITE: Record<string, string> = { airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia", direct: "Direct", other: "Other" };
@@ -37,13 +44,33 @@ function Home({ me }: { me: Me }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<null | "staying" | "arrivals" | "departures" | "turnovers">(null);
-  const [tab, setTab] = useState<"todo" | "in" | "out">("todo");
+  const [tab, setTab] = useState<"todo" | "ideas" | "in" | "out">("todo");
+  const [side, setSide] = useState<"ideas" | "moves" | null>(null);
+  const [tips, setTips] = useState<Tip[] | null>(null);
+  const [allTips, setAllTips] = useState(false);
+  const [bonus, setBonus] = useState<string | null>(null);
+  const todoRef = useRef<HTMLElement>(null);
+  const autoDone = useRef<number | null>(null);
   const [pop, setPop] = useState<{ id: string; n: number } | null>(null);
   const [cheer, setCheer] = useState(false);
   const was = useRef<number | null>(null);
   const load = useCallback(() => api<Data>(`/api/home?span=${span}${date ? `&d=${date}` : ""}`).then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message)), [span, date]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const i = setInterval(load, 120_000); return () => clearInterval(i); }, [load]);
+  const loadTips = useCallback(() => api<{ items: Tip[]; resolved: number }>("/api/home/suggestions").then((r) => {
+    setTips(r.items);
+    if (r.resolved > 0) { confetti(); setBonus(`+${r.resolved * 15} for ${r.resolved === 1 ? "a suggestion" : `${r.resolved} suggestions`} you dealt with`); setTimeout(() => setBonus(null), 2600); load(); }
+  }).catch(() => setTips((t) => t ?? [])), [load]);
+  useEffect(() => { loadTips(); const i = setInterval(loadTips, 300_000); return () => clearInterval(i); }, [loadTips]);
+  // Coming back to the tab after fixing something: check again straight away.
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible") { loadTips(); load(); } }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, [loadTips, load]);
+  // Confetti when a job TrustiHost spotted gets done.
+  useEffect(() => {
+    if (!d) return;
+    const n = d.auto.filter((a) => a.done).length;
+    if (autoDone.current !== null && n > autoDone.current) confettiFrom(todoRef.current);
+    autoDone.current = n;
+  }, [d]);
   // A cheer when the list goes from not done to all done.
   useEffect(() => {
     if (!d) return;
@@ -55,6 +82,7 @@ function Home({ me }: { me: Me }) {
   if (err && !d) return <p className="callout">{err}</p>;
   if (!d) return <p className="muted">Loading your day…</p>;
   const c = d.counts, g = d.game;
+  const view = side ?? (tips && tips.length ? "ideas" : "moves");
   const day = date ?? d.today;
   const step = span === "week" ? 7 : 1;
   const isToday = day === d.today;
@@ -66,11 +94,15 @@ function Home({ me }: { me: Me }) {
     { k: "turnovers" as const, label: "Same-day turnovers", n: c.turnovers, icon: "swap", tone: "t-coral" },
   ];
 
-  async function tick(t: Todo) {
+  async function tick(t: Todo, at?: { x: number; y: number }) {
     setD((x) => x && { ...x, todos: x.todos.map((y) => (y.id === t.id ? { ...y, done: !t.done } : y)) });
-    if (!t.done) { setPop({ id: t.id, n: 10 }); setTimeout(() => setPop(null), 1100); }
+    if (!t.done) { setPop({ id: t.id, n: 10 }); setTimeout(() => setPop(null), 1100); confetti(at?.x, at?.y); }
     try { await api(`/api/home/todos/${t.id}`, { method: "PATCH", body: { done: !t.done } }); } catch (e) { setErr((e as Error).message); }
     load();
+  }
+  async function park(t: Tip, how: "later" | "dismiss") {
+    setTips((x) => x && x.filter((y) => y.key !== t.key));
+    await api("/api/home/suggestions", { method: "POST", body: { key: t.key, how } }).catch((e) => setErr(e.message));
   }
   async function remove(t: Todo) {
     if (!(await confirmBox(`Delete "${t.title}"?`, { title: "Delete this to-do?", ok: "Delete", danger: true }))) return;
@@ -149,11 +181,12 @@ function Home({ me }: { me: Me }) {
         {/* Phones: one card with tabs instead of a long page */}
         <div className="hm-tabs" role="tablist" aria-label="Lists">
           <button role="tab" aria-selected={tab === "todo"} onClick={() => setTab("todo")}>To-do <em>{g.total - g.done}</em></button>
+          <button role="tab" aria-selected={tab === "ideas"} onClick={() => setTab("ideas")}>Ideas <em>{tips?.length ?? 0}</em></button>
           <button role="tab" aria-selected={tab === "in"} onClick={() => setTab("in")}>Arriving <em>{c.arrivals}</em></button>
           <button role="tab" aria-selected={tab === "out"} onClick={() => setTab("out")}>Leaving <em>{c.departures}</em></button>
         </div>
 
-        <section className={`hm-card hm-todo${tab === "todo" ? " show" : ""}`} aria-label="To-do list">
+        <section ref={todoRef} className={`hm-card hm-todo${tab === "todo" ? " show" : ""}`} aria-label="To-do list">
           <header><h2>Today&apos;s list</h2><span className="muted small">{g.done} of {g.total} done</span></header>
           <div className="hm-scroll">
             {d.auto.length + d.todos.length === 0 && <p className="hm-empty">Nothing waiting. Add your own to-dos below, and TrustiHost adds jobs it spots, like guests to reply to or cleans without a cleaner.</p>}
@@ -167,7 +200,7 @@ function Home({ me }: { me: Me }) {
               ))}
               {d.todos.filter((t) => !t.done).map((t) => (
                 <li key={t.id} className="hm-item">
-                  <button className="hm-check" role="checkbox" aria-checked={false} aria-label={`Done: ${t.title}`} onClick={() => tick(t)} />
+                  <button className="hm-check" role="checkbox" aria-checked={false} aria-label={`Done: ${t.title}`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); tick(t, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }} />
                   <span className="grow"><span className="hm-t">{t.title}</span>{t.due && <small className={t.overdue ? "late" : ""}>{t.overdue ? "Overdue · " : ""}{nice(t.due)}</small>}</span>
                   {pop?.id === t.id && <span className="hm-plus" aria-hidden="true">+{pop.n}</span>}
                   <button className="hm-del" aria-label={`Delete ${t.title}`} onClick={() => remove(t)}>×</button>
@@ -187,21 +220,54 @@ function Home({ me }: { me: Me }) {
           <AddTodo today={d.today} onAdded={load} />
         </section>
 
-        <section className={`hm-card hm-moves${tab !== "todo" ? " show" : ""}`} aria-label="Coming and going">
-          <header><h2>Coming &amp; going</h2>{span === "week" && <span className="muted small">This week</span>}</header>
-          <div className="hm-scroll">
-            <div className={`hm-movecol${tab === "in" ? " show" : ""}`}>
-              <h3><span className="dot in" />Arriving · {c.arrivals}</h3>
-              {d.arrivals.length ? d.arrivals.map((s) => <StayRow key={s.id} s={s} when={span === "week" ? s.check_in : null} />) : <p className="muted small">No one arriving.</p>}
+        <section className={`hm-card hm-moves hm-side${tab !== "todo" ? " show" : ""}`} data-side={view} data-tab={tab} aria-label="Suggestions and stays">
+          <div className="hm-side-top">
+            <div className="hm-seg" role="group" aria-label="Show">
+              <button aria-pressed={view === "ideas"} onClick={() => setSide("ideas")}>Suggestions{tips?.length ? <em>{tips.length}</em> : null}</button>
+              <button aria-pressed={view === "moves"} onClick={() => setSide("moves")}>Coming &amp; going</button>
             </div>
-            <div className={`hm-movecol${tab === "out" ? " show" : ""}`}>
-              <h3><span className="dot out" />Leaving · {c.departures}</h3>
-              {d.departures.length ? d.departures.map((s) => <StayRow key={s.id} s={s} when={span === "week" ? s.check_out : null} turnover={d.arrivals.some((a) => a.property_id === s.property_id && a.check_in === s.check_out)} />) : <p className="muted small">No one leaving.</p>}
+          </div>
+          <div className="hm-pane ideas">
+            <div className="hm-scroll">
+              {tips === null ? <p className="hm-empty">Looking for things worth doing…</p>
+                : tips.length === 0 ? <div className="hm-tip-done"><b>You&apos;re on top of everything</b>No suggestions right now. TrustiHost keeps checking your bills, calendar, guests and listings.</div>
+                : <ul className="hm-tips">
+                  {(allTips ? tips : tips.slice(0, 4)).map((t) => {
+                    const look = TIP_LOOK[t.kind];
+                    return (
+                      <li key={t.key} className={`hm-tip ${look.tone}`}>
+                        <span className="hm-ico" aria-hidden="true"><Glyph n={look.icon} /></span>
+                        <span className="hm-tip-t">{t.ai && <span className="hm-ai">TrustiHost AI</span>}{t.title}{t.value && <span className="hm-val">{t.value}</span>}</span>
+                        <p>{t.detail}</p>
+                        <div className="hm-tip-acts">
+                          <Link className="hm-tip-go" href={t.href}>{t.action}</Link>
+                          <button onClick={() => park(t, "later")}>Not now</button>
+                          <button onClick={() => park(t, "dismiss")} aria-label={`Dismiss: ${t.title}`}>Dismiss</button>
+                          <small>+15</small>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {tips.length > 4 && <button className="hm-tip-more" onClick={() => setAllTips(!allTips)}>{allTips ? "Show fewer" : `See all ${tips.length}`}</button>}
+                </ul>}
+            </div>
+          </div>
+          <div className="hm-pane moves">
+          <div className="hm-scroll">
+              <div className={`hm-movecol${tab === "in" ? " show" : ""}`}>
+                <h3><span className="dot in" />Arriving · {c.arrivals}</h3>
+                {d.arrivals.length ? d.arrivals.map((s) => <StayRow key={s.id} s={s} when={span === "week" ? s.check_in : null} />) : <p className="muted small">No one arriving.</p>}
+              </div>
+              <div className={`hm-movecol${tab === "out" ? " show" : ""}`}>
+                <h3><span className="dot out" />Leaving · {c.departures}</h3>
+                {d.departures.length ? d.departures.map((s) => <StayRow key={s.id} s={s} when={span === "week" ? s.check_out : null} turnover={d.arrivals.some((a) => a.property_id === s.property_id && a.check_in === s.check_out)} />) : <p className="muted small">No one leaving.</p>}
+              </div>
             </div>
           </div>
         </section>
       </div>
 
+      {bonus && <div className="hm-cheer" role="status"><b>Nice work</b><span>{bonus}</span></div>}
       {cheer && <div className="hm-cheer" role="status"><b>All clear!</b><span>+50 bonus · streak kept</span>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} />)}</div>}
 
       {open && <Sheet title={tiles.find((t) => t.k === open)!.label} sub={label} onClose={() => setOpen(null)}>
@@ -273,6 +339,11 @@ function Glyph({ n }: { n: string }) {
     wrench: "M14.5 6.5a4 4 0 0 0 5 5L13 18a2.1 2.1 0 0 1-3-3l6.5-6.5a4 4 0 0 0-5-5l2.5 2.5-1.5 1.5z",
     flame: "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-8.3.4 1.8 1.4 3 2.6 3.6.2-2.8 1.6-5 3.3-6.6 0 3.3 3.5 5.5 3.5 10.6C18.5 18.1 15.9 21 12 21z",
     tick: "M5 12.5 10 17.5 19.5 7",
+    pound: "M16.5 6.5A3.5 3.5 0 0 0 10 8v4.5c0 2.5-1 4.5-3 5.5h11M7 12.5h7",
+    cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6",
+    chart: "M4 19h16M7 16v-4M12 16V8M17 16v-7",
+    star: "M12 3.8l2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5 2.7 1-5.6-4.1-4 5.6-.8z",
+    spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18",
   };
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={P[n]} /></svg>;
 }

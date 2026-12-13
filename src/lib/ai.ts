@@ -430,3 +430,46 @@ export async function researchLocalGuide(input: { location: string; city: string
     return null;
   }
 }
+
+/* ---------- Home suggestions: questions guests keep asking ---------- */
+
+const RepeatQuestions = z.object({
+  items: z.array(z.object({
+    home: z.string().describe("The home's ref, e.g. H2"),
+    topic: z.string().describe("What guests keep asking about, in 2 to 5 words, e.g. 'Parking near the flat'"),
+    times: z.number().int().describe("How many of the guest messages asked about it"),
+    add: z.string().describe("One short sentence telling the host what to add to the home's information, e.g. 'Add where guests can park and what it costs.'"),
+  })),
+});
+export type RepeatQuestion = z.infer<typeof RepeatQuestions>["items"][number];
+
+/**
+ * Finds questions guests asked again and again (3+ times) that the home's information doesn't answer yet, so the host can
+ * add the answer once and AI replies handle it from then on.
+ */
+export async function repeatQuestions(homes: { ref: string; name: string; info: string; questions: string[] }[]): Promise<RepeatQuestion[] | null> {
+  if (!aiConfigured() || !homes.length) return null;
+  try {
+    const res = await ai().messages.parse({
+      model: MODEL,
+      max_tokens: 3000,
+      output_config: { effort: "low", format: zodOutputFormat(RepeatQuestions) },
+      messages: [{
+        role: "user",
+        content: `These are guest messages from the last 30 days for a UK short-let host's homes, with what each home's information already says.
+Find topics guests asked about at least 3 times for the same home that the home's information does NOT already answer. Ignore greetings, thanks, booking dates, prices, and anything already covered. At most 5 items, most asked first. If nothing qualifies, return an empty list.
+
+${homes.map((h) => `## ${h.ref}: ${h.name}
+Home information:
+${h.info || "(nothing added yet)"}
+Guest messages:
+${h.questions.map((q) => `- ${q}`).join("\n")}`).join("\n\n")}`,
+      }],
+    });
+    if (res.stop_reason === "refusal") return null;
+    return res.parsed_output?.items.filter((i) => i.times >= 3).slice(0, 5) ?? null;
+  } catch (e) {
+    console.error("repeatQuestions failed", e);
+    return null;
+  }
+}
