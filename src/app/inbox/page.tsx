@@ -531,6 +531,7 @@ function OfferForm({ id, t, site, currency, first, cancel, done }: { id: string;
 function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; draft: Draft; lang: string | null; first: string; onDone: (msg?: string) => void; onError: (m: string) => void }) {
   const [text, setText] = useState(draft.body);
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false); // compact by default, so the conversation stays readable
   const [busy, setBusy] = useState<"" | "send" | "discard" | "again" | "polish">("");
   const [before, setBefore] = useState<string | null>(null);
   async function improve() {
@@ -557,16 +558,22 @@ function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; dr
     <div className="ib-draft failed"><b>The AI couldn't write a draft this time.</b>
       <div className="ib-draft-acts"><button type="button" className="btn small" disabled={!!busy} onClick={() => act("again")}>{busy === "again" ? "Writing…" : "Try again"}</button></div></div>
   );
+  const checks = draft.warnings.length + draft.missing.length;
+  const full = open || editing;
   return (
-    <div className={`ib-draft${draft.needs_host ? " check" : ""}`} aria-label="AI reply draft">
-      <div className="ib-draft-h"><b>✨ AI draft</b><span>Waiting for your approval{lang ? ` · sent in ${langEn(lang)}` : ""}</span></div>
-      {(draft.missing.length > 0 || draft.warnings.length > 0) && (
+    <div className={`ib-draft${draft.needs_host ? " check" : ""}${full ? " open" : " compact"}`} aria-label="AI reply draft">
+      <button type="button" className="ib-draft-h" aria-expanded={full} onClick={() => !editing && setOpen(!open)}>
+        <b>✨ AI draft</b><span>Waiting for your approval{lang ? ` · sent in ${langEn(lang)}` : ""}</span>
+        {checks > 0 && <span className="ib-draft-n">{checks} to check</span>}
+        {!editing && <span className="ib-draft-more">{open ? "Show less ▴" : "Read it ▾"}</span>}
+      </button>
+      {full && checks > 0 && (
         <div className="ib-draft-check"><b>Check before sending</b>
           <ul>{[...draft.warnings, ...draft.missing].map((m, i) => <li key={i}>{m}</li>)}</ul></div>
       )}
       {editing
         ? <textarea aria-label="Edit the AI draft" value={text} rows={5} onChange={(e) => setText(e.target.value)} />
-        : <p className="ib-draft-body">{text}</p>}
+        : <p className="ib-draft-body" onClick={() => !open && setOpen(true)}>{text}</p>}
       {gaps && <p className="ib-draft-gap small">Fill in the [gaps] before sending.</p>}
       <div className="ib-draft-acts">
         <button type="button" className="btn primary small" disabled={!!busy || gaps || !text.trim()} onClick={() => act("send")}>{busy === "send" ? "Sending…" : editing ? "Send edited reply" : "Approve & send"}</button>
