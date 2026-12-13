@@ -61,10 +61,10 @@ function Wizard() {
   const call = <T,>(action: string, extra: Record<string, unknown> = {}, data = d) => api<T>("/api/staff/properties/wizard", { body: { action, data, ...extra } });
   // An address picked from the search (or the host's own location) already has its exact pin.
   const picked = useRef<{ key: string; pin: { lat: number; lng: number }; area: string } | null>(null);
-  const addrKey = (a: WizardData["address"]) => [a.line1, a.city, a.postcode].join("|").toLowerCase();
+  const pickKey = (a: WizardData["address"]) => [a.line1, a.city, a.postcode].join("|").toLowerCase();
   const pick = (f: Found) => {
     const address = { ...d.address, line1: f.line1 || d.address.line1, city: f.city || d.address.city, postcode: f.postcode || d.address.postcode };
-    picked.current = { key: addrKey(address), pin: { lat: f.lat, lng: f.lng }, area: f.area };
+    picked.current = { key: pickKey(address), pin: { lat: f.lat, lng: f.lng }, area: f.area };
     set({ address, pin: { lat: f.lat, lng: f.lng }, area: d.area || f.area });
   };
 
@@ -143,8 +143,8 @@ function Wizard() {
         setFromBuilding(false);
       }
       if (step.id === "address") {
-        const p = picked.current && picked.current.key === addrKey(d.address) ? picked.current : null;
-        const r = p ? { pin: { ...p.pin, area: p.area } } : await working(["Finding the address on the map", "Gathering data about your area", "Finding nearby highlights and transport"],
+        const p = picked.current && picked.current.key === pickKey(d.address) ? picked.current : null;
+        const r: { pin: { lat: number; lng: number; area: string } | null } = p ? { pin: { ...p.pin, area: p.area } } : await working(["Finding the address on the map", "Gathering data about your area", "Finding nearby highlights and transport"],
           call<{ pin: { lat: number; lng: number; area: string } | null }>("locate"));
         const data = { ...d, pin: r.pin ? { lat: r.pin.lat, lng: r.pin.lng } : null, area: d.area || r.pin?.area || "" };
         setD(data);
