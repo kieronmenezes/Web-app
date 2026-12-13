@@ -193,6 +193,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
   const [orig, setOrig] = useState<Set<string>>(new Set()); // messages showing the original language
   const [trOff, setTrOff] = useState(false); // send in English instead of the guest's language
   const [drafting, setDrafting] = useState(false);
+  const [polishing, setPolishing] = useState(false);
+  const [before, setBefore] = useState<string | null>(null); // what the host typed, before "Make it sound better"
   const chat = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
   const draftKey = `th_inbox_draft_${id}`;
@@ -218,7 +220,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
     const body = text.trim(); if (!body || busy) return;
     setBusy(true); setErr("");
     try {
-      const r = await api<{ rewritten?: boolean; delivered?: string; queued?: boolean }>(`/api/inbox/${id}/messages`, { body: { text: body, translateTo: d?.guestLang && !trOff ? d.guestLang : null } }); setText(""); await load(); onChange();
+      const r = await api<{ rewritten?: boolean; delivered?: string; queued?: boolean }>(`/api/inbox/${id}/messages`, { body: { text: body, translateTo: d?.guestLang && !trOff ? d.guestLang : null } }); setText(""); setBefore(null); await load(); onChange();
       if (r.rewritten) setErr(`${cn} doesn't allow links, email addresses or phone numbers in messages, so they were taken out. The guest received: “${r.delivered}”`);
       else if (r.queued) setErr(`${cn} is busy, so your message is queued and will be delivered in the next few minutes.`);
     }
@@ -232,6 +234,15 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
       setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${r.text}` : r.text));
       requestAnimationFrame(() => { const el = document.querySelector<HTMLTextAreaElement>(".ib-input textarea"); if (el) { el.style.height = "38px"; el.style.height = Math.min(220, el.scrollHeight) + "px"; el.focus(); } });
     } catch (e) { setErr((e as Error).message); } finally { setDrafting(false); }
+  }
+  async function improve() {
+    const cur = text.trim(); if (!cur || polishing) return;
+    setPolishing(true); setErr("");
+    try {
+      const r = await api<{ text: string }>(`/api/inbox/${id}/polish`, { body: { text: cur } });
+      setBefore(text); setText(r.text);
+      requestAnimationFrame(() => { const el = document.querySelector<HTMLTextAreaElement>(".ib-input textarea"); if (el) { el.style.height = "38px"; el.style.height = Math.min(220, el.scrollHeight) + "px"; el.focus(); } });
+    } catch (e) { setErr((e as Error).message); } finally { setPolishing(false); }
   }
   const flip = (mid: string) => setOrig((cur) => { const n = new Set(cur); if (n.has(mid)) n.delete(mid); else n.add(mid); return n; });
   async function patch(body: Record<string, unknown>) { try { await api(`/api/inbox/${id}`, { method: "PATCH", body }); onChange(); if (body.unread) onClose(); else load(); } catch (e) { setErr((e as Error).message); } }
@@ -292,7 +303,10 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {d.draft && <DraftCard key={d.draft.id || "new"} id={id} draft={d.draft} lang={d.guestLang && !trOff ? d.guestLang : null} first={t.guest_name.split(" ")[0]}
               onDone={async (msg) => { await load(); onChange(); if (msg) setErr(msg); }} onError={setErr} />}
             <div className="ib-quick" role="group" aria-label="Reply tools">
-              <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>
+              {text.trim()
+                ? <button type="button" className="ib-ai" disabled={polishing} onClick={improve} title="Rewrites what you've typed so it reads well and fits the conversation. You check it before sending.">{polishing ? "Improving…" : "✨ Make it sound better"}</button>
+                : <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>}
+              {before !== null && <button type="button" onClick={() => { setText(before); setBefore(null); }}>↩ Undo</button>}
               {d.guestLang && <button type="button" className={`ib-trtoggle${trOff ? "" : " on"}`} aria-pressed={!trOff} onClick={() => setTrOff(!trOff)}
                 title={trOff ? "Your reply goes in English" : `You write in English; ${t.guest_name.split(" ")[0]} gets it in ${langEn(d.guestLang)}`}>
                 🌐 {trOff ? "Send in English" : `Send in ${langEn(d.guestLang)}`}</button>}
@@ -310,7 +324,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             </div>
             <div className="ib-input">
               <textarea aria-label={`Reply to ${t.guest_name}`} placeholder={d.guestLang && !trOff ? `Reply in English, sent in ${langEn(d.guestLang)}…` : `Reply on ${cn}…`} value={text} rows={1}
-                onChange={(e) => { setText(e.target.value); e.target.style.height = "38px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
+                onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setBefore(null); e.target.style.height = "38px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
               <button className="ib-send" aria-label="Send" disabled={busy || !text.trim()} onClick={send}>
                 {busy ? <span className="spin" /> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
@@ -517,7 +531,14 @@ function OfferForm({ id, t, site, currency, first, cancel, done }: { id: string;
 function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; draft: Draft; lang: string | null; first: string; onDone: (msg?: string) => void; onError: (m: string) => void }) {
   const [text, setText] = useState(draft.body);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState<"" | "send" | "discard" | "again">("");
+  const [busy, setBusy] = useState<"" | "send" | "discard" | "again" | "polish">("");
+  const [before, setBefore] = useState<string | null>(null);
+  async function improve() {
+    if (busy || !text.trim()) return;
+    setBusy("polish"); onError("");
+    try { const r = await api<{ text: string }>(`/api/inbox/${id}/polish`, { body: { text } }); setBefore(text); setText(r.text); }
+    catch (e) { onError((e as Error).message); } finally { setBusy(""); }
+  }
   useEffect(() => { if (!editing) setText(draft.body); }, [draft.body, editing]);
   const gaps = /\[[^\]]{2,60}\]/.test(text);
   async function act(action: "send" | "discard" | "again") {
@@ -550,6 +571,8 @@ function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; dr
       <div className="ib-draft-acts">
         <button type="button" className="btn primary small" disabled={!!busy || gaps || !text.trim()} onClick={() => act("send")}>{busy === "send" ? "Sending…" : editing ? "Send edited reply" : "Approve & send"}</button>
         {!editing && <button type="button" className="btn small" disabled={!!busy} onClick={() => setEditing(true)}>Edit</button>}
+        {editing && <button type="button" className="btn small" disabled={!!busy || !text.trim()} onClick={improve}>{busy === "polish" ? "Improving…" : "✨ Make it sound better"}</button>}
+        {editing && before !== null && <button type="button" className="btn small" disabled={!!busy} onClick={() => { setText(before); setBefore(null); }}>↩ Undo</button>}
         <button type="button" className="btn small" disabled={!!busy} onClick={() => act("again")}>{busy === "again" ? "Writing…" : "Write again"}</button>
         <button type="button" className="btn small ghost" disabled={!!busy} onClick={() => act("discard")}>{busy === "discard" ? "…" : "Discard"}</button>
       </div>
