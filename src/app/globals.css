@@ -4580,3 +4580,8 @@ a.pp-add { display: inline-flex; align-items: center; text-decoration: none }
   .ib-arch-wrap:hover .ib-qarch, .ib-qarch:focus-visible, .ib-arch-wrap:has(.ib-row[aria-current="true"]) .ib-qarch { opacity: 1 }
 }
 @media (max-width: 700px) { .ib-arch-wrap .ib-row { padding-right: 50px } .ib-qarch span { display: none } .ib-qarch { padding: 7px; bottom: 10px } }
+
+/* Best Bookings: "calendars in step" note on each home */
+.bk-sync { margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid #1b7a4b; background: rgb(27 122 75 / .08); color: inherit; font-size: .88rem; line-height: 1.45; border-radius: 0 8px 8px 0 }
+.bk-sync b { display: block; margin-bottom: 2px }
+.bk-sync.off { border-left-color: #c77d12; background: rgb(199 125 18 / .1) }

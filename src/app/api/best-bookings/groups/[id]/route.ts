@@ -2,6 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { syncQuantity } from "@/lib/billing";
 import { checkListings } from "@/lib/listing-review";
+import { pushCalendarSoon } from "@/lib/repull";
 import { deleteGroup, updateGroup } from "@/lib/best-bookings";
 
 export const dynamic = "force-dynamic";
@@ -25,4 +26,6 @@ export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: 
 async function rebill(accountId: string) {
   await checkListings(accountId, true).catch((e) => console.error("listing check failed", e));
   await syncQuantity(accountId);
+  // Close (or reopen) the home's dates on its duplicate listings to match the new grouping.
+  pushCalendarSoon(accountId);
 }

@@ -9,6 +9,7 @@ import { accountProperties, channelDb } from "./channels";
 import { fillProfile, pdb, rawProfile } from "./property-profile-server";
 import { hostsOf, send } from "./notifications";
 import { mainOrigin } from "./domains";
+import { homeClosures, plans as bestPlans, watchCancellations } from "./best-bookings";
 
 /**
  * Repull (api.repull.dev): the connection behind "Booking sites" (Airbnb, Booking.com, Vrbo, Plum Guide).
@@ -670,10 +671,18 @@ const nights = (dates: string[], available: boolean) => ({ dates: dates.map((dat
 
 export async function pushCalendar(accountId: string, key?: Cred) {
   const acct = await getAccount(accountId);
-  // The host chose "Don't change anything on the booking sites": TrustiHost only reads.
-  if (acct?.repull_push_calendar === false) return { closed: 0, opened: 0, failed: 0 };
   key ??= await repullCred(acct);
-  if (!key) return { closed: 0, opened: 0, failed: 0 };
+  const pushing = acct?.repull_push_calendar !== false && !!key;
+  // Best Bookings: duplicate listings of one home. Dates taken on one listing (a stay it keeps, or a block) are closed
+  // on the others; dates only held by stays it passes on stay open. A kept stay that's cancelled is replaced or reopened.
+  let closures = new Map<string, Set<string>>(), planOk = false;
+  try {
+    const { plans: list } = await bestPlans(accountId);
+    await watchCancellations(accountId, list, pushing).catch((e) => console.error("best bookings cancellation check failed", e));
+    closures = homeClosures(list); planOk = true;
+  } catch (e) { console.error("best bookings calendar plan failed", accountId, e); }
+  // The host chose "Don't change anything on the booking sites": TrustiHost only reads.
+  if (!pushing || !key) return { closed: 0, opened: 0, failed: 0 };
   const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
   if (!props.length) return { closed: 0, opened: 0, failed: 0 };
   const t = await channelDb(accountId);
@@ -696,8 +705,10 @@ export async function pushCalendar(accountId: string, key?: Cred) {
       if (b.source === "ical" && linked.some((c) => repullChannel(c) === b.channel)) continue;
       for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= last; d = addDays(d, 1)) want.add(d);
     }
+    for (const d of closures.get(p.id) ?? []) if (d >= today && d <= last) want.add(d);
     const had = new Set(have.filter((h) => h.property_id === p.id).map((h) => h.night));
-    const close = [...want].filter((d) => !had.has(d)).sort(), open = [...had].filter((d) => !want.has(d)).sort();
+    // If the Best Bookings plan couldn't be worked out, nothing is reopened (it might be a duplicate's booked night).
+    const close = [...want].filter((d) => !had.has(d)).sort(), open = planOk ? [...had].filter((d) => !want.has(d)).sort() : [];
     try {
       for (let i = 0; i < close.length; i += 365) {
         const dates = close.slice(i, i + 365);

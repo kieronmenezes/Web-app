@@ -227,3 +227,92 @@ export async function passedStayIds(accountId: string): Promise<Set<string>> {
   const { plans: list } = await plans(accountId);
   return new Set(list.flatMap((g) => g.stays.filter((x) => x.decision === "pass").map((x) => x.id)));
 }
+
+/* ---------- keeping the duplicate listings' calendars in step ---------- */
+
+const addDay = (d: string, n = 1) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+/**
+ * Nights to close on each listing because another listing of the same home is taken: a stay Best Bookings keeps
+ * (or a guest already staying) or dates blocked in TrustiHost. Stays it passes on don't close anything, so those
+ * dates stay open for a better booking. Homes TrustiHost found to be separate homes are left alone.
+ */
+export function homeClosures(list: Plan[]) {
+  const today = ukToday();
+  const close = new Map<string, Set<string>>();
+  for (const g of list) {
+    if (g.review?.decision === "rejected" || g.listings.length < 2) continue;
+    const taken = [...g.stays.filter((x) => x.decision !== "pass"), ...g.blocks];
+    for (const l of g.listings) {
+      const set = close.get(l.id) ?? new Set<string>();
+      for (const x of taken) {
+        if (x.listing_id === l.id) continue; // its own booking site already has it
+        for (let d = x.check_in < today ? today : x.check_in; d < x.check_out; d = addDay(d)) set.add(d);
+      }
+      close.set(l.id, set);
+    }
+  }
+  return close;
+}
+
+const STATE_SCHEMA = `
+create table if not exists bb_state (
+  booking_id uuid primary key,
+  account_id uuid not null,
+  group_id uuid not null,
+  decision text not null,
+  guest text, listing text,
+  check_in date, check_out date
+);
+create index if not exists bb_state_account_idx on bb_state(account_id);`;
+let stateReady: Promise<unknown> | null = null;
+const fmt = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * After each sync: when a stay Best Bookings was keeping has gone (cancelled), tell the host what happens next.
+ * If a passed-on booking for those dates is still there it's now kept instead (the replacement), and its dates
+ * close on the other listings. If nothing was waiting, the dates open again on every listing for that home.
+ */
+export async function watchCancellations(accountId: string, list: Plan[], autoClose: boolean) {
+  const s = await gdb();
+  stateReady ??= s.unsafe(STATE_SCHEMA).catch((e) => { stateReady = null; throw e; });
+  await stateReady;
+  const today = ukToday();
+  const before = await s<{ booking_id: string; group_id: string; decision: string; guest: string | null; listing: string | null; check_in: string; check_out: string }[]>`
+    select booking_id::text, group_id::text, decision, guest, listing, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
+    from bb_state where account_id = ${accountId}`;
+  const prev = new Map(before.map((r) => [r.booking_id, r]));
+  const notes: { title: string; body: string; dedupe: string }[] = [];
+  if (before.length) {
+    const now = new Map(list.flatMap((g) => g.stays.map((x) => [x.id, { g, x }] as const)));
+    for (const r of before) {
+      if (r.decision !== "keep" || now.has(r.booking_id) || r.check_in <= today) continue;
+      const g = list.find((x) => x.id === r.group_id);
+      if (!g) continue;
+      const gone = { check_in: r.check_in, check_out: r.check_out };
+      // Bookings that were being passed on for these dates and are now kept: the replacements.
+      const subs = g.stays.filter((x) => x.decision === "keep" && prev.get(x.id)?.decision === "pass" && overlaps(x, gone));
+      const when = `${fmt(r.check_in)} – ${fmt(r.check_out)}`;
+      if (subs.length) {
+        notes.push({ dedupe: `bb:cancel:${r.booking_id}`, title: `Cancelled at ${g.name}: replacement kept`,
+          body: `${r.guest || "A guest"} cancelled (${when}). ${subs.map((x) => `${x.guest} on ${x.listing} (${fmt(x.check_in)} – ${fmt(x.check_out)})`).join(" and ")} ${subs.length === 1 ? "was" : "were"} being passed on and ${subs.length === 1 ? "is" : "are"} now kept instead, so don't pass ${subs.length === 1 ? "it" : "them"} on.${autoClose ? " Those dates are closed on your other listings for this home." : ""}` });
+      } else {
+        notes.push({ dedupe: `bb:cancel:${r.booking_id}`, title: `Cancelled at ${g.name}: dates open again`,
+          body: `${r.guest || "A guest"} cancelled (${when}) and no other booking was waiting for those dates. ${autoClose ? `They're open again on all ${g.listings.length} listings for this home, so the first good booking can fill them.` : "Open them on your other listings for this home so they can be booked."}` });
+      }
+    }
+  }
+  // Remember today's decisions for next time.
+  const rows = list.flatMap((g) => g.stays.filter((x) => x.check_out > today).map((x) => ({
+    booking_id: x.id, account_id: accountId, group_id: g.id, decision: x.decision, guest: x.guest, listing: x.listing, check_in: x.check_in, check_out: x.check_out })));
+  await s.begin(async (q) => {
+    await q`delete from bb_state where account_id = ${accountId}`;
+    for (let i = 0; i < rows.length; i += 500) await q`insert into bb_state ${q(rows.slice(i, i + 500))}`;
+  });
+  if (notes.length) {
+    const { hostsOf, send } = await import("./notifications");
+    const to = await hostsOf(accountId);
+    for (const n of notes.slice(0, 20)) await send(accountId, to, { kind: "channel_booking", url: "/best-bookings", ...n }).catch(() => undefined);
+  }
+  return notes.length;
+}

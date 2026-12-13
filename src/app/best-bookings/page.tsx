@@ -21,7 +21,7 @@ type Plan = {
   review: { flag: string | null; decision: "auto" | "approved" | "rejected"; separate: boolean } | null;
 };
 type Loose = { id: string; name: string; city: string; active: boolean };
-type Data = { plans: Plan[]; loose: Loose[] };
+type Data = { plans: Plan[]; loose: Loose[]; autoClose?: boolean };
 
 const SITE: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#3b6fd8"], vrbo: ["Vrbo", "#3d63e0"], direct: ["Direct", "#18c47f"], expedia: ["Expedia", "#f5a400"], google: ["Google", "#4285f4"], plumguide: ["Plum Guide", "#8b6cf0"], other: ["Other", "#64748b"] };
 const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
@@ -60,7 +60,7 @@ function Portal() {
   return (<>
     {err && <p className="callout">{err}</p>}
     {d && view !== "overview" && <Switcher d={d} view={view} homeId={homeId} go={(q) => { router.push(`/best-bookings${q ? `?${q}` : ""}`); }} />}
-    {!d ? <Deck loading /> : view === "home" && plan ? <HomeView p={plan} onEdit={() => setEdit(plan)} reload={load} />
+    {!d ? <Deck loading /> : view === "home" && plan ? <HomeView p={plan} autoClose={!!d.autoClose} onEdit={() => setEdit(plan)} reload={load} />
       : view === "pass" ? <PassQueue d={d} reload={load} />
       : view === "groups" ? <Groups d={d} onEdit={setEdit} onNew={() => go("view=groups&new=1")} />
       : <Overview d={d} loadedAt={loadedAt} onNew={() => go("view=groups&new=1")} open={(id) => go(`home=${id}`)} />}
@@ -196,7 +196,7 @@ function Start({ onNew }: { onNew: () => void }) {
 
 /* ---------- one home ---------- */
 
-function HomeView({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: () => void }) {
+function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolean; onEdit: () => void; reload: () => void }) {
   const [all, setAll] = useState(false);
   const overlapping = p.stays.filter((x) => x.decision === "pass" || p.stays.some((y) => y !== x && y.check_in < x.check_out && x.check_in < y.check_out));
   const shown = all ? p.stays : overlapping;
@@ -215,6 +215,11 @@ function HomeView({ p, onEdit, reload }: { p: Plan; onEdit: () => void; reload: 
         <div className={p.pass.count ? "hot" : ""}><span>Pass on</span><b>{p.pass.count}</b><small>{p.pass.count ? `${gbp(p.pass.total)} to other hosts` : "Nothing overlaps"}</small></div>
         <div className="glow"><span>Better than first come</span><b>{p.gain ? `+${gbp(p.gain)}` : "Same"}</b><small>vs keeping whichever booked first</small></div>
       </div>
+      {p.listings.length > 1 && p.review?.decision !== "rejected" && <p className={`bk-sync${autoClose ? "" : " off"}`} role="status">
+        {autoClose
+          ? <><b>Calendars in step</b> Dates of stays you keep, and blocked dates, are closed on all {p.listings.length} listings. Dates only held by stays you pass on stay open for a better booking. If a kept guest cancels, a waiting booking takes their place, or the dates open again on every listing.</>
+          : <><b>Calendars not being synced</b> TrustiHost isn&apos;t allowed to change your booking sites&apos; calendars (Integrations → Booking sites), so close booked dates on the other listings yourself.</>}
+      </p>}
     </section>
     {p.review?.separate && <section className="bk-review" role="status">
       <b>Billed as separate homes</b>
