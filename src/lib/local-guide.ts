@@ -24,7 +24,7 @@ async function table() {
 }
 
 /** The home's address as one line, or null when there isn't enough to place it. */
-export async function homeLocation(propertyId: string): Promise<{ line: string; city: string } | null> {
+export async function homeLocation(propertyId: string): Promise<{ line: string; city: string; about: string } | null> {
   const s = await db();
   const [p] = await s<{ name: string; address: string; city: string }[]>`select name, address, city from properties where id = ${propertyId}`;
   if (!p) return null;
@@ -37,7 +37,11 @@ export async function homeLocation(propertyId: string): Promise<{ line: string; 
   const lat = Number(rp.lat), lng = Number(rp.lng);
   const pin = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? ` (map position ${lat.toFixed(4)}, ${lng.toFixed(4)})` : "";
   if (!address && !str(loc.postcode) && !pin && !city) return null;
-  return { line: `${p.name}, ${[...new Set(parts)].join(", ")}${pin}`, city };
+  // What the booking-site listing (imported from Airbnb through Repull) already says about the area.
+  const ess = (prof as Record<string, Record<string, unknown>>).essentials ?? {};
+  const about = [str(loc.getting_there) && `Getting there: ${str(loc.getting_there)}`, str(ess.summary) && `Listing description: ${str(ess.summary)}`]
+    .filter(Boolean).join("\n").slice(0, 3000);
+  return { line: `${p.name}, ${[...new Set(parts)].join(", ")}${pin}`, city, about };
 }
 
 /**
@@ -63,7 +67,7 @@ export async function localGuide(propertyId: string | null, research = false): P
       where property_local_guides.status <> 'working' or property_local_guides.updated_at < now() - interval '3 minutes'
     returning property_id`;
   if (!claim) return null;
-  const guide = await researchLocalGuide({ location: where.line, city: where.city });
+  const guide = await researchLocalGuide({ location: where.line, city: where.city, about: where.about });
   await s`update property_local_guides set guide = coalesce(${guide}, guide), status = ${guide ? "ready" : "failed"}, updated_at = now()
     where property_id = ${propertyId}`;
   return guide;

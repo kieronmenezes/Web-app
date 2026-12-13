@@ -402,10 +402,10 @@ For each place give its name, the street it's on, and roughly how far it is (e.g
 Only include places your searches showed are near this address. If you couldn't find something for a heading, write "Not found". No links, no web addresses, no phone numbers, no prices, no markdown.`;
 
 /** Researches places near a home with web search. Returns plain text, or null if it couldn't. */
-export async function researchLocalGuide(input: { location: string; city: string }): Promise<string | null> {
+export async function researchLocalGuide(input: { location: string; city: string; about?: string }): Promise<string | null> {
   if (!aiConfigured()) return null;
   try {
-    const messages: Anthropic.MessageParam[] = [{ role: "user", content: `Home: ${input.location}` }];
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: `Home: ${input.location}${input.about ? `\n\nWhat the host's Airbnb listing says (use any places it names as a starting point, and check them with search):\n${input.about}` : ""}` }];
     let res: Anthropic.Message | null = null;
     for (let i = 0; i < 4; i++) {
       res = await ai().messages.create({
