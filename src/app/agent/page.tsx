@@ -172,12 +172,14 @@ function PhotoAgent({ l, onBack }: { l: L; onBack: () => void }) {
           })}
         </div>
 
-        <section className="ios-card ag-send">
-          <label className="dp-check"><input type="checkbox" checked={sendCaps} onChange={(e) => setSendCaps(e.target.checked)} />
-            <span><b>Update captions too</b><small className="muted">{capChanges ? `${capChanges} caption${capChanges === 1 ? "" : "s"} will change.` : "No captions changed."}</small></span></label>
-          <button className="btn primary" disabled={!!busy || (!changed && !(sendCaps && capChanges))} onClick={send}>{busy === "send" ? "Sending to Airbnb…" : "Send to Airbnb"}</button>
-          <span className="muted small">Reorders the photos and sets the cover on Airbnb. Nothing is deleted.</span>
-        </section>
+        {view === "new" && (changed || capChanges > 0) && (
+          <div className="ag-send" role="region" aria-label="Unsent changes">
+            <span className="ag-send-text"><b>{changed ? "New photo order not sent yet" : "Caption changes not sent yet"}</b>
+              <small>{[changed && "Order and cover", capChanges > 0 && `${capChanges} caption${capChanges === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}. Nothing is deleted.</small></span>
+            {capChanges > 0 && <label className="ag-send-check"><input type="checkbox" checked={sendCaps} onChange={(e) => setSendCaps(e.target.checked)} /> Captions</label>}
+            <button className="btn primary small" disabled={!!busy || (!changed && !sendCaps)} onClick={send}>{busy === "send" ? "Sending…" : "Send to Airbnb"}</button>
+          </div>
+        )}
       </>}
     </div>
   );
