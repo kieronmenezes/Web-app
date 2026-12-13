@@ -98,11 +98,11 @@ function Wizard() {
     try { return await job; } finally { clearInterval(tick); setBusy({ lines, done: lines.length }); await new Promise((r) => setTimeout(r, 350)); setBusy(null); }
   }
 
-  const addrKey = (x: WizardData) => [x.address.line1, x.address.city, x.address.postcode].join("|").toLowerCase();
+  const areaKey = (x: WizardData) => addrKey(x.address);
   // The area texts take a while (they search the web), so they start as soon as the address is known.
   function startArea(data: WizardData) {
-    if (areaFor.current === addrKey(data) && area.current) return area.current;
-    areaFor.current = addrKey(data);
+    if (areaFor.current === areaKey(data) && area.current) return area.current;
+    areaFor.current = areaKey(data);
     area.current = call<{ area: Record<string, string> | null }>("area", {}, data).then((r) => {
       if (r.area) setD((x) => ({ ...x,
         neighbourhood: x.neighbourhood || r.area!.neighbourhood, getting_around: x.getting_around || r.area!.getting_around,
