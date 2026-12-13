@@ -27,12 +27,10 @@ export default function AddPropertyPage() {
 function Wizard() {
   const router = useRouter();
   const sp = useSearchParams();
-  const startKind: Kind = sp.get("type") === "room" ? "room" : "property";
-  const store = "th-add";
-  const [d, setD] = useState<WizardData>(() => blank(startKind, sp.get("building") ?? ""));
-  // The host can switch between a whole home and a room at the "What will guests have?" step.
-  const kind = d.kind;
+  const kind: Kind = sp.get("type") === "room" ? "room" : "property";
   const noun = kind === "room" ? "room" : "property";
+  const store = `th-add-${kind}`;
+  const [d, setD] = useState<WizardData>(() => blank(kind, sp.get("building") ?? ""));
   const [at, setAt] = useState(0);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [fromBuilding, setFromBuilding] = useState(false);
@@ -53,16 +51,13 @@ function Wizard() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(store) ?? "null");
-      if (saved?.d?.kind) { setD({ ...blank(saved.d.kind), ...saved.d }); setAt(saved.at ?? 0); setFromBuilding(!!saved.fromBuilding); setNames(saved.names ?? []); }
-      localStorage.removeItem("th-add-property"); localStorage.removeItem("th-add-room");
+      if (saved?.d?.kind === kind) { setD({ ...blank(kind), ...saved.d }); setAt(saved.at ?? 0); setFromBuilding(!!saved.fromBuilding); setNames(saved.names ?? []); }
     } catch { /* start fresh */ }
-    api<{ buildings: { name: string }[] }>("/api/staff/buildings").then((r) => setBuildings(r.buildings.map((b) => b.name))).catch(() => {});
-  }, [store]);
+    if (kind === "room") api<{ buildings: { name: string }[] }>("/api/staff/buildings").then((r) => setBuildings(r.buildings.map((b) => b.name))).catch(() => {});
+  }, [kind, store]);
   useEffect(() => { try { localStorage.setItem(store, JSON.stringify({ d, at, fromBuilding, names })); } catch { /* private mode */ } }, [d, at, fromBuilding, names, store]);
 
   const set = (p: Partial<WizardData>) => setD((x) => ({ ...x, ...p }));
-  const asHome = (place: WizardData["place"]) => { setFromBuilding(false); setD((x) => ({ ...x, kind: "property", place, type: x.kind === "room" ? "" : x.type, bathroom_type: "" })); };
-  const asRoom = () => setD((x) => ({ ...x, kind: "room", place: "Private room", type: "Private room", bedrooms: 1, layout: [x.layout[0] ?? { Double: 1 }], bathroom_type: x.bathroom_type || "Private en-suite" }));
   const call = <T,>(action: string, extra: Record<string, unknown> = {}, data = d) => api<T>("/api/staff/properties/wizard", { body: { action, data, ...extra } });
   // An address picked from the search (or the host's own location) already has its exact pin.
   const picked = useRef<{ key: string; pin: { lat: number; lng: number }; area: string } | null>(null);
@@ -78,7 +73,7 @@ function Wizard() {
     const hide = room && fromBuilding;
     return [
       { id: "intro", section: 0 }, { id: "special", section: 1 }, { id: "open-about", section: 1 },
-      { id: "place", section: 1 }, { id: "building", section: 1, skip: !room }, { id: "type", section: 1, skip: room },
+      { id: "building", section: 1, skip: !room }, { id: "place", section: 1, skip: room }, { id: "type", section: 1, skip: room },
       { id: "address", section: 1, skip: hide }, { id: "pin", section: 1, skip: hide }, { id: "neighbourhood", section: 1, skip: hide },
       { id: "around", section: 1, skip: hide }, { id: "directions", section: 1, skip: hide },
       { id: "photos", section: 1 }, { id: "details", section: 1 }, { id: "beds", section: 1 }, { id: "sofa", section: 1 },
@@ -211,7 +206,7 @@ function Wizard() {
 
   async function close() {
     if (i > 0 && !(await confirmBox(`Your answers are kept on this device, so you can carry on later.`, { title: `Leave adding this ${noun}?`, ok: "Leave", cancel: "Keep going" }))) return;
-    router.push(startKind === "room" ? "/staff/properties?type=rooms" : "/staff/properties");
+    router.push(kind === "room" ? "/staff/properties?type=rooms" : "/staff/properties");
   }
 
   async function addPhotos(files: FileList | null) {
@@ -293,13 +288,12 @@ function Wizard() {
 
       {step.id === "place" && <>
         <h1>What will guests have?</h1>
-        <p className="aw-lead">You can change this until you press Finish.</p>
         <div className="aw-opts">
-          <Radio on={kind === "property" && d.place === "Entire place"} onClick={() => asHome("Entire place")} label="An entire place" sub="An apartment, house or cottage guests have to themselves." />
-          <Radio on={kind === "property" && d.place === "Private room"} onClick={() => asHome("Private room")} label="A private room in a home" sub="Guests sleep in their own room and share the rest of the home." />
-          <Radio on={kind === "property" && d.place === "Shared room"} onClick={() => asHome("Shared room")} label="A shared room" sub="Guests sleep in a room or common area they share." />
-          <Radio on={kind === "room"} onClick={asRoom} label="A room in a building I let room by room" sub="Like a hotel, B&B, guest house or HMO. Each room is its own listing, billed at the lower room price." />
+          <Radio on={d.place === "Entire place"} onClick={() => set({ place: "Entire place" })} label="An entire place" sub="Guests have the whole place to themselves." />
+          <Radio on={d.place === "Private room"} onClick={() => set({ place: "Private room" })} label="A private room" sub="Guests sleep in their own room and may share other spaces." />
+          <Radio on={d.place === "Shared room"} onClick={() => set({ place: "Shared room" })} label="A shared room" sub="Guests sleep in a room or common area they share." />
         </div>
+        {d.place === "Private room" && <p className="aw-note">Letting several rooms in one building? <Link href="/staff/properties/new?type=room">Add them as rooms</Link> instead. Each extra room is billed at the lower room price.</p>}
       </>}
 
       {step.id === "type" && <>
