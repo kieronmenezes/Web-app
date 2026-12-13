@@ -544,13 +544,15 @@ export async function autoArchiveOn(accountId: string) {
   return (a as (Account & { auto_archive?: boolean }) | null)?.auto_archive !== false;
 }
 
+/** Booking statuses that are over: with auto-archive on, these conversations always live in Archived. */
+export const CLOSED_STATUSES = ["declined", "cancelled", "expired"];
+
 /**
  * SQL for "this conversation counts as archived": archived by hand, or (with auto-archive on) the booking was declined,
- * cancelled or expired, the host hasn't moved it back, and the guest has no unread message. A new message from the
- * guest brings it back to the inbox until it's read.
+ * cancelled or expired. Those never show in the inbox lists, even if the guest writes again; they're in Archived.
  */
 export const ARCHIVED_SQL = (auto: boolean) => auto
-  ? `(archived or (reservation_status in ('declined','cancelled','expired') and not keep_open and not (last_incoming and (seen_at is null or seen_at < last_message_at))))`
+  ? `(archived or reservation_status in ('declined','cancelled','expired'))`
   : `archived`;
 
 export async function siteCounts(accountId: string) {

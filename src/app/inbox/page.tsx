@@ -20,7 +20,7 @@ type Detail = {
   currency: string | null;
   messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
   guestLang?: string | null;
-  draft?: Draft | null; aiDrafts?: boolean;
+  draft?: Draft | null; aiDrafts?: boolean; autoArchive?: boolean;
 };
 type Draft = { id: string; status: "working" | "ready" | "failed"; body: string; needs_host: boolean; missing: string[]; warnings: string[]; learned?: number };
 /** "zh" → "Chinese", in English. */
@@ -135,7 +135,7 @@ function Inbox({ meName }: { meName: string }) {
             title="TrustiHost AI writes a reply to each new guest message. Nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
           {data && <button type="button" className={`ib-aiswitch${data.autoArchive ? " on" : ""}`} aria-pressed={!!data.autoArchive} onClick={archiveSwitch}
-            title="Declined, cancelled and expired conversations go straight to Archived. If the guest writes again, it comes back until you've read it.">
+            title="Declined, cancelled and expired conversations go straight to Archived and never show in your inbox lists.">
             <span className="sw" aria-hidden="true" /> Auto-archive declined &amp; cancelled {data.autoArchive ? "on" : "off"}</button>}
           {data?.autoReply && <div className="ib-autorow">
             <button type="button" className={`ib-aiswitch${data.autoReply.on ? " on" : ""}`} aria-pressed={data.autoReply.on}
@@ -406,7 +406,9 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           <div className="ios-group">
             <button className="ios-cell link" onClick={() => load(true)}>Check for new messages</button>
             <button className="ios-cell link" onClick={() => patch({ unread: true })}>Mark as unread</button>
-            <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>
+            {d.autoArchive && ["declined", "cancelled", "expired"].includes(t.reservation_status ?? "")
+              ? <div className="ios-cell muted small">Archived automatically because this booking was {t.reservation_status}.</div>
+              : <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>}
           </div>
           <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes on {cn}.</p>
         </aside>

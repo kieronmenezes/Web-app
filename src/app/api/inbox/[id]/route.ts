@@ -26,9 +26,10 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   await t`update inbox_threads set seen_at = now() where id = ${id}`;
   // Opening the conversation clears its notifications.
   await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: `/inbox?c=${id}` }).catch(() => {});
+  const autoArchive = await autoArchiveOn(me.account_id);
   const [thread] = await t<Record<string, unknown>[]>`
     select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
-      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, ${t.unsafe(ARCHIVED_SQL(await autoArchiveOn(me.account_id)))} as archived, messages_synced_at, offer
+      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, ${t.unsafe(ARCHIVED_SQL(autoArchive))} as archived, messages_synced_at, offer
     from inbox_threads where id = ${id}`;
   // Guest messages in another language get an English translation (waits a few seconds at most; the rest come on the next look).
   await Promise.race([translateThread(me.account_id, id).catch((e) => console.error("inbox translate failed", e)), new Promise((r) => setTimeout(r, 8000))]);
@@ -49,7 +50,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     const [done] = await t`select 1 from inbox_drafts where thread_id = ${id} and for_message = ${(last as { id: string }).id}`;
     if (!done) { after(() => makeDraft(me.account_id, id).catch((e) => console.error("AI draft failed", e))); draft = { id: "", status: "working", body: "", needs_host: false, missing: [], warnings: [], created_at: new Date().toISOString() }; }
   }
-  return json({ thread, messages, property: prop ?? null, issues, currency, guestLang, draft, aiDrafts: aiOn });
+  return json({ thread, messages, property: prop ?? null, issues, currency, guestLang, draft, aiDrafts: aiOn, autoArchive });
 });
 
 /** Archive or unarchive a conversation (in TrustiHost only), or mark it unread. */
@@ -60,8 +61,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (!UUID.test(id)) bad("Conversation not found.", 404);
   const body = await req.json().catch(() => ({}));
   const t = await inboxDb(me.account_id);
-  // Moving a conversation back to the inbox also stops auto-archive (declined / cancelled) from hiding it again.
-  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived}, keep_open = ${!body.archived} where id = ${id}`;
+  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived} where id = ${id}`;
   if (body.unread === true) await t`update inbox_threads set seen_at = null where id = ${id}`;
   return json({ ok: true });
 });
