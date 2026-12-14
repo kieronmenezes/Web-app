@@ -4937,7 +4937,7 @@ body { -webkit-font-smoothing: antialiased }
 .fin-tile-net { display: flex; align-items: baseline; gap: 8px }
 .fin-tile-net small { font-size: .78rem; color: var(--muted); font-weight: 700 }
 .fin-tile-net b { font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--ink) }
-.fin-tile.loss .fin-tile-net b, .fin-tile-now b.loss { color: #b3261e }
+.fin-tile.loss .fin-tile-net b, .fin-tile-now b.loss, .fin-tiles-h b.loss { color: #b3261e }
 .fin-tile-spark { display: flex; align-items: flex-end; gap: 2px; height: 34px }
 .fin-tile-spark i { flex: 1; border-radius: 2px 2px 0 0; background: var(--fin-n, #4b4db5) }
 .fin-tile-spark i.neg { background: #d9534f }

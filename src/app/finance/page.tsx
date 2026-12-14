@@ -47,13 +47,24 @@ export default function FinancePage() {
 function Finance() {
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("12m");
   const [data, setData] = useState<Data | null>(null);
+  // The month we're in for every home, whichever period is picked above. It starts a month back because a home whose
+  // rent is due on the 20th is still in its "20 Nov – 19 Dec" month on 14 December.
+  const [now, setNow] = useState<Data | null>(null);
+  const [month, setMonth] = useState(thisMonth);
   const [err, setErr] = useState("");
   const load = useCallback(() => {
     const [from, to] = RANGES.find((r) => r.key === range)!.range();
     setErr("");
     api<Data>(`/api/finance?from=${from}&to=${to}`).then(setData).catch((e) => setErr(e.message));
-  }, [range]);
+    api<Data>(`/api/finance?from=${shift(month, -1)}&to=${month}`).then(setNow).catch(() => setNow(null));
+  }, [range, month]);
   useEffect(() => { load(); }, [load]);
+  // If the page is left open into a new month, move on to it when the host comes back.
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === "visible" && thisMonth() !== month) setMonth(thisMonth()); };
+    addEventListener("focus", check); document.addEventListener("visibilitychange", check);
+    return () => { removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, [month]);
   // Which home is open (?home=id), so the browser's back button returns to all homes.
   const [homeId, setHomeId] = useState<string | null>(null);
   useEffect(() => {
@@ -89,7 +100,7 @@ function Finance() {
         </>
         : <>
           <Fees fees={data.fees} onSaved={load} />
-          <Summary d={data} onOpen={go} />
+          <Summary d={data} now={now} label={RANGES.find((r) => r.key === range)!.label} onOpen={go} />
         </>)}
   </>;
 }
@@ -103,28 +114,33 @@ function Figs({ r, small, sub }: { r: { revenue: number; cleaning: number; expen
   </div>;
 }
 
-function Summary({ d, onOpen }: { d: Data; onOpen: (id: string) => void }) {
-  const today = d.today;
+function Summary({ d, now, label, onOpen }: { d: Data; now: Data | null; label: string; onOpen: (id: string) => void }) {
+  const today = now?.today ?? d.today;
+  const inMonth = (h: Home) => h.months.find((m) => m.start <= today && today < m.end) ?? null;
+  // Each home's month we're in now (its rent month, or the calendar month), from the separate "now" figures.
+  const cur = new Map((now?.homes ?? d.homes).map((h) => [h.id, inMonth(h)]));
+  const curTotal = [...cur.values()].reduce((a, m) => a + (m?.net ?? 0), 0);
   return <section className="fin-sum">
     <Figs r={d.total} sub={{ revenue: `Guests paid ${gbp(d.total.paid)} · site fees ${gbp(-d.total.fees)}`, cleaning: plural(d.total.stays, "stay"), net: plural(d.homes.length, "home") }} />
-    <h2 className="fin-tiles-h">Your homes <span className="muted small">Tap a home to see its months, guests and expenses</span></h2>
+    <h2 className="fin-tiles-h">Your homes this month <span className="muted small">{now ? <>{curTotal < 0 ? "Loss" : "Profit"} so far across all homes: <b className={curTotal < 0 ? "loss" : ""}>{gbp(curTotal)}</b> · </> : null}Tap a home to see its months, guests and expenses</span></h2>
     <div className="fin-tiles">
       {d.homes.map((h) => {
-        const now = h.months.find((m) => m.start <= today && today < m.end);
-        const peak = Math.max(1, ...h.months.map((m) => Math.abs(m.net)));
-        return <button key={h.id} className={`fin-tile${h.net < 0 ? " loss" : ""}`} onClick={() => onOpen(h.id)}>
+        const m = cur.get(h.id) ?? null;
+        const peak = Math.max(1, ...h.months.map((x) => Math.abs(x.net)));
+        const head = m ?? h;
+        return <button key={h.id} className={`fin-tile${head.net < 0 ? " loss" : ""}`} onClick={() => onOpen(h.id)}>
           <span className="fin-tile-name">{h.name}</span>
           <span className="fin-tile-meta">{[h.city, plural(h.listings, "listing"), `rent day ${h.rentDay > 1 ? ord(h.rentDay) : "1st"}`].filter(Boolean).join(" · ")}</span>
-          <span className="fin-tile-net"><small>{h.net < 0 ? "Loss" : "Profit"}</small><b>{gbp(h.net)}</b></span>
+          <span className="fin-tile-net"><small>{head.net < 0 ? "Loss" : "Profit"}{m ? ` · ${span(m)}${m.upcoming ? " so far" : ""}` : ` · ${label.toLowerCase()}`}</small><b>{gbp(head.net)}</b></span>
           <span className="fin-tile-spark" aria-hidden="true">
-            {h.months.map((m) => <i key={m.month} className={`${m.net < 0 ? "neg" : "pos"}${m.upcoming ? " ahead" : ""}`} style={{ height: `${Math.max(4, (Math.abs(m.net) / peak) * 100)}%` }} />)}
+            {h.months.map((x) => <i key={x.month} className={`${x.net < 0 ? "neg" : "pos"}${x.upcoming ? " ahead" : ""}`} style={{ height: `${Math.max(4, (Math.abs(x.net) / peak) * 100)}%` }} />)}
           </span>
           <span className="fin-tile-rows">
-            <span>Payout <em>{gbp(h.revenue)}</em></span>
-            <span>Cleaning <em>{gbp(-h.cleaning)}</em></span>
-            <span>Expenses <em>{gbp(-h.expenses)}</em></span>
+            <span>Payout <em>{gbp(head.revenue)}</em></span>
+            <span>Cleaning <em>{gbp(-head.cleaning)}</em></span>
+            <span>Expenses <em>{gbp(-head.expenses)}</em></span>
           </span>
-          {now && <span className="fin-tile-now">This rent month ({span(now)}): <b className={now.net < 0 ? "loss" : ""}>{gbp(now.net)}</b>{now.upcoming ? " so far" : ""}</span>}
+          {m && <span className="fin-tile-now">{label}: <b className={h.net < 0 ? "loss" : ""}>{gbp(h.net)}</b> {h.net < 0 ? "loss" : "profit"}</span>}
           <span className="fin-tile-go">Open →</span>
         </button>;
       })}
