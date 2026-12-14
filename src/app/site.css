@@ -790,3 +790,56 @@
 .ed .top .nav .nav-demo, .ed .top-demo, .ed .demo-tabs button[aria-selected="true"], .bf-steps li.on .bf-n,
 .bf-steps li .bf-n, .ed .ed-plan-tabs button, .ed .ed-plan-tabs button small, .ed .ed-foot-cols nav b { color: #191a3d !important }
 .bf-n { color: #191a3d }
+
+/* ------------------------------------------------------------------
+   Lilac gradients: soft blends of lilac, periwinkle and a little pink.
+   All text on these stays dark indigo, so contrast is unchanged.
+------------------------------------------------------------------- */
+.ed {
+  --lil-1: #f6f3ff;  /* palest lilac */
+  --lil-2: #e7e0fd;
+  --lil-3: #cfc6fa;
+  --lil-4: #b8b3f8;  /* periwinkle lilac */
+  --lil-pink: #f1dcf6;
+  --lil-blue: #dfe6fe;
+}
+/* Hero: a lilac wash that drifts slowly, over the calendar's deep band */
+.ed-hero {
+  background:
+    linear-gradient(135deg, #1d1e63 0%, #3b2f8f 55%, #6a4fc2 100%) 0 100% / 100% 46% no-repeat,
+    radial-gradient(60% 70% at 12% 8%, var(--lil-pink) 0%, transparent 60%),
+    radial-gradient(55% 60% at 88% 4%, var(--lil-blue) 0%, transparent 62%),
+    radial-gradient(70% 60% at 50% 46%, var(--lil-2) 0%, transparent 70%),
+    var(--lil-1);
+}
+@media (max-width: 700px) { .ed-hero { background-size: 100% 40%, auto, auto, auto, auto } }
+.ed-hero h1 em {
+  background: linear-gradient(transparent 64%, var(--lil-3) 64%, var(--lil-3) 92%, transparent 92%);
+  color: #4b3fb3;
+}
+@supports (-webkit-background-clip: text) {
+  .ed-hero h1 em {
+    background-image: linear-gradient(100deg, #4b3fb3 0%, #8a5cd6 50%, #5b5fe0 100%), linear-gradient(transparent 64%, var(--lil-3) 64%, var(--lil-3) 92%, transparent 92%);
+    -webkit-background-clip: text, border-box; background-clip: text, border-box;
+    -webkit-text-fill-color: transparent;
+  }
+}
+/* The big lilac feature section: lilac into periwinkle into soft pink */
+.ed-sec.ink { background: linear-gradient(125deg, #c9c0fa 0%, #a9a8f8 45%, #d6bff3 100%) }
+/* Warm panels become pale lilac fades */
+.ed-sec.ed-feature:has(#f3), #pricing { background: linear-gradient(180deg, var(--lil-1) 0%, var(--lil-2) 100%) }
+.ed-sec.alt, .ed-demo { background: linear-gradient(180deg, #ffffff 0%, var(--lil-1) 100%) }
+/* Closing banner and footer */
+.ed-close { background: linear-gradient(110deg, #d9d0fc 0%, #b8b3f8 50%, #e6cdf6 100%) !important }
+.ed-foot { background: linear-gradient(180deg, #b8b3f8 0%, #cfc6fa 100%) }
+/* Main buttons: a gentle lilac blend that deepens on hover */
+.ed-btn:not(.ghost) { background-image: linear-gradient(120deg, #a5a6f8 0%, #b9a2f5 100%) }
+.ed-btn:not(.ghost):hover { background-image: linear-gradient(120deg, #9193f3 0%, #a98cf0 100%) }
+/* Slow drift on the hero wash, off for reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .ed-hero { animation: lil-drift 18s ease-in-out infinite alternate }
+  @keyframes lil-drift {
+    from { background-position: 0 100%, 0% 0%, 100% 0%, 50% 50%, 0 0 }
+    to   { background-position: 0 100%, 8% 6%, 92% 8%, 50% 40%, 0 0 }
+  }
+}
