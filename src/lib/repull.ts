@@ -185,7 +185,7 @@ type Page<T> = { data?: T[]; pagination?: { nextCursor?: string | null; hasMore?
 async function all<T>(key: Cred, path: string, query: Query = {}, max = 5000): Promise<T[]> {
   const out: T[] = [];
   let cursor: string | undefined;
-  for (let i = 0; i < 100 && out.length < max; i++) {
+  for (let i = 0; i < Math.ceil(max / 100) + 1 && out.length < max; i++) {
     const page = await repull<Page<T>>(key, "GET", path, { query: { ...query, limit: 100, cursor } });
     out.push(...(page.data ?? []));
     cursor = page.pagination?.nextCursor ?? undefined;
@@ -599,7 +599,13 @@ async function syncReservations(accountId: string, key: Cred, announce: boolean)
   if (!byRepull.size) return { imported: 0, removed: 0, skipped: 0 };
   const t = await channelDb(accountId);
   const today = new Date().toISOString().slice(0, 10);
-  const rows = await all<Reservation>(key, "/v1/reservations", { check_out_after: addDays(today, -60) }, 10000);
+  // Past stays: the full history (as far back as the booking sites give, up to 3 years) on the first sync and once a week
+  // after that; in between, only stays that ended in the last 60 days, to keep each sync quick.
+  await t`create table if not exists repull_meta (k text primary key, v text not null, updated_at timestamptz not null default now())`;
+  const [hist] = await t<{ fresh: boolean }[]>`select updated_at > now() - interval '7 days' as fresh from repull_meta where k = 'history_at'`;
+  const full = !hist?.fresh;
+  const rows = await all<Reservation>(key, "/v1/reservations", { check_out_after: addDays(today, full ? -1100 : -60) }, full ? 50000 : 10000);
+  if (full) await t`insert into repull_meta (k, v) values ('history_at', ${today}) on conflict (k) do update set v = excluded.v, updated_at = now()`;
   const notes: { kind: "new" | "cancelled"; r: Reservation; propertyId: string; name: string | null }[] = [];
   let imported = 0, removed = 0, skipped = 0;
   for (const r of rows) {
