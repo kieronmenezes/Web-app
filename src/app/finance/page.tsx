@@ -334,13 +334,13 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
         <p className="muted small">{booked} of {total} nights booked ({total ? Math.round((booked / total) * 100) : 0}%){empty > 0 ? ` · ${plural(empty, "empty night")}` : ""}{booked ? ` · ${gbp(payout / booked)} a night to you on average` : ""}</p></div>
       <div className="fin-st-acts"><button className="fin-link" onClick={csv}>Download as spreadsheet</button><button className="fin-link" onClick={onClose}>Close</button></div>
     </div>
-    {h.rentDaySource !== "set" && h.rentDay === 1 && <div className="fin-st-day">
-      <p><b>This month runs 1st to 1st,</b> so stays are split at midnight on the 1st. If rent for {h.name} is due on another day, pick it and every month (and every split stay) will run from that day instead.</p>
-      <label>Rent is due on the <select value="" disabled={dayBusy} onChange={(e) => setDay(e.target.value)}>
-        <option value="">Choose a day…</option>
+    <div className={`fin-st-day${h.rentDaySource === "set" || h.rentDay > 1 ? " ok" : ""}`}>
+      {h.rentDaySource === "none" && <p><b>This month runs 1st to 1st,</b> so stays are split at midnight on the 1st. If rent for {h.name} is due on another day, pick it and every month (and every split stay) will run from that day instead.</p>}
+      <label>Rent for {h.name} is paid on the <select value={h.rentDaySource === "none" ? "" : String(h.rentDay)} disabled={dayBusy} onChange={(e) => setDay(e.target.value)}>
+        {h.rentDaySource === "none" && <option value="">Choose a day…</option>}
         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{ord(d)}{d > 28 ? " (or the last day)" : ""}</option>)}
-      </select></label>
-    </div>}
+      </select>{h.rentDaySource !== "none" && <> of each month, so this month runs {span(m, true)}.</>}</label>
+    </div>
 
     <div className="fin-st-wrap"><table className="fin-led">
       <thead><tr><th>Dates</th><th>Guest</th><th className="r">Nights</th><th className="r hide-s">Guest paid</th><th className="r hide-s">Site fee</th><th className="r">You got</th><th className="r hide-s">Cleaning</th><th className="r">Profit</th></tr></thead>

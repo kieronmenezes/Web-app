@@ -4954,3 +4954,4 @@ body { -webkit-font-smoothing: antialiased }
   .fin-tile-net b { font-size: 1.3rem }
   .fin-tile-go { display: none }
 }
+.fin-st-day.ok { background: transparent; border-color: var(--line); color: var(--ink) }
