@@ -3,7 +3,7 @@ import { HttpError } from "./errors";
 import { accountProperties, channelDb } from "./channels";
 import { getAccount } from "./billing";
 import { repull, repullCred } from "./repull";
-import { rawProfile as rawProfileOf } from "./property-profile-server";
+import { rawProfile as rawProfileOf, nightlyRates } from "./property-profile-server";
 import { AREA_NAMES, PRESETS, SEASONS, listingFacts, nearbyEvents, recordMarket, similarHomes, type AreaType, type ListingFacts } from "./pricing-market";
 
 /**
@@ -355,6 +355,58 @@ export async function pushPrices(accountId: string, propertyId: string) {
   return { sent };
 }
 
+/** Dynamic Pricing sets this listing's prices on the booking sites only when it's on and "Send to booking sites" is on. */
+export async function dynamicControls(accountId: string, propertyId: string) {
+  const s = await settingsFor(accountId, propertyId);
+  return s.enabled && s.push;
+}
+
+/**
+ * Prices set by hand (or the standard price) sent to Airbnb, Booking.com and Vrbo through Repull, for listings where
+ * Dynamic Pricing isn't sending prices. Booked nights don't matter: the booking sites keep the price the guest paid.
+ * Returns a note for the host instead of failing the save when it can't send.
+ */
+export async function pushManualPrices(accountId: string, propertyId: string, from: string, to: string): Promise<{ sent: number; note: string | null }> {
+  if (await dynamicControls(accountId, propertyId)) return { sent: 0, note: null };
+  const a = await getAccount(accountId);
+  if (a?.repull_push_calendar === false) return { sent: 0, note: "Saved in TrustiHost only: you chose not to let TrustiHost change the booking sites (Integrations)." };
+  const [p] = (await accountProperties(accountId)).filter((x) => x.id === propertyId);
+  const key = await repullCred(a);
+  if (!p?.repull_id || !key) return { sent: 0, note: null };
+  const today = ukToday();
+  if (from < today) from = today;
+  if (to < from) return { sent: 0, note: null };
+  const end = (() => { const x = new Date(to + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })();
+  const r = (await nightlyRates([propertyId], from, end))[propertyId];
+  if (!r) return { sent: 0, note: null };
+  const groups = new Map<string, { price: number; min: number | null; dates: string[] }>();
+  for (let d = from; d <= to; ) {
+    const day = r.days[d];
+    const dow = new Date(d + "T00:00:00Z").getUTCDay();
+    const price = day?.price ?? ((dow === 5 || dow === 6) && r.weekend ? r.weekend : r.base);
+    const minRaw = day?.min ?? r.minStay;
+    const min = minRaw && minRaw >= 1 && minRaw <= 30 ? minRaw : null;
+    if (price && price > 0) {
+      const k = `${price}|${min ?? ""}`;
+      const g = groups.get(k) ?? { price, min, dates: [] };
+      g.dates.push(d); groups.set(k, g);
+    }
+    const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10);
+  }
+  if (!groups.size) return { sent: 0, note: "Saved in TrustiHost. Set a standard price for this listing so it can be sent to the booking sites." };
+  let sent = 0;
+  try {
+    for (const g of groups.values()) for (let i = 0; i < g.dates.length; i += 365) {
+      const chunk = g.dates.slice(i, i + 365);
+      await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { body: { dates: chunk, price: g.price, ...(g.min ? { minNights: g.min } : {}) }, priceWrite: true });
+      sent += chunk.length;
+    }
+  } catch (e) {
+    return { sent, note: `Saved in TrustiHost, but the booking sites didn't accept it: ${(e as Error).message.slice(0, 200)}` };
+  }
+  return { sent, note: null };
+}
+
 /* ---------- settings ---------- */
 
 /** Every read or change goes through here first: the listing must belong to this host. */
@@ -433,6 +485,11 @@ export async function saveSettings(accountId: string, propertyId: string, b: Rec
       gap_pct = excluded.gap_pct, pace = excluded.pace, events = excluded.events, area_type = excluded.area_type, sunday_pct = excluded.sunday_pct,
       auto_events = excluded.auto_events, min_stay = excluded.min_stay, gap_min = excluded.gap_min, updated_at = now()`;
   if (!n.enabled) await t`delete from pricing_nights where property_id = ${propertyId} and manual is null`;
+  // Dynamic Pricing stopped sending prices: the prices set by hand (or the standard price) go back on the booking sites.
+  if (cur.enabled && cur.push && !(n.enabled && n.push)) {
+    const today = ukToday(), x = new Date(today + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 364);
+    await pushManualPrices(accountId, propertyId, today, x.toISOString().slice(0, 10)).catch((e) => console.error("manual prices push failed", propertyId, e));
+  }
   return n;
 }
 

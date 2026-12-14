@@ -1,6 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { nightlyRates, ownProperty, pdb } from "@/lib/property-profile-server";
+import { dynamicControls, pushManualPrices } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,7 +16,7 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
   const q = new URL(req.url).searchParams;
   const from = DAY.test(q.get("from") ?? "") ? q.get("from")! : new Date().toISOString().slice(0, 10);
   const to = DAY.test(q.get("to") ?? "") ? q.get("to")! : plus(from, 42);
-  return json({ rates: (await nightlyRates([id], from, to))[id] });
+  return json({ rates: (await nightlyRates([id], from, to))[id], dynamic: await dynamicControls(me.account_id, id).catch(() => false) });
 });
 
 /**
@@ -35,6 +36,7 @@ export const PUT = handle(async (req: Request, ctx: Ctx) => {
   const min = b.minStay === undefined ? undefined : b.minStay === null || b.minStay === "" ? null : Number(b.minStay);
   if (price !== undefined && price !== null && (!Number.isFinite(price) || price < 0 || price > 100000)) bad("Enter a nightly price between 0 and 100,000.");
   if (min !== undefined && min !== null && (!Number.isInteger(min) || min < 1 || min > 365)) bad("Enter a minimum stay between 1 and 365 nights.");
+  if (price !== undefined && await dynamicControls(me.account_id, id)) bad("Dynamic Pricing is setting this listing's prices. Turn it off in Dynamic Pricing to set prices by hand.", 409);
   const s = await pdb();
   await s.begin(async (tx) => {
     for (const day of nights) {
@@ -45,5 +47,7 @@ export const PUT = handle(async (req: Request, ctx: Ctx) => {
     }
     await tx`delete from property_days where property_id = ${id} and price is null and min_stay is null`;
   });
-  return json({ ok: true, nights: nights.length });
+  // Not on Dynamic Pricing: the hand-set price (or the standard price, when reset) goes to the booking sites.
+  const sites = await pushManualPrices(me.account_id, id, b.from, b.to).catch((e) => ({ sent: 0, note: `Saved in TrustiHost, but sending to the booking sites failed: ${(e as Error).message}` }));
+  return json({ ok: true, nights: nights.length, sent: sites.sent, note: sites.note });
 });

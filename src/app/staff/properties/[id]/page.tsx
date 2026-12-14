@@ -248,6 +248,9 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
     setBookings(r.bookings.filter((b) => b.property_id === home.id)); setRates(r.rates?.[home.id] ?? null);
   }).catch((e) => setErr((e as Error).message)), [start, home.id]);
   useEffect(() => { load(); }, [load]);
+  // Dynamic Pricing switched on (and sending to the booking sites) for this listing: prices aren't set by hand.
+  const [dynamic, setDynamic] = useState(false);
+  useEffect(() => { api<{ dynamic?: boolean }>(`/api/staff/properties/${home.id}/days?from=${start}&to=${start}`).then((r) => setDynamic(!!r.dynamic)).catch(() => {}); }, [home.id, start]);
 
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const bookingOn = (d: string) => bookings.find((b) => b.check_in <= d && d < b.check_out);
@@ -266,7 +269,10 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
   }
   async function run(label: string, fn: () => Promise<unknown>, ok: string) {
     setBusy(label); setErr(""); setMsg("");
-    try { await fn(); setMsg(ok); setSel(null); await load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+    try {
+      const r = await fn() as { sent?: number; note?: string | null } | undefined;
+      setMsg(r?.note ? r.note : r?.sent ? `${ok} Sent to your booking sites.` : ok); setSel(null); await load();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
   const nights = range ? diff(range[0], range[1]) + 1 : 0;
 
@@ -318,11 +324,12 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
         </>) : range ? (<>
           <h3>{nice(range[0], { weekday: "short", day: "numeric", month: "short" })}{nights > 1 ? ` – ${nice(range[1], { weekday: "short", day: "numeric", month: "short" })}` : ""}</h3>
           <p className="muted small">{nights} night{nights === 1 ? "" : "s"}{!sel?.b ? ". Click another night to choose more." : ""}</p>
-          <label className="pd-fl"><span>Nightly price</span><div className="pd-num"><input type="number" min={0} inputMode="decimal" value={f.price} disabled={!canEdit} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={rates?.base ? String(rates.base) : "Standard price"} /><span>{sym}</span></div></label>
+          <label className="pd-fl"><span>Nightly price</span><div className="pd-num"><input type="number" min={0} inputMode="decimal" value={dynamic ? "" : f.price} disabled={!canEdit || dynamic} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={dynamic ? "Set by Dynamic Pricing" : rates?.base ? String(rates.base) : "Standard price"} /><span>{sym}</span></div></label>
+          {dynamic && <p className="muted small">Dynamic Pricing is on for this listing, so it sets the prices on your booking sites. <Link href="/dynamic-pricing">Turn it off</Link> to set prices by hand.</p>}
           <label className="pd-fl"><span>Minimum stay</span><div className="pd-num"><input type="number" min={1} value={f.min} disabled={!canEdit} onChange={(e) => setF({ ...f, min: e.target.value })} placeholder={rates?.minStay ? String(rates.minStay) : "Standard"} /><span>nights</span></div></label>
           {canEdit && <>
-            <button className="pd-btn primary" disabled={!!busy || (!f.price && !f.min)} onClick={() => run("save", () => api(`/api/staff/properties/${home.id}/days`, { method: "PUT", body: { from: range[0], to: range[1], ...(f.price ? { price: Number(f.price) } : {}), ...(f.min ? { minStay: Number(f.min) } : {}) } }), "Saved for those nights.")}>{busy === "save" ? "Saving…" : "Save for these nights"}</button>
-            <button className="pd-btn" disabled={!!busy} onClick={() => run("reset", () => api(`/api/staff/properties/${home.id}/days`, { method: "PUT", body: { from: range[0], to: range[1], price: null, minStay: null } }), "Back to your standard price and minimum stay.")}>Use standard price</button>
+            <button className="pd-btn primary" disabled={!!busy || ((dynamic || !f.price) && !f.min)} onClick={() => run("save", () => api(`/api/staff/properties/${home.id}/days`, { method: "PUT", body: { from: range[0], to: range[1], ...(f.price && !dynamic ? { price: Number(f.price) } : {}), ...(f.min ? { minStay: Number(f.min) } : {}) } }), "Saved for those nights.")}>{busy === "save" ? "Saving…" : "Save for these nights"}</button>
+            <button className="pd-btn" disabled={!!busy} onClick={() => run("reset", () => api(`/api/staff/properties/${home.id}/days`, { method: "PUT", body: { from: range[0], to: range[1], ...(dynamic ? {} : { price: null }), minStay: null } }), dynamic ? "Back to your standard minimum stay." : "Back to your standard price and minimum stay.")}>Use standard price</button>
             <button className="pd-btn dark" disabled={!!busy} onClick={() => run("block", () => api("/api/channels/bookings", { body: { propertyId: home.id, kind: "blocked", checkIn: range[0], checkOut: addDays(range[1], 1), note: "" } }), "Dates blocked on every linked booking site.")}>Block these dates</button>
           </>}
           <button className="pd-link" onClick={() => setSel(null)}>Clear selection</button>
