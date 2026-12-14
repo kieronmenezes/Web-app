@@ -151,9 +151,12 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
     return;
   }
   if (p.startsWith("/v1/availability/")) {
-    const b = body as { dates?: unknown; available?: unknown } | null;
-    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || k === "available") && Array.isArray(b.dates)
-      && b.dates.length > 0 && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) && typeof b.available === "boolean";
+    // Open/closed, or the check-in / check-out rules the host set on the calendar: nothing else.
+    const b = body as Record<string, unknown> | null;
+    const flags = ["available", "closedToArrival", "closedToDeparture"];
+    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || flags.includes(k)) && Array.isArray(b.dates)
+      && b.dates.length > 0 && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      && flags.some((k) => k in b) && flags.every((k) => !(k in b) || typeof b[k] === "boolean");
     if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
   }
 }

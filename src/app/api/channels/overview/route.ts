@@ -8,6 +8,7 @@ import { siteOrigin } from "@/lib/domains";
 import { getAccount } from "@/lib/billing";
 import { repullConfigured } from "@/lib/repull";
 import { coverKeys, nightlyRates, photoUrl } from "@/lib/property-profile-server";
+import { dynamicPrices } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,6 +40,9 @@ export const GET = handle(async (req: Request) => {
   if (feeds.some((f) => !f.last_synced_at || Date.now() - new Date(f.last_synced_at).getTime() > 30 * 60 * 1000)) after(() => syncAccountFeeds(me.account_id).then(() => undefined));
   const covers = await coverKeys(ids).catch(() => new Map<string, string>());
   const rates = await nightlyRates(ids, from, to).catch(() => ({}));
+  // Dynamic Pricing on (and sending prices): its price is what the booking sites show, so the calendar shows it too.
+  const dyn = await dynamicPrices(me.account_id, ids, from, to).catch(() => ({} as Record<string, Record<string, number>>));
+  const dynamic = Object.keys(dyn);
   const properties = await Promise.all(props.map(async (p) => {
     const token = await feedToken(p.id);
     return {
@@ -48,7 +52,7 @@ export const GET = handle(async (req: Request) => {
     };
   }));
   return json({
-    from, days, properties, rates,
+    from, days, properties, rates, dynamic, dynamicPrices: dyn,
     bookings: bookings.map((b) => ({ ...b, conflict: clash.has(b.id) })),
     stats: { listings: props.length, connections: feeds.length, sites: repullConfigured(account), upcoming, conflicts: clash.size, failing: feeds.filter((f) => f.last_status === "error").length },
   });

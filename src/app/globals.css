@@ -4977,3 +4977,43 @@ body { -webkit-font-smoothing: antialiased }
 .mc-found-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px solid #d9d9f6; background: #fff; color: #1d1e63; font: inherit; cursor: pointer; text-align: left }
 .mc-found-list button:hover { background: #ededfe }
 .mc-found-list small { color: #5b5c85 }
+
+/* Channels calendar: choosing nights and the nights panel */
+.mc-free { pointer-events: none }
+.mc-free.rule b::after { content: " ⇥"; font-weight: 600; opacity: .6 }
+.mc-pick { position: absolute; top: 3px; bottom: 3px; border-radius: 10px; background: rgb(165 166 248 / .38); box-shadow: inset 0 0 0 2px #a5a6f8; pointer-events: none; z-index: 1 }
+.ne { display: flex; flex-direction: column; gap: 14px }
+.ne-dates { display: flex; align-items: flex-end; gap: 10px }
+.ne-dates label { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; background: var(--accent-soft, #ededfe) }
+.ne-dates label small { color: var(--muted) }
+.ne-dates input { border: 0; background: transparent; font: inherit; font-weight: 700; color: var(--ink); padding: 0 }
+.ne-dates > span { font-weight: 700; color: #4b4db5; padding-bottom: 14px; white-space: nowrap }
+.ne-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 14px; background: var(--sunk) }
+.ne-seg button { border: 0; background: transparent; padding: 10px; border-radius: 11px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer }
+.ne-seg button[aria-pressed="true"] { background: #fff; color: #1d1e63; box-shadow: 0 1px 4px rgb(29 30 99 / .12) }
+.ne-seg button:first-child[aria-pressed="true"] { background: #e6f6ea; color: #13603a }
+.ne-src { margin: -8px 0 0; font-size: .78rem; color: var(--muted); text-align: right }
+.ne-rows { display: flex; flex-direction: column; gap: 4px }
+.ne-tog { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer }
+.ne-tog span { flex: 1; font-weight: 600 }
+.ne-tog input { position: absolute; opacity: 0; pointer-events: none }
+.ne-tog i { width: 44px; height: 26px; border-radius: 99px; background: #d6d6e4; position: relative; transition: background .15s }
+.ne-tog i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .2); transition: transform .15s }
+.ne-tog input:checked + i { background: #a5a6f8 }
+.ne-tog input:checked + i::after { transform: translateX(18px) }
+.ne-tog input:focus-visible + i { outline: 2px solid #4b4db5; outline-offset: 2px }
+.ne-field { display: flex; flex-direction: column; gap: 6px }
+.ne-lab { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.ne-lab small { color: var(--muted); font-size: .76rem }
+.ne-link { margin-left: auto; border: 0; background: none; padding: 0; font: inherit; font-size: .82rem; color: #4b4db5; text-decoration: underline; cursor: pointer }
+.ne-in { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface) }
+.ne-in span { padding: 0 12px; color: var(--muted); font-weight: 700; font-size: .86rem }
+.ne-in input { flex: 1; min-width: 0; border: 0; padding: 11px 12px; font: inherit; background: transparent; color: var(--ink) }
+.ne-in input:disabled { color: var(--muted) }
+.ne-check { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .86rem }
+.ne-check .bad { color: var(--red, #c0392b) }
+.ne textarea { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; resize: vertical; background: var(--surface); color: var(--ink) }
+.ne-foot { position: sticky; bottom: -1px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 0 4px; background: var(--surface) }
+/* The nights panel stays open beside the calendar, so more nights can be tapped */
+.mc-sheet-wrap.side { background: transparent; pointer-events: none; backdrop-filter: none }
+.mc-sheet-wrap.side .mc-sheet { pointer-events: auto; box-shadow: -12px 0 40px rgb(29 30 99 / .18) }

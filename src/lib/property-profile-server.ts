@@ -28,6 +28,9 @@ create table if not exists property_days (
   min_stay int,
   primary key (property_id, day)
 );
+alter table property_days add column if not exists no_checkin boolean not null default false;
+alter table property_days add column if not exists no_checkout boolean not null default false;
+alter table property_days add column if not exists note text;
 `;
 let ready: Promise<unknown> | null = null;
 export async function pdb() {
@@ -245,18 +248,19 @@ export async function replyKnowledge(propertyId: string, booked: boolean): Promi
 
 /** The price and minimum stay for each night, for the calendars. */
 export async function nightlyRates(propertyIds: string[], from: string, to: string) {
-  const out: Record<string, { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> }> = {};
+  const out: Record<string, { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null; noIn?: boolean; noOut?: boolean; note?: string | null }> }> = {};
   if (!propertyIds.length) return out;
   const s = await pdb();
   const profiles = await s<{ property_id: string; data: ProfileData }[]>`select property_id, data from property_profiles where property_id = any(${propertyIds})`;
-  const days = await s<{ property_id: string; day: string; price: string | null; min_stay: number | null }[]>`
-    select property_id, to_char(day, 'YYYY-MM-DD') as day, price, min_stay from property_days where property_id = any(${propertyIds}) and day >= ${from} and day < ${to}`;
+  const days = await s<{ property_id: string; day: string; price: string | null; min_stay: number | null; no_checkin: boolean; no_checkout: boolean; note: string | null }[]>`
+    select property_id, to_char(day, 'YYYY-MM-DD') as day, price, min_stay, no_checkin, no_checkout, note from property_days where property_id = any(${propertyIds}) and day >= ${from} and day < ${to}`;
   for (const id of propertyIds) {
     const p = profiles.find((x) => x.property_id === id)?.data ?? {};
     const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : null);
     out[id] = { base: num(p.base?.nightly), weekend: num(p.base?.weekend), minStay: num(p.general?.min_stay), currency: str(p.base?.currency) || "GBP", days: {} };
   }
-  for (const d of days) out[d.property_id].days[d.day] = { price: d.price === null ? null : Number(d.price), min: d.min_stay };
+  for (const d of days) out[d.property_id].days[d.day] = { price: d.price === null ? null : Number(d.price), min: d.min_stay,
+    ...(d.no_checkin ? { noIn: true } : {}), ...(d.no_checkout ? { noOut: true } : {}), ...(d.note ? { note: d.note } : {}) };
   return out;
 }
 

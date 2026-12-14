@@ -407,6 +407,49 @@ export async function pushManualPrices(accountId: string, propertyId: string, fr
   return { sent, note: null };
 }
 
+/** Check-in / check-out rules set on the calendar, sent to the booking sites (whether or not Dynamic Pricing is on). */
+export async function pushArrivalRules(accountId: string, propertyId: string, from: string, to: string): Promise<string | null> {
+  const a = await getAccount(accountId);
+  if (a?.repull_push_calendar === false) return null;
+  const [p] = (await accountProperties(accountId)).filter((x) => x.id === propertyId);
+  const key = await repullCred(a);
+  if (!p?.repull_id || !key) return null;
+  const today = ukToday();
+  if (from < today) from = today;
+  if (to < from) return null;
+  const end = (() => { const x = new Date(to + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })();
+  const r = (await nightlyRates([propertyId], from, end))[propertyId];
+  const groups = new Map<string, string[]>();
+  for (let d = from; d <= to; ) {
+    const day = r?.days[d];
+    const k = `${!!day?.noIn}|${!!day?.noOut}`;
+    groups.set(k, [...(groups.get(k) ?? []), d]);
+    const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10);
+  }
+  try {
+    for (const [k, dates] of groups) {
+      const [noIn, noOut] = k.split("|").map((v) => v === "true");
+      for (let i = 0; i < dates.length; i += 365)
+        await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { body: { dates: dates.slice(i, i + 365), closedToArrival: noIn, closedToDeparture: noOut } });
+    }
+  } catch (e) { return `Check-in/check-out rules saved in TrustiHost, but the booking sites didn't accept them: ${(e as Error).message.slice(0, 200)}`; }
+  return null;
+}
+
+/** For the calendar: listings where Dynamic Pricing sets the prices, with its price for each night in the range. */
+export async function dynamicPrices(accountId: string, propertyIds: string[], from: string, to: string) {
+  const out: Record<string, Record<string, number>> = {};
+  if (!propertyIds.length) return out;
+  const t = await pdb(accountId);
+  const on = await t<{ property_id: string }[]>`select property_id::text from pricing_settings where enabled and push and property_id::text = any(${propertyIds})`;
+  if (!on.length) return out;
+  const rows = await t<{ property_id: string; night: string; price: string }[]>`select property_id::text, to_char(night, 'YYYY-MM-DD') as night, price from pricing_nights
+    where property_id::text = any(${on.map((r) => r.property_id)}) and night >= ${from} and night < ${to} and price is not null`;
+  for (const r of on) out[r.property_id] = {};
+  for (const r of rows) out[r.property_id][r.night] = Number(r.price);
+  return out;
+}
+
 /* ---------- settings ---------- */
 
 /** Every read or change goes through here first: the listing must belong to this host. */

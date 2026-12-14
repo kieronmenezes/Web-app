@@ -12,9 +12,9 @@ import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type Prop = { id: string; name: string; city: string; active: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
 type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean; site_block?: boolean };
-type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; sites?: boolean; upcoming: number; conflicts: number; failing: number } };
+type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; dynamic?: string[]; dynamicPrices?: Record<string, Record<string, number>>; stats: { listings: number; connections: number; sites?: boolean; upcoming: number; conflicts: number; failing: number } };
 
-type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
+type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null; noIn?: boolean; noOut?: boolean; note?: string | null }> };
 const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
 const DAYS = 42, STEP = 14;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -70,7 +70,7 @@ function ChannelManager({ me }: { me: Me }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  const [adding, setAdding] = useState<{ propertyId?: string; checkIn?: string } | null>(null);
+  const [adding, setAdding] = useState<{ propertyId?: string; checkIn?: string; checkOut?: string } | null>(null);
 
   const load = useCallback(async () => {
     try { setData(await api<Overview>(`/api/channels/overview?from=${from}&days=${DAYS}`)); setErr(""); }
@@ -129,10 +129,10 @@ function ChannelManager({ me }: { me: Me }) {
   </div>);
 }
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Sheet({ title, onClose, children, side }: { title: string; onClose: () => void; children: React.ReactNode; side?: boolean }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   return (
-    <div className="mc-sheet-wrap" onClick={onClose}>
+    <div className={`mc-sheet-wrap${side ? " side" : ""}`} onClick={side ? undefined : onClose}>
       <div className="mc-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="mc-sheet-head"><h2>{title}</h2><button className="mc-ib" onClick={onClose} aria-label="Close"><Ic n="close" s={18} /></button></div>
         {children}
@@ -143,8 +143,14 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* ---------------- calendar ---------------- */
 
-function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string; onAdd: (a: { propertyId: string; checkIn: string }) => void; reload: () => void }) {
+function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string; onAdd: (a: { propertyId: string; checkIn: string; checkOut?: string }) => void; reload: () => void }) {
   const [sel, setSel] = useState<Booking | null>(null);
+  // Nights chosen on one listing's row (tap a night, then tap another to make it a range): opens the nights panel.
+  const [pickN, setPickN] = useState<{ pid: string; a: string; b: string } | null>(null);
+  const tapNight = (pid: string, d: string) => {
+    if (pickN && pickN.pid === pid && pickN.a === pickN.b && d !== pickN.a) setPickN({ pid, a: d < pickN.a ? d : pickN.a, b: d < pickN.a ? pickN.a : d });
+    else setPickN({ pid, a: d, b: d });
+  };
   const [q, setQ] = useState("");
   const [narrow, setNarrow] = useState(false);
   const [only, setOnly] = useState<"all" | "booked" | "free">("all");
@@ -230,9 +236,10 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
               if (e.target !== e.currentTarget) return;
               const r = e.currentTarget.getBoundingClientRect();
               const i = Math.floor(((e.clientX - r.left) / r.width) * DAYS);
-              if (i >= 0 && i < DAYS) onAdd({ propertyId: p.id, checkIn: dates[i] });
+              if (i >= 0 && i < DAYS) tapNight(p.id, dates[i]);
             }}>
-            <FreeNights rates={data.rates?.[p.id]} bookings={mine} dates={dates} />
+            <FreeNights rates={data.rates?.[p.id]} dyn={data.dynamicPrices?.[p.id]} bookings={mine} dates={dates} />
+            {pickN?.pid === p.id && (() => { const st = Math.max(diff(from, pickN.a), 0), en = Math.min(diff(from, pickN.b) + 1, DAYS); return en > st ? <span className="mc-pick" style={{ left: `calc(var(--cell) * ${st})`, width: `calc(var(--cell) * ${en - st})` }} aria-hidden="true" /> : null; })()}
             {tIdx >= 0 && tIdx < DAYS && <span className="mc-today" style={{ left: `calc(var(--cell) * ${tIdx})` }} aria-hidden="true" />}
             {mine.map((b) => {
               const start = Math.max(diff(from, b.check_in) + 0.5, 0), stop = Math.min(diff(from, b.check_out) + 0.5, DAYS);
@@ -260,14 +267,18 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
       ))}
       <span><i className="blocked" />Blocked</span>
       <span><i className="clash" />Double booking</span>
-      <span className="muted">Tap a booking for details, or a free day to add a booking or block it.</span>
+      <span className="muted">Tap a booking for details. Tap a night (then another for a range) to change price, minimum stay, check-in rules or block it.</span>
     </div>
+    {pickN && (() => { const p = data.properties.find((x) => x.id === pickN.pid); return p ? <Sheet side title={p.name} onClose={() => setPickN(null)}>
+      <NightsEditor key={pickN.pid} p={p} range={pickN} setRange={(a, b) => setPickN({ pid: p.id, a, b })} rates={data.rates?.[p.id]} dyn={data.dynamicPrices?.[p.id]} bookings={byProp.get(p.id) ?? []}
+        onAddBooking={() => { onAdd({ propertyId: p.id, checkIn: pickN.a, checkOut: addDays(pickN.b, 1) }); setPickN(null); }} onSaved={reload} />
+    </Sheet> : null; })()}
     {sel && <Sheet title={sel.kind === "blocked" ? "Blocked dates" : sel.guest_name || "Booking"} onClose={() => setSel(null)}><BookingDetail key={sel.id} b={sel} prop={data.properties.find((p) => p.id === sel.property_id)} currency={data.rates?.[sel.property_id]?.currency} onDeleted={() => { setSel(null); reload(); }} onChanged={reload} /></Sheet>}
   </>);
 }
 
 /** Price and minimum stay shown on each free night, like a booking site's calendar. */
-function FreeNights({ rates, bookings, dates }: { rates?: Rates; bookings: Booking[]; dates: string[] }) {
+function FreeNights({ rates, dyn, bookings, dates }: { rates?: Rates; dyn?: Record<string, number>; bookings: Booking[]; dates: string[] }) {
   if (!rates) return null;
   const taken = new Set<string>();
   for (const b of bookings) for (let d = b.check_in; d < b.check_out; d = addDays(d, 1)) { if (d > dates[dates.length - 1]) break; taken.add(d); }
@@ -276,13 +287,124 @@ function FreeNights({ rates, bookings, dates }: { rates?: Rates; bookings: Booki
     if (taken.has(d)) return null;
     const own = rates.days[d];
     const wd = new Date(d + "T00:00:00Z").getUTCDay();
-    const price = own?.price ?? ((wd === 5 || wd === 6) && rates.weekend ? rates.weekend : rates.base);
+    const price = dyn ? (dyn[d] ?? null) : own?.price ?? ((wd === 5 || wd === 6) && rates.weekend ? rates.weekend : rates.base);
     const min = own?.min ?? rates.minStay;
     if (price === null && min === null) return null;
-    return <span key={d} className={`mc-free${own ? " own" : ""}`} style={{ left: `calc(var(--cell) * ${i})` }} aria-hidden="true">
+    return <span key={d} className={`mc-free${own?.price != null || dyn ? " own" : ""}${own?.noIn || own?.noOut ? " rule" : ""}`} title={own?.note ?? undefined} style={{ left: `calc(var(--cell) * ${i})` }} aria-hidden="true">
       {price !== null && <b>{sym}{Math.round(price)}</b>}{min !== null && <small>☾ {min}</small>}
     </span>;
   })}</>;
+}
+
+type Insight = { comps: { median: number; low: number; high: number; homes: number; radiusKm: number } | null; avgRate: number | null };
+/** The nights panel: open or block, check-in / check-out rules, price, minimum stay and notes for the chosen nights. */
+function NightsEditor({ p, range, setRange, rates, dyn, bookings, onAddBooking, onSaved }: { p: Prop; range: { a: string; b: string }; setRange: (a: string, b: string) => void; rates?: Rates; dyn?: Record<string, number>;
+  bookings: Booking[]; onAddBooking: () => void; onSaved: () => void }) {
+  const nightsList = useMemo(() => { const out: string[] = []; for (let d = range.a; d <= range.b && out.length < 366; d = addDays(d, 1)) out.push(d); return out; }, [range.a, range.b]);
+  const on = (d: string) => bookings.filter((b) => b.check_in <= d && d < b.check_out);
+  const guestNights = nightsList.filter((d) => on(d).some((b) => b.kind === "booking"));
+  const blocks = bookings.filter((b) => b.kind === "blocked" && b.check_in <= range.b && b.check_out > range.a);
+  const allBlocked = nightsList.every((d) => on(d).some((b) => b.kind === "blocked"));
+  const day = (d: string) => rates?.days[d];
+  const same = <T,>(f: (d: string) => T) => { const v = nightsList.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
+  const sym = SYM[rates?.currency ?? "GBP"] ?? "£";
+  const stdPrice = (d: string) => { const wd = new Date(d + "T00:00:00Z").getUTCDay(); return (wd === 5 || wd === 6) && rates?.weekend ? rates.weekend : rates?.base ?? null; };
+  const curPrice = (d: string) => dyn ? dyn[d] ?? null : day(d)?.price ?? stdPrice(d);
+  const handSet = nightsList.some((d) => day(d)?.price != null);
+  const init = useMemo(() => ({
+    blocked: allBlocked, noIn: !!same((d) => !!day(d)?.noIn), noOut: !!same((d) => !!day(d)?.noOut),
+    price: same(curPrice) ?? null, min: same((d) => day(d)?.min ?? rates?.minStay ?? null) ?? null, note: same((d) => day(d)?.note ?? "") ?? "",
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [range.a, range.b, rates, bookings, dyn]);
+  const [f, setF] = useState({ blocked: init.blocked, noIn: init.noIn, noOut: init.noOut, price: "", min: "", note: init.note, resetPrice: false, resetMin: false });
+  useEffect(() => { setF({ blocked: init.blocked, noIn: init.noIn, noOut: init.noOut, price: "", min: "", note: init.note, resetPrice: false, resetMin: false }); setMsg(""); setErr(""); }, [init]);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [err, setErr] = useState("");
+  const [ins, setIns] = useState<Insight | null>(null), [why, setWhy] = useState(false);
+  useEffect(() => { api<Insight>(`/api/pricing/${p.id}/insight`).then(setIns).catch(() => {}); }, [p.id]);
+  const shownPrice = f.resetPrice ? stdPrice(range.a) : f.price ? Number(f.price) : init.price;
+  const verdict = ins?.comps && shownPrice ? (shownPrice > ins.comps.high ? "over" : shownPrice < ins.comps.low ? "under" : "good") : null;
+  const priceSource = dyn ? "Dynamic Pricing" : handSet ? "set by hand" : "standard price";
+
+  const save = async () => {
+    setBusy(true); setErr(""); setMsg("");
+    const notes: string[] = [];
+    try {
+      const body: Record<string, unknown> = { from: range.a, to: range.b };
+      if (!dyn && (f.resetPrice || f.price)) body.price = f.resetPrice ? null : Number(f.price);
+      if (f.resetMin || f.min) body.minStay = f.resetMin ? null : Number(f.min);
+      if (f.noIn !== init.noIn) body.noCheckin = f.noIn;
+      if (f.noOut !== init.noOut) body.noCheckout = f.noOut;
+      if (f.note !== init.note) body.note = f.note || null;
+      if (Object.keys(body).length > 2) {
+        const r = await api<{ sent?: number; note?: string | null }>(`/api/staff/properties/${p.id}/days`, { method: "PUT", body });
+        if (r.note) notes.push(r.note); else if (r.sent) notes.push("Price sent to your booking sites.");
+      }
+      if (f.blocked && !init.blocked) {
+        // Block the free nights (a run at a time, so stays already there aren't overlapped).
+        let runStart: string | null = null;
+        const flush = async (end: string) => { if (runStart) { await api("/api/channels/bookings", { body: { propertyId: p.id, kind: "blocked", checkIn: runStart, checkOut: end, note: f.note || "" } }); runStart = null; } };
+        for (const d of nightsList) { if (on(d).length) await flush(d); else runStart ??= d; }
+        await flush(addDays(range.b, 1));
+        notes.push("Blocked on every linked booking site.");
+      }
+      if (!f.blocked && blocks.length) {
+        for (const b of blocks) {
+          const r = await api<{ site: boolean; airbnb: string | null; airbnbError: string | null; stillClosed: string[] | null }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: { from: range.a < b.check_in ? b.check_in : range.a, to: addDays(range.b, 1) > b.check_out ? b.check_out : addDays(range.b, 1) } });
+          if (r.airbnb === "failed") notes.push(`Airbnb didn't accept opening the nights: ${r.airbnbError}`);
+          else if (r.stillClosed?.length) notes.push(`Airbnb still shows ${r.stillClosed.length} night${r.stillClosed.length === 1 ? "" : "s"} closed; it can take a few minutes.`);
+        }
+        notes.push("Opened on your booking sites.");
+      }
+      setMsg(notes.join(" ") || "Saved.");
+      onSaved();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="ne">
+      <div className="ne-dates">
+        <label><small>From night</small><input type="date" value={range.a} onChange={(e) => e.target.value && setRange(e.target.value, e.target.value > range.b ? e.target.value : range.b)} /></label>
+        <span>{nightsList.length} night{nightsList.length === 1 ? "" : "s"}</span>
+        <label><small>To night</small><input type="date" value={range.b} min={range.a} onChange={(e) => e.target.value && setRange(range.a, e.target.value)} /></label>
+      </div>
+      {guestNights.length > 0 && <p className="callout small">{guestNights.length} of these nights {guestNights.length === 1 ? "is" : "are"} booked by a guest: blocking leaves {guestNights.length === 1 ? "it" : "them"} as they are.</p>}
+
+      <div className="ne-seg" role="group" aria-label="Open or blocked">
+        <button type="button" aria-pressed={!f.blocked} onClick={() => setF({ ...f, blocked: false })}>Open</button>
+        <button type="button" aria-pressed={f.blocked} onClick={() => setF({ ...f, blocked: true })}>Blocked</button>
+      </div>
+      {blocks.length > 0 && <p className="ne-src">{blocks.some((b) => b.site_block) ? "Closed on the booking site" : blocks.some((b) => b.source === "manual") ? "Blocked in TrustiHost" : "Blocked"}</p>}
+
+      <div className="ne-rows">
+        <label className="ne-tog"><span>Check-in allowed</span><input type="checkbox" checked={!f.noIn} onChange={(e) => setF({ ...f, noIn: !e.target.checked })} /><i aria-hidden="true" /></label>
+        <label className="ne-tog"><span>Check-out allowed</span><input type="checkbox" checked={!f.noOut} onChange={(e) => setF({ ...f, noOut: !e.target.checked })} /><i aria-hidden="true" /></label>
+      </div>
+
+      <div className="ne-field">
+        <div className="ne-lab"><b>Price</b><small>{priceSource}</small>{!dyn && (handSet || f.price) && <button type="button" className="ne-link" onClick={() => setF({ ...f, price: "", resetPrice: true })}>Reset to standard</button>}</div>
+        <div className="ne-in"><span>{rates?.currency ?? "GBP"}</span><input type="number" min={0} inputMode="decimal" disabled={!!dyn} value={f.resetPrice ? "" : f.price}
+          placeholder={f.resetPrice ? String(stdPrice(range.a) ?? "Standard price") : init.price != null ? String(Math.round(init.price)) : "Different prices"} onChange={(e) => setF({ ...f, price: e.target.value, resetPrice: false })} /></div>
+        {dyn && <p className="muted small">Dynamic Pricing sets this listing&apos;s prices. <Link href="/dynamic-pricing">Turn it off</Link> to set them by hand.</p>}
+        {verdict && <div className="ne-check"><span>{verdict === "good" ? "Your price looks good 👍" : verdict === "over" ? <>You may be <b className="bad">overpriced</b></> : <>You may be <b className="bad">underpriced</b></>}</span><button type="button" className="ne-link" onClick={() => setWhy(!why)}>{why ? "Hide" : "Show why"}</button></div>}
+        {why && ins?.comps && <p className="muted small">{ins.comps.homes} similar homes within {ins.comps.radiusKm} km usually charge {sym}{Math.round(ins.comps.low)}–{sym}{Math.round(ins.comps.high)} a night (middle {sym}{Math.round(ins.comps.median)}).{ins.avgRate ? ` Your guests have paid ${sym}${Math.round(ins.avgRate)} a night on average.` : ""}</p>}
+      </div>
+
+      <div className="ne-field">
+        <div className="ne-lab"><b>Minimum length of stay</b><small>{nightsList.some((d) => day(d)?.min != null) ? "set by hand" : "standard"}</small>{(nightsList.some((d) => day(d)?.min != null) || f.min) && <button type="button" className="ne-link" onClick={() => setF({ ...f, min: "", resetMin: true })}>Reset to standard</button>}</div>
+        <div className="ne-in"><input type="number" min={1} max={365} inputMode="numeric" value={f.resetMin ? "" : f.min} placeholder={f.resetMin ? String(rates?.minStay ?? "Standard") : init.min != null ? String(init.min) : "Different"} onChange={(e) => setF({ ...f, min: e.target.value, resetMin: false })} /><span>nights</span></div>
+      </div>
+
+      <div className="ne-field"><div className="ne-lab"><b>Notes</b><small>only you see these</small></div>
+        <textarea rows={3} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Deep clean booked, owner visiting" /></div>
+
+      {err && <p className="callout">{err}</p>}
+      {msg && <p className="callout ok">✓ {msg}</p>}
+      <div className="ne-foot">
+        <button type="button" className="btn" onClick={onAddBooking}>Add booking</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+      </div>
+    </div>
+  );
 }
 
 function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b: Booking; prop?: Prop; currency?: string; onDeleted: () => void; onChanged: () => void }) {
@@ -364,10 +486,10 @@ function Unblock({ b, siteName, onDone }: { b: Booking; siteName: string; onDone
   );
 }
 
-function AddBooking({ props, rates, init, onDone }: { props: Prop[]; rates?: Record<string, Rates>; init: { propertyId?: string; checkIn?: string }; onDone: () => void }) {
+function AddBooking({ props, rates, init, onDone }: { props: Prop[]; rates?: Record<string, Rates>; init: { propertyId?: string; checkIn?: string; checkOut?: string }; onDone: () => void }) {
   const t = init.checkIn ?? todayIso();
   const pid = init.propertyId ?? props[0]?.id ?? "";
-  const [f, setF] = useState({ propertyId: pid, kind: "booking", checkIn: t, checkOut: addDays(t, 2), guestName: "", guests: "", payment: "once" as Pay["payment"], total: "", monthly: "", currency: rates?.[pid]?.currency || "GBP", note: "" });
+  const [f, setF] = useState({ propertyId: pid, kind: "booking", checkIn: t, checkOut: init.checkOut ?? addDays(t, 2), guestName: "", guests: "", payment: "once" as Pay["payment"], total: "", monthly: "", currency: rates?.[pid]?.currency || "GBP", note: "" });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   return (
     <form className="field" style={{ gap: 12 }} onSubmit={async (e) => {
