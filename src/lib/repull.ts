@@ -723,7 +723,7 @@ async function airbnbWrite(key: Cred, rid: string, dates: string[], available: b
     return "ok";
   } catch (e) {
     const msg = (e as Error).message;
-    if (/not_api_connected|not api connected/i.test(msg)) return "Airbnb isn't accepting changes for this listing yet. The TrustiHost team has been told and will sort it.";
+    if (/not_api_connected|not api connected/i.test(msg)) return "Airbnb isn't accepting changes for this listing yet. Contact TrustiHost support and we'll sort it.";
     if (/not.?found|404|no airbnb|not on airbnb/i.test(msg)) return "skip";
     return msg.slice(0, 200);
   }
