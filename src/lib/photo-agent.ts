@@ -102,11 +102,16 @@ export async function suggestOrder(accountId: string, propertyId: string, who: s
   const { p } = await listing(accountId, propertyId);
   const { photos } = await readPhotos(accountId, propertyId);
   if (photos.length < 2) throw new HttpError(400, "This listing needs at least two photos on Airbnb.");
-  const list = photos.slice(0, 60);
+  // TrustiHost downloads a smaller copy of each photo itself and sends the pictures to the AI. Airbnb's photo
+  // servers often refuse other services fetching the links, and full-size originals can be too big for the AI.
+  const got = await mapLimit(photos.slice(0, 60), 8, async (ph) => ({ ph, img: await download(ph.url) }));
+  const list = got.filter((x) => x.img).map((x) => x.ph);
+  const skipped = got.filter((x) => !x.img).map((x) => x.ph);
+  if (list.length < 2) throw new HttpError(502, "Couldn't download the photos from Airbnb just now. Please try again in a minute.");
   const content: Anthropic.ContentBlockParam[] = [];
-  list.forEach((ph, i) => {
+  got.filter((x) => x.img).forEach(({ ph, img }, i) => {
     content.push({ type: "text", text: `Photo ${i}${ph.caption ? ` (current caption: ${ph.caption.slice(0, 120)})` : ""}` });
-    content.push({ type: "image", source: { type: "url", url: ph.url } });
+    content.push({ type: "image", source: { type: "base64", media_type: img!.type, data: img!.data } });
   });
   content.push({ type: "text", text: `These are the ${list.length} photos of the Airbnb listing "${p.name}" in their current order (photo 0 is the cover).
 Suggest the order that will win the most bookings:
@@ -116,21 +121,69 @@ Suggest the order that will win the most bookings:
 - Move blurry, dark, near-duplicate or unflattering shots to the end and flag them in "issue".
 Write captions in British English: specific and useful (what's in the room, beds, what the guest can do), no hype, no emojis.
 Include every photo index exactly once in "order".` });
-  const res = await ai().messages.parse({
-    model: MODEL, max_tokens: 8000,
-    output_config: { effort: "medium", format: zodOutputFormat(Suggestion) },
-    messages: [{ role: "user", content }],
-  });
+  let res;
+  try {
+    res = await ai().messages.parse({
+      model: MODEL, max_tokens: 16000,
+      output_config: { effort: "medium", format: zodOutputFormat(Suggestion) },
+      messages: [{ role: "user", content }],
+    });
+  } catch (e) {
+    console.error("photo agent AI call failed", e);
+    if (e instanceof Anthropic.APIError) throw new HttpError(502, `The AI couldn't look at the photos (${e.status ?? "no answer"}): ${aiReason(e)}`);
+    throw new HttpError(502, "The AI couldn't look at the photos just now. Please try again.");
+  }
+  if (res.stop_reason === "refusal") throw new HttpError(502, "The AI declined to review these photos. Please try again, or reorder them by hand.");
+  if (res.stop_reason === "max_tokens") throw new HttpError(502, "This listing has too many photos for one go. Please try again.");
   const out = res.parsed_output;
   if (!out) throw new HttpError(502, "The agent couldn't finish. Please try again.");
   const seen = new Set<number>();
   const order = [...out.order.filter((i) => i >= 0 && i < list.length && !seen.has(i) && (seen.add(i), true)), ...list.map((_, i) => i).filter((i) => !seen.has(i))];
   const by: Suggest["photos"] = {};
   for (const x of out.photos) if (list[x.index]) by[list[x.index].id] = { room: x.room.slice(0, 40), score: Math.max(1, Math.min(10, x.score)), caption: x.caption.slice(0, 120), issue: x.issue.slice(0, 80) };
-  const s: Suggest = { order: [...order.map((i) => list[i].id), ...photos.slice(60).map((x) => x.id)], photos: by, summary: out.summary.slice(0, 600), at: new Date().toISOString() };
+  const summary = out.summary.slice(0, 600) + (skipped.length ? ` ${skipped.length === 1 ? "One photo" : `${skipped.length} photos`} couldn't be downloaded, so ${skipped.length === 1 ? "it stays" : "they stay"} at the end in ${skipped.length === 1 ? "its" : "their"} current order.` : "");
+  const s: Suggest = { order: [...order.map((i) => list[i].id), ...skipped.map((x) => x.id), ...photos.slice(60).map((x) => x.id)], photos: by, summary, at: new Date().toISOString() };
   const t = await adb(accountId);
   await t`insert into agent_photo_runs (property_id, suggestion, created_by) values (${propertyId}, ${t.json(s)}, ${who})`;
   return s;
+}
+
+/** Airbnb's photo links take a width: ask for one big enough to judge the photo but small enough to send quickly. */
+function smaller(url: string) {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)muscache\.com$/i.test(u.hostname)) { u.searchParams.set("im_w", "960"); return u.toString(); }
+  } catch { /* keep the original */ }
+  return url;
+}
+const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+type ImgType = (typeof TYPES)[number];
+/** Downloads one photo (only from https, at most 4.5 MB) as base64, or null if it couldn't be fetched. */
+async function download(url: string): Promise<{ type: ImgType; data: string } | null> {
+  for (const u of [smaller(url), url]) {
+    try {
+      if (!/^https:\/\//.test(u)) return null;
+      const r = await fetch(u, { signal: AbortSignal.timeout(15_000), headers: { Accept: "image/webp,image/jpeg,image/png,image/*" } });
+      if (!r.ok) continue;
+      const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() as ImgType;
+      if (!TYPES.includes(type)) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length || buf.length > 4_500_000) continue;
+      return { type, data: buf.toString("base64") };
+    } catch { /* try the full-size link, then give up */ }
+  }
+  return null;
+}
+async function mapLimit<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+/** The AI service's own reason, without anything that could be a key. */
+function aiReason(e: InstanceType<typeof Anthropic.APIError>) {
+  const m = (e.error as { error?: { message?: string } } | undefined)?.error?.message ?? e.message ?? "";
+  return m.replace(/sk-[\w-]+/g, "[key]").slice(0, 200) || "no reason given";
 }
 
 export async function lastSuggestion(accountId: string, propertyId: string) {
