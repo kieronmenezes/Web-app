@@ -81,7 +81,9 @@ export function bestSet<T extends { id: string; check_in: string; check_out: str
 type Row = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null;
   total: string | null; m_total: string | null; m_guest: string | null; note: string | null; created_at: string };
 
-export async function plans(accountId: string) {
+/** `from` (YYYY-MM-DD) also brings in finished stays since then, for Finance. Finished stays that overlapped
+ * on duplicate listings are counted once: the one that earned the most. */
+export async function plans(accountId: string, opts: { from?: string } = {}) {
   const s = await gdb();
   const props = await s<{ id: string; name: string; city: string; home_group: string | null; active: boolean }[]>`
     select id::text, name, city, home_group::text, active from properties where account_id = ${accountId} order by name`;
@@ -94,7 +96,7 @@ export async function plans(accountId: string) {
     select b.id::text, b.property_id::text, b.channel, b.source, to_char(b.check_in, 'YYYY-MM-DD') as check_in, to_char(b.check_out, 'YYYY-MM-DD') as check_out, b.kind,
       b.guest_name, b.guests, b.total, m.total as m_total, m.guest_name as m_guest, b.note, b.created_at::text as created_at
     from bookings b left join booking_money m on m.booking_id = b.id
-    where b.property_id::text = any(${grouped.map((p) => p.id)}) and b.check_out > ${today}::date and b.check_in < (${today}::date + 548)
+    where b.property_id::text = any(${grouped.map((p) => p.id)}) and b.check_out > ${opts.from && opts.from < today ? opts.from : today}::date and b.check_in < (${today}::date + 548)
     order by b.check_in` : [];
 
   // A guide price for stays whose booking site doesn't say what they paid: the average nightly rate of the stays that do.
@@ -150,6 +152,12 @@ export async function plans(accountId: string) {
       x.why = winners.length ? `Overlaps ${winners.map((w) => `${w.guest} (${w.nights} night${w.nights === 1 ? "" : "s"})`).join(" and ")}, which earn${winners.length === 1 ? "s" : ""} more` : "Earns less than the stays around it";
     }
     for (const x of open) if (keep.has(x.id) && open.some((y) => y !== x && overlaps(x, y))) x.why = "Earns the most for these dates";
+    if (opts.from) {
+      const done = stays.filter((x) => x.check_out <= today && x.decision === "fixed");
+      const best = bestSet(done);
+      for (const x of done) if (!best.has(x.id)) { x.decision = "pass"; x.why = "Overlapped a stay that earned more"; }
+      for (const x of done) if (best.has(x.id)) x.why = "Stayed";
+    }
     // For comparison: keeping whichever booking came in first.
     let firstCome = 0; const taken: PlanStay[] = [];
     for (const x of [...open].sort((a, b) => (madeAt.get(a.id) ?? "").localeCompare(madeAt.get(b.id) ?? "") || a.check_in.localeCompare(b.check_in))) if (!taken.some((y) => overlaps(x, y))) { taken.push(x); firstCome += x.value; }

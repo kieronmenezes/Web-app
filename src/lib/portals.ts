@@ -90,13 +90,13 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "finance", name: "Finance", short: "Finance", href: "/finance", live: false,
-    blurb: "Income, costs and owner statements for every property.",
+    key: "finance", name: "Finance", short: "Finance", href: "/finance", live: true,
+    blurb: "Revenue from your Best Bookings for every home, less turnover cleaning.",
     features: [
-      "Income and costs for every property, from bookings and jobs",
-      "Cleaning and maintenance costs added automatically",
-      "Owner statements produced for you each month",
-      "Export to your accountant in one click",
+      "Revenue from every stay Best Bookings keeps, home by home",
+      "A turnover clean (£90 unless you set your own) taken off after each stay",
+      "Month-by-month charts for each home, with what's already booked ahead",
+      "Every stay listed, so you can check the numbers",
     ],
   },
   {

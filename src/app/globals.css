@@ -4721,3 +4721,82 @@ body { -webkit-font-smoothing: antialiased }
 .bl-pill.bl-problem { background: #b45309 !important; color: #fff !important }
 .bl-tile.bl-problem b { color: #9a4708 !important }
 .ib-avatar { background-color: #5f6094 }
+
+/* ===== Finance ===== */
+.fin { --fin-n: #4b4db5; --fin-c: #e39a2e; --fin-card: #fff; --fin-line: #e2e2f6; padding-bottom: 40px }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fin { --fin-n: #7d7fee; --fin-c: #c98424; --fin-card: #151635; --fin-line: #2a2b52 } }
+:root[data-theme="dark"] .fin { --fin-n: #7d7fee; --fin-c: #c98424; --fin-card: #151635; --fin-line: #2a2b52 }
+.fin-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin: 6px 0 18px }
+.fin-head h1 { margin: 0 0 4px; font-size: clamp(1.6rem, 3vw, 2.1rem) }
+.fin-head p { margin: 0; max-width: 560px }
+.fin-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--sunk) }
+.fin-tabs button { border: 0; background: none; padding: 8px 12px; border-radius: 9px; font: inherit; font-weight: 700; font-size: .88rem; color: var(--muted); cursor: pointer }
+.fin-tabs button[aria-selected="true"] { background: var(--fin-card); color: var(--ink); box-shadow: 0 1px 2px rgb(25 26 61 / .12) }
+.fin-sum, .fin-home, .fin-empty { background: var(--fin-card); border: 1px solid var(--fin-line); border-radius: 18px; padding: 20px; margin-bottom: 16px }
+.fin-empty { text-align: center; padding: 36px 20px } .fin-empty h2 { margin: 0 0 6px }
+.fin-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.fin-figs > div { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.fin-figs span { font-size: .8rem; font-weight: 700; color: var(--muted) }
+.fin-figs b { font-size: clamp(1.25rem, 3.4vw, 1.9rem); font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.01em }
+.fin-figs.small b { font-size: clamp(1.05rem, 2.6vw, 1.35rem) }
+.fin-figs small { color: var(--muted); font-size: .78rem }
+.fin-figs .net b { color: var(--fin-n) }
+:root:not([data-theme="dark"]) .fin-figs .net b { color: #3d3fa8 }
+.fin-rank { margin-top: 18px; display: grid; gap: 6px }
+.fin-rank-row { display: grid; grid-template-columns: minmax(90px, 180px) minmax(0, 1fr) auto; gap: 10px; align-items: center; color: var(--ink); text-decoration: none; padding: 4px 0 }
+.fin-rank-name { font-weight: 700; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fin-rank-bar { display: flex; gap: 2px; height: 14px }
+.fin-rank-bar i { display: block; height: 100% } .fin-rank-bar i.n { background: var(--fin-n); border-radius: 4px 0 0 4px } .fin-rank-bar i.c { background: var(--fin-c); border-radius: 0 4px 4px 0 }
+.fin-rank-row b { font-variant-numeric: tabular-nums; font-size: .9rem }
+.fin-rank-row:hover .fin-rank-name { text-decoration: underline }
+.fin-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8rem; color: var(--muted); margin-top: 10px }
+.fin-legend span { display: inline-flex; align-items: center; gap: 6px }
+.fin-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block }
+.fin-legend i.n { background: var(--fin-n) } .fin-legend i.c { background: var(--fin-c) }
+.fin-legend i.u { background: repeating-linear-gradient(135deg, var(--fin-n) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--fin-n) }
+.fin-home-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px }
+.fin-home h2 { margin: 0 0 2px; font-size: 1.2rem }
+.fin-home .fin-figs { margin-bottom: 18px }
+.fin-cleanbtn { border: 1px solid var(--fin-line); background: none; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: .84rem; font-weight: 700; color: #3d3fa8; cursor: pointer }
+.fin-clean form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.fin-clean label { font-size: .84rem; font-weight: 700; display: flex; align-items: center; gap: 8px }
+.fin-clean label span { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--surface) }
+.fin-clean input { width: 64px; border: 0; background: none; font: inherit; color: var(--ink); outline: none }
+.fin-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; height: 220px; padding-bottom: 22px }
+.fin-y { position: relative; width: 52px }
+.fin-y span { position: absolute; right: 0; transform: translateY(50%); font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.fin-plot { position: relative; display: flex; align-items: stretch; gap: 0; border-bottom: 1px solid var(--line) }
+.fin-grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--fin-line); pointer-events: none }
+.fin-col { flex: 1 1 0; min-width: 0; position: relative; border: 0; background: none; padding: 0 2px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; font: inherit }
+.fin-col.on, .fin-col:focus-visible { background: rgb(165 166 248 / .14); outline: none; border-radius: 6px 6px 0 0 }
+.fin-stack { width: min(100%, 34px); display: flex; flex-direction: column; gap: 2px; min-height: 0 }
+.fin-stack i { display: block; min-height: 2px; flex-basis: 0 }
+.fin-stack i:first-child { border-radius: 4px 4px 0 0 }
+.fin-stack i.n { background: var(--fin-n) } .fin-stack i.c { background: var(--fin-c) }
+.fin-col.ahead .fin-stack i.n { background: repeating-linear-gradient(135deg, var(--fin-n) 0 3px, rgb(75 77 181 / .35) 3px 6px) }
+.fin-col.ahead .fin-stack i.c { background: repeating-linear-gradient(135deg, var(--fin-c) 0 3px, rgb(227 154 46 / .4) 3px 6px) }
+.fin-col small { position: absolute; bottom: -20px; font-size: .68rem; color: var(--muted); white-space: nowrap }
+.fin-tip { position: absolute; top: 4px; transform: translateX(8px); z-index: 3; background: #191a3d; color: #fff; border-radius: 10px; padding: 9px 11px; display: grid; gap: 2px; min-width: 170px; font-size: .8rem; pointer-events: none; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .5) }
+.fin-tip.left { transform: translateX(calc(-100% - 8px)) }
+.fin-tip b { font-size: .84rem; margin-bottom: 2px }
+.fin-tip span { display: flex; justify-content: space-between; gap: 14px } .fin-tip em { font-style: normal; font-variant-numeric: tabular-nums; font-weight: 700 }
+.fin-tip span.net { border-top: 1px solid rgb(255 255 255 / .2); padding-top: 3px; margin-top: 2px }
+.fin-tip small { color: rgb(255 255 255 / .75) }
+.fin-note { margin: 8px 0 0 }
+.fin-more { margin-top: 14px; border: 0; background: none; padding: 6px 0; font: inherit; font-weight: 700; color: #3d3fa8; cursor: pointer; text-decoration: underline }
+.fin-table-wrap { overflow-x: auto; margin-top: 8px }
+.fin-table { width: 100%; border-collapse: collapse; font-size: .86rem }
+.fin-table th { text-align: left; font-size: .74rem; color: var(--muted); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--line) }
+.fin-table td { padding: 8px; border-bottom: 1px solid var(--fin-line); vertical-align: top }
+.fin-table td small { display: block; color: var(--muted); font-size: .76rem }
+.fin-table .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+.fin-table tr.ahead td { background: rgb(165 166 248 / .07) }
+@media (max-width: 640px) {
+  .fin-sum, .fin-home { padding: 16px 14px }
+  .fin-tabs { width: 100%; } .fin-tabs button { flex: 1; padding: 8px 6px; font-size: .8rem }
+  .fin-figs { gap: 8px }
+  .fin-chart { height: 190px } .fin-y { width: 40px }
+  .fin-col { padding: 0 1px } .fin-col small { font-size: .6rem }
+  .fin-rank-row { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) auto }
+  .fin-table th:nth-child(2), .fin-table td:nth-child(2) { display: none }
+}

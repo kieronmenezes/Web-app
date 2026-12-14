@@ -114,6 +114,8 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     p("connect", { badge: "connect" }),
     // Best Bookings: which overlapping stays to keep across duplicate listings. Money decisions, so admins only.
     ...(me.is_admin ? [p("best")] : []),
+    // Finance: Best Bookings revenue per home less turnover cleaning. Money, so admins only.
+    ...(me.is_admin ? [p("finance")] : []),
     p("onboarding"),
     // Bills hold amounts and supplier logins, so only admins see them.
     ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
@@ -122,7 +124,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     // Trusti Agent changes listings on Airbnb, so only admins see it.
     ...(me.is_admin ? [p("agent")] : []),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "onboarding", "bills", "pricing", "agent"];
+  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "finance", "onboarding", "bills", "pricing", "agent"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
