@@ -4894,18 +4894,18 @@ body { -webkit-font-smoothing: antialiased }
 .fin-led tr.carried td { color: var(--muted) }
 .fin-led tr.ahead td { background: rgb(165 166 248 / .07) }
 .fin-led td.loss, .fin-led td.loss b { color: #b3261e }
-.fin-sum { border-top: 2px solid var(--line); padding-top: 10px; max-width: 460px; margin-left: auto }
-.fin-sum h5 { margin: 0 0 6px; font-size: .86rem }
-.fin-sum dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0 0 8px; font-size: .88rem }
-.fin-sum dt { margin: 0 } .fin-sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
-.fin-sum .sub { font-weight: 700; border-bottom: 1px solid var(--line); padding-bottom: 4px }
-.fin-sum .tot { font-weight: 800; font-size: 1rem; border-top: 2px solid var(--line); padding-top: 6px }
-.fin-sum .tot.loss { color: #b3261e }
+.fin-work { border-top: 2px solid var(--line); padding-top: 10px; max-width: 460px; margin-left: auto }
+.fin-work h5 { margin: 0 0 6px; font-size: .86rem }
+.fin-work dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0 0 8px; font-size: .88rem }
+.fin-work dt { margin: 0 } .fin-work dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+.fin-work .sub { font-weight: 700; border-bottom: 1px solid var(--line); padding-bottom: 4px }
+.fin-work .tot { font-weight: 800; font-size: 1rem; border-top: 2px solid var(--line); padding-top: 6px }
+.fin-work .tot.loss { color: #b3261e }
 @media (max-width: 640px) {
   .fin-led .hide-s { display: none }
   .fin-led { font-size: .78rem }
   .fin-st { padding: 10px }
-  .fin-sum { max-width: none }
+  .fin-work { max-width: none }
 }
 @media (prefers-color-scheme: dark) { .fin-led tr.gap td, .fin-led tr.gap td.muted { background: rgb(179 38 30 / .18); color: #ffb4ab } }
 /* Keep the statement inside the screen: it scrolls on its own instead of widening the month table */
@@ -4925,3 +4925,32 @@ body { -webkit-font-smoothing: antialiased }
 .fin-st-day { background: #fff6e5; border: 1px solid #f0d49b; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; font-size: .86rem; color: #4a3500 }
 .fin-st-day p { margin: 0 0 8px }
 .fin-st-day select { margin-left: 6px; padding: 6px 8px; border-radius: 6px; border: 1px solid #d9b96b; background: #fff; font: inherit }
+/* Finance overview: one tile per home; tap to open it on its own */
+.fin-tiles-h { font-size: 1.05rem; margin: 22px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline }
+.fin-tiles-h .small { font-weight: 500 }
+.fin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px }
+.fin-tile { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, #fff); transition: border-color .15s, transform .15s }
+.fin-tile:hover { border-color: var(--brand-text, #3d3fa8); transform: translateY(-1px) }
+.fin-tile:focus-visible { outline: 2px solid var(--brand-text, #3d3fa8); outline-offset: 2px }
+.fin-tile-name { font-weight: 800; font-size: 1rem; color: var(--ink) }
+.fin-tile-meta { font-size: .76rem; color: var(--muted); margin-top: -6px }
+.fin-tile-net { display: flex; align-items: baseline; gap: 8px }
+.fin-tile-net small { font-size: .78rem; color: var(--muted); font-weight: 700 }
+.fin-tile-net b { font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--ink) }
+.fin-tile.loss .fin-tile-net b, .fin-tile-now b.loss { color: #b3261e }
+.fin-tile-spark { display: flex; align-items: flex-end; gap: 2px; height: 34px }
+.fin-tile-spark i { flex: 1; border-radius: 2px 2px 0 0; background: var(--fin-n, #4b4db5) }
+.fin-tile-spark i.neg { background: #d9534f }
+.fin-tile-spark i.ahead { opacity: .45 }
+.fin-tile-rows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: .74rem; color: var(--muted) }
+.fin-tile-rows em { display: block; font-style: normal; font-weight: 700; color: var(--ink); font-size: .86rem; font-variant-numeric: tabular-nums }
+.fin-tile-now { font-size: .8rem; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px }
+.fin-tile-go { font-size: .8rem; font-weight: 700; color: var(--brand-text, #3d3fa8); justify-self: end }
+.fin-back { all: unset; cursor: pointer; font-weight: 700; color: var(--brand-text, #3d3fa8); margin: 4px 0 12px; display: inline-block }
+.fin-back:focus-visible { outline: 2px solid var(--brand-text, #3d3fa8); outline-offset: 2px; border-radius: 4px }
+@media (max-width: 640px) {
+  .fin-tile { padding: 12px; gap: 6px }
+  .fin-tile-spark { display: none }
+  .fin-tile-net b { font-size: 1.3rem }
+  .fin-tile-go { display: none }
+}

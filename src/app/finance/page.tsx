@@ -54,6 +54,19 @@ function Finance() {
     api<Data>(`/api/finance?from=${from}&to=${to}`).then(setData).catch((e) => setErr(e.message));
   }, [range]);
   useEffect(() => { load(); }, [load]);
+  // Which home is open (?home=id), so the browser's back button returns to all homes.
+  const [homeId, setHomeId] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => setHomeId(new URLSearchParams(location.search).get("home"));
+    read(); addEventListener("popstate", read);
+    return () => removeEventListener("popstate", read);
+  }, []);
+  const go = (id: string | null) => {
+    const u = new URL(location.href);
+    if (id) u.searchParams.set("home", id); else u.searchParams.delete("home");
+    history.pushState(null, "", u); setHomeId(id); scrollTo({ top: 0 });
+  };
+  const openHome = data?.homes.find((h) => h.id === homeId) ?? null;
 
   return <>
     <header className="fin-head">
@@ -69,11 +82,15 @@ function Finance() {
     {!data && !err && <p className="muted">Working out your numbers…</p>}
     {data && (data.homes.length === 0
       ? <section className="fin-empty"><h2>No homes yet</h2><p className="muted">Finance uses the homes you set up in Best Bookings. Group each home&apos;s listings there and its revenue appears here.</p><Link className="btn primary" href="/best-bookings">Go to Best Bookings</Link></section>
-      : <>
-        <Fees fees={data.fees} onSaved={load} />
-        <Summary d={data} />
-        {data.homes.map((h) => <HomeCard key={h.id} h={h} categories={data.categories} onSaved={load} />)}
-      </>)}
+      : openHome
+        ? <>
+          <button className="fin-back" onClick={() => go(null)}>← All homes</button>
+          <HomeCard key={openHome.id} h={openHome} categories={data.categories} onSaved={load} />
+        </>
+        : <>
+          <Fees fees={data.fees} onSaved={load} />
+          <Summary d={data} onOpen={go} />
+        </>)}
   </>;
 }
 
@@ -86,22 +103,32 @@ function Figs({ r, small, sub }: { r: { revenue: number; cleaning: number; expen
   </div>;
 }
 
-function Summary({ d }: { d: Data }) {
-  const max = Math.max(1, ...d.homes.map((h) => Math.max(h.revenue, h.cleaning + h.expenses)));
+function Summary({ d, onOpen }: { d: Data; onOpen: (id: string) => void }) {
+  const today = d.today;
   return <section className="fin-sum">
-    <Figs r={d.total} sub={{ revenue: `Guests paid ${gbp(d.total.paid)} · site fees ${gbp(-d.total.fees)}`, cleaning: plural(d.total.stays, "clean"), net: plural(d.homes.length, "home") }} />
-    {d.homes.length > 1 && <div className="fin-rank" aria-label="Each home's profit">
-      {d.homes.map((h) => <a key={h.id} href={`#home-${h.id}`} className="fin-rank-row">
-        <span className="fin-rank-name">{h.name}</span>
-        <span className="fin-rank-bar" aria-hidden="true">
-          {h.net > 0 && <i className="n" style={{ width: `${(h.net / max) * 100}%` }} />}
-          {h.cleaning > 0 && <i className="c" style={{ width: `${(h.cleaning / max) * 100}%` }} />}
-          {h.expenses > 0 && <i className="x" style={{ width: `${(h.expenses / max) * 100}%` }} />}
-        </span>
-        <b className={h.net < 0 ? "loss" : ""}>{gbp(h.net)}</b>
-      </a>)}
-      <Legend />
-    </div>}
+    <Figs r={d.total} sub={{ revenue: `Guests paid ${gbp(d.total.paid)} · site fees ${gbp(-d.total.fees)}`, cleaning: plural(d.total.stays, "stay"), net: plural(d.homes.length, "home") }} />
+    <h2 className="fin-tiles-h">Your homes <span className="muted small">Tap a home to see its months, guests and expenses</span></h2>
+    <div className="fin-tiles">
+      {d.homes.map((h) => {
+        const now = h.months.find((m) => m.start <= today && today < m.end);
+        const peak = Math.max(1, ...h.months.map((m) => Math.abs(m.net)));
+        return <button key={h.id} className={`fin-tile${h.net < 0 ? " loss" : ""}`} onClick={() => onOpen(h.id)}>
+          <span className="fin-tile-name">{h.name}</span>
+          <span className="fin-tile-meta">{[h.city, plural(h.listings, "listing"), `rent day ${h.rentDay > 1 ? ord(h.rentDay) : "1st"}`].filter(Boolean).join(" · ")}</span>
+          <span className="fin-tile-net"><small>{h.net < 0 ? "Loss" : "Profit"}</small><b>{gbp(h.net)}</b></span>
+          <span className="fin-tile-spark" aria-hidden="true">
+            {h.months.map((m) => <i key={m.month} className={`${m.net < 0 ? "neg" : "pos"}${m.upcoming ? " ahead" : ""}`} style={{ height: `${Math.max(4, (Math.abs(m.net) / peak) * 100)}%` }} />)}
+          </span>
+          <span className="fin-tile-rows">
+            <span>Payout <em>{gbp(h.revenue)}</em></span>
+            <span>Cleaning <em>{gbp(-h.cleaning)}</em></span>
+            <span>Expenses <em>{gbp(-h.expenses)}</em></span>
+          </span>
+          {now && <span className="fin-tile-now">This rent month ({span(now)}): <b className={now.net < 0 ? "loss" : ""}>{gbp(now.net)}</b>{now.upcoming ? " so far" : ""}</span>}
+          <span className="fin-tile-go">Open →</span>
+        </button>;
+      })}
+    </div>
   </section>;
 }
 
@@ -340,7 +367,7 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
       <tbody>{costs.map((c) => <tr key={c.id}><td>{day(c.date)}</td><td><b>{c.category}</b>{c.label && c.label !== c.category && <small>{c.label}</small>}</td><td className="r">{gbp2(-c.amount)}</td></tr>)}</tbody>
     </table></div>}
 
-    <div className="fin-sum" aria-label="How the profit is worked out">
+    <div className="fin-work" aria-label="How the profit is worked out">
       <h5>How it&apos;s worked out</h5>
       <dl>
         <dt>Guests paid ({plural(here.length, "stay")}, {plural(booked, "night")})</dt><dd>{gbp2(paid)}</dd>
