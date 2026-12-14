@@ -112,6 +112,14 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
     if (!ok) throw new HttpError(403, "The Photo Agent only reorders photos, sets the cover and changes captions.");
     return;
   }
+  // Airbnb's own calendar, when a night TrustiHost closed through Repull still shows open there: open/closed only.
+  if (/^\/v1\/channels\/airbnb\/listings\/[^/]+\/availability$/.test(p)) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const ok = method === "PUT" && Object.keys(b).length > 0 && Object.entries(b).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k)
+      && !!v && typeof v === "object" && Object.keys(v as object).length === 1 && typeof (v as { available?: unknown }).available === "boolean");
+    if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
+    return;
+  }
   if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
   // Switching a listing on or off in Repull (what TrustiHost pays Repull for) never touches the booking site itself.
   if (p === "/v1/listings/status") {
@@ -737,6 +745,120 @@ export async function pushCalendar(accountId: string, key?: Cred, only?: string[
   return { closed, opened, failed, error };
 }
 
+/* ---------- calendar: check the closed nights really reached Repull and Airbnb ---------- */
+
+export type CalendarCheck = { id: string; name: string; nights: number;
+  repullOpen: string[]; airbnbOpen: string[] | null; airbnbNote: string | null; resent: number; error: string | null };
+
+const isClosed = (v: unknown): boolean | null => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  for (const k of ["available", "isAvailable", "is_available", "bookable"]) if (typeof o[k] === "boolean") return !o[k];
+  for (const k of ["blocked", "isBlocked", "is_blocked", "closed"]) if (typeof o[k] === "boolean") return o[k] as boolean;
+  for (const k of ["availableUnits", "available_units"]) if (typeof o[k] === "number") return o[k] === 0;
+  for (const k of ["availability", "status"]) if (typeof o[k] === "string") {
+    const s = (o[k] as string).toLowerCase();
+    if (/unavail|block|closed|booked|reserved/.test(s)) return true;
+    if (/avail|open/.test(s)) return false;
+  }
+  return null;
+};
+/** Reads a calendar reply in whichever shape it comes: rows with a date, or a map of date → fields. */
+function calendarDays(r: unknown): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  const visit = (x: unknown, depth: number) => {
+    if (!x || depth > 3) return;
+    if (Array.isArray(x)) {
+      for (const row of x) {
+        const d = row && typeof row === "object" ? String((row as Record<string, unknown>).date ?? (row as Record<string, unknown>).day ?? "").slice(0, 10) : "";
+        const c = isClosed(row);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && c !== null) out.set(d, c);
+      }
+      return;
+    }
+    if (typeof x === "object") {
+      for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k)) { const c = isClosed(v); if (c !== null) out.set(k, c); }
+        else if (typeof v === "object") visit(v, depth + 1);
+      }
+    }
+  };
+  visit(r, 0);
+  return out;
+}
+
+/**
+ * For each listing: every night TrustiHost has closed, checked against Repull's calendar and Airbnb's own calendar.
+ * Nights still open are sent again (Repull first; if Repull shows them closed but Airbnb doesn't, straight to Airbnb's
+ * calendar through Repull), then read back. Only open/closed is ever sent.
+ */
+export async function checkCalendar(accountId: string, only?: string[], opts: { resend?: boolean; nights?: Map<string, string[]> } = {}): Promise<CalendarCheck[]> {
+  const acct = await getAccount(accountId);
+  const key = await repullCred(acct);
+  if (!key) throw new HttpError(400, "Connect your booking sites first (Integrations → Booking sites).");
+  if (acct?.repull_push_calendar === false) throw new HttpError(400, "You've chosen not to let TrustiHost change your calendars (Integrations → Booking sites).");
+  await pushCalendar(accountId, key, only).catch((e) => console.error("calendar check: push first failed", e));
+  const props = (await accountProperties(accountId)).filter((p) => p.repull_id && (!only || only.includes(p.id)));
+  const t = await channelDb(accountId);
+  if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
+  await blocksReady.get(t);
+  const today = new Date().toISOString().slice(0, 10), horizon = addDays(today, 365);
+  const out: CalendarCheck[] = [];
+  for (const p of props) {
+    const rid = p.repull_id!;
+    const want = opts.nights?.get(p.id)?.filter((d) => d >= today).sort()
+      ?? (await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today} and night <= ${horizon} order by night`).map((r) => r.night);
+    const row: CalendarCheck = { id: p.id, name: p.name, nights: want.length, repullOpen: [], airbnbOpen: null, airbnbNote: null, resent: 0, error: null };
+    out.push(row);
+    if (!want.length) continue;
+    const from = want[0], to = want[want.length - 1];
+    try {
+      const readRepull = async () => calendarDays(await repull<unknown>(key, "GET", `/v1/availability/${encodeURIComponent(rid)}`, { query: { startDate: from, endDate: to } }));
+      let days = await readRepull();
+      row.repullOpen = want.filter((d) => days.get(d) === false);
+      if (opts.resend && row.repullOpen.length) {
+        for (let i = 0; i < row.repullOpen.length; i += 365) await repull(key, "PUT", `/v1/availability/${encodeURIComponent(rid)}`, { body: nights(row.repullOpen.slice(i, i + 365), false) });
+        row.resent += row.repullOpen.length;
+        days = await readRepull();
+        row.repullOpen = want.filter((d) => days.get(d) === false);
+      }
+      if (!days.size) row.error = "Repull didn't send its calendar back.";
+    } catch (e) { row.error = `Repull: ${(e as Error).message}`; }
+    // Airbnb's own calendar (as Repull last read it from Airbnb).
+    try {
+      const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(rid)}`);
+      const chans = (l?.data ?? l)?.channels ?? [];
+      const air = chans.find((c) => /airbnb/i.test(c.platform ?? ""));
+      if (!air) { row.airbnbNote = "Not on Airbnb"; continue; }
+      const ids = [...new Set([air.externalId, rid].filter(Boolean).map(String))];
+      let readAir: (() => Promise<Map<string, boolean>>) | null = null, airId = "";
+      for (const id of ids) {
+        try {
+          const path = `/v1/channels/airbnb/listings/${encodeURIComponent(id)}/availability`;
+          const fn = async () => calendarDays(await repull<unknown>(key, "GET", path, { query: { startDate: from, endDate: to } }));
+          const m = await fn();
+          if (m.size) { readAir = fn; airId = id; break; }
+        } catch { /* try the next id */ }
+      }
+      if (!readAir) { row.airbnbNote = "Couldn't read Airbnb's calendar"; continue; }
+      let air2 = await readAir();
+      const known = want.filter((d) => air2.has(d));
+      if (!known.length) { row.airbnbNote = "Airbnb's calendar doesn't cover these dates yet"; continue; }
+      row.airbnbOpen = known.filter((d) => air2.get(d) === false);
+      if (opts.resend && row.airbnbOpen.length && !row.repullOpen.length) {
+        try {
+          const path = `/v1/channels/airbnb/listings/${encodeURIComponent(airId)}/availability`;
+          await repull(key, "PUT", path, { body: Object.fromEntries(row.airbnbOpen.map((d) => [d, { available: false }])) });
+          row.resent += row.airbnbOpen.length;
+          air2 = await readAir();
+          row.airbnbOpen = known.filter((d) => air2.get(d) === false);
+        } catch (e) { row.airbnbNote = `Airbnb didn't accept it: ${(e as Error).message.slice(0, 160)}`; }
+      }
+    } catch (e) { row.airbnbNote = `Couldn't check Airbnb: ${(e as Error).message.slice(0, 160)}`; }
+  }
+  return out;
+}
+
 /* ---------- calendar: bring in nights closed on the booking sites ---------- */
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
@@ -758,7 +880,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
   for (const p of props) {
     let days: Day[];
     try {
-      const r = await repull<{ days?: Day[]; data?: Day[] }>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { query: { from: today, to } });
+      const r = await repull<{ days?: Day[]; data?: Day[] }>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { query: { startDate: today, endDate: to } });
       days = r?.days ?? r?.data ?? [];
     } catch (e) { console.error("repull calendar read failed", p.id, (e as Error).message); continue; }
     const covered = new Set<string>();

@@ -240,6 +240,7 @@ function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolea
           ? <><b>Calendars in step</b> Dates of stays you keep are closed on all {p.listings.length} listings. Nights you block are closed on the listings you picked. Dates only held by stays you pass on stay open for a better booking. If a kept guest cancels, a waiting booking takes their place, or the dates open again on every listing.</>
           : <><b>Calendars not being synced</b> TrustiHost isn&apos;t allowed to change your booking sites&apos; calendars (Integrations → Booking sites), so close booked dates on the other listings yourself.</>}
       </p>}
+      {autoClose && <CalendarCheckPanel p={p} />}
     </section>
     {p.review?.separate && <section className="bk-review" role="status">
       <b>Billed as separate homes</b>
@@ -410,6 +411,49 @@ function Months({ p }: { p: Plan }) {
 
 type Sent = { closed: number; opened: number; failed: number; error?: string; off?: "not_allowed" | "not_connected" };
 /** What happened on the booking sites, in a sentence for the host. */
+type Check = { id: string; name: string; nights: number; repullOpen: string[]; airbnbOpen: string[] | null; airbnbNote: string | null; resent: number; error: string | null };
+const nightsList = (d: string[]) => d.slice(0, 6).map(day).join(", ") + (d.length > 6 ? ` and ${d.length - 6} more` : "");
+/** One line on what Repull and Airbnb show after a block. */
+function checkText(c: Check[]): { ok: boolean; text: string } {
+  const bad = c.filter((x) => x.error || x.repullOpen.length || (x.airbnbOpen && x.airbnbOpen.length));
+  if (!bad.length) {
+    const air = c.some((x) => x.airbnbOpen !== null);
+    return { ok: true, text: air ? "Checked: closed in Repull and on Airbnb." : "Checked: closed in Repull. Airbnb's own calendar couldn't be read yet, so tap Check Airbnb in a few minutes." };
+  }
+  return { ok: false, text: bad.map((x) => x.error ? `${x.name}: ${x.error}` : x.repullOpen.length ? `${x.name}: Repull still shows ${nightsList(x.repullOpen)} open.` : `${x.name}: Airbnb still shows ${nightsList(x.airbnbOpen!)} open.`).join(" ") + " Tap Check Airbnb in a few minutes to try again." };
+}
+
+/** Reads back every night TrustiHost has blocked on this home from Repull and Airbnb, and re-sends any still open. */
+function CalendarCheckPanel({ p }: { p: Plan }) {
+  const [busy, setBusy] = useState(false), [res, setRes] = useState<Check[] | null>(null), [err, setErr] = useState("");
+  async function run() {
+    setBusy(true); setErr("");
+    try { setRes((await api<{ check: Check[] }>("/api/best-bookings/check", { body: { groupId: p.id } })).check); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  return <div className="bk-check">
+    <div className="bk-check-h">
+      <span><b>Are my blocks on Airbnb?</b> Reads back every night TrustiHost has blocked and sends any that are still open again.</span>
+      <button type="button" className="bk-ghost sm" onClick={run} disabled={busy}>{busy ? "Checking Repull and Airbnb…" : "Check Airbnb"}</button>
+    </div>
+    {err && <p className="bk-blockwarn" role="alert">{err}</p>}
+    {res && <ul className="bk-check-list">
+      {res.map((x) => {
+        const repullOk = !x.error && !x.repullOpen.length, airOk = x.airbnbOpen !== null && !x.airbnbOpen.length;
+        return <li key={x.id} className={repullOk && (airOk || x.airbnbOpen === null) && !x.error ? "ok" : "bad"}>
+          <b>{x.name}</b>
+          {x.nights === 0 ? <span>No blocked nights to check.</span> : <>
+            <span>{x.nights} blocked {x.nights === 1 ? "night" : "nights"}</span>
+            <span className={repullOk ? "y" : "n"}>Repull: {x.error ? x.error : repullOk ? "all closed ✓" : `${nightsList(x.repullOpen)} still open`}</span>
+            <span className={airOk ? "y" : x.airbnbOpen === null ? "" : "n"}>Airbnb: {x.airbnbOpen === null ? (x.airbnbNote ?? "not checked") : airOk ? "all closed ✓" : `${nightsList(x.airbnbOpen)} still open`}{x.airbnbOpen !== null && x.airbnbNote ? ` (${x.airbnbNote})` : ""}</span>
+            {x.resent > 0 && <span>Sent {x.resent} {x.resent === 1 ? "night" : "nights"} again.</span>}
+          </>}
+        </li>;
+      })}
+    </ul>}
+  </div>;
+}
+
 function sentText(r: Sent, what: "closed" | "opened"): { ok: boolean; text: string } {
   if (r.off === "not_allowed") return { ok: false, text: "Saved in TrustiHost, but not sent to Airbnb: you've chosen not to let TrustiHost change your booking sites' calendars (Integrations → Booking sites). Change it there, or update Airbnb yourself." };
   if (r.off === "not_connected") return { ok: false, text: "Saved in TrustiHost. These listings aren't connected through Repull, so Airbnb can't be updated from here. Update Airbnb yourself." };
@@ -426,8 +470,9 @@ function BlockBar({ p, picks, autoClose, clear, done }: { p: Plan; picks: Set<st
   async function save() {
     setBusy(true); setErr("");
     try {
-      const r = await api<{ sent: Sent }>("/api/best-bookings/block", { body: { groupId: p.id, nights: list, note: why.trim() || "Blocked" } });
-      done(sentText(r.sent, "closed"));
+      const r = await api<{ sent: Sent; check: Check[] | null }>("/api/best-bookings/block", { body: { groupId: p.id, nights: list, note: why.trim() || "Blocked" } });
+      const s = sentText(r.sent, "closed"), c = r.check ? checkText(r.check) : null;
+      done(c ? { ok: s.ok && c.ok, text: `${s.text} ${c.text}` } : s);
     }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }

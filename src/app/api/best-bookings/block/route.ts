@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { db } from "@/lib/db";
 import { channelDb } from "@/lib/channels";
-import { pushCalendar, type PushResult } from "@/lib/repull";
+import { checkCalendar, pushCalendar, type CalendarCheck, type PushResult } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -61,7 +61,13 @@ export const POST = handle(async (req: Request) => {
   const t = await channelDb(me.account_id);
   await t`insert into bookings ${t(rows)}`;
   const sent = await sendNow(me.account_id, [...byListing.keys()]);
-  return json({ ok: true, blocks: rows.length, sent }, 201);
+  // Read back what Repull and Airbnb now show for exactly these nights, and send any still open again.
+  let check: CalendarCheck[] | null = null;
+  if (!sent.off && !sent.failed) {
+    const want = new Map([...byListing].map(([l, set]) => [l, [...set].sort()]));
+    check = await checkCalendar(me.account_id, [...byListing.keys()], { resend: true, nights: want }).catch((e) => { console.error("block check failed", e); return null; });
+  }
+  return json({ ok: true, blocks: rows.length, sent, check }, 201);
 });
 
 /** Open a blocked stretch again on its listing. */
