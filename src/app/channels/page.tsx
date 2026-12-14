@@ -314,7 +314,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       {b.source === "manual" && b.kind === "booking" && <button className="btn small primary" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>{b.total || b.monthly ? "Edit booking" : "Add amount paid"}</button>}
       {b.source === "manual" && b.kind === "booking" && <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={async () => {
         try { await api(`/api/channels/bookings/${b.id}`, { method: "DELETE" }); onDeleted(); } catch (e) { setErr((e as Error).message); }
-      }}>Remove this {b.kind === "blocked" ? "block" : "booking"}</button>}
+      }}>Remove this booking</button>}
     </div>
   );
 }
