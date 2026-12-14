@@ -1041,6 +1041,33 @@ export async function pullCalendar(accountId: string, key: Cred) {
  * The host unblocked nights that were closed on the booking site itself: open them in Repull (which passes it to
  * Airbnb, Booking.com and Vrbo) and on Airbnb's own calendar, so they can be booked again. Open/closed only.
  */
+export type AirbnbSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null };
+/**
+ * Whether Airbnb lets Repull (and so TrustiHost) change each listing's calendar. Airbnb sets this per listing
+ * ("sync category"); when it's off, Airbnb ignores every calendar change. Only the host can switch it on, on Airbnb.
+ */
+export async function airbnbSyncStatus(accountId: string): Promise<{ listings: AirbnbSync[]; raw: string | null }> {
+  const acct = await getAccount(accountId);
+  const key = await repullCred(acct);
+  if (!key) throw new HttpError(400, "Connect your booking sites first (Integrations → Booking sites).");
+  const props = await accountProperties(accountId);
+  const byRid = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p]));
+  const rows = await all<Record<string, unknown>>(key, "/v1/channels/airbnb/listings", {}, 2000);
+  const out: AirbnbSync[] = [];
+  for (const r of rows) {
+    const ids = [r.id, r.listingId, r.listing_id, r.propertyId, r.property_id, r.repullListingId].filter((x) => x != null).map(String);
+    const prop = ids.map((i) => byRid.get(i)).find(Boolean) ?? null;
+    const conns = (Array.isArray(r.connections) ? r.connections : [r]) as Record<string, unknown>[];
+    const cat = conns.map((c) => c.syncCategory ?? c.sync_category).find((x) => x != null);
+    const w = conns.map((c) => c.writable).find((x) => typeof x === "boolean") as boolean | undefined;
+    const category = cat == null ? null : String(cat);
+    out.push({ propertyId: prop?.id ?? null, name: prop?.name ?? String(r.name ?? r.title ?? ids[0] ?? "Airbnb listing"),
+      category, writable: typeof w === "boolean" ? w : category ? category !== "none" : null });
+  }
+  out.sort((a, b) => Number(a.writable !== false) - Number(b.writable !== false) || a.name.localeCompare(b.name));
+  return { listings: out, raw: rows.length ? null : "Repull returned no Airbnb listings." };
+}
+
 export async function openSiteNights(accountId: string, propertyId: string, dates: string[]) {
   const acct = await getAccount(accountId);
   const key = await repullCred(acct);
@@ -1060,6 +1087,7 @@ export async function openSiteNights(accountId: string, propertyId: string, date
     for (let i = 0; i < sorted.length; i += 365) await repull(key, "PUT", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}/availability`, { body: airbnbNights(sorted.slice(i, i + 365), true) });
   } catch (e) {
     const msg = (e as Error).message;
+    if (/not_api_connected|not api connected|sync/i.test(msg)) throw new HttpError(409, "Airbnb isn't letting TrustiHost change this listing's calendar: sync is switched off for this listing on Airbnb. Turn it on in Airbnb (see Channels → Site links → Airbnb calendar control), then try again.");
     if (/not.?found|404|no airbnb/i.test(msg)) airbnb = "not_on_airbnb";
     else { airbnb = "failed"; airbnbError = msg.slice(0, 200); }
     console.error("airbnb open nights failed", propertyId, msg);

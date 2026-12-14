@@ -402,10 +402,47 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   return (
     <div className="list mc-conn" style={{ gap: 12 }}>
       {me.is_admin && <section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Connect your booking site accounts in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section>}
+      <AirbnbControl />
       <h3 className="mc-conn-h">Calendar links</h3>
       <p className="muted small">For sites not linked above. Each platform needs two links swapped: paste the platform&apos;s calendar link here so TrustiHost sees its bookings, and paste the TrustiHost link into the platform so it blocks dates booked elsewhere.</p>
       {data.properties.map((p) => <PropertyConnections key={p.id} p={p} me={me} reload={reload} />)}
     </div>
+  );
+}
+
+type AirSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null };
+/** Airbnb's per-listing sync setting: when it's off, Airbnb ignores every calendar change from TrustiHost. */
+function AirbnbControl() {
+  const [r, setR] = useState<{ listings: AirSync[]; raw: string | null } | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); setErr(""); try { setR(await api("/api/channels/airbnb-sync")); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  useEffect(() => { go(); }, []);
+  const off = r?.listings.filter((l) => l.writable === false) ?? [];
+  const on = r?.listings.filter((l) => l.writable === true) ?? [];
+  const unknown = r?.listings.filter((l) => l.writable === null) ?? [];
+  return (
+    <section className="panel" id="airbnb-control">
+      <h3>Airbnb calendar control</h3>
+      <p className="muted small">Airbnb decides, listing by listing, whether connected software may open and close dates. If it&apos;s off, Airbnb ignores what TrustiHost sends.</p>
+      {err && <p className="callout">{err}</p>}
+      {!r && !err && <p className="muted small">Checking with Airbnb…</p>}
+      {r && <>
+        {off.length > 0 && <div className="callout bad"><b>{off.length} listing{off.length === 1 ? "" : "s"} with sync switched off</b>
+          <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>{off.map((l, i) => <li key={i}>{l.name}</li>)}</ul></div>}
+        {off.length === 0 && on.length > 0 && <p className="callout ok">✓ All {on.length} Airbnb listings let TrustiHost change their calendar.</p>}
+        {off.length === 0 && on.length === 0 && <p className="muted small">{r.raw ?? "Airbnb didn't report the setting for your listings."}</p>}
+        {unknown.length > 0 && <p className="muted small">{unknown.length} listing{unknown.length === 1 ? "" : "s"} haven&apos;t reported the setting yet.</p>}
+        {off.length > 0 && <div className="small"><b>How to switch it on (on Airbnb, as the listing&apos;s owner, not a co-host):</b>
+          <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <li>On airbnb.co.uk on a computer, go to <b>Menu → Account → Professional hosting tools</b> (or Settings → <b>Connected apps / software</b>).</li>
+            <li>Open the connection for <b>Repull</b> and the listing above.</li>
+            <li>Set what it manages to <b>Pricing and availability</b> (or <b>Everything</b>), then save.</li>
+            <li>Come back here and press <b>Check again</b>. Then unblock the dates again.</li>
+          </ol></div>}
+      </>}
+      <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={go}>{busy ? "Checking…" : "Check again"}</button>
+    </section>
   );
 }
 
