@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { accountProperties, channelDb } from "@/lib/channels";
-import { openSiteNights, pushCalendarSoon } from "@/lib/repull";
+import { openSiteNights, pushListingNow } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -56,6 +56,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
         ${siteBlock ? tx`on conflict (property_id, source, external_id) do update set check_out = excluded.check_out, kind = 'blocked', updated_at = now()` : tx``}`;
     }
   });
-  if (!siteBlock) pushCalendarSoon(me.account_id);
-  return json({ ok: true, opened: dates.length, site: siteBlock, airbnb: site?.airbnb ?? null, airbnbError: site?.airbnbError ?? null, stillClosed: site?.stillClosed ?? null });
+  // A block made in TrustiHost: reopen the nights on the booking sites now and check Airbnb shows them open.
+  const manual = siteBlock ? null : await pushListingNow(me.account_id, b.property_id, from, to, false);
+  return json({ ok: true, opened: dates.length, site: siteBlock, airbnb: site?.airbnb ?? null, airbnbError: site?.airbnbError ?? manual?.sitesError ?? null, stillClosed: site?.stillClosed ?? manual?.airbnbOff ?? null });
 });

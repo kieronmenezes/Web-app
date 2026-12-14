@@ -342,18 +342,27 @@ function NightsEditor({ p, range, setRange, rates, dyn, bookings, onAddBooking, 
       if (f.blocked && !init.blocked) {
         // Block the free nights (a run at a time, so stays already there aren't overlapped).
         let runStart: string | null = null;
-        const flush = async (end: string) => { if (runStart) { await api("/api/channels/bookings", { body: { propertyId: p.id, kind: "blocked", checkIn: runStart, checkOut: end, note: f.note || "" } }); runStart = null; } };
+        const problems: string[] = []; let airOpen = 0, checked = false;
+        const flush = async (end: string) => {
+          if (!runStart) return;
+          const r = await api<{ sitesError?: string | null; airbnbOff?: string[] | null }>("/api/channels/bookings", { body: { propertyId: p.id, kind: "blocked", checkIn: runStart, checkOut: end, note: f.note || "" } });
+          if (r.sitesError) problems.push(r.sitesError);
+          if (r.airbnbOff) { checked = true; airOpen += r.airbnbOff.length; }
+          runStart = null;
+        };
         for (const d of nightsList) { if (on(d).length) await flush(d); else runStart ??= d; }
         await flush(addDays(range.b, 1));
-        notes.push("Blocked on every linked booking site.");
+        if (problems.length) setErr(`Blocked in TrustiHost, but the booking sites didn't take it: ${problems[0]}`);
+        else if (airOpen) notes.push(`Blocked and sent. Airbnb still shows ${airOpen} night${airOpen === 1 ? "" : "s"} open; it can take a few minutes. If it stays open, check Channels → Site links → Airbnb calendar control.`);
+        else notes.push(checked ? "Blocked, and confirmed closed on Airbnb." : "Blocked on every linked booking site.");
       }
       if (!f.blocked && blocks.length) {
         for (const b of blocks) {
           const r = await api<{ site: boolean; airbnb: string | null; airbnbError: string | null; stillClosed: string[] | null }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: { from: range.a < b.check_in ? b.check_in : range.a, to: addDays(range.b, 1) > b.check_out ? b.check_out : addDays(range.b, 1) } });
-          if (r.airbnb === "failed") notes.push(`Airbnb didn't accept opening the nights: ${r.airbnbError}`);
+          if (r.airbnb === "failed" || (!r.site && r.airbnbError)) notes.push(`Airbnb didn't accept opening the nights: ${r.airbnbError}`);
           else if (r.stillClosed?.length) notes.push(`Airbnb still shows ${r.stillClosed.length} night${r.stillClosed.length === 1 ? "" : "s"} closed; it can take a few minutes.`);
         }
-        notes.push("Opened on your booking sites.");
+        if (!notes.length) notes.push("Opened on your booking sites, and confirmed on Airbnb where it could be checked.");
       }
       setMsg(notes.join(" ") || "Saved.");
       onSaved();
@@ -463,7 +472,8 @@ function Unblock({ b, siteName, onDone }: { b: Booking; siteName: string; onDone
     try {
       const r = await api<{ opened: number; site: boolean; airbnb: "opened" | "not_on_airbnb" | "failed" | null; airbnbError: string | null; stillClosed: string[] | null }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: part ? { from, to } : {} });
       const ns = `${r.opened} night${r.opened === 1 ? "" : "s"}`;
-      if (!r.site) setDone(`${ns} unblocked. Your booking sites are being updated.`);
+      if (!r.site && r.airbnbError) { setErr(`Unblocked in TrustiHost, but the booking sites didn't take it: ${r.airbnbError}`); setDone("!"); return; }
+      else if (!r.site && !r.stillClosed?.length) setDone(`${ns} unblocked and opened on your booking sites${r.stillClosed ? ", confirmed on Airbnb" : ""}.`);
       else if (r.airbnb === "failed") { setErr(`Opened in Repull, but Airbnb didn't accept it: ${r.airbnbError}`); return; }
       else if (r.stillClosed?.length) { setErr(`Sent to Airbnb, but Airbnb still shows ${r.stillClosed.length} of these nights closed (${r.stillClosed.slice(0, 5).map((d) => nice(d, { day: "numeric", month: "short" })).join(", ")}${r.stillClosed.length > 5 ? "…" : ""}). Airbnb can take a few minutes; check again shortly. If it stays closed, the night may be held by Airbnb (e.g. a reservation or a booking-window setting).`); setDone("!"); return; }
       else setDone(`${ns} opened on ${siteName}${r.airbnb === "opened" ? " and confirmed on Airbnb's calendar" : ""}.`);
