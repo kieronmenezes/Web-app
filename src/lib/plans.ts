@@ -1,4 +1,7 @@
 /**
+ * TrustiHost packages (Dec 2026): £12 / £19 / £23 per listing a month. Every listing shown to guests pays the package
+ * price, rooms included (a room is priced like a house). Only duplicate listings of one home cost less (DUPLICATE_PENCE).
+ * AI is included in the listing price, so a room gets the same AI as a house for the same price.
  * TrustiHost packages. Change prices or contents here; everything else (website, sign-up, billing, owner dashboard) follows.
  * Prices are per home shown to guests, per month, in pence. Set against Hospitable (Dec 2026: $10 / $15 / $30 per extra
  * property on Host / Professional / Mogul, on top of a $29 / $59 / $99 base) and Hostaway (about $25–$50 per listing plus a
@@ -12,16 +15,19 @@ export type PlanKey = "starter" | "pro" | "complete";
 
 export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: number; tagline: string; portals: PortalKey[]; extras: string[]; buyable: boolean }[] = [
   {
-    key: "starter", name: "Starter", pence: 1200, roomPence: 800, tagline: "Keep every calendar in sync.",
-    portals: ["channels"], extras: ["Unlimited team members", "Email support"], buyable: true,
+    key: "starter", name: "Starter", pence: 1200, roomPence: 800, tagline: "Every calendar and booking in one place.",
+    portals: ["channels", "crm", "onboarding"],
+    extras: ["Airbnb, Booking.com & Vrbo sync", "Your own direct booking website", "Unlimited team members", "Email support"], buyable: true,
   },
   {
-    key: "pro", name: "Pro", pence: 2000, roomPence: 1200, tagline: "Run your turnovers and maintenance in one place.",
-    portals: ["channels", "maintenance", "cleaning"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "Unlimited team members"], buyable: true,
+    key: "pro", name: "Pro", pence: 1900, roomPence: 1200, tagline: "Run turnovers, maintenance and pricing.",
+    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills"],
+    extras: ["Everything in Starter", "AI troubleshooting for guests in 27 languages", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
   },
   {
-    key: "complete", name: "Complete", pence: 3200, roomPence: 1500, tagline: "Everything, including guest messaging.",
-    portals: ["channels", "maintenance", "cleaning", "connect"], extras: ["AI troubleshooting in 27 languages", "Text alerts to your team", "Airbnb, Booking.com & Vrbo sync", "AI-drafted guest replies", "Priority support"], buyable: true,
+    key: "complete", name: "Complete", pence: 2300, roomPence: 1500, tagline: "Everything, with AI working on every listing.",
+    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "best", "connect", "agent", "finance", "inbox"],
+    extras: ["Everything in Pro", "AI-drafted guest replies", "AI photo agent for your Airbnb listings", "Landlord statements and finance", "Priority support"], buyable: true,
   },
 ];
 
@@ -31,9 +37,8 @@ export const TRIAL_DAYS = 30;
  * Listings on top of the package:
  *  - Duplicates (more listings of one home, grouped in Best Bookings and passing the same-home checks): the first listing
  *    pays the package price, each further one DUPLICATE_PENCE, whatever the package.
- *  - Rooms (a house or building let room by room): the building pays the package price once, then EVERY room is its own
- *    charge at the package's roomPence (Starter £8, Pro £12, Complete £15). A six-bedroom house on Pro: £20 + 6 × £12.
- * More than ROOM_QUOTE_OVER rooms: hosts email us for a quote.
+ *  - Rooms: each room let separately is a listing like any other and pays the package price.
+ *    roomPence is the OLD per-room price, used only for hosts who were already paying it (see listingCounts in lib/billing).
  */
 export const DUPLICATE_PENCE = 500;
 export const ROOM_QUOTE_OVER = 50;

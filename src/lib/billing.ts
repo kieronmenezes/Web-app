@@ -116,12 +116,15 @@ export const isUsable = (a: Account) => a.is_owner || USABLE.includes(a.plan_sta
  */
 export async function listingCounts(accountId: string) {
   const s = await db();
+  // Rooms are priced like houses now. Only hosts who were already paying the old per-room price keep that counting.
+  const [acc] = await s<{ legacy: boolean }[]>`select (created_at < '2026-12-15' and coalesce(billed_rooms, 0) > 0) as legacy from accounts where id = ${accountId}`;
+  const legacyRooms = !!acc?.legacy;
   const [r] = await s<{ total: number; homes: number; dups: number; rooms: number }[]>`
     with p as (
       select p.id, p.home_group::text as g, lower(trim(p.building)) as b,
         (p.home_group is not null and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'home' and r.key = p.home_group::text
           and (r.decision = 'rejected' or (r.decision = 'auto' and r.flag is not null)))) as dup_ok,
-        (p.home_group is null and trim(p.building) <> '' and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'building' and r.key = lower(trim(p.building))
+        (${legacyRooms} and p.home_group is null and trim(p.building) <> '' and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'building' and r.key = lower(trim(p.building))
           and (r.decision = 'rejected' or (r.decision = 'auto' and r.flag is not null)))) as room_ok
       from properties p where p.account_id = ${accountId} and p.active)
     select count(*)::int as total,
@@ -129,7 +132,7 @@ export async function listingCounts(accountId: string) {
       (count(*) filter (where dup_ok) - count(distinct g) filter (where dup_ok))::int as dups,
       (count(*) filter (where room_ok))::int as rooms
     from p`;
-  return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms };
+  return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms, legacyRooms };
 }
 
 /**
@@ -139,8 +142,9 @@ export async function listingCounts(accountId: string) {
 export async function billedCounts(a: Pick<Account, "id" | "paid_homes" | "paid_rooms" | "paid_dups">) {
   const c = await listingCounts(a.id);
   return {
-    homes: Math.max(1, c.homes, a.paid_homes ?? 0),
-    rooms: Math.max(c.rooms, a.paid_rooms ?? 0),
+    // Rooms are priced like houses (only older room-price accounts keep a separate room count).
+    homes: Math.max(1, c.homes, (a.paid_homes ?? 0) + (c.legacyRooms ? 0 : a.paid_rooms ?? 0)),
+    rooms: c.legacyRooms ? Math.max(c.rooms, a.paid_rooms ?? 0) : 0,
     dups: Math.max(c.dups, a.paid_dups ?? 0),
     live: c,
   };
