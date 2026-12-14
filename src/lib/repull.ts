@@ -148,9 +148,9 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
     return;
   }
   if (p.startsWith("/v1/availability/")) {
-    const b = body as { dates?: unknown } | null;
-    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates") && Array.isArray(b.dates)
-      && b.dates.every((d) => !!d && typeof d === "object" && Object.keys(d).every((k) => k === "date" || k === "available"));
+    const b = body as { dates?: unknown; available?: unknown } | null;
+    const ok = method === "PUT" && !!b && typeof b === "object" && Object.keys(b).every((k) => k === "dates" || k === "available") && Array.isArray(b.dates)
+      && b.dates.length > 0 && b.dates.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) && typeof b.available === "boolean";
     if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
   }
 }
@@ -702,9 +702,9 @@ export function pushCalendarSoon(accountId: string) {
   after(() => pushCalendar(accountId).then(() => undefined).catch((e) => console.error("repull calendar push failed", accountId, e)));
 }
 
-/** Repull's calendar body: one entry per night with only the date and open/closed. Price and minimum stay are
+/** Repull's calendar body: the nights (YYYY-MM-DD) and open/closed. Price and minimum stay are
  *  never sent, so the host's own prices and minimum stays on the booking site are left exactly as they are. */
-const nights = (dates: string[], available: boolean) => ({ dates: dates.map((date) => ({ date, available })) });
+const nights = (dates: string[], available: boolean) => ({ dates, available });
 
 export type PushResult = { closed: number; opened: number; failed: number; error?: string; off?: "not_allowed" | "not_connected" };
 
