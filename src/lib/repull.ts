@@ -675,6 +675,12 @@ create table if not exists repull_blocks (
   property_id uuid not null,
   night date not null,
   primary key (property_id, night)
+);
+create table if not exists repull_opened (
+  property_id uuid not null,
+  night date not null,
+  at timestamptz not null default now(),
+  primary key (property_id, night)
 );`;
 const blocksReady = new WeakMap<object, Promise<void>>();
 
@@ -977,6 +983,8 @@ export async function pullCalendar(accountId: string, key: Cred) {
       from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
     for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= to; d = addDays(d, 1)) covered.add(d);
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`) covered.add(r.night);
+    // Nights the host reopened in TrustiHost in the last 3 hours: the booking sites can take a while to catch up.
+    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '3 hours'`) covered.add(r.night);
     const shut = days.filter((d) => d.date && (d.available === false || d.availableUnits === 0)).map((d) => d.date!.slice(0, 10)).filter((d) => !covered.has(d)).sort();
     // Consecutive closed nights become one block.
     const ranges: { from: string; to: string }[] = [];
@@ -993,6 +1001,38 @@ export async function pullCalendar(accountId: string, key: Cred) {
     blocked += shut.length;
   }
   return { blocked };
+}
+
+/**
+ * The host unblocked nights that were closed on the booking site itself: open them in Repull (which passes it to
+ * Airbnb, Booking.com and Vrbo) and on Airbnb's own calendar, so they can be booked again. Open/closed only.
+ */
+export async function openSiteNights(accountId: string, propertyId: string, dates: string[]) {
+  const acct = await getAccount(accountId);
+  const key = await repullCred(acct);
+  if (!key) throw new HttpError(400, "Your booking sites aren't connected, so these nights can't be opened from here.");
+  const p = (await accountProperties(accountId)).find((x) => x.id === propertyId);
+  if (!p?.repull_id) throw new HttpError(400, "This listing isn't connected through your booking sites.");
+  const t = await channelDb(accountId);
+  if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
+  await blocksReady.get(t);
+  for (let i = 0; i < dates.length; i += 365) await repull(key, "PUT", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { body: nights(dates.slice(i, i + 365), true) });
+  let airbnb = false;
+  try {
+    const sorted = [...dates].sort();
+    await airbnbCalendar(key, p.repull_id, sorted[0], sorted[sorted.length - 1]);
+    const id = airIds.get(p.repull_id)?.id;
+    if (id) {
+      for (let i = 0; i < sorted.length; i += 365) {
+        const body = Object.fromEntries(sorted.slice(i, i + 365).map((d) => [d, { available: true }]));
+        await repull(key, "PUT", `/v1/channels/airbnb/listings/${encodeURIComponent(id)}/availability`, { body });
+      }
+      airbnb = true;
+    }
+  } catch (e) { console.error("airbnb open nights failed", propertyId, (e as Error).message); }
+  await t`insert into repull_opened ${t(dates.map((night) => ({ property_id: propertyId, night })))} on conflict (property_id, night) do update set at = now()`;
+  await t`delete from repull_blocks where property_id = ${propertyId} and night = any(${dates})`;
+  return { opened: dates.length, airbnb };
 }
 
 /* ---------- the whole sync ---------- */

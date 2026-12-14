@@ -10,7 +10,7 @@ import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
 
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type Prop = { id: string; name: string; city: string; active: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
-type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean };
+type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean; site_block?: boolean };
 type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; sites?: boolean; upcoming: number; conflicts: number; failing: number } };
 
 type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
@@ -309,10 +309,48 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       </dl>
       {b.source === "ical" && <p className="muted small">Booking sites only share dates through calendar links, so guest names and prices aren&apos;t available here. Link the booking site under Site links (Repull) or connect Hostaway to see them.</p>}
       {err && <p className="callout">{err}</p>}
+      {b.kind === "blocked" && <Unblock b={b} siteName={channelName(b.channel)} onDone={onDeleted} />}
       {b.source === "manual" && b.kind === "booking" && <button className="btn small primary" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>{b.total || b.monthly ? "Edit booking" : "Add amount paid"}</button>}
-      {b.source === "manual" && <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={async () => {
+      {b.source === "manual" && b.kind === "booking" && <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={async () => {
         try { await api(`/api/channels/bookings/${b.id}`, { method: "DELETE" }); onDeleted(); } catch (e) { setErr((e as Error).message); }
       }}>Remove this {b.kind === "blocked" ? "block" : "booking"}</button>}
+    </div>
+  );
+}
+
+/** Unblock a whole block or just some of its nights. Blocks made on the booking site are opened there too. */
+function Unblock({ b, siteName, onDone }: { b: Booking; siteName: string; onDone: () => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const first = b.site_block && b.check_in < today ? today : b.check_in;
+  const [part, setPart] = useState(false);
+  const [from, setFrom] = useState(first);
+  const [to, setTo] = useState(b.check_out);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+  if (b.source === "ical") return <p className="muted small">These dates come from {siteName}&apos;s calendar link. Unblock them on {siteName} and they&apos;ll open here at the next sync.</p>;
+  if (b.source !== "manual" && !b.site_block) return <p className="muted small">This is an owner stay or hold made on {siteName}. Cancel it there and the dates will open here.</p>;
+  if (b.check_out <= first) return null;
+  const n = Math.max(0, diff(part ? from : first, part ? to : b.check_out));
+  const go = async () => {
+    setBusy(true); setErr("");
+    try {
+      const r = await api<{ opened: number; airbnb: boolean; site: boolean }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: part ? { from, to } : {} });
+      setDone(r.site ? `${r.opened} night${r.opened === 1 ? "" : "s"} opened on ${siteName}${r.airbnb ? " and Airbnb's calendar" : ""}. It can take a few minutes to show there.` : `${r.opened} night${r.opened === 1 ? "" : "s"} unblocked. Your booking sites are being updated.`);
+      setTimeout(onDone, 1600);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  if (done) return <p className="callout ok">✓ {done}</p>;
+  return (
+    <div className="mc-unblock">
+      <div className="seg" role="group" aria-label="Which nights"><button type="button" aria-pressed={!part} onClick={() => setPart(false)}>All nights</button><button type="button" aria-pressed={part} onClick={() => setPart(true)}>Some nights</button></div>
+      {part && <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div className="field" style={{ flex: "1 1 130px" }}><label htmlFor="ub-from">From night</label><input id="ub-from" type="date" value={from} min={first} max={addDays(b.check_out, -1)} onChange={(e) => setFrom(e.target.value)} /></div>
+        <div className="field" style={{ flex: "1 1 130px" }}><label htmlFor="ub-to">Blocked again from</label><input id="ub-to" type="date" value={to} min={addDays(from, 1)} max={b.check_out} onChange={(e) => setTo(e.target.value)} /></div>
+      </div>}
+      {b.site_block && <p className="muted small">This was closed on {siteName}. Unblocking opens {n === 1 ? "this night" : `these ${n} nights`} on {siteName} so guests can book {n === 1 ? "it" : "them"}.</p>}
+      {err && <p className="callout">{err}</p>}
+      <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy || n < 1} onClick={go}>{busy ? "Unblocking…" : `Unblock ${n} night${n === 1 ? "" : "s"}`}</button>
     </div>
   );
 }
