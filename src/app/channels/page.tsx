@@ -336,11 +336,16 @@ function Unblock({ b, siteName, onDone }: { b: Booking; siteName: string; onDone
   const go = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await api<{ opened: number; airbnb: boolean; site: boolean }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: part ? { from, to } : {} });
-      setDone(r.site ? `${r.opened} night${r.opened === 1 ? "" : "s"} opened on ${siteName}${r.airbnb ? " and Airbnb's calendar" : ""}. It can take a few minutes to show there.` : `${r.opened} night${r.opened === 1 ? "" : "s"} unblocked. Your booking sites are being updated.`);
+      const r = await api<{ opened: number; site: boolean; airbnb: "opened" | "not_on_airbnb" | "failed" | null; airbnbError: string | null; stillClosed: string[] | null }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: part ? { from, to } : {} });
+      const ns = `${r.opened} night${r.opened === 1 ? "" : "s"}`;
+      if (!r.site) setDone(`${ns} unblocked. Your booking sites are being updated.`);
+      else if (r.airbnb === "failed") { setErr(`Opened in Repull, but Airbnb didn't accept it: ${r.airbnbError}`); return; }
+      else if (r.stillClosed?.length) { setErr(`Sent to Airbnb, but Airbnb still shows ${r.stillClosed.length} of these nights closed (${r.stillClosed.slice(0, 5).map((d) => nice(d, { day: "numeric", month: "short" })).join(", ")}${r.stillClosed.length > 5 ? "…" : ""}). Airbnb can take a few minutes; check again shortly. If it stays closed, the night may be held by Airbnb (e.g. a reservation or a booking-window setting).`); setDone("!"); return; }
+      else setDone(`${ns} opened on ${siteName}${r.airbnb === "opened" ? " and confirmed on Airbnb's calendar" : ""}.`);
       setTimeout(onDone, 1600);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  if (done === "!") return <div className="mc-unblock"><p className="callout">{err}</p><button className="btn small" style={{ alignSelf: "flex-start" }} onClick={onDone}>Close</button></div>;
   if (done) return <p className="callout ok">✓ {done}</p>;
   return (
     <div className="mc-unblock">

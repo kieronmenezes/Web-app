@@ -44,8 +44,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const dates: string[] = [];
   for (let d = from; d < to; d = addDays(d, 1)) dates.push(d);
 
-  let airbnb = false;
-  if (siteBlock) airbnb = (await openSiteNights(me.account_id, b.property_id, dates)).airbnb;
+  const site = siteBlock ? await openSiteNights(me.account_id, b.property_id, dates) : null;
 
   // What's left of the block: the nights before `from` and from `to` onwards.
   const left = [[b.ci, from], [to, b.co]].filter(([a, z]) => a < z);
@@ -58,5 +57,5 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     }
   });
   if (!siteBlock) pushCalendarSoon(me.account_id);
-  return json({ ok: true, opened: dates.length, airbnb, site: siteBlock });
+  return json({ ok: true, opened: dates.length, site: siteBlock, airbnb: site?.airbnb ?? null, airbnbError: site?.airbnbError ?? null, stillClosed: site?.stillClosed ?? null });
 });
