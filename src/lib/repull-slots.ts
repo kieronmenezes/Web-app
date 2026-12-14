@@ -2,7 +2,7 @@ import { db } from "./db";
 import { billedCounts, getAccount, paidForBookingSites, syncAccount, type Account } from "./billing";
 import { channelDb } from "./channels";
 import { hostsOf, send } from "./notifications";
-import { repull, repullCred, type Cred } from "./repull";
+import { keyInfo, platformKey, repull, repullCred, type Cred } from "./repull";
 import { decrypt } from "./crypto";
 
 /**
@@ -217,7 +217,16 @@ export async function repullOverview() {
   // Repull Starter: $99 a month with 10 listings included, then $5 a listing (repull.dev/pricing, Dec 2026).
   const costUsd = 99 + Math.max(0, on - 10) * 5;
   const fx = await usdToGbp();
-  return { hosts: rows, on, costGbp: Math.round(costUsd * fx.rate), fxRate: fx.rate, fxLive: fx.live, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
+  // Which key is in use, and how many listings Repull itself has under it (TrustiHost's own workspace).
+  const key = await keyInfo();
+  let keyListings: number | null = null, keyError: string | null = null;
+  const pk = await platformKey();
+  if (pk) {
+    try { keyListings = (await list({ key: pk, ws: null })).filter((r) => r.status !== "archived").length; }
+    catch (e) { keyError = (e as Error).message.slice(0, 200); }
+  }
+  const [{ n: hostWorkspaces }] = await s<{ n: number }[]>`select count(*)::int as n from accounts where repull_workspace_id is not null`;
+  return { key, keyListings, keyError, hostWorkspaces, hosts: rows, on, costGbp: Math.round(costUsd * fx.rate), fxRate: fx.rate, fxLive: fx.live, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
     capError: rows.find((r) => r.repull_cap_error)?.repull_cap_error ?? null };
 }
 

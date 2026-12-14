@@ -58,6 +58,15 @@ export const AMENITIES: [RegExp, string][] = [
 export type Cred = { key: string; ws: string | null };
 const envKey = () => ENV_NAMES.map((n) => process.env[n]?.trim()).find(Boolean);
 
+/** Which Repull key TrustiHost is using, shown masked (first 8 and last 4 characters only) so the owner can match it. */
+export async function keyInfo(): Promise<{ source: string; hint: string; style: "new" | "older" } | null> {
+  const name = ENV_NAMES.find((n) => process.env[n]?.trim());
+  const key = await platformKey();
+  if (!key) return null;
+  const hint = key.length > 16 ? `${key.slice(0, 8)}…${key.slice(-4)}` : `…${key.slice(-4)}`;
+  return { source: name ? `Vercel setting ${name}` : "saved in TrustiHost (Integrations)", hint, style: key.startsWith("sk_live_") || key.startsWith("sk_test_") ? "new" : "older" };
+}
+
 let ownerKey: { at: number; key: string | undefined } | null = null;
 /** TrustiHost's platform key: the environment's, else the one saved on TrustiHost's own account. */
 export async function platformKey(): Promise<string | undefined> {

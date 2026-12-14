@@ -22,7 +22,7 @@ type Metrics = {
   moneyError?: string | null;
   hosts: Host[]; demos: Demo[]; waitlist: { plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[];
   calendly: { connected: boolean; error?: string; demos: CalDemo[] };
-  repull: { on: number; paid: number; paused: number; costUsd: number; costGbp: number; fxRate: number; fxLive: boolean; capError: string | null;
+  repull: { key: { source: string; hint: string; style: "new" | "older" } | null; keyListings: number | null; keyError: string | null; hostWorkspaces: number; on: number; paid: number; paused: number; costUsd: number; costGbp: number; fxRate: number; fxLive: boolean; capError: string | null;
     hosts: { id: string; name: string; is_owner: boolean; repull_on: number | null; repull_slots: number | null; repull_paused: number; repull_cap_error: string | null; repull_slots_at: string | null }[] } | null;
 };
 
@@ -161,6 +161,14 @@ function RepullPanel({ r }: { r: NonNullable<Metrics["repull"]> }) {
         <button className="ap-link small" onClick={() => setOpen(!open)}>{open ? "Hide hosts" : "By host"}</button>
       </div>
       <p className="muted small">TrustiHost switches each host&apos;s listings on or off in Repull to match what they pay for, every 30 minutes and whenever they change their listings in Billing.</p>
+      <p className="small" style={{ margin: "6px 0 10px" }}>
+        {r.key ? <>Key in use: <b style={{ fontFamily: "ui-monospace, monospace" }}>{r.key.hint}</b> ({r.key.style === "new" ? "new sk_live style" : "older style key"}), from the {r.key.source}.{" "}
+          {r.keyError ? <span style={{ color: "#a32020" }}>Repull refused this key: {r.keyError}</span>
+            : r.keyListings !== null ? <>Repull has <b>{r.keyListings}</b> active listing{r.keyListings === 1 ? "" : "s"} under it</> : null}
+          {r.hostWorkspaces > 0 && <>, plus {r.hostWorkspaces} host workspace{r.hostWorkspaces === 1 ? "" : "s"} under the same key</>}.
+          <span className="muted"> Match the first and last characters with the keys at repull.dev → API Keys.</span></>
+          : <span style={{ color: "#a32020" }}>No Repull key is set.</span>}
+      </p>
       {r.capError && <p className="callout small">Repull refused to switch on more listings: <i>{r.capError}</i> Upgrade or raise the spending cap at repull.dev → Dashboard → Billing.</p>}
       <div className="kpis">
         <Kpi v={r.on} label="Listings switched on" sub="across all hosts, including yours" />
