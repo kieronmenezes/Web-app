@@ -169,6 +169,9 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
   const hasAhead = h.months.some((m) => m.upcoming && m.stays);
   const m = hover === null ? null : h.months[hover];
   const selM = h.months.find((x) => x.month === sel) ?? null;
+  // When the rent day changes the months move, so open the one we're in now again.
+  const [dayWas, setDayWas] = useState(h.rentDay);
+  if (dayWas !== h.rentDay) { setDayWas(h.rentDay); setSel((h.months.find((x) => x.start <= nowIso && nowIso < x.end) ?? null)?.month ?? null); }
   return <>
     <div className="fin-chart" onMouseLeave={() => setHover(null)}>
       <div className="fin-y" aria-hidden="true"><span style={{ bottom: "100%" }}>{gbp(nice)}</span><span style={{ bottom: "50%" }}>{gbp(nice / 2)}</span><span style={{ bottom: 0 }}>£0</span></div>
@@ -218,7 +221,7 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
       </Fragment>)}</tbody>
       <tfoot><tr><td><b>Total</b></td><td className="r">{h.stays}</td><td className="r">{gbp(h.revenue)}</td><td className="r">{gbp(-h.cleaning)}</td><td className="r">{gbp(-h.expenses)}</td><td className={`r${h.net < 0 ? " loss" : ""}`}><b>{gbp(h.net)}</b></td></tr></tfoot>
     </table></div>}
-    {byMonth && selM && <div id={`st-${h.id}`} className="fin-st-anchor"><Statement h={h} m={selM} onPayout={payout} onClose={() => setSel(null)} /></div>}
+    {byMonth && selM && <div id={`st-${h.id}`} className="fin-st-anchor"><Statement h={h} m={selM} onPayout={payout} onClose={() => setSel(null)} onSaved={onSaved} /></div>}
     <button className="fin-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the {plural(h.list.length, "stay")}</button>
     {open && <div className="fin-table-wrap"><table className="fin-table">
       <thead><tr><th>Stay</th><th>Listing</th><th className="r">Guest paid</th><th className="r">Site fee</th><th className="r">You got</th><th className="r">Cleaning</th><th className="r">After cleaning</th></tr></thead>
@@ -244,7 +247,15 @@ type Line = { kind: "stay"; s: Stay; p: Part; from: string; to: string } | { kin
 
 /** One rent month laid out like a spreadsheet: every guest in date order, the empty nights between them,
  *  the costs, then the sum step by step, so the host can check it against their own figures. */
-function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (x: Stay) => void; onClose: () => void }) {
+function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; onPayout: (x: Stay) => void; onClose: () => void; onSaved: () => void }) {
+  const [dayBusy, setDayBusy] = useState(false);
+  async function setDay(v: string) {
+    if (!v) return;
+    setDayBusy(true);
+    try { await api(`/api/finance/homes/${h.id}`, { method: "PATCH", body: { rentDay: v } }); onSaved(); }
+    catch (e) { await alertBox((e as Error).message); }
+    finally { setDayBusy(false); }
+  }
   // Each stay's share of this rent month: a stay over the rent day is split by nights, the clean goes with its last night.
   const here = h.list.map((s) => ({ s, p: s.parts.find((q) => q.month === m.month) })).filter((x): x is { s: Stay; p: Part } => !!x.p)
     .sort((a, b) => a.s.check_in.localeCompare(b.s.check_in));
@@ -296,6 +307,13 @@ function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (
         <p className="muted small">{booked} of {total} nights booked ({total ? Math.round((booked / total) * 100) : 0}%){empty > 0 ? ` · ${plural(empty, "empty night")}` : ""}{booked ? ` · ${gbp(payout / booked)} a night to you on average` : ""}</p></div>
       <div className="fin-st-acts"><button className="fin-link" onClick={csv}>Download as spreadsheet</button><button className="fin-link" onClick={onClose}>Close</button></div>
     </div>
+    {h.rentDaySource !== "set" && h.rentDay === 1 && <div className="fin-st-day">
+      <p><b>This month runs 1st to 1st,</b> so stays are split at midnight on the 1st. If rent for {h.name} is due on another day, pick it and every month (and every split stay) will run from that day instead.</p>
+      <label>Rent is due on the <select value="" disabled={dayBusy} onChange={(e) => setDay(e.target.value)}>
+        <option value="">Choose a day…</option>
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{ord(d)}{d > 28 ? " (or the last day)" : ""}</option>)}
+      </select></label>
+    </div>}
 
     <div className="fin-st-wrap"><table className="fin-led">
       <thead><tr><th>Dates</th><th>Guest</th><th className="r">Nights</th><th className="r hide-s">Guest paid</th><th className="r hide-s">Site fee</th><th className="r">You got</th><th className="r hide-s">Cleaning</th><th className="r">Profit</th></tr></thead>

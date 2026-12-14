@@ -4915,3 +4915,13 @@ body { -webkit-font-smoothing: antialiased }
 .fin-st-acts { display: flex; gap: 14px }
 .fin-mrow.sel td:first-child { box-shadow: inset 3px 0 0 var(--brand-text, #3d3fa8) }
 .fin-led small.fin-split { color: #6a4a00 } .fin-led tr.fin-sp td:first-child { box-shadow: inset 3px 0 0 #e39a2e }
+/* Statement: fit the box it's in (iPad portrait with the menu open is narrower than the screen) */
+.fin-st { container-type: inline-size }
+@container (max-width: 760px) {
+  .fin-led .hide-s, .fin-led .fin-lst { display: none }
+  .fin-led td:first-child { white-space: normal; min-width: 56px }
+  .fin-led td, .fin-led th { padding: 7px 5px }
+}
+.fin-st-day { background: #fff6e5; border: 1px solid #f0d49b; border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; font-size: .86rem; color: #4a3500 }
+.fin-st-day p { margin: 0 0 8px }
+.fin-st-day select { margin-left: 6px; padding: 6px 8px; border-radius: 6px; border: 1px solid #d9b96b; background: #fff; font: inherit }
