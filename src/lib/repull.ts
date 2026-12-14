@@ -861,6 +861,32 @@ export async function checkCalendar(accountId: string, only?: string[], opts: { 
 
 /* ---------- calendar: bring in nights closed on the booking sites ---------- */
 
+/** Which id Repull's Airbnb calendar answers to, per Repull listing ("" = not on Airbnb). Kept for 12 hours. */
+const airIds = new Map<string, { id: string; at: number }>();
+/** Airbnb's own calendar for a listing, as Repull last read it from Airbnb. null = not on Airbnb or unreadable. */
+export async function airbnbCalendar(key: Cred, rid: string, from: string, to: string): Promise<Map<string, boolean> | null> {
+  const read = async (id: string) => calendarDays(await repull<unknown>(key, "GET", `/v1/channels/airbnb/listings/${encodeURIComponent(id)}/availability`, { query: { startDate: from, endDate: to } }));
+  const hit = airIds.get(rid);
+  if (hit && Date.now() - hit.at < 12 * 3600_000) {
+    if (!hit.id) return null;
+    try { return await read(hit.id); } catch { airIds.delete(rid); }
+  }
+  let ext: string | undefined;
+  try {
+    const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(rid)}`);
+    const air = ((l?.data ?? l)?.channels ?? []).find((c) => /airbnb/i.test(c.platform ?? ""));
+    if (!air) { airIds.set(rid, { id: "", at: Date.now() }); return null; }
+    ext = air.externalId ? String(air.externalId) : undefined;
+  } catch { return null; }
+  for (const id of [...new Set([ext, rid].filter(Boolean) as string[])]) {
+    try {
+      const m = await read(id);
+      if (m.size) { airIds.set(rid, { id, at: Date.now() }); return m; }
+    } catch { /* try the next id */ }
+  }
+  return null;
+}
+
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
 const CAL = "cal:";
 
@@ -878,11 +904,31 @@ export async function pullCalendar(accountId: string, key: Cred) {
   const today = new Date().toISOString().slice(0, 10), to = addDays(today, 365);
   let blocked = 0;
   for (const p of props) {
-    let days: Day[];
+    // Repull's calendar, plus Airbnb's own calendar as Repull last read it: nights closed straight in the Airbnb app
+    // don't always reach Repull's calendar, so a night closed in either counts.
+    let closedRepull = new Map<string, boolean>(), closedAir: Map<string, boolean> | null = null;
+    let readOk = false;
     try {
-      const r = await repull<{ days?: Day[]; data?: Day[] }>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { query: { startDate: today, endDate: to } });
-      days = r?.days ?? r?.data ?? [];
-    } catch (e) { console.error("repull calendar read failed", p.id, (e as Error).message); continue; }
+      closedRepull = calendarDays(await repull<unknown>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id!)}`, { query: { startDate: today, endDate: to } }));
+      readOk = true;
+    } catch (e) { console.error("repull calendar read failed", p.id, (e as Error).message); }
+    try {
+      closedAir = await airbnbCalendar(key, p.repull_id!, today, to);
+      if (closedAir?.size) readOk = true;
+    } catch (e) { console.error("airbnb calendar read failed", p.id, (e as Error).message); }
+    if (!readOk) continue;
+    // Airbnb closes everything past the host's booking window; that isn't a block, so a closed run that reaches the
+    // end of what Airbnb sent and is longer than 60 nights is left out.
+    const airShut = new Set<string>();
+    if (closedAir?.size) {
+      const dates = [...closedAir.keys()].sort();
+      const lastDate = dates[dates.length - 1];
+      let tail = lastDate;
+      while (closedAir.get(tail) === true && closedAir.has(addDays(tail, -1)) && closedAir.get(addDays(tail, -1)) === true) tail = addDays(tail, -1);
+      const tailLen = closedAir.get(lastDate) === true ? Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1 : 0;
+      for (const [d, c] of closedAir) if (c && !(tailLen > 60 && d >= tail)) airShut.add(d);
+    }
+    const days: Day[] = [...new Set([...closedRepull.keys(), ...airShut])].map((d) => ({ date: d, available: !(closedRepull.get(d) === true || airShut.has(d)) }));
     const covered = new Set<string>();
     const stays = await t<{ check_in: string; check_out: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
       from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
