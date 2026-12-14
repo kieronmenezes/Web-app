@@ -3,9 +3,15 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { db } from "@/lib/db";
 import { channelDb } from "@/lib/channels";
-import { pushCalendarSoon } from "@/lib/repull";
+import { pushCalendar, type PushResult } from "@/lib/repull";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Send the change to Airbnb, Booking.com and Vrbo now (just these listings) and say how it went. */
+async function sendNow(accountId: string, listings: string[]): Promise<PushResult> {
+  return pushCalendar(accountId, undefined, listings).catch((e) => ({ closed: 0, opened: 0, failed: 1, error: (e as Error).message }));
+}
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 const addDay = (d: string) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
@@ -54,8 +60,8 @@ export const POST = handle(async (req: Request) => {
   if (!rows.length) bad("Those nights have already passed.");
   const t = await channelDb(me.account_id);
   await t`insert into bookings ${t(rows)}`;
-  pushCalendarSoon(me.account_id);
-  return json({ ok: true, blocks: rows.length }, 201);
+  const sent = await sendNow(me.account_id, [...byListing.keys()]);
+  return json({ ok: true, blocks: rows.length, sent }, 201);
 });
 
 /** Open a blocked stretch again on its listing. */
@@ -66,8 +72,8 @@ export const DELETE = handle(async (req: Request) => {
   const id = str(b.id, 40, "Block");
   if (!UUID.test(id)) bad("Block not found.", 404);
   const t = await channelDb(me.account_id);
-  const gone = await t`delete from bookings where id = ${id} and property_id = any(${[...ids]}) and source = 'manual' and kind = 'blocked' returning id`;
+  const gone = await t<{ property_id: string }[]>`delete from bookings where id = ${id} and property_id = any(${[...ids]}) and source = 'manual' and kind = 'blocked' returning property_id::text`;
   if (!gone.length) bad("That block has already been removed.", 404);
-  pushCalendarSoon(me.account_id);
-  return json({ ok: true });
+  const sent = await sendNow(me.account_id, [gone[0].property_id]);
+  return json({ ok: true, sent });
 });

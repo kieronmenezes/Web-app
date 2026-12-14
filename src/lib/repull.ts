@@ -669,7 +669,10 @@ export function pushCalendarSoon(accountId: string) {
  *  never sent, so the host's own prices and minimum stays on the booking site are left exactly as they are. */
 const nights = (dates: string[], available: boolean) => ({ dates: dates.map((date) => ({ date, available })) });
 
-export async function pushCalendar(accountId: string, key?: Cred) {
+export type PushResult = { closed: number; opened: number; failed: number; error?: string; off?: "not_allowed" | "not_connected" };
+
+/** `only`: just these listings (a block added on the Best Bookings page), so the change reaches the booking sites in seconds. */
+export async function pushCalendar(accountId: string, key?: Cred, only?: string[]): Promise<PushResult> {
   const acct = await getAccount(accountId);
   key ??= await repullCred(acct);
   const pushing = acct?.repull_push_calendar !== false && !!key;
@@ -682,9 +685,10 @@ export async function pushCalendar(accountId: string, key?: Cred) {
     closures = homeClosures(list); planOk = true;
   } catch (e) { console.error("best bookings calendar plan failed", accountId, e); }
   // The host chose "Don't change anything on the booking sites": TrustiHost only reads.
-  if (!pushing || !key) return { closed: 0, opened: 0, failed: 0 };
-  const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
-  if (!props.length) return { closed: 0, opened: 0, failed: 0 };
+  if (!key) return { closed: 0, opened: 0, failed: 0, off: "not_connected" };
+  if (!pushing) return { closed: 0, opened: 0, failed: 0, off: "not_allowed" };
+  const props = (await accountProperties(accountId)).filter((p) => p.repull_id && (!only || only.includes(p.id)));
+  if (!props.length) return { closed: 0, opened: 0, failed: 0, off: "not_connected" };
   const t = await channelDb(accountId);
   if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
   await blocksReady.get(t);
@@ -695,7 +699,7 @@ export async function pushCalendar(accountId: string, key?: Cred) {
     where property_id = any(${ids}) and source not in ('repull', 'hostaway') and kind in ('booking', 'blocked') and check_out > ${today}`;
   const have = await t<{ property_id: string; night: string }[]>`select property_id, to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = any(${ids}) and night >= ${today}`;
   await t`delete from repull_blocks where night < ${today}`;
-  let closed = 0, opened = 0, failed = 0;
+  let closed = 0, opened = 0, failed = 0, error: string | undefined;
   for (const p of props) {
     const linked = (((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>).channels ?? [];
     const want = new Set<string>();
@@ -722,9 +726,9 @@ export async function pushCalendar(accountId: string, key?: Cred) {
         await t`delete from repull_blocks where property_id = ${p.id} and night = any(${dates})`;
         opened += dates.length;
       }
-    } catch (e) { failed++; console.error("repull calendar push failed", p.id, e); }
+    } catch (e) { failed++; error ??= (e as Error).message; console.error("repull calendar push failed", p.id, e); }
   }
-  return { closed, opened, failed };
+  return { closed, opened, failed, error };
 }
 
 /* ---------- calendar: bring in nights closed on the booking sites ---------- */

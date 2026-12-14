@@ -199,6 +199,7 @@ function Start({ onNew }: { onNew: () => void }) {
 function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolean; onEdit: () => void; reload: () => void }) {
   // Nights picked by tapping the timeline, one listing and one night each ("listingId|YYYY-MM-DD").
   const [picks, setPicks] = useState<Set<string>>(new Set());
+  const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
   function pick(listingId: string | null, night: string) {
     if (night < today()) return;
     setPicks((cur) => {
@@ -213,7 +214,7 @@ function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolea
   async function unblock(b: { id: string; listing_id: string; check_in: string; check_out: string; note: string }) {
     const name = p.listings.find((l) => l.id === b.listing_id)?.name ?? "this listing";
     if (!(await confirmBox(`Open ${day(b.check_in)} – ${day(addDays(b.check_out, -1))} again on ${name}?\n\nThe “${b.note}” block is removed${autoClose ? ", and the nights open again on Airbnb, Booking.com and Vrbo unless a booking needs them" : ""}.`, { ok: "Open the dates" }))) return;
-    try { await api("/api/best-bookings/block", { method: "DELETE", body: { groupId: p.id, id: b.id } }); reload(); }
+    try { const r = await api<{ sent: Sent }>("/api/best-bookings/block", { method: "DELETE", body: { groupId: p.id, id: b.id } }); reload(); setSent(sentText(r.sent, "opened")); }
     catch (e) { alertBox((e as Error).message); }
   }
   const [all, setAll] = useState(false);
@@ -250,7 +251,8 @@ function HomeView({ p, autoClose, onEdit, reload }: { p: Plan; autoClose: boolea
 </div>
       <p className="bk-pickhint">Tap a night on a listing to pick it, and tap again to un-pick it. Tap a date at the top to pick that night on every listing. Then press Block.</p>
       <Timeline p={p} onBlock={unblock} onPick={pick} picks={picks} />
-      {picks.size > 0 && <BlockBar p={p} picks={picks} autoClose={autoClose} clear={() => setPicks(new Set())} done={() => { setPicks(new Set()); reload(); }} />}
+      {picks.size > 0 && <BlockBar p={p} picks={picks} autoClose={autoClose} clear={() => setPicks(new Set())} done={(r) => { setPicks(new Set()); setSent(r); reload(); }} />}
+      {sent && <p className={`bk-sent${sent.ok ? "" : " warn"}`} role="status">{sent.text} <button type="button" className="linkish" onClick={() => setSent(null)}>OK</button></p>}
     </section>
     <Months p={p} />
     <section className="bk-panel">
@@ -406,15 +408,27 @@ function Months({ p }: { p: Plan }) {
   );
 }
 
+type Sent = { closed: number; opened: number; failed: number; error?: string; off?: "not_allowed" | "not_connected" };
+/** What happened on the booking sites, in a sentence for the host. */
+function sentText(r: Sent, what: "closed" | "opened"): { ok: boolean; text: string } {
+  if (r.off === "not_allowed") return { ok: false, text: "Saved in TrustiHost, but not sent to Airbnb: you've chosen not to let TrustiHost change your booking sites' calendars (Integrations → Booking sites). Change it there, or update Airbnb yourself." };
+  if (r.off === "not_connected") return { ok: false, text: "Saved in TrustiHost. These listings aren't connected through Repull, so Airbnb can't be updated from here. Update Airbnb yourself." };
+  if (r.failed) return { ok: false, text: `Saved in TrustiHost, but Airbnb didn't accept the change yet${r.error ? ` (${r.error})` : ""}. TrustiHost tries again on the next sync, within 10 minutes.` };
+  const n = what === "closed" ? r.closed : r.opened;
+  return { ok: true, text: n ? `Done: ${n} night${n === 1 ? "" : "s"} ${what} on Airbnb, Booking.com and Vrbo just now. Airbnb's app can take a minute to show it.` : `Done. Airbnb already had ${what === "closed" ? "those nights closed" : "those nights open"}.` };
+}
 const REASONS = ["Owner stay", "Repairs", "Not available", "Deep clean"];
-function BlockBar({ p, picks, autoClose, clear, done }: { p: Plan; picks: Set<string>; autoClose: boolean; clear: () => void; done: () => void }) {
+function BlockBar({ p, picks, autoClose, clear, done }: { p: Plan; picks: Set<string>; autoClose: boolean; clear: () => void; done: (r: { ok: boolean; text: string }) => void }) {
   const [why, setWhy] = useState(REASONS[0]), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const list = [...picks].map((k) => { const [listingId, night] = k.split("|"); return { listingId, night }; });
   const byListing = p.listings.map((l) => ({ l, nights: list.filter((x) => x.listingId === l.id).map((x) => x.night).sort() })).filter((x) => x.nights.length);
   const clash = p.stays.filter((x) => x.decision !== "pass" && list.some((y) => y.listingId === x.listing_id && y.night >= x.check_in && y.night < x.check_out));
   async function save() {
     setBusy(true); setErr("");
-    try { await api("/api/best-bookings/block", { body: { groupId: p.id, nights: list, note: why.trim() || "Blocked" } }); done(); }
+    try {
+      const r = await api<{ sent: Sent }>("/api/best-bookings/block", { body: { groupId: p.id, nights: list, note: why.trim() || "Blocked" } });
+      done(sentText(r.sent, "closed"));
+    }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   return (
@@ -425,7 +439,7 @@ function BlockBar({ p, picks, autoClose, clear, done }: { p: Plan; picks: Set<st
       {clash.length > 0 && <p className="bk-blockwarn" role="alert">{clash.map((x) => `${x.guest} (${x.listing}, ${day(x.check_in)} – ${day(x.check_out)})`).join(", ")} {clash.length === 1 ? "is" : "are"} booked on those nights. Blocking moves {clash.length === 1 ? "it" : "them"} to pass on. The booking itself isn&apos;t cancelled on Airbnb.</p>}
       {err && <p className="bk-blockwarn" role="alert">{err}</p>}
       <div className="bk-blockact">
-        <button className="bk-cta" disabled={busy}>{busy ? "Blocking…" : `Block ${plural(list.length, "night")}`}</button>
+        <button className="bk-cta" disabled={busy}>{busy ? "Sending to Airbnb…" : `Block ${plural(list.length, "night")}`}</button>
         <button type="button" className="bk-ghost sm" onClick={clear} disabled={busy}>Clear</button>
       </div>
     </form>
