@@ -1003,8 +1003,8 @@ export async function pullCalendar(accountId: string, key: Cred) {
       from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
     for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= to; d = addDays(d, 1)) covered.add(d);
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`) covered.add(r.night);
-    // Nights the host reopened in TrustiHost in the last 3 hours: the booking sites can take a while to catch up.
-    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '3 hours'`) covered.add(r.night);
+    // Nights the host reopened in TrustiHost in the last 20 minutes: the booking sites can take a moment to catch up.
+    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) covered.add(r.night);
     const shut = days.filter((d) => d.date && (d.available === false || d.availableUnits === 0)).map((d) => d.date!.slice(0, 10)).filter((d) => !covered.has(d)).sort();
     // Consecutive closed nights become one block.
     const ranges: { from: string; to: string }[] = [];
