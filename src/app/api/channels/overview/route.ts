@@ -6,6 +6,7 @@ import { accountProperties, channelDb, dedupe, feedToken, findConflicts, syncAcc
 import { addDays } from "@/lib/ical";
 import { siteOrigin } from "@/lib/domains";
 import { getAccount } from "@/lib/billing";
+import { repullConfigured } from "@/lib/repull";
 import { coverKeys, nightlyRates, photoUrl } from "@/lib/property-profile-server";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,6 @@ export const GET = handle(async (req: Request) => {
   return json({
     from, days, properties, rates,
     bookings: bookings.map((b) => ({ ...b, conflict: clash.has(b.id) })),
-    stats: { listings: props.length, connections: feeds.length, upcoming, conflicts: clash.size, failing: feeds.filter((f) => f.last_status === "error").length },
+    stats: { listings: props.length, connections: feeds.length, sites: repullConfigured(account), upcoming, conflicts: clash.size, failing: feeds.filter((f) => f.last_status === "error").length },
   });
 });

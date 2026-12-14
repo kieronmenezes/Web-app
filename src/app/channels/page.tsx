@@ -11,7 +11,7 @@ import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
 type Prop = { id: string; name: string; city: string; active: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
 type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean };
-type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; upcoming: number; conflicts: number; failing: number } };
+type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; stats: { listings: number; connections: number; sites?: boolean; upcoming: number; conflicts: number; failing: number } };
 
 type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null }> };
 const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
@@ -44,6 +44,15 @@ function Ota({ k, size = 22 }: { k: string; size?: number }) {
   return <span className="mc-ota txt" style={{ width: size, height: size, background: colorOf({ channel: k }) }} title={channelName(k)}>{LETTER[k] ?? "•"}</span>;
 }
 const covers = (b: Booking, d: string) => b.check_in <= d && d < b.check_out;
+
+type SyncResult = { synced: number; sites: { imported: number; blocked: number } | null; sitesError: string | null };
+function syncText(r: SyncResult) {
+  const bits: string[] = [];
+  if (r.sites) bits.push(`Booking sites read just now: ${r.sites.blocked} closed night${r.sites.blocked === 1 ? "" : "s"} found.`);
+  if (r.sitesError) bits.push(`Couldn't read the booking sites: ${r.sitesError}`);
+  if (r.synced) bits.push(`${r.synced} calendar link${r.synced === 1 ? "" : "s"} synced.`);
+  return bits.join(" ") || "Up to date.";
+}
 
 export default function ChannelsPage() {
   return <StaffGate>{(me) => <main className="mc-page"><Suspense fallback={<p className="muted">Loading your calendar…</p>}><ChannelManager me={me} /></Suspense></main>}</StaffGate>;
@@ -92,7 +101,7 @@ function ChannelManager({ me }: { me: Me }) {
       <label className="mc-jump" title="Jump to a date"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
         <input type="date" aria-label="Jump to a date" value="" onChange={(e) => e.target.value && setFrom(addDays(e.target.value, -1))} /></label>
       <span className="grow" />
-      <button className="mc-btn" disabled={!!busy || !s.connections} onClick={() => run("sync", () => api<{ synced: number }>("/api/channels/sync", { body: {} }), (r) => `Synced ${(r as { synced: number }).synced} booking site link(s).`)}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
+      <button className="mc-btn" disabled={!!busy || !(s.connections || s.sites)} onClick={() => run("sync", () => api<SyncResult>("/api/channels/sync", { body: {} }), (r) => syncText(r as SyncResult))}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
       <div className="mc-seg" role="tablist" aria-label="View">
         <button role="tab" aria-selected={view === "calendar"} onClick={() => setView("calendar")} title="Calendar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg><span>Calendar</span></button>
         <button role="tab" aria-selected={view === "connections"} onClick={() => setView("connections")} title="Booking site links"><Ic n="link" s={18} /><span>Site links</span>{alerts > 0 && <b className="mc-badge">{alerts}</b>}</button>
