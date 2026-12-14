@@ -5,12 +5,13 @@ import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { alertBox, confirmBox } from "@/lib/dialog";
 
-type Month = { month: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
+type Month = { month: string; start: string; end: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
 type Stay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
 type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean };
 type Home = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
-  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[] };
+  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[];
+  rentDay: number; rentDaySource: "set" | "auto" | "none" };
 type Data = { from: string; to: string; today: string; months: string[]; homes: Home[]; categories: string[];
   total: { revenue: number; cleaning: number; expenses: number; net: number; stays: number } };
 
@@ -18,6 +19,10 @@ const gbp = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(Math.round(n)).toL
 const gbp2 = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(n).toLocaleString("en-GB", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const mon = (m: string, long = false) => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: long ? "long" : "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+const lastDay = (end: string) => { const d = new Date(end + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+/** "4 Dec – 3 Jan" for a rent month; "December 2026" for a calendar month. */
+const span = (m: { month: string; start: string; end: string }, long = false) => (m.start.endsWith("-01") ? mon(m.month, long) : `${day(m.start)} – ${day(lastDay(m.end))}`);
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const shift = (m: string, n: number) => { const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
@@ -133,6 +138,7 @@ function HomeCard({ h, categories, onSaved }: { h: Home; categories: string[]; o
         </form> : <button className="fin-cleanbtn" onClick={() => setEdit(true)}>£{h.clean} clean per turnover{h.cleanIsDefault ? " (standard)" : ""} · Change</button>}
       </div>
     </div>
+    <RentDay h={h} onSaved={onSaved} />
     <Figs r={h} small sub={{ cleaning: `${h.stays} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
     <div className="fin-htabs" role="tablist" aria-label={`${h.name} sections`}>
       <button role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>
@@ -145,6 +151,7 @@ function HomeCard({ h, categories, onSaved }: { h: Home; categories: string[]; o
 function Overview({ h }: { h: Home }) {
   const [hover, setHover] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
+  const [byMonth, setByMonth] = useState(false);
   const nice = useMemo(() => niceMax(Math.max(1, ...h.months.map((m) => Math.max(m.revenue, m.cleaning + m.expenses)))), [h.months]);
   const hasAhead = h.months.some((m) => m.upcoming && m.stays);
   const m = hover === null ? null : h.months[hover];
@@ -157,7 +164,7 @@ function Overview({ h }: { h: Home }) {
           const profit = Math.max(0, x.net), height = Math.max(x.revenue, x.cleaning + x.expenses);
           return <button key={x.month} className={`fin-col${x.upcoming ? " ahead" : ""}${hover === i ? " on" : ""}${x.net < 0 ? " loss" : ""}`}
             onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onClick={() => setHover(i)}
-            aria-label={`${mon(x.month, true)}: ${gbp(x.revenue)} revenue, ${gbp(-x.cleaning)} cleaning, ${gbp(-x.expenses)} expenses, ${gbp(x.net)} ${x.net < 0 ? "loss" : "profit"}`}>
+            aria-label={`${span(x, true)}: ${gbp(x.revenue)} revenue, ${gbp(-x.cleaning)} cleaning, ${gbp(-x.expenses)} expenses, ${gbp(x.net)} ${x.net < 0 ? "loss" : "profit"}`}>
             <span className="fin-stack" style={{ height: `${(height / nice) * 100}%` }}>
               {x.expenses > 0 && <i className="x" style={{ flexGrow: x.expenses }} />}
               {x.cleaning > 0 && <i className="c" style={{ flexGrow: x.cleaning }} />}
@@ -168,7 +175,7 @@ function Overview({ h }: { h: Home }) {
           </button>;
         })}
         {m && <div className={`fin-tip${hover! > h.months.length / 2 ? " left" : ""}`} style={{ left: `${((hover! + .5) / h.months.length) * 100}%` }}>
-          <b>{mon(m.month, true)}{m.upcoming ? " · booked ahead" : ""}</b>
+          <b>{span(m, true)}{m.upcoming ? " · booked ahead" : ""}</b>
           <span>Revenue <em>{gbp(m.revenue)}</em></span>
           <span>Cleaning <em>{gbp(-m.cleaning)}</em></span>
           <span>Expenses <em>{gbp(-m.expenses)}</em></span>
@@ -181,6 +188,19 @@ function Overview({ h }: { h: Home }) {
     {h.months.some((x) => x.net < 0 && x.revenue > 0) && <p className="muted small fin-note">In months that made a loss, the line across the bar shows where revenue reached.</p>}
     {h.estimated > 0 && <p className="muted small fin-note">{plural(h.estimated, "stay")} had no price from the booking site, so {h.estimated === 1 ? "its" : "their"} revenue is estimated from this home&apos;s average nightly rate (marked ~).</p>}
 
+    <button className="fin-more" aria-expanded={byMonth} onClick={() => setByMonth(!byMonth)}>{byMonth ? "Hide" : "Show"} {h.rentDay > 1 ? "rent month by rent month" : "month by month"}</button>
+    {byMonth && <div className="fin-table-wrap"><table className="fin-table fin-months">
+      <thead><tr><th>{h.rentDay > 1 ? `Rent month (${ord(h.rentDay)} – ${ord(h.rentDay)})` : "Month"}</th><th className="r">Stays</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">Expenses</th><th className="r">Profit</th></tr></thead>
+      <tbody>{[...h.months].reverse().map((x) => <tr key={x.month} className={x.upcoming ? "ahead" : ""}>
+        <td><b>{span(x)}</b>{x.upcoming && <small>booked so far</small>}</td>
+        <td className="r">{x.stays}</td>
+        <td className="r">{gbp(x.revenue)}</td>
+        <td className="r">{gbp(-x.cleaning)}</td>
+        <td className="r">{gbp(-x.expenses)}</td>
+        <td className={`r${x.net < 0 ? " loss" : ""}`}><b>{gbp(x.net)}</b></td>
+      </tr>)}</tbody>
+      <tfoot><tr><td><b>Total</b></td><td className="r">{h.stays}</td><td className="r">{gbp(h.revenue)}</td><td className="r">{gbp(-h.cleaning)}</td><td className="r">{gbp(-h.expenses)}</td><td className={`r${h.net < 0 ? " loss" : ""}`}><b>{gbp(h.net)}</b></td></tr></tfoot>
+    </table></div>}
     <button className="fin-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the {plural(h.list.length, "stay")}</button>
     {open && <div className="fin-table-wrap"><table className="fin-table">
       <thead><tr><th>Stay</th><th>Listing</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">After cleaning</th></tr></thead>
@@ -193,6 +213,32 @@ function Overview({ h }: { h: Home }) {
       </tr>)}</tbody>
     </table></div>}
   </>;
+}
+
+/** Which day each home's month runs from: the day rent is due (worked out from its rent, or chosen), or the 1st. */
+function RentDay({ h, onSaved }: { h: Home; onSaved: () => void }) {
+  const [edit, setEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function choose(v: string) {
+    setBusy(true);
+    try { await api(`/api/finance/homes/${h.id}`, { method: "PATCH", body: { rentDay: v === "auto" ? null : Number(v) } }); setEdit(false); onSaved(); }
+    catch (e) { await alertBox((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  const text = h.rentDay > 1
+    ? <>Each month runs from the <b>{ord(h.rentDay)} to the {ord(h.rentDay)}</b>{h.rentDaySource === "auto" ? ", when rent is due" : ""}, so profit lines up with paying rent.</>
+    : h.rentDaySource === "none" ? <>Months run 1st to 1st. Add your rent under Expenses (every month, on the day it&apos;s due) and each month will run from rent day to rent day.</>
+    : <>Each month runs from the <b>1st</b>.</>;
+  return <div className="fin-rentday">
+    {edit ? <label>Work out each month from
+      <select defaultValue={h.rentDaySource === "set" ? String(h.rentDay) : "auto"} disabled={busy} onChange={(e) => choose(e.target.value)} autoFocus>
+        <option value="auto">The day rent is due (automatic)</option>
+        <option value="1">The 1st (calendar months)</option>
+        {Array.from({ length: 27 }, (_, i) => i + 2).map((d) => <option key={d} value={d}>The {ord(d)} of each month</option>)}
+      </select>
+      <button type="button" className="btn small" onClick={() => setEdit(false)}>Cancel</button>
+    </label> : <p>{text} <button className="fin-link" onClick={() => setEdit(true)}>Change</button></p>}
+  </div>;
 }
 
 type Form = { id: string | null; category: string; note: string; amount: string; date: string; repeat: "once" | "monthly"; ends: string };

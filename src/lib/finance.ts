@@ -6,7 +6,7 @@ import { bad, str } from "./http";
 /** Cleaning charged for each turnover when a home has no cost set in Best Bookings. */
 export const DEFAULT_CLEAN = 90;
 
-export type FinMonth = { month: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
+export type FinMonth = { month: string; start: string; end: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
 /** A cost for one home: typed in by the host, a bill from Bills, or a repair cost from Maintenance. */
 export type FinExpense = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number;
   date: string; month: string; repeat: boolean; upcoming: boolean };
@@ -27,6 +27,10 @@ create table if not exists finance_expenses (
   created_at timestamptz not null default now()
 );
 create index if not exists finance_expenses_home on finance_expenses (home_id);
+create table if not exists finance_homes (
+  home_id uuid primary key,
+  rent_day int                            -- profit runs from this day to the same day next month; null = work it out from the rent
+);
 `;
 type Sql = Awaited<ReturnType<typeof tenantDb>>;
 const ready = new WeakMap<object, Promise<void>>();
@@ -40,7 +44,9 @@ export type FinStay = { id: string; listing: string; guest: string; channel: str
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
 export type FinHome = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
   revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: FinMonth[]; list: FinStay[];
-  costs: FinExpense[]; listingIds: string[] };
+  costs: FinExpense[]; listingIds: string[];
+  /** Profit runs from this day of the month to the same day next month (when rent is due); 1 = calendar months. */
+  rentDay: number; rentDaySource: "set" | "auto" | "none" };
 
 const ukToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const ym = (d: string) => d.slice(0, 7);
@@ -52,40 +58,72 @@ function monthsBetween(from: string, to: string) {
 
 /** Revenue from every stay Best Bookings keeps, per home, by the month the stay starts,
  * less a turnover clean after each one. `from`/`to` are the first and last month (YYYY-MM). */
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const nextMonth = (m: string) => { let [y, mo] = m.split("-").map(Number); mo++; if (mo > 12) { mo = 1; y++; } return `${y}-${pad2(mo)}`; };
+const dayIn = (m: string, d: number) => { const [y, mo] = m.split("-").map(Number); return `${m}-${pad2(Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate()))}`; };
+
+/** The day rent to the landlord is due, from a monthly rent cost (typed in or from Bills). */
+function rentDayOf(costs: FinExpense[]) {
+  const days = costs.filter((c) => c.repeat && /rent/i.test(c.category)).map((c) => Number(c.date.slice(8, 10)));
+  if (!days.length) return null;
+  const count = new Map<number, number>();
+  for (const d of days) count.set(d, (count.get(d) ?? 0) + 1);
+  return Math.min(28, [...count.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]);
+}
+
+/** Revenue from every stay Best Bookings keeps, per home, less a turnover clean after each one and the home's expenses.
+ * Each home's months run from the day its rent is due to the same day next month (4th to 4th, say), or calendar
+ * months when there's no rent. `from`/`to` are the first and last month (YYYY-MM). */
 export async function finance(accountId: string, from: string, to: string) {
   const today = ukToday();
   const { plans: list } = await plans(accountId, { from: `${from}-01` });
   const months = monthsBetween(from, to);
-  const inRange = (d: string) => ym(d) >= from && ym(d) <= to;
-  const costs = await expensesFor(accountId, list.map((p) => ({ id: p.id, listings: p.listings.map((l) => l.id) })), months, today);
+  const costs = await expensesFor(accountId, list.map((p) => ({ id: p.id, listings: p.listings.map((l) => l.id) })), [...months, nextMonth(to)], today);
+  const t = await fdb(accountId);
+  const set = new Map((await t<{ home_id: string; rent_day: number | null }[]>`select home_id::text, rent_day from finance_homes`).map((r) => [r.home_id, r.rent_day]));
   const homes: FinHome[] = list.map((p) => {
-    const mine = costs.get(p.id) ?? [];
+    const all = costs.get(p.id) ?? [];
+    const chosen = set.get(p.id), auto = rentDayOf(all);
+    const rentDay = chosen ?? auto ?? 1;
+    const periods = months.map((m) => ({ month: m, start: dayIn(m, rentDay), end: dayIn(nextMonth(m), rentDay) }));
+    const at = (d: string) => periods.findIndex((x) => d >= x.start && d < x.end);
+    const mine = all.filter((e) => at(e.date) >= 0).map((e) => ({ ...e, month: periods[at(e.date)].month }));
     const clean = p.changeover > 0 ? p.changeover : DEFAULT_CLEAN;
-    const kept = p.stays.filter((x) => x.decision !== "pass" && inRange(x.check_in));
+    const kept = p.stays.filter((x) => x.decision !== "pass" && at(x.check_in) >= 0);
     const rows: FinStay[] = kept.map((x) => {
       const revenue = Math.round((x.amount ?? x.guide ?? 0) * 100) / 100;
       return { id: x.id, listing: x.listing, guest: x.guest, channel: x.channel, check_in: x.check_in, check_out: x.check_out, nights: x.nights,
         revenue, estimated: x.amount === null, cleaning: clean, net: Math.round((revenue - clean) * 100) / 100, upcoming: x.check_out > today };
     });
-    const mm: FinMonth[] = months.map((m) => {
-      const r = rows.filter((x) => ym(x.check_in) === m);
+    const mm: FinMonth[] = periods.map((per) => {
+      const r = rows.filter((x) => x.check_in >= per.start && x.check_in < per.end);
       const revenue = r.reduce((a, x) => a + x.revenue, 0), cleaning = r.length * clean;
-      const expenses = mine.filter((e) => e.month === m).reduce((a, e) => a + e.amount, 0);
-      return { month: m, revenue: Math.round(revenue), cleaning: Math.round(cleaning), expenses: Math.round(expenses), net: Math.round(revenue - cleaning - expenses), stays: r.length,
-        upcoming: m > ym(today) || (m === ym(today) && r.some((x) => x.upcoming)) };
+      const expenses = mine.filter((e) => e.month === per.month).reduce((a, e) => a + e.amount, 0);
+      return { ...per, revenue: Math.round(revenue), cleaning: Math.round(cleaning), expenses: Math.round(expenses), net: Math.round(revenue - cleaning - expenses), stays: r.length,
+        upcoming: per.start > today || (per.end > today && r.some((x) => x.upcoming)) };
     });
     const revenue = rows.reduce((a, x) => a + x.revenue, 0), expenses = mine.reduce((a, e) => a + e.amount, 0);
     return { id: p.id, name: p.name, city: p.city, listings: p.listings.length, clean, cleanIsDefault: !(p.changeover > 0),
       revenue: Math.round(revenue), cleaning: Math.round(rows.length * clean), expenses: Math.round(expenses), net: Math.round(revenue - rows.length * clean - expenses),
       costs: mine.sort((a, b) => b.date.localeCompare(a.date)), listingIds: p.listings.map((l) => l.id),
+      rentDay, rentDaySource: (chosen ? "set" : auto ? "auto" : "none") as FinHome["rentDaySource"],
       stays: rows.length, nights: rows.reduce((a, x) => a + x.nights, 0), estimated: rows.filter((x) => x.estimated).length,
       months: mm, list: rows.sort((a, b) => b.check_in.localeCompare(a.check_in)) };
   }).sort((a, b) => b.net - a.net);
   const sum = (k: "revenue" | "cleaning" | "expenses" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);
-  const t = await fdb(accountId);
   const used = (await t<{ category: string }[]>`select distinct category from finance_expenses order by category`).map((r) => r.category);
   return { from, to, today, months, homes, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
     total: { revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
+}
+
+/** Sets the day each month's profit is worked out from for a home (1-28), or null to follow its rent. */
+export async function setRentDay(accountId: string, homeId: string, day: unknown) {
+  const { plans: list } = await plans(accountId);
+  if (!list.some((p) => p.id === homeId)) bad("Home not found.", 404);
+  const d = day === null || day === "" || day === "auto" ? null : Number(day);
+  if (d !== null && (!Number.isInteger(d) || d < 1 || d > 28)) bad("Choose a day from 1 to 28.");
+  const t = await fdb(accountId);
+  await t`insert into finance_homes (home_id, rent_day) values (${homeId}, ${d}) on conflict (home_id) do update set rent_day = excluded.rent_day`;
 }
 
 const PAYER_NOT_HOST = /landlord|included|guest|tenant/i;

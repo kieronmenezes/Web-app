@@ -4851,3 +4851,13 @@ body { -webkit-font-smoothing: antialiased }
   .fin-cat { grid-template-columns: minmax(90px, 120px) minmax(0, 1fr) auto }
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fin-src.bill { background: #123c35; color: #b8eee3 } :root:not([data-theme="light"]) .fin-src.maintenance { background: #3f2c0c; color: #f6d9a8 } }
+.fin-rentday { margin: -6px 0 14px; font-size: .88rem; color: var(--muted) }
+.fin-rentday p { margin: 0 } .fin-rentday b { color: var(--ink) }
+.fin-rentday label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; color: var(--ink) }
+.fin-rentday select { font: inherit; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); max-width: 100% }
+.fin-link { border: 0; background: none; padding: 0 2px; font: inherit; font-weight: 700; color: #3d3fa8; text-decoration: underline; cursor: pointer }
+.fin-more + .fin-more, .fin-table-wrap + .fin-more { margin-left: 0; display: block }
+.fin-table td.loss, .fin-table td.loss b { color: #b3261e }
+.fin-table tfoot td { border-top: 2px solid var(--line); border-bottom: 0; padding-top: 10px }
+@media (max-width: 640px) { .fin-months th:nth-child(2), .fin-months td:nth-child(2) { display: none } .fin-months { font-size: .8rem } .fin-months td, .fin-months th { padding: 7px 4px } }
+.fin-months td:first-child b { white-space: nowrap }
