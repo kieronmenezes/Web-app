@@ -107,20 +107,19 @@ function ChannelManager({ me }: { me: Me }) {
       <button className="mc-btn" disabled={!!busy || !(s.connections || s.sites)} onClick={() => run("sync", () => api<SyncResult>("/api/channels/sync", { body: {} }), (r) => { setWhere((r as SyncResult).sites?.where ?? []); return syncText(r as SyncResult); })}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
       <div className="mc-seg" role="tablist" aria-label="View">
         <button role="tab" aria-selected={view === "calendar"} onClick={() => setView("calendar")} title="Calendar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg><span>Calendar</span></button>
-        <button role="tab" aria-selected={view === "connections"} onClick={() => setView("connections")} title="Booking site links"><Ic n="link" s={18} /><span>Site links</span>{alerts > 0 && <b className="mc-badge">{alerts}</b>}</button>
+        {me.is_owner && <button role="tab" aria-selected={view === "connections"} onClick={() => setView("connections")} title="Booking site links (TrustiHost team only)"><Ic n="link" s={18} /><span>Site links</span>{alerts > 0 && <b className="mc-badge">{alerts}</b>}</button>}
       </div>
       <button className="mc-add" onClick={() => setAdding({})}>Add booking</button>
     </div>
     {s.conflicts > 0 && <p className="callout bad"><b>Double booking:</b> {s.conflicts} stays overlap on the same home. They&apos;re outlined in red. Cancel or move one on its booking site{me.is_admin ? <>, or let <Link href="/best-bookings"><b>Best bookings</b></Link> pick which to keep and pass the rest on</> : null}.</p>}
-    {s.failing > 0 && <p className="callout">{s.failing} booking site link{s.failing > 1 ? "s aren't" : " isn't"} syncing. <button className="linkish" onClick={() => setView("connections")}>See what went wrong</button></p>}
+    {me.is_owner && s.failing > 0 && <p className="callout">{s.failing} booking site link{s.failing > 1 ? "s aren't" : " isn't"} syncing. <button className="linkish" onClick={() => setView("connections")}>See what went wrong</button></p>}
     {msg && <div className="callout ok mc-found"><p>{msg}</p>
       {where.length > 0 && <><p className="small">Tap a listing to jump to its first blocked night:</p><div className="mc-found-list">{where.map((w) => <button key={w.propertyId} type="button" onClick={() => setFrom(addDays(w.first, -1))}><b>{w.name}</b><small>{w.nights} night{w.nights === 1 ? "" : "s"} · from {nice(w.first, { day: "numeric", month: "short" })}</small></button>)}</div></>}</div>}
     {err && <p className="callout">{err}</p>}
 
     {data.properties.length === 0 ? (
-      <><div className="empty">No listings yet. Link your Airbnb, Booking.com or Vrbo account below to bring them in, or add them on the <Link href="/staff/properties">Listings page</Link>.</div>
-      {me.is_admin && <div className="mc-conn"><section className="panel rp"><div className="row"><div className="grow"><h3>Airbnb, Booking.com, Vrbo and more</h3><p className="muted small">Connect your booking site accounts in Integrations. Bookings, blocked dates and guest messages come in from there.</p></div><Link className="btn primary" href="/staff/integrations">Open Integrations</Link></div></section></div>}</>
-    ) : view === "calendar" ? (
+      <><div className="empty">No listings yet. Connect your booking sites in <Link href="/staff/integrations">Integrations</Link>, or add listings on the <Link href="/staff/properties">Listings page</Link>.</div></>
+    ) : view === "calendar" || !me.is_owner ? (
       <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
     ) : (
       <Connections data={data} me={me} reload={load} />
@@ -353,7 +352,7 @@ function NightsEditor({ p, range, setRange, rates, dyn, bookings, onAddBooking, 
         for (const d of nightsList) { if (on(d).length) await flush(d); else runStart ??= d; }
         await flush(addDays(range.b, 1));
         if (problems.length) setErr(`Blocked in TrustiHost, but the booking sites didn't take it: ${problems[0]}`);
-        else if (airOpen) notes.push(`Blocked and sent. Airbnb still shows ${airOpen} night${airOpen === 1 ? "" : "s"} open; it can take a few minutes. If it stays open, check Channels → Site links → Airbnb calendar control.`);
+        else if (airOpen) notes.push(`Blocked and sent. Airbnb still shows ${airOpen} night${airOpen === 1 ? "" : "s"} open; it can take a few minutes. If it stays open, tell us and we'll fix it.`);
         else notes.push(checked ? "Blocked, and confirmed closed on Airbnb." : "Blocked on every linked booking site.");
       }
       if (!f.blocked && blocks.length) {
@@ -427,7 +426,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
       {b.conflict && <p className="callout bad">This stay overlaps another booking on the same home.</p>}
       {b.kind !== "blocked" && <div className="mc-bd-head" style={{ ["--c" as string]: colorOf(b) }}>
         <Ota k={b.channel} size={40} />
-        <div className="grow"><b>{channelName(b.channel)}</b><span className="muted small">{prop?.name}{b.source === "repull" ? "" : b.source === "hospitable" ? " · from Hospitable" : b.source === "manual" ? " · added in TrustiHost" : " · calendar link"}</span></div>
+        <div className="grow"><b>{channelName(b.channel)}</b><span className="muted small">{prop?.name}{b.source === "repull" ? "" : b.source === "manual" ? " · added in TrustiHost" : " · calendar link"}</span></div>
         {b.total && !b.monthly ? <b className="mc-bd-total">{money(b.total, b.currency)}</b> : null}
       </div>}
       <div className="mc-bd-dates">
@@ -442,7 +441,7 @@ function BookingDetail({ b: initial, prop, currency, onDeleted, onChanged }: { b
           : b.total ? <><dt>{b.source === "manual" ? "Amount paid" : "Total"}</dt><dd>{money(b.total, b.currency)}</dd></> : null}
         {b.note ? <><dt>Notes</dt><dd style={{ whiteSpace: "pre-wrap" }}>{b.note.slice(0, 300)}</dd></> : null}
       </dl>
-      {b.source === "ical" && <p className="muted small">Booking sites only share dates through calendar links, so guest names and prices aren&apos;t available here. Link the booking site under Site links (Repull) or connect Hostaway to see them.</p>}
+      {b.source === "ical" && <p className="muted small">This site only shares dates with TrustiHost, so guest names and prices aren&apos;t available here.</p>}
       {err && <p className="callout">{err}</p>}
       {b.kind === "blocked" && <Unblock b={b} siteName={channelName(b.channel)} onDone={onDeleted} />}
       {b.source === "manual" && b.kind === "booking" && <button className="btn small primary" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>{b.total || b.monthly ? "Edit booking" : "Add amount paid"}</button>}

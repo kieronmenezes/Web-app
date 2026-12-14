@@ -15,7 +15,6 @@ import { overdueAlerts } from "@/lib/bills";
 import { sendKeptQuestions } from "@/lib/kept-guests";
 import { syncBanks } from "@/lib/banking";
 import { repullAccounts, staleRepullAccounts, syncRepull } from "@/lib/repull";
-import { staleHospitableAccounts, syncHospitable } from "@/lib/hospitable";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -39,11 +38,7 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 200_000) break;
     try { await syncRepull(id, true); repull++; } catch (e) { console.error("repull sync failed for", id, e); }
   }
-  // Hospitable: read new, changed and cancelled reservations for hosts who connected it.
-  for (const id of await staleHospitableAccounts(25).catch(() => [] as string[])) {
-    if (Date.now() - started > 210_000) break;
-    try { await syncHospitable(id, true); } catch (e) { console.error("hospitable sync failed for", id, e); }
-  }
+  // Hospitable has been removed: TrustiHost only connects to the booking sites through Repull, behind the scenes.
   // Cleans: pick up new and cancelled bookings, then morning summaries for cleaners and "still no cleaner" reminders for hosts.
   let cleaning = 0;
   for (const a of accounts) {

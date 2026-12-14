@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import WhatsAppConnect from "@/components/WhatsAppConnect";
-import HospitableConnect from "@/components/HospitableConnect";
 import { ago } from "@/components/client";
 import BookingSites, { type Status } from "./BookingSites";
 import LiveListings from "./LiveListings";
@@ -58,10 +57,6 @@ function Integrations({ refresh }: { refresh: () => void }) {
         </div>
       )}
       {on && <LiveListings />}
-    </section>
-    <section className="ig-sec" id="hospitable">
-      <div className="ig-sec-h"><span className="ig-logo hz-logo" aria-hidden="true">H</span><div><h2>Hospitable <span className="hz-tag">Testing</span></h2><p className="muted small">Bring in your properties and reservations from Hospitable. They show in your calendar, Best bookings and cleaning.</p></div></div>
-      <HospitableConnect onChange={refresh} />
     </section>
     <section className="ig-sec" id="whatsapp">
       <div className="ig-sec-h"><span className="ig-logo wa" aria-hidden="true">W</span><div><h2>WhatsApp</h2><p className="muted small">Guest and team messages on WhatsApp, in the same inbox.</p></div></div>
