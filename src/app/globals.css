@@ -5017,3 +5017,6 @@ body { -webkit-font-smoothing: antialiased }
 /* The nights panel stays open beside the calendar, so more nights can be tapped */
 .mc-sheet-wrap.side { background: transparent; pointer-events: none; backdrop-filter: none }
 .mc-sheet-wrap.side .mc-sheet { pointer-events: auto; box-shadow: -12px 0 40px rgb(29 30 99 / .18) }
+.ac-off { display: flex; flex-direction: column; gap: 8px; margin-top: 8px }
+.ac-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+.ac-row span { font-weight: 600 }

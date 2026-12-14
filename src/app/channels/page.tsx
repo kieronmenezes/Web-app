@@ -541,13 +541,23 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   );
 }
 
-type AirSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null };
+type AirSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null; rid: string | null };
 /** Airbnb's per-listing sync setting: when it's off, Airbnb ignores every calendar change from TrustiHost. */
 function AirbnbControl() {
   const [r, setR] = useState<{ listings: AirSync[]; raw: string | null } | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); setErr(""); try { setR(await api("/api/channels/airbnb-sync")); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const [fixing, setFixing] = useState(""), [fixMsg, setFixMsg] = useState("");
+  const fix = async (rid: string) => {
+    setFixing(rid); setErr(""); setFixMsg("");
+    try {
+      const next = await api<{ listings: AirSync[]; raw: string | null }>("/api/channels/airbnb-sync", { method: "POST", body: { rid } });
+      setR(next);
+      const still = next.listings.find((l) => l.rid === rid)?.writable === false;
+      setFixMsg(still ? "Sent to Airbnb. It can take a few minutes to switch on: press Check again shortly." : "Connected: Airbnb now accepts calendar and price changes for this listing.");
+    } catch (e) { setErr((e as Error).message); } finally { setFixing(""); }
+  };
   useEffect(() => { go(); }, []);
   const off = r?.listings.filter((l) => l.writable === false) ?? [];
   const on = r?.listings.filter((l) => l.writable === true) ?? [];
@@ -560,11 +570,13 @@ function AirbnbControl() {
       {!r && !err && <p className="muted small">Checking with Airbnb…</p>}
       {r && <>
         {off.length > 0 && <div className="callout bad"><b>{off.length} listing{off.length === 1 ? "" : "s"} with sync switched off</b>
-          <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>{off.map((l, i) => <li key={i}>{l.name}</li>)}</ul></div>}
+          <div className="ac-off">{off.map((l, i) => <div key={i} className="ac-row"><span>{l.name}</span>
+            {l.rid && <button className="btn small primary" disabled={busy || !!fixing} onClick={() => fix(l.rid!)}>{fixing === l.rid ? "Connecting…" : "Connect to sync"}</button>}</div>)}</div></div>}
+        {fixMsg && <p className="callout ok small">{fixMsg}</p>}
         {off.length === 0 && on.length > 0 && <p className="callout ok">✓ All {on.length} Airbnb listings let TrustiHost change their calendar.</p>}
         {off.length === 0 && on.length === 0 && <p className="muted small">{r.raw ?? "Airbnb didn't report the setting for your listings."}</p>}
         {unknown.length > 0 && <p className="muted small">{unknown.length} listing{unknown.length === 1 ? "" : "s"} haven&apos;t reported the setting yet.</p>}
-        {off.length > 0 && <div className="small"><b>How to switch it on (on Airbnb, as the listing&apos;s owner, not a co-host):</b>
+        {off.length > 0 && <div className="small"><b>If Connect to sync doesn&apos;t work, on Airbnb:</b>
           <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
             <li>On airbnb.co.uk on a computer (not the app), open <b>Listings</b>.</li>
             <li>Tick the listings above, then tap <b>Edit selected</b>.</li>

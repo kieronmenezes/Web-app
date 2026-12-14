@@ -132,6 +132,15 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
     if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
     return;
   }
+  // Switching Airbnb sync on for a listing that's already live (Repull's documented fix for listing_not_api_connected):
+  // "relist" sends no content, and the TrustiHost team presses it themselves.
+  if (/^\/v1\/channels\/airbnb\/listings\/[^/]+$/.test(p)) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const ok = method === "POST" && b.action === "relist" && Object.keys(b).every((k) => k === "action" || k === "airbnbConnectionId")
+      && (typeof b.airbnbConnectionId === "number" || typeof b.airbnbConnectionId === "string");
+    if (!ok) throw new HttpError(403, "TrustiHost only switches Airbnb sync on for a listing here.");
+    return;
+  }
   if (!WRITES.some((r) => r.test(p))) throw new HttpError(403, "TrustiHost doesn't change listing settings on the booking sites.");
   // Switching a listing on or off in Repull (what TrustiHost pays Repull for) never touches the booking site itself.
   if (p === "/v1/listings/status") {
@@ -1087,7 +1096,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
  * The host unblocked nights that were closed on the booking site itself: open them in Repull (which passes it to
  * Airbnb, Booking.com and Vrbo) and on Airbnb's own calendar, so they can be booked again. Open/closed only.
  */
-export type AirbnbSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null };
+export type AirbnbSync = { propertyId: string | null; name: string; category: string | null; writable: boolean | null; rid: string | null };
 /**
  * Whether Airbnb lets Repull (and so TrustiHost) change each listing's calendar. Airbnb sets this per listing
  * ("sync category"); when it's off, Airbnb ignores every calendar change. Only the host can switch it on, on Airbnb.
@@ -1108,10 +1117,33 @@ export async function airbnbSyncStatus(accountId: string): Promise<{ listings: A
     const w = conns.map((c) => c.writable).find((x) => typeof x === "boolean") as boolean | undefined;
     const category = cat == null ? null : String(cat);
     out.push({ propertyId: prop?.id ?? null, name: prop?.name ?? String(r.name ?? r.title ?? ids[0] ?? "Airbnb listing"),
-      category, writable: typeof w === "boolean" ? w : category ? category !== "none" : null });
+      category, writable: typeof w === "boolean" ? w : category ? category !== "none" : null, rid: prop?.repull_id ? String(prop.repull_id) : ids[0] ?? null });
   }
   out.sort((a, b) => Number(a.writable !== false) - Number(b.writable !== false) || a.name.localeCompare(b.name));
   return { listings: out, raw: rows.length ? null : "Repull returned no Airbnb listings." };
+}
+
+/**
+ * Switches Airbnb sync on for one live listing that Airbnb has as "not connected", the way Repull documents it:
+ * needs a Full access Airbnb connection, then "relist" on the listing (no content is sent; the listing stays bookable).
+ */
+export async function connectAirbnbSync(accountId: string, rid: string) {
+  const acct = await getAccount(accountId);
+  const key = await repullCred(acct);
+  if (!key) throw new HttpError(400, "Repull isn't connected.");
+  const conns = await repull<{ data?: Record<string, unknown>[] } | Record<string, unknown>[]>(key, "GET", "/v1/connect").catch(() => null);
+  const list = (Array.isArray(conns) ? conns : conns?.data ?? []) as Record<string, unknown>[];
+  const air = list.filter((c) => /airbnb/i.test(String(c.provider ?? "")));
+  const access = air.map((c) => String(c.accessType ?? c.access_type ?? "")).find(Boolean) ?? "";
+  if (air.length && access && !/full/i.test(access))
+    throw new HttpError(409, `The Airbnb account is connected to Repull with "${access}" access, which can't switch listings on. Reconnect Airbnb in Repull (Dashboard → Connections) with Full access. Note: Full access makes Instant Book the default, turns Smart Pricing off and moves the account to Airbnb's host-only fee.`);
+  const detail = await repull<Record<string, unknown> & { data?: Record<string, unknown> }>(key, "GET", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}`);
+  const d = (detail?.data ?? detail) as Record<string, unknown>;
+  const rows = (Array.isArray(d.connections) ? d.connections : Array.isArray(d) ? d : [d]) as Record<string, unknown>[];
+  const connId = rows.map((c) => c.airbnbConnectionId ?? c.connectionId ?? c.id).find((x) => typeof x === "number" || (typeof x === "string" && x));
+  if (connId == null) throw new HttpError(404, "Repull didn't say which Airbnb connection this listing belongs to.");
+  await repull(key, "POST", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}`, { body: { action: "relist", airbnbConnectionId: connId as number | string } });
+  return { ok: true };
 }
 
 export async function openSiteNights(accountId: string, propertyId: string, dates: string[]) {
