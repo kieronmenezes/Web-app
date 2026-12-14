@@ -122,7 +122,12 @@ function rentDayOf(costs: FinExpense[]) {
 export async function finance(accountId: string, from: string, to: string) {
   const today = ukToday();
   const { plans: list } = await plans(accountId, { from: `${from}-01` });
-  const months = monthsBetween(from, to);
+  // A stay that starts in the range but runs past its end (29 Dec – 3 Jan in a range ending December) also shows in
+  // the month(s) it runs into, so both halves of the split can be seen. At most 2 extra months.
+  const rangeLast = dayIn(to, 31), capTo = nextMonth(nextMonth(to));
+  const spill = list.flatMap((p) => p.stays).filter((x) => x.decision !== "pass" && x.check_in <= rangeLast && x.check_out > rangeLast)
+    .reduce((m, x) => { const last = new Date(x.check_out + "T00:00:00Z"); last.setUTCDate(last.getUTCDate() - 1); const k = last.toISOString().slice(0, 7); return k > m ? k : m; }, to);
+  const months = monthsBetween(from, spill < capTo ? spill : capTo);
   const costs = await expensesFor(accountId, list.map((p) => ({ id: p.id, listings: p.listings.map((l) => l.id) })), [...months, nextMonth(to)], today);
   const t = await fdb(accountId);
   const feesPct = await feeSettings(accountId);
@@ -186,7 +191,7 @@ export async function finance(accountId: string, from: string, to: string) {
   }).sort((a, b) => b.net - a.net);
   const sum = (k: "revenue" | "cleaning" | "expenses" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);
   const used = (await t<{ category: string }[]>`select distinct category from finance_expenses order by category`).map((r) => r.category);
-  return { from, to, today, months, homes, fees: feesPct, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
+  return { from, to: months[months.length - 1] ?? to, today, months, homes, fees: feesPct, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
     total: { paid: homes.reduce((a, h) => a + h.paid, 0), fees: homes.reduce((a, h) => a + h.fees, 0), revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
 }
 
