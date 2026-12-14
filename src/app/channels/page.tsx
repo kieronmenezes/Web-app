@@ -567,9 +567,10 @@ function AirbnbControl() {
         {unknown.length > 0 && <p className="muted small">{unknown.length} listing{unknown.length === 1 ? "" : "s"} haven&apos;t reported the setting yet.</p>}
         {off.length > 0 && <div className="small"><b>How to switch it on (on Airbnb, as the listing&apos;s owner, not a co-host):</b>
           <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-            <li>On airbnb.co.uk on a computer, go to <b>Menu → Account → Professional hosting tools</b> (or Settings → <b>Connected apps / software</b>).</li>
-            <li>Open the connection for <b>Repull</b> and the listing above.</li>
-            <li>Set what it manages to <b>Pricing and availability</b> (or <b>Everything</b>), then save.</li>
+            <li>On airbnb.co.uk on a computer (not the app), open <b>Listings</b>.</li>
+            <li>Tick the listings above, then tap <b>Edit selected</b>.</li>
+            <li>Choose <b>Sync settings</b>, pick <b>Only pricing and availability</b> (or <b>Everything</b>) and <b>Save</b>.</li>
+            <li>If Airbnb doesn&apos;t show Sync settings, use the sync link in the email Airbnb sent when the listing was connected.</li>
             <li>Come back here and press <b>Check again</b>. Then unblock the dates again.</li>
           </ol></div>}
       </>}
