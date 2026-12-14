@@ -1,7 +1,43 @@
 import { plans } from "./best-bookings";
+import { channelDb } from "./channels";
 import { tenantDb } from "./tenant";
 import { billsDb, dueIn } from "./bills";
 import { bad, str } from "./http";
+
+/** What each booking site keeps from what the guest paid, in %, unless the host sets their own.
+ * Airbnb: the host-only service fee charged to hosts who use software (15.5%; 18.6% with UK VAT on the fee). */
+export const DEFAULT_FEES: Record<string, number> = { airbnb: 15.5, booking: 15, vrbo: 8, expedia: 15, plumguide: 15, direct: 0, manual: 0, other: 0 };
+export const FEE_SITES: [string, string][] = [["airbnb", "Airbnb"], ["booking", "Booking.com"], ["vrbo", "Vrbo"], ["expedia", "Expedia"], ["direct", "Direct bookings"], ["other", "Other sites"]];
+
+export async function feeSettings(accountId: string): Promise<Record<string, number>> {
+  const t = await fdb(accountId);
+  const [r] = await t<{ fees: Record<string, number> }[]>`select fees from finance_settings where id = 1`;
+  return { ...DEFAULT_FEES, ...(r?.fees ?? {}) };
+}
+export async function saveFees(accountId: string, b: Record<string, unknown>) {
+  const fees: Record<string, number> = {};
+  for (const [k] of FEE_SITES) {
+    if (b[k] === undefined || b[k] === "") continue;
+    const n = Number(String(b[k]).replace("%", ""));
+    if (!Number.isFinite(n) || n < 0 || n > 50) bad("Enter each fee as a percentage from 0 to 50.");
+    fees[k] = Math.round(n * 100) / 100;
+  }
+  const t = await fdb(accountId);
+  await t`insert into finance_settings (id, fees) values (1, ${t.json(fees)}) on conflict (id) do update set fees = excluded.fees`;
+}
+/** The amount the booking site actually paid out for one booking (from the host's payout report), or null to use the fee. */
+export async function setPayout(accountId: string, bookingId: string, v: unknown) {
+  if (!/^[0-9a-f-]{36}$/i.test(bookingId)) bad("Booking not found.", 404);
+  const t = await channelDb(accountId);
+  const [b] = await t`select 1 from bookings where id::text = ${bookingId}`;
+  if (!b) bad("Booking not found.", 404);
+  await plans(accountId); // makes sure booking_money has its payout column
+  if (v === null || v === "") { await t`update booking_money set payout = null, updated_at = now() where booking_id::text = ${bookingId}`; return; }
+  const n = Number(String(v).replace(/[£,\s]/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) bad("Enter the payout as a number, like 512.40.");
+  await t`insert into booking_money (booking_id, payout) values (${bookingId}, ${Math.round(n * 100) / 100})
+    on conflict (booking_id) do update set payout = excluded.payout, updated_at = now()`;
+}
 
 /** Cleaning charged for each turnover when a home has no cost set in Best Bookings. */
 export const DEFAULT_CLEAN = 90;
@@ -27,6 +63,10 @@ create table if not exists finance_expenses (
   created_at timestamptz not null default now()
 );
 create index if not exists finance_expenses_home on finance_expenses (home_id);
+create table if not exists finance_settings (
+  id int primary key default 1 check (id = 1),
+  fees jsonb not null default '{}'       -- booking site -> % it keeps from what the guest paid
+);
 create table if not exists finance_homes (
   home_id uuid primary key,
   rent_day int                            -- profit runs from this day to the same day next month; null = work it out from the rent
@@ -41,9 +81,12 @@ async function fdb(accountId: string): Promise<Sql> {
   return t;
 }
 export type FinStay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
+  /** What the guest paid, the booking site's cut, and what reached the host (revenue). payoutSet: the host typed the real payout in. */
+  paid: number; fee: number; feePct: number; payoutSet: boolean;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
 export type FinHome = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
   revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: FinMonth[]; list: FinStay[];
+  paid: number; fees: number;
   costs: FinExpense[]; listingIds: string[];
   /** Profit runs from this day of the month to the same day next month (when rent is due); 1 = calendar months. */
   rentDay: number; rentDaySource: "set" | "auto" | "none" };
@@ -80,6 +123,8 @@ export async function finance(accountId: string, from: string, to: string) {
   const months = monthsBetween(from, to);
   const costs = await expensesFor(accountId, list.map((p) => ({ id: p.id, listings: p.listings.map((l) => l.id) })), [...months, nextMonth(to)], today);
   const t = await fdb(accountId);
+  const feesPct = await feeSettings(accountId);
+  const feeOf = (channel: string) => feesPct[channel] ?? feesPct.other ?? 0;
   const set = new Map((await t<{ home_id: string; rent_day: number | null }[]>`select home_id::text, rent_day from finance_homes`).map((r) => [r.home_id, r.rent_day]));
   const homes: FinHome[] = list.map((p) => {
     const all = costs.get(p.id) ?? [];
@@ -91,9 +136,10 @@ export async function finance(accountId: string, from: string, to: string) {
     const clean = p.changeover > 0 ? p.changeover : DEFAULT_CLEAN;
     const kept = p.stays.filter((x) => x.decision !== "pass" && at(x.check_in) >= 0);
     const rows: FinStay[] = kept.map((x) => {
-      const revenue = Math.round((x.amount ?? x.guide ?? 0) * 100) / 100;
+      const paid = Math.round((x.amount ?? x.guide ?? 0) * 100) / 100, feePct = feeOf(x.channel);
+      const revenue = x.payout ?? Math.round(paid * (1 - feePct / 100) * 100) / 100;
       return { id: x.id, listing: x.listing, guest: x.guest, channel: x.channel, check_in: x.check_in, check_out: x.check_out, nights: x.nights,
-        revenue, estimated: x.amount === null, cleaning: clean, net: Math.round((revenue - clean) * 100) / 100, upcoming: x.check_out > today };
+        paid, fee: Math.round((paid - revenue) * 100) / 100, feePct, payoutSet: x.payout !== null, revenue, estimated: x.amount === null, cleaning: clean, net: Math.round((revenue - clean) * 100) / 100, upcoming: x.check_out > today };
     });
     const mm: FinMonth[] = periods.map((per) => {
       const r = rows.filter((x) => x.check_in >= per.start && x.check_in < per.end);
@@ -106,14 +152,15 @@ export async function finance(accountId: string, from: string, to: string) {
     return { id: p.id, name: p.name, city: p.city, listings: p.listings.length, clean, cleanIsDefault: !(p.changeover > 0),
       revenue: Math.round(revenue), cleaning: Math.round(rows.length * clean), expenses: Math.round(expenses), net: Math.round(revenue - rows.length * clean - expenses),
       costs: mine.sort((a, b) => b.date.localeCompare(a.date)), listingIds: p.listings.map((l) => l.id),
+      paid: Math.round(rows.reduce((a, x) => a + x.paid, 0)), fees: Math.round(rows.reduce((a, x) => a + x.paid - x.revenue, 0)),
       rentDay, rentDaySource: (chosen ? "set" : auto ? "auto" : "none") as FinHome["rentDaySource"],
       stays: rows.length, nights: rows.reduce((a, x) => a + x.nights, 0), estimated: rows.filter((x) => x.estimated).length,
       months: mm, list: rows.sort((a, b) => b.check_in.localeCompare(a.check_in)) };
   }).sort((a, b) => b.net - a.net);
   const sum = (k: "revenue" | "cleaning" | "expenses" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);
   const used = (await t<{ category: string }[]>`select distinct category from finance_expenses order by category`).map((r) => r.category);
-  return { from, to, today, months, homes, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
-    total: { revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
+  return { from, to, today, months, homes, fees: feesPct, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
+    total: { paid: homes.reduce((a, h) => a + h.paid, 0), fees: homes.reduce((a, h) => a + h.fees, 0), revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
 }
 
 /** Sets the day each month's profit is worked out from for a home (1-28), or null to follow its rent. */

@@ -29,12 +29,15 @@ async function gdb() {
 }
 
 // Booking-site amounts typed in by the host live here (shared with landlord statements).
-const MONEY_SCHEMA = `create table if not exists booking_money (booking_id uuid primary key, total numeric(12,2), guest_name text, updated_at timestamptz not null default now());`;
+const MONEY_SCHEMA = `create table if not exists booking_money (booking_id uuid primary key, total numeric(12,2), guest_name text, updated_at timestamptz not null default now());
+alter table booking_money add column if not exists payout numeric(12,2);`;
 
 export type Decision = "keep" | "pass" | "fixed";
 export type PlanStay = {
   id: string; listing_id: string; listing: string; channel: string; guest: string; guests: number | null;
   check_in: string; check_out: string; nights: number; amount: number | null; estimated: boolean; guide: number | null; value: number;
+  /** What the booking site actually paid the host, when they've typed it in (Finance). */
+  payout: number | null;
   decision: Decision; why: string; editable: boolean;
 };
 export type PlanBlock = { id: string; listing_id: string; check_in: string; check_out: string; note: string };
@@ -79,7 +82,7 @@ export function bestSet<T extends { id: string; check_in: string; check_out: str
 }
 
 type Row = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null;
-  total: string | null; m_total: string | null; m_guest: string | null; note: string | null; created_at: string };
+  total: string | null; m_total: string | null; m_guest: string | null; m_payout: string | null; note: string | null; created_at: string };
 
 /** `from` (YYYY-MM-DD) also brings in finished stays since then, for Finance. Finished stays that overlapped
  * on duplicate listings are counted once: the one that earned the most. */
@@ -94,7 +97,7 @@ export async function plans(accountId: string, opts: { from?: string } = {}) {
   const grouped = props.filter((p) => p.home_group && groups.some((g) => g.id === p.home_group));
   const rows = grouped.length ? await t<Row[]>`
     select b.id::text, b.property_id::text, b.channel, b.source, to_char(b.check_in, 'YYYY-MM-DD') as check_in, to_char(b.check_out, 'YYYY-MM-DD') as check_out, b.kind,
-      b.guest_name, b.guests, b.total, m.total as m_total, m.guest_name as m_guest, b.note, b.created_at::text as created_at
+      b.guest_name, b.guests, b.total, m.total as m_total, m.guest_name as m_guest, m.payout as m_payout, b.note, b.created_at::text as created_at
     from bookings b left join booking_money m on m.booking_id = b.id
     where b.property_id::text = any(${grouped.map((p) => p.id)}) and b.check_out > ${opts.from && opts.from < today ? opts.from : today}::date and b.check_in < (${today}::date + 548)
     order by b.check_in` : [];
@@ -127,7 +130,7 @@ export async function plans(accountId: string, opts: { from?: string } = {}) {
       const guest = r.m_guest || (r.guest_name && !NOT_A_GUEST.test(r.guest_name) ? r.guest_name : "") || "Guest";
       return {
         id: r.id, listing_id: r.property_id, listing: name.get(r.property_id) ?? "", channel: r.channel, guest, guests: r.guests,
-        check_in: r.check_in, check_out: r.check_out, nights, amount, estimated: amount === null, guide: amount === null ? est : null,
+        check_in: r.check_in, check_out: r.check_out, nights, amount, payout: r.m_payout === null ? null : Number(r.m_payout), estimated: amount === null, guide: amount === null ? est : null,
         // With no price at all, prefer more nights.
         value: est === null ? nights : est - changeover,
         decision: "keep", why: "", editable: r.source !== "manual" || amount === null,

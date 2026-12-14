@@ -3,17 +3,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
-import { alertBox, confirmBox } from "@/lib/dialog";
+import { alertBox, confirmBox, promptBox } from "@/lib/dialog";
 
 type Month = { month: string; start: string; end: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
 type Stay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
+  paid: number; fee: number; feePct: number; payoutSet: boolean;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
 type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean };
 type Home = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
-  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[];
+  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[]; paid: number; fees: number;
   rentDay: number; rentDaySource: "set" | "auto" | "none" };
-type Data = { from: string; to: string; today: string; months: string[]; homes: Home[]; categories: string[];
-  total: { revenue: number; cleaning: number; expenses: number; net: number; stays: number } };
+type Data = { from: string; to: string; today: string; months: string[]; homes: Home[]; categories: string[]; fees: Record<string, number>;
+  total: { paid: number; fees: number; revenue: number; cleaning: number; expenses: number; net: number; stays: number } };
 
 const gbp = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(Math.round(n)).toLocaleString("en-GB")}`;
 const gbp2 = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(n).toLocaleString("en-GB", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -68,6 +69,7 @@ function Finance() {
     {data && (data.homes.length === 0
       ? <section className="fin-empty"><h2>No homes yet</h2><p className="muted">Finance uses the homes you set up in Best Bookings. Group each home&apos;s listings there and its revenue appears here.</p><Link className="btn primary" href="/best-bookings">Go to Best Bookings</Link></section>
       : <>
+        <Fees fees={data.fees} onSaved={load} />
         <Summary d={data} />
         {data.homes.map((h) => <HomeCard key={h.id} h={h} categories={data.categories} onSaved={load} />)}
       </>)}
@@ -76,7 +78,7 @@ function Finance() {
 
 function Figs({ r, small, sub }: { r: { revenue: number; cleaning: number; expenses: number; net: number }; small?: boolean; sub?: { revenue?: string; cleaning?: string; expenses?: string; net?: string } }) {
   return <div className={`fin-figs${small ? " small" : ""}`}>
-    <div><span>Revenue</span><b>{gbp(r.revenue)}</b>{sub?.revenue && <small>{sub.revenue}</small>}</div>
+    <div><span>Your payout</span><b>{gbp(r.revenue)}</b>{sub?.revenue && <small>{sub.revenue}</small>}</div>
     <div><span>Cleaning</span><b>{gbp(-r.cleaning)}</b>{sub?.cleaning && <small>{sub.cleaning}</small>}</div>
     <div><span>Expenses</span><b>{gbp(-r.expenses)}</b>{sub?.expenses && <small>{sub.expenses}</small>}</div>
     <div className={`net${r.net < 0 ? " loss" : ""}`}><span>{r.net < 0 ? "Loss" : "Profit"}</span><b>{gbp(r.net)}</b>{sub?.net && <small>{sub.net}</small>}</div>
@@ -86,7 +88,7 @@ function Figs({ r, small, sub }: { r: { revenue: number; cleaning: number; expen
 function Summary({ d }: { d: Data }) {
   const max = Math.max(1, ...d.homes.map((h) => Math.max(h.revenue, h.cleaning + h.expenses)));
   return <section className="fin-sum">
-    <Figs r={d.total} sub={{ revenue: `${plural(d.total.stays, "stay")} · ${mon(d.from)}–${mon(d.to, true)}`, cleaning: plural(d.total.stays, "clean"), net: plural(d.homes.length, "home") }} />
+    <Figs r={d.total} sub={{ revenue: `Guests paid ${gbp(d.total.paid)} · site fees ${gbp(-d.total.fees)}`, cleaning: plural(d.total.stays, "clean"), net: plural(d.homes.length, "home") }} />
     {d.homes.length > 1 && <div className="fin-rank" aria-label="Each home's profit">
       {d.homes.map((h) => <a key={h.id} href={`#home-${h.id}`} className="fin-rank-row">
         <span className="fin-rank-name">{h.name}</span>
@@ -139,16 +141,24 @@ function HomeCard({ h, categories, onSaved }: { h: Home; categories: string[]; o
       </div>
     </div>
     <RentDay h={h} onSaved={onSaved} />
-    <Figs r={h} small sub={{ cleaning: `${h.stays} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
+    <Figs r={h} small sub={{ revenue: h.fees ? `Guests paid ${gbp(h.paid)} · fees ${gbp(-h.fees)}` : undefined, cleaning: `${h.stays} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
     <div className="fin-htabs" role="tablist" aria-label={`${h.name} sections`}>
       <button role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>
       <button role="tab" aria-selected={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses <em>{gbp(h.expenses)}</em></button>
     </div>
-    {tab === "overview" ? <Overview h={h} /> : <Expenses h={h} categories={categories} onSaved={onSaved} />}
+    {tab === "overview" ? <Overview h={h} onSaved={onSaved} /> : <Expenses h={h} categories={categories} onSaved={onSaved} />}
   </section>;
 }
 
-function Overview({ h }: { h: Home }) {
+function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
+  async function payout(x: Stay) {
+    const site = SITE[x.channel] ?? x.channel;
+    const v = await promptBox(`Type what ${site} paid you for ${x.guest}'s stay, from your payout report. Leave it empty to work it out from the ${x.feePct}% fee again.`,
+      x.payoutSet ? String(x.revenue) : "", { title: "What you were paid", ok: "Save" });
+    if (v === null) return;
+    try { await api(`/api/finance/stays/${x.id}`, { method: "PATCH", body: { payout: v.trim() === "" ? null : v } }); onSaved(); }
+    catch (e) { await alertBox((e as Error).message); }
+  }
   const [hover, setHover] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [byMonth, setByMonth] = useState(false);
@@ -203,16 +213,48 @@ function Overview({ h }: { h: Home }) {
     </table></div>}
     <button className="fin-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the {plural(h.list.length, "stay")}</button>
     {open && <div className="fin-table-wrap"><table className="fin-table">
-      <thead><tr><th>Stay</th><th>Listing</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">After cleaning</th></tr></thead>
+      <thead><tr><th>Stay</th><th>Listing</th><th className="r">Guest paid</th><th className="r">Site fee</th><th className="r">You got</th><th className="r">Cleaning</th><th className="r">After cleaning</th></tr></thead>
       <tbody>{h.list.map((x) => <tr key={x.id} className={x.upcoming ? "ahead" : ""}>
         <td><b>{x.guest}</b><small>{day(x.check_in)} – {day(x.check_out)} · {plural(x.nights, "night")} · {SITE[x.channel] ?? x.channel}{x.upcoming ? " · upcoming" : ""}</small></td>
         <td>{x.listing}</td>
-        <td className="r">{x.estimated ? "~" : ""}{gbp(x.revenue)}</td>
+        <td className="r">{x.estimated ? "~" : ""}{gbp2(x.paid)}</td>
+        <td className="r">{x.fee > 0 ? gbp2(-x.fee) : "–"}{!x.payoutSet && x.feePct > 0 && <small>{x.feePct}%</small>}</td>
+        <td className="r"><button className="fin-payout" onClick={() => payout(x)} title="Type the real payout">{gbp2(x.revenue)}{x.payoutSet ? " ✓" : ""}</button></td>
         <td className="r">{gbp(-x.cleaning)}</td>
-        <td className="r"><b>{gbp(x.net)}</b></td>
+        <td className="r"><b>{gbp2(x.net)}</b></td>
       </tr>)}</tbody>
     </table></div>}
   </>;
+}
+
+/** What each booking site keeps from what guests pay, so revenue is what reaches the host. */
+function Fees({ fees, onSaved }: { fees: Record<string, number>; onSaved: () => void }) {
+  const SITES: [string, string][] = [["airbnb", "Airbnb"], ["booking", "Booking.com"], ["vrbo", "Vrbo"], ["expedia", "Expedia"], ["direct", "Direct bookings"], ["other", "Other sites"]];
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try { await api("/api/finance/fees", { method: "PUT", body: v }); setEdit(false); onSaved(); }
+    catch (e) { await alertBox((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  if (!edit) return <p className="fin-fees">
+    <span>Revenue is what you&apos;re paid, after each site&apos;s cut:</span>{" "}
+    {SITES.filter(([k]) => k !== "other").map(([k, n]) => <b key={k}>{n} {fees[k] ?? 0}%</b>)}
+    <button className="fin-link" onClick={() => { setV(Object.fromEntries(SITES.map(([k]) => [k, String(fees[k] ?? 0)]))); setEdit(true); }}>Change</button>
+  </p>;
+  return <form className="fin-form fin-feeform" onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <h3>What each booking site keeps</h3>
+    <p className="muted small">The share of what the guest paid that the site takes before paying you. Airbnb charges hosts who use software like TrustiHost 15.5%; if Airbnb adds VAT to its fee on your payouts, use 18.6%. For an exact figure on any stay, tap its &quot;You got&quot; amount and type what you were paid.</p>
+    <div className="fin-form-grid">
+      {SITES.map(([k, n]) => <label key={k}>{n}<span className="fin-money"><input inputMode="decimal" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} />%</span></label>)}
+    </div>
+    <div className="fin-form-acts">
+      <button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+      <button type="button" className="btn" onClick={() => setEdit(false)}>Cancel</button>
+    </div>
+  </form>;
 }
 
 /** Which day each home's month runs from: the day rent is due (worked out from its rent, or chosen), or the 1st. */
