@@ -3,22 +3,27 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
-import { alertBox } from "@/lib/dialog";
+import { alertBox, confirmBox } from "@/lib/dialog";
 
-type Month = { month: string; revenue: number; cleaning: number; net: number; stays: number; upcoming: boolean };
+type Month = { month: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
 type Stay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
+type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean };
 type Home = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
-  revenue: number; cleaning: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[] };
-type Data = { from: string; to: string; today: string; months: string[]; homes: Home[]; total: { revenue: number; cleaning: number; net: number; stays: number } };
+  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[] };
+type Data = { from: string; to: string; today: string; months: string[]; homes: Home[]; categories: string[];
+  total: { revenue: number; cleaning: number; expenses: number; net: number; stays: number } };
 
 const gbp = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(Math.round(n)).toLocaleString("en-GB")}`;
+const gbp2 = (n: number) => `${n < 0 ? "−" : ""}£${Math.abs(n).toLocaleString("en-GB", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const mon = (m: string, long = false) => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: long ? "long" : "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const shift = (m: string, n: number) => { const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
-const thisMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7);
+const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const thisMonth = () => todayIso().slice(0, 7);
 const SITE: Record<string, string> = { airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", direct: "Direct", expedia: "Expedia", manual: "Added by you" };
+const SOURCE: Record<Cost["source"], [string, string]> = { manual: ["Added by you", ""], bill: ["From Bills", "/bills"], maintenance: ["From Maintenance", "/staff"] };
 
 const RANGES = [
   { key: "12m", label: "Last 12 months", range: () => [shift(thisMonth(), -11), thisMonth()] },
@@ -47,7 +52,7 @@ function Finance() {
     <header className="fin-head">
       <div>
         <h1>Finance</h1>
-        <p className="muted">Revenue from the stays Best Bookings keeps, home by home, less a turnover clean after each stay.</p>
+        <p className="muted">What each home earns from the stays Best Bookings keeps, less turnover cleaning and its expenses.</p>
       </div>
       <div className="fin-tabs" role="tablist" aria-label="Period">
         {RANGES.map((r) => <button key={r.key} role="tab" aria-selected={range === r.key} onClick={() => setRange(r.key)}>{r.label}</button>)}
@@ -59,27 +64,33 @@ function Finance() {
       ? <section className="fin-empty"><h2>No homes yet</h2><p className="muted">Finance uses the homes you set up in Best Bookings. Group each home&apos;s listings there and its revenue appears here.</p><Link className="btn primary" href="/best-bookings">Go to Best Bookings</Link></section>
       : <>
         <Summary d={data} />
-        {data.homes.map((h) => <HomeCard key={h.id} h={h} onSaved={load} />)}
+        {data.homes.map((h) => <HomeCard key={h.id} h={h} categories={data.categories} onSaved={load} />)}
       </>)}
   </>;
 }
 
+function Figs({ r, small, sub }: { r: { revenue: number; cleaning: number; expenses: number; net: number }; small?: boolean; sub?: { revenue?: string; cleaning?: string; expenses?: string; net?: string } }) {
+  return <div className={`fin-figs${small ? " small" : ""}`}>
+    <div><span>Revenue</span><b>{gbp(r.revenue)}</b>{sub?.revenue && <small>{sub.revenue}</small>}</div>
+    <div><span>Cleaning</span><b>{gbp(-r.cleaning)}</b>{sub?.cleaning && <small>{sub.cleaning}</small>}</div>
+    <div><span>Expenses</span><b>{gbp(-r.expenses)}</b>{sub?.expenses && <small>{sub.expenses}</small>}</div>
+    <div className={`net${r.net < 0 ? " loss" : ""}`}><span>{r.net < 0 ? "Loss" : "Profit"}</span><b>{gbp(r.net)}</b>{sub?.net && <small>{sub.net}</small>}</div>
+  </div>;
+}
+
 function Summary({ d }: { d: Data }) {
-  const max = Math.max(1, ...d.homes.map((h) => h.revenue));
+  const max = Math.max(1, ...d.homes.map((h) => Math.max(h.revenue, h.cleaning + h.expenses)));
   return <section className="fin-sum">
-    <div className="fin-figs">
-      <div><span>Revenue</span><b>{gbp(d.total.revenue)}</b><small>{plural(d.total.stays, "stay")} · {mon(d.from)}–{mon(d.to, true)}</small></div>
-      <div><span>Turnover cleaning</span><b>{gbp(-d.total.cleaning)}</b><small>{plural(d.total.stays, "clean")}</small></div>
-      <div className="net"><span>After cleaning</span><b>{gbp(d.total.net)}</b><small>{plural(d.homes.length, "home")}</small></div>
-    </div>
-    {d.homes.length > 1 && <div className="fin-rank" aria-label="Each home's revenue">
+    <Figs r={d.total} sub={{ revenue: `${plural(d.total.stays, "stay")} · ${mon(d.from)}–${mon(d.to, true)}`, cleaning: plural(d.total.stays, "clean"), net: plural(d.homes.length, "home") }} />
+    {d.homes.length > 1 && <div className="fin-rank" aria-label="Each home's profit">
       {d.homes.map((h) => <a key={h.id} href={`#home-${h.id}`} className="fin-rank-row">
         <span className="fin-rank-name">{h.name}</span>
         <span className="fin-rank-bar" aria-hidden="true">
-          <i className="n" style={{ width: `${(Math.max(0, h.net) / max) * 100}%` }} />
-          <i className="c" style={{ width: `${(Math.min(h.cleaning, h.revenue) / max) * 100}%` }} />
+          {h.net > 0 && <i className="n" style={{ width: `${(h.net / max) * 100}%` }} />}
+          {h.cleaning > 0 && <i className="c" style={{ width: `${(h.cleaning / max) * 100}%` }} />}
+          {h.expenses > 0 && <i className="x" style={{ width: `${(h.expenses / max) * 100}%` }} />}
         </span>
-        <b>{gbp(h.net)}</b>
+        <b className={h.net < 0 ? "loss" : ""}>{gbp(h.net)}</b>
       </a>)}
       <Legend />
     </div>}
@@ -88,21 +99,18 @@ function Summary({ d }: { d: Data }) {
 
 function Legend({ upcoming }: { upcoming?: boolean }) {
   return <div className="fin-legend">
-    <span><i className="n" />After cleaning</span>
+    <span><i className="n" />Profit</span>
     <span><i className="c" />Cleaning</span>
+    <span><i className="x" />Expenses</span>
     {upcoming && <span><i className="u" />Booked ahead</span>}
   </div>;
 }
 
-function HomeCard({ h, onSaved }: { h: Home; onSaved: () => void }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const [open, setOpen] = useState(false);
+function HomeCard({ h, categories, onSaved }: { h: Home; categories: string[]; onSaved: () => void }) {
+  const [tab, setTab] = useState<"overview" | "expenses">("overview");
   const [edit, setEdit] = useState(false);
   const [clean, setClean] = useState(String(h.clean));
   const [busy, setBusy] = useState(false);
-  const max = useMemo(() => Math.max(1, ...h.months.map((m) => m.revenue)), [h.months]);
-  const nice = niceMax(max);
-  const hasAhead = h.months.some((m) => m.upcoming && m.stays);
 
   async function save() {
     setBusy(true);
@@ -111,7 +119,6 @@ function HomeCard({ h, onSaved }: { h: Home; onSaved: () => void }) {
     finally { setBusy(false); }
   }
 
-  const m = hover === null ? null : h.months[hover];
   return <section className="fin-home" id={`home-${h.id}`}>
     <div className="fin-home-top">
       <div>
@@ -126,25 +133,37 @@ function HomeCard({ h, onSaved }: { h: Home; onSaved: () => void }) {
         </form> : <button className="fin-cleanbtn" onClick={() => setEdit(true)}>£{h.clean} clean per turnover{h.cleanIsDefault ? " (standard)" : ""} · Change</button>}
       </div>
     </div>
-    <div className="fin-figs small">
-      <div><span>Revenue</span><b>{gbp(h.revenue)}</b></div>
-      <div><span>Cleaning</span><b>{gbp(-h.cleaning)}</b><small>{h.stays} × £{h.clean}</small></div>
-      <div className="net"><span>After cleaning</span><b>{gbp(h.net)}</b></div>
+    <Figs r={h} small sub={{ cleaning: `${h.stays} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
+    <div className="fin-htabs" role="tablist" aria-label={`${h.name} sections`}>
+      <button role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>
+      <button role="tab" aria-selected={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses <em>{gbp(h.expenses)}</em></button>
     </div>
+    {tab === "overview" ? <Overview h={h} /> : <Expenses h={h} categories={categories} onSaved={onSaved} />}
+  </section>;
+}
 
+function Overview({ h }: { h: Home }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const nice = useMemo(() => niceMax(Math.max(1, ...h.months.map((m) => Math.max(m.revenue, m.cleaning + m.expenses)))), [h.months]);
+  const hasAhead = h.months.some((m) => m.upcoming && m.stays);
+  const m = hover === null ? null : h.months[hover];
+  return <>
     <div className="fin-chart" onMouseLeave={() => setHover(null)}>
       <div className="fin-y" aria-hidden="true"><span style={{ bottom: "100%" }}>{gbp(nice)}</span><span style={{ bottom: "50%" }}>{gbp(nice / 2)}</span><span style={{ bottom: 0 }}>£0</span></div>
-      <div className="fin-plot" role="img" aria-label={`${h.name}: revenue by month, ${gbp(h.revenue)} in total, ${gbp(h.net)} after cleaning`}>
+      <div className="fin-plot" role="img" aria-label={`${h.name}: revenue by month, ${gbp(h.revenue)} in total, ${gbp(h.net)} profit`}>
         <i className="fin-grid" style={{ bottom: "100%" }} /><i className="fin-grid" style={{ bottom: "50%" }} />
         {h.months.map((x, i) => {
-          const net = Math.max(0, x.net), cl = Math.min(x.cleaning, x.revenue);
-          return <button key={x.month} className={`fin-col${x.upcoming ? " ahead" : ""}${hover === i ? " on" : ""}`}
+          const profit = Math.max(0, x.net), height = Math.max(x.revenue, x.cleaning + x.expenses);
+          return <button key={x.month} className={`fin-col${x.upcoming ? " ahead" : ""}${hover === i ? " on" : ""}${x.net < 0 ? " loss" : ""}`}
             onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onClick={() => setHover(i)}
-            aria-label={`${mon(x.month, true)}: ${gbp(x.revenue)} revenue, ${gbp(-x.cleaning)} cleaning, ${gbp(x.net)} after cleaning`}>
-            <span className="fin-stack" style={{ height: `${(x.revenue / nice) * 100}%` }}>
-              {cl > 0 && <i className="c" style={{ flexGrow: cl }} />}
-              {net > 0 && <i className="n" style={{ flexGrow: net }} />}
+            aria-label={`${mon(x.month, true)}: ${gbp(x.revenue)} revenue, ${gbp(-x.cleaning)} cleaning, ${gbp(-x.expenses)} expenses, ${gbp(x.net)} ${x.net < 0 ? "loss" : "profit"}`}>
+            <span className="fin-stack" style={{ height: `${(height / nice) * 100}%` }}>
+              {x.expenses > 0 && <i className="x" style={{ flexGrow: x.expenses }} />}
+              {x.cleaning > 0 && <i className="c" style={{ flexGrow: x.cleaning }} />}
+              {profit > 0 && <i className="n" style={{ flexGrow: profit }} />}
             </span>
+            {x.net < 0 && x.revenue > 0 && <i className="fin-rev" style={{ bottom: `calc(${(x.revenue / nice) * 100}% + 0px)` }} aria-hidden="true" />}
             <small>{mon(x.month)}</small>
           </button>;
         })}
@@ -152,12 +171,14 @@ function HomeCard({ h, onSaved }: { h: Home; onSaved: () => void }) {
           <b>{mon(m.month, true)}{m.upcoming ? " · booked ahead" : ""}</b>
           <span>Revenue <em>{gbp(m.revenue)}</em></span>
           <span>Cleaning <em>{gbp(-m.cleaning)}</em></span>
-          <span className="net">After cleaning <em>{gbp(m.net)}</em></span>
+          <span>Expenses <em>{gbp(-m.expenses)}</em></span>
+          <span className="net">{m.net < 0 ? "Loss" : "Profit"} <em>{gbp(m.net)}</em></span>
           <small>{plural(m.stays, "stay")}</small>
         </div>}
       </div>
     </div>
     <Legend upcoming={hasAhead} />
+    {h.months.some((x) => x.net < 0 && x.revenue > 0) && <p className="muted small fin-note">In months that made a loss, the line across the bar shows where revenue reached.</p>}
     {h.estimated > 0 && <p className="muted small fin-note">{plural(h.estimated, "stay")} had no price from the booking site, so {h.estimated === 1 ? "its" : "their"} revenue is estimated from this home&apos;s average nightly rate (marked ~).</p>}
 
     <button className="fin-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the {plural(h.list.length, "stay")}</button>
@@ -171,7 +192,95 @@ function HomeCard({ h, onSaved }: { h: Home; onSaved: () => void }) {
         <td className="r"><b>{gbp(x.net)}</b></td>
       </tr>)}</tbody>
     </table></div>}
-  </section>;
+  </>;
+}
+
+type Form = { id: string | null; category: string; note: string; amount: string; date: string; repeat: "once" | "monthly"; ends: string };
+const blank = (): Form => ({ id: null, category: "Rent to landlord", note: "", amount: "", date: todayIso(), repeat: "once", ends: "" });
+
+function Expenses({ h, categories, onSaved }: { h: Home; categories: string[]; onSaved: () => void }) {
+  const [form, setForm] = useState<Form | null>(null);
+  const [busy, setBusy] = useState(false);
+  const byCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of h.costs) m.set(c.category, (m.get(c.category) ?? 0) + c.amount);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [h.costs]);
+  const top = Math.max(1, ...byCat.map((x) => x[1]));
+  // A monthly cost (rent, a bill) is one line with its months added up, not a line per month.
+  const rows = useMemo(() => {
+    const m = new Map<string, { c: Cost; n: number; total: number; first: string; last: string; ahead: number }>();
+    for (const c of h.costs) {
+      const k = c.source === "bill" ? c.id.replace(/-\d{4}-\d{2}$/, "") : c.id;
+      const r = m.get(k);
+      if (!r) m.set(k, { c, n: 1, total: c.amount, first: c.date, last: c.date, ahead: c.upcoming ? 1 : 0 });
+      else { r.n++; r.total += c.amount; if (c.date < r.first) r.first = c.date; if (c.date > r.last) { r.last = c.date; r.c = c; } if (c.upcoming) r.ahead++; }
+    }
+    return [...m.values()].sort((a, b) => b.last.localeCompare(a.last));
+  }, [h.costs]);
+  const set = (k: keyof Form, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
+
+  async function openEdit(c: Cost) {
+    try {
+      const e = await api<{ category: string; note: string; amount: string; spent_on: string; repeat: string; ends_on: string | null }>(`/api/finance/expenses/${c.id}`);
+      setForm({ id: c.id, category: e.category, note: e.note, amount: String(Number(e.amount)), date: e.spent_on, repeat: e.repeat === "monthly" ? "monthly" : "once", ends: e.ends_on ?? "" });
+    } catch (err) { await alertBox((err as Error).message); }
+  }
+  async function save() {
+    if (!form) return;
+    setBusy(true);
+    try {
+      const body = { homeId: h.id, category: form.category, note: form.note, amount: form.amount, date: form.date, repeat: form.repeat, ends: form.repeat === "monthly" && form.ends ? form.ends : null };
+      await api(form.id ? `/api/finance/expenses/${form.id}` : "/api/finance/expenses", { method: form.id ? "PATCH" : "POST", body });
+      setForm(null); onSaved();
+    } catch (e) { await alertBox((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function remove(c: Cost) {
+    const ok = await confirmBox(c.repeat ? `Delete this monthly expense? It's removed from every month.` : "Delete this expense?",
+      { title: `Delete ${c.category}?`, ok: "Delete", danger: true });
+    if (!ok) return;
+    try { await api(`/api/finance/expenses/${c.id}`, { method: "DELETE" }); onSaved(); } catch (e) { await alertBox((e as Error).message); }
+  }
+
+  return <div className="fin-exp">
+    {byCat.length > 0 && <div className="fin-cats" aria-label="Expenses by type">
+      {byCat.map(([c, v]) => <div key={c} className="fin-cat"><span>{c}</span><span className="fin-cat-bar" aria-hidden="true"><i style={{ width: `${(v / top) * 100}%` }} /></span><b>{gbp(v)}</b></div>)}
+    </div>}
+
+    {form ? <form className="fin-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <h3>{form.id ? "Change expense" : "Add an expense"}</h3>
+      <div className="fin-form-grid">
+        <label>Type<input list={`fin-cats-${h.id}`} value={form.category} onChange={(e) => set("category", e.target.value)} required maxLength={60} />
+          <datalist id={`fin-cats-${h.id}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist></label>
+        <label>Amount<span className="fin-money">£<input inputMode="decimal" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="850" required /></span></label>
+        <label>{form.repeat === "monthly" ? "First month" : "Date"}<input type="date" value={form.date} onChange={(e) => set("date", e.target.value)} required /></label>
+        <label className="fin-wide"><span>Note <small>(optional)</small></span><input value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={200} placeholder="e.g. December rent to Mr Patel" /></label>
+      </div>
+      <div className="fin-repeat" role="radiogroup" aria-label="How often">
+        <label><input type="radio" checked={form.repeat === "once"} onChange={() => set("repeat", "once")} /> One-off</label>
+        <label><input type="radio" checked={form.repeat === "monthly"} onChange={() => set("repeat", "monthly")} /> Every month</label>
+        {form.repeat === "monthly" && <label className="fin-ends">Until <input type="date" value={form.ends} onChange={(e) => set("ends", e.target.value)} /> <small>leave empty to keep going</small></label>}
+      </div>
+      <div className="fin-form-acts">
+        <button className="btn primary" disabled={busy}>{busy ? "Saving…" : form.id ? "Save changes" : "Add expense"}</button>
+        <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
+      </div>
+    </form> : <button className="btn primary fin-add" onClick={() => setForm(blank())}>+ Add an expense</button>}
+
+    {h.costs.length === 0 ? <p className="muted fin-none">No expenses in this period. Add rent, repairs or anything else this home costs. Bills you track in <Link href="/bills">Bills</Link> and repair costs from <Link href="/staff">Maintenance</Link> appear here by themselves.</p>
+      : <ul className="fin-costs">
+        {rows.map(({ c, n, total, first, last, ahead }) => <li key={c.id}>
+          <div>
+            <b>{c.category}</b>
+            <small>{n > 1 ? `${gbp2(c.amount)} a month · ${plural(n, "month")} (${mon(first.slice(0, 7))}–${mon(last.slice(0, 7))})` : day(c.date)}{ahead ? ` · ${n > 1 ? `${ahead} upcoming` : "upcoming"}` : ""}{c.label && c.label !== c.category ? ` · ${c.label}` : ""}</small>
+          </div>
+          <span className={`fin-src ${c.source}`}>{SOURCE[c.source][1] ? <Link href={SOURCE[c.source][1]}>{SOURCE[c.source][0]}</Link> : SOURCE[c.source][0]}</span>
+          <b className="fin-amt">{gbp2(-total)}</b>
+          {c.source === "manual" ? <span className="fin-acts"><button onClick={() => openEdit(c)}>Edit</button><button onClick={() => remove(c)}>Delete</button></span> : <span className="fin-acts" />}
+        </li>)}
+      </ul>}
+  </div>;
 }
 
 /** A round number just above the biggest month, so the axis reads £2,000 rather than £1,873. */

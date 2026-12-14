@@ -1,13 +1,46 @@
 import { plans } from "./best-bookings";
+import { tenantDb } from "./tenant";
+import { billsDb, dueIn } from "./bills";
+import { bad, str } from "./http";
 
 /** Cleaning charged for each turnover when a home has no cost set in Best Bookings. */
 export const DEFAULT_CLEAN = 90;
 
-export type FinMonth = { month: string; revenue: number; cleaning: number; net: number; stays: number; upcoming: boolean };
+export type FinMonth = { month: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
+/** A cost for one home: typed in by the host, a bill from Bills, or a repair cost from Maintenance. */
+export type FinExpense = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number;
+  date: string; month: string; repeat: boolean; upcoming: boolean };
+
+/** Categories offered when adding an expense; the host's own ones are added to the list as they use them. */
+export const EXPENSE_CATEGORIES = ["Rent to landlord", "Maintenance", "Utilities", "Council tax", "Insurance", "Supplies", "Furniture & fittings", "Licences & fees", "Other"];
+
+const SCHEMA = `
+create table if not exists finance_expenses (
+  id uuid primary key default gen_random_uuid(),
+  home_id uuid not null,                  -- the Best Bookings home (home_groups.id)
+  category text not null,
+  note text not null default '',
+  amount numeric(10,2) not null,
+  spent_on date not null,                 -- for a monthly cost, the first month it applies
+  repeat text not null default 'once',    -- once | monthly
+  ends_on date,                           -- a monthly cost stops after this month
+  created_at timestamptz not null default now()
+);
+create index if not exists finance_expenses_home on finance_expenses (home_id);
+`;
+type Sql = Awaited<ReturnType<typeof tenantDb>>;
+const ready = new WeakMap<object, Promise<void>>();
+async function fdb(accountId: string): Promise<Sql> {
+  const t = await tenantDb(accountId);
+  if (!ready.has(t)) ready.set(t, t.unsafe(SCHEMA).then(() => undefined).catch((e) => { ready.delete(t); throw e; }));
+  await ready.get(t);
+  return t;
+}
 export type FinStay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
 export type FinHome = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
-  revenue: number; cleaning: number; net: number; stays: number; nights: number; estimated: number; months: FinMonth[]; list: FinStay[] };
+  revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: FinMonth[]; list: FinStay[];
+  costs: FinExpense[]; listingIds: string[] };
 
 const ukToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const ym = (d: string) => d.slice(0, 7);
@@ -24,7 +57,9 @@ export async function finance(accountId: string, from: string, to: string) {
   const { plans: list } = await plans(accountId, { from: `${from}-01` });
   const months = monthsBetween(from, to);
   const inRange = (d: string) => ym(d) >= from && ym(d) <= to;
+  const costs = await expensesFor(accountId, list.map((p) => ({ id: p.id, listings: p.listings.map((l) => l.id) })), months, today);
   const homes: FinHome[] = list.map((p) => {
+    const mine = costs.get(p.id) ?? [];
     const clean = p.changeover > 0 ? p.changeover : DEFAULT_CLEAN;
     const kept = p.stays.filter((x) => x.decision !== "pass" && inRange(x.check_in));
     const rows: FinStay[] = kept.map((x) => {
@@ -35,14 +70,132 @@ export async function finance(accountId: string, from: string, to: string) {
     const mm: FinMonth[] = months.map((m) => {
       const r = rows.filter((x) => ym(x.check_in) === m);
       const revenue = r.reduce((a, x) => a + x.revenue, 0), cleaning = r.length * clean;
-      return { month: m, revenue: Math.round(revenue), cleaning: Math.round(cleaning), net: Math.round(revenue - cleaning), stays: r.length, upcoming: m > ym(today) || (m === ym(today) && r.some((x) => x.upcoming)) };
+      const expenses = mine.filter((e) => e.month === m).reduce((a, e) => a + e.amount, 0);
+      return { month: m, revenue: Math.round(revenue), cleaning: Math.round(cleaning), expenses: Math.round(expenses), net: Math.round(revenue - cleaning - expenses), stays: r.length,
+        upcoming: m > ym(today) || (m === ym(today) && r.some((x) => x.upcoming)) };
     });
-    const revenue = rows.reduce((a, x) => a + x.revenue, 0);
+    const revenue = rows.reduce((a, x) => a + x.revenue, 0), expenses = mine.reduce((a, e) => a + e.amount, 0);
     return { id: p.id, name: p.name, city: p.city, listings: p.listings.length, clean, cleanIsDefault: !(p.changeover > 0),
-      revenue: Math.round(revenue), cleaning: Math.round(rows.length * clean), net: Math.round(revenue - rows.length * clean),
+      revenue: Math.round(revenue), cleaning: Math.round(rows.length * clean), expenses: Math.round(expenses), net: Math.round(revenue - rows.length * clean - expenses),
+      costs: mine.sort((a, b) => b.date.localeCompare(a.date)), listingIds: p.listings.map((l) => l.id),
       stays: rows.length, nights: rows.reduce((a, x) => a + x.nights, 0), estimated: rows.filter((x) => x.estimated).length,
       months: mm, list: rows.sort((a, b) => b.check_in.localeCompare(a.check_in)) };
   }).sort((a, b) => b.net - a.net);
-  const sum = (k: "revenue" | "cleaning" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);
-  return { from, to, today, months, homes, total: { revenue: sum("revenue"), cleaning: sum("cleaning"), net: sum("net"), stays: sum("stays") } };
+  const sum = (k: "revenue" | "cleaning" | "expenses" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);
+  const t = await fdb(accountId);
+  const used = (await t<{ category: string }[]>`select distinct category from finance_expenses order by category`).map((r) => r.category);
+  return { from, to, today, months, homes, categories: [...new Set([...EXPENSE_CATEGORIES, ...used])],
+    total: { revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
+}
+
+const PAYER_NOT_HOST = /landlord|included|guest|tenant/i;
+
+/** Every cost for each home in these months: the host's own expenses, bills from Bills that the host pays,
+ * and repair costs recorded on fixed Maintenance jobs. */
+async function expensesFor(accountId: string, homes: { id: string; listings: string[] }[], months: string[], today: string) {
+  const out = new Map<string, FinExpense[]>(homes.map((h) => [h.id, []]));
+  if (!homes.length || !months.length) return out;
+  const homeOf = new Map<string, string>();
+  for (const h of homes) for (const l of h.listings) homeOf.set(l, h.id);
+  const first = `${months[0]}-01`, last = months[months.length - 1];
+  const add = (home: string | undefined, e: FinExpense) => { if (home && out.has(home)) out.get(home)!.push(e); };
+
+  // Typed in by the host.
+  const t = await fdb(accountId);
+  const own = await t<{ id: string; home_id: string; category: string; note: string; amount: string; spent_on: string; repeat: string; ends_on: string | null }[]>`
+    select id::text, home_id::text, category, note, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on, repeat, to_char(ends_on, 'YYYY-MM-DD') as ends_on
+    from finance_expenses where home_id::text = any(${homes.map((h) => h.id)})`;
+  for (const e of own) {
+    const start = ym(e.spent_on), end = e.ends_on ? ym(e.ends_on) : null;
+    for (const m of months) {
+      if (e.repeat === "monthly" ? m < start || (end && m > end) : m !== start) continue;
+      const date = e.repeat === "monthly" ? `${m}-${e.spent_on.slice(8, 10)}` : e.spent_on;
+      add(e.home_id, { id: e.id, source: "manual", category: e.category, label: e.note, amount: Number(e.amount), date, month: m, repeat: e.repeat === "monthly", upcoming: date > today });
+    }
+  }
+
+  // Bills the host pays (rent, utilities, council tax...), from the Bills portal.
+  try {
+    const b = await billsDb(accountId);
+    const accs = await b<{ id: string; property_id: string | null; service: string; supplier: string; payer: string; frequency: string; amount: string | null; first_due: string | null; created_at: Date }[]>`
+      select id::text, property_id::text, service, supplier, payer, frequency, amount, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at
+      from bill_accounts where active and property_id::text = any(${[...homeOf.keys()]})`;
+    const periods = accs.length ? await b<{ account_id: string; month: string; amount: string | null }[]>`
+      select account_id::text, to_char(period, 'YYYY-MM') as month, amount from bill_periods
+      where account_id::text = any(${accs.map((a) => a.id)}) and period >= ${first}::date and period <= ${`${last}-01`}::date` : [];
+    const override = new Map(periods.map((p) => [`${p.account_id}|${p.month}`, p.amount]));
+    for (const a of accs) {
+      if (PAYER_NOT_HOST.test(a.payer)) continue;
+      for (const m of months) {
+        const due = dueIn(a, `${m}-01`);
+        if (!due) continue;
+        const raw = override.get(`${a.id}|${m}`) ?? a.amount;
+        if (raw === null || raw === undefined) continue;
+        add(homeOf.get(a.property_id!), { id: `bill-${a.id}-${m}`, source: "bill", category: /rent/i.test(a.service) ? "Rent to landlord" : a.service,
+          label: [a.service, a.supplier].filter(Boolean).join(" · "), amount: Number(raw), date: due, month: m, repeat: a.frequency !== "once", upcoming: due > today });
+      }
+    }
+  } catch (e) { console.error("finance: bills", e); }
+
+  // Repair costs recorded when a Maintenance job was marked fixed.
+  try {
+    const jobs = await t<{ id: string; ref: number; property_id: string; title: string; fix_cost: string; day: string }[]>`
+      select id::text, ref, property_id::text, title, fix_cost, to_char(coalesce(closed_at, updated_at, created_at) at time zone 'Europe/London', 'YYYY-MM-DD') as day
+      from issues where fix_cost is not null and fix_cost > 0 and property_id::text = any(${[...homeOf.keys()]})
+        and coalesce(closed_at, updated_at, created_at) >= ${first}::date`;
+    for (const j of jobs) {
+      const m = ym(j.day);
+      if (!months.includes(m)) continue;
+      add(homeOf.get(j.property_id), { id: `job-${j.id}`, source: "maintenance", category: "Maintenance", label: `#${j.ref} ${j.title}`, amount: Number(j.fix_cost), date: j.day, month: m, repeat: false, upcoming: false });
+    }
+  } catch (e) { console.error("finance: maintenance", e); }
+  return out;
+}
+
+const money = (v: unknown) => {
+  const n = Number(String(v ?? "").replace(/[£,\s]/g, ""));
+  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) bad("Enter the amount as a number, like 850.");
+  return Math.round(n * 100) / 100;
+};
+const dateOf = (v: unknown) => {
+  const d = String(v ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) bad("Choose a date.");
+  return d;
+};
+
+/** Adds or changes one of the host's own expenses for a home. */
+export async function saveExpense(accountId: string, id: string | null, b: Record<string, unknown>) {
+  const { plans: list } = await plans(accountId);
+  const homeId = String(b.homeId ?? "");
+  if (!list.some((p) => p.id === homeId)) bad("Home not found.", 404);
+  const category = str(b.category, 60, "Category"), note = str(b.note ?? "", 200, "Note", false);
+  const amount = money(b.amount), spent = dateOf(b.date), repeat = b.repeat === "monthly" ? "monthly" : "once";
+  const ends = repeat === "monthly" && b.ends ? dateOf(b.ends) : null;
+  if (ends && ends < spent) bad("The last month must be after the first.");
+  const t = await fdb(accountId);
+  if (id) {
+    const [r] = await t`update finance_expenses set category = ${category}, note = ${note}, amount = ${amount}, spent_on = ${spent}, repeat = ${repeat}, ends_on = ${ends}
+      where id::text = ${id} and home_id::text = ${homeId} returning id`;
+    if (!r) bad("Expense not found.", 404);
+    return id;
+  }
+  const [r] = await t<{ id: string }[]>`insert into finance_expenses (home_id, category, note, amount, spent_on, repeat, ends_on)
+    values (${homeId}, ${category}, ${note}, ${amount}, ${spent}, ${repeat}, ${ends}) returning id::text`;
+  return r.id;
+}
+
+export async function deleteExpense(accountId: string, id: string) {
+  const t = await fdb(accountId);
+  const { plans: list } = await plans(accountId);
+  const [r] = await t`delete from finance_expenses where id::text = ${id} and home_id::text = any(${list.map((p) => p.id)}) returning id`;
+  if (!r) bad("Expense not found.", 404);
+}
+
+/** One of the host's own expenses, to fill the edit form. */
+export async function expenseById(accountId: string, id: string) {
+  const t = await fdb(accountId);
+  const [r] = await t<{ id: string; home_id: string; category: string; note: string; amount: string; spent_on: string; repeat: string; ends_on: string | null }[]>`
+    select id::text, home_id::text, category, note, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on, repeat, to_char(ends_on, 'YYYY-MM-DD') as ends_on
+    from finance_expenses where id::text = ${id}`;
+  return r ?? null;
 }
