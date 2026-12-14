@@ -22,7 +22,7 @@ type Metrics = {
   moneyError?: string | null;
   hosts: Host[]; demos: Demo[]; waitlist: { plan: string; name: string; email: string; company: string; listings: number | null; created_at: string }[];
   calendly: { connected: boolean; error?: string; demos: CalDemo[] };
-  repull: { on: number; paid: number; paused: number; costUsd: number; capError: string | null;
+  repull: { on: number; paid: number; paused: number; costUsd: number; costGbp: number; fxRate: number; fxLive: boolean; capError: string | null;
     hosts: { id: string; name: string; is_owner: boolean; repull_on: number | null; repull_slots: number | null; repull_paused: number; repull_cap_error: string | null; repull_slots_at: string | null }[] } | null;
 };
 
@@ -153,7 +153,7 @@ function Overview({ m, go, upcoming }: { m: Metrics; go: (t: Tab) => void; upcom
 /** Listings switched on in Repull (what TrustiHost pays Repull for) against what each host pays TrustiHost for. */
 function RepullPanel({ r }: { r: NonNullable<Metrics["repull"]> }) {
   const [open, setOpen] = useState(false);
-  const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const gbp = (n: number, dp = 0) => "£" + n.toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp });
   return (
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
@@ -166,7 +166,7 @@ function RepullPanel({ r }: { r: NonNullable<Metrics["repull"]> }) {
         <Kpi v={r.on} label="Listings switched on" sub="across all hosts, including yours" />
         <Kpi v={r.paid} label="Listings hosts pay for" />
         <Kpi v={r.paused} label="Paused" sub="connected but over a host's plan" />
-        <Kpi v={usd(r.costUsd)} label="Repull cost (estimate)" sub="a month on Starter: $99 incl. 10, then $5 each" />
+        <Kpi v={gbp(r.costGbp)} label="Repull cost (estimate)" sub={`a month on Starter: about ${gbp(99 * r.fxRate)} incl. 10, then ${gbp(5 * r.fxRate, 2)} each (Repull bills in dollars, converted at ${r.fxLive ? "today's" : "an approximate"} rate)`} />
       </div>
       {open && <div className="table-wrap"><table className="table">
         <thead><tr><th>Host</th><th>Switched on</th><th>Pays for</th><th>Paused</th><th>Checked</th></tr></thead>

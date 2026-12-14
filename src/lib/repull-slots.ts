@@ -194,6 +194,20 @@ async function tellOwner(title: string, body: string) {
   if (o) await send(o.id, await hostsOf(o.id), { kind: "repull_cap", title, body, url: "/owner", dedupe: `repull_cap:${new Date().toISOString().slice(0, 10)}` });
 }
 
+/** Repull bills in US dollars: today's rate from the European Central Bank (via Frankfurter, free, no key), kept for 12 hours.
+ *  If it can't be reached, USD_TO_GBP from the environment, or 0.75. */
+let fxCache: { rate: number; at: number } | null = null;
+async function usdToGbp(): Promise<{ rate: number; live: boolean }> {
+  if (fxCache && Date.now() - fxCache.at < 12 * 3600_000) return { rate: fxCache.rate, live: true };
+  try {
+    const r = await fetch("https://api.frankfurter.app/latest?from=USD&to=GBP", { signal: AbortSignal.timeout(4000), cache: "no-store" });
+    const rate = Number(((await r.json()) as { rates?: { GBP?: number } }).rates?.GBP);
+    if (r.ok && rate > 0.3 && rate < 2) { fxCache = { rate, at: Date.now() }; return { rate, live: true }; }
+  } catch { /* fall back below */ }
+  const env = Number(process.env.USD_TO_GBP);
+  return { rate: env > 0.3 && env < 2 ? env : 0.75, live: false };
+}
+
 /** Every host's Repull listings switched on against their slots, for the Owner Portal. */
 export async function repullOverview() {
   const s = await sdb();
@@ -202,7 +216,8 @@ export async function repullOverview() {
   const on = rows.reduce((t, r) => t + (r.repull_on ?? 0), 0);
   // Repull Starter: $99 a month with 10 listings included, then $5 a listing (repull.dev/pricing, Dec 2026).
   const costUsd = 99 + Math.max(0, on - 10) * 5;
-  return { hosts: rows, on, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
+  const fx = await usdToGbp();
+  return { hosts: rows, on, costGbp: Math.round(costUsd * fx.rate), fxRate: fx.rate, fxLive: fx.live, paid: rows.filter((r) => !r.is_owner).reduce((t, r) => t + (r.repull_slots ?? 0), 0), paused: rows.reduce((t, r) => t + r.repull_paused, 0), costUsd,
     capError: rows.find((r) => r.repull_cap_error)?.repull_cap_error ?? null };
 }
 
