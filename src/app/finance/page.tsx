@@ -8,7 +8,8 @@ import { alertBox, confirmBox, promptBox } from "@/lib/dialog";
 type Month = { month: string; start: string; end: string; revenue: number; cleaning: number; expenses: number; net: number; stays: number; upcoming: boolean };
 type Stay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
   paid: number; fee: number; feePct: number; payoutSet: boolean;
-  revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
+  revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean; parts: Part[] };
+type Part = { month: string; nights: number; paid: number; fee: number; revenue: number; cleaning: number; net: number; first: boolean; last: boolean };
 type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean };
 type Home = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
   revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[]; paid: number; fees: number;
@@ -141,7 +142,7 @@ function HomeCard({ h, categories, onSaved }: { h: Home; categories: string[]; o
       </div>
     </div>
     <RentDay h={h} onSaved={onSaved} />
-    <Figs r={h} small sub={{ revenue: h.fees ? `Guests paid ${gbp(h.paid)} · fees ${gbp(-h.fees)}` : undefined, cleaning: `${h.stays} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
+    <Figs r={h} small sub={{ revenue: h.fees ? `Guests paid ${gbp(h.paid)} · fees ${gbp(-h.fees)}` : undefined, cleaning: `${Math.round(h.cleaning / Math.max(1, h.clean))} × £${h.clean}`, expenses: h.costs.length ? plural(h.costs.length, "item") : "None yet" }} />
     <div className="fin-htabs" role="tablist" aria-label={`${h.name} sections`}>
       <button role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>
       <button role="tab" aria-selected={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses <em>{gbp(h.expenses)}</em></button>
@@ -239,50 +240,49 @@ const addDay = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z");
 const dr = (a: string, b: string) => { const [x, y] = [day(a), day(b)]; const [xd, xm] = x.split(" "), [yd, ym] = y.split(" "); return xm === ym ? `${xd}–${yd} ${ym}` : `${x} – ${y}`; };
 const nightsBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
 
-type Line = { kind: "stay"; s: Stay; from: string; carried: "in" | "out" | null } | { kind: "gap"; from: string; to: string; nights: number };
+type Line = { kind: "stay"; s: Stay; p: Part; from: string; to: string } | { kind: "gap"; from: string; to: string; nights: number };
 
 /** One rent month laid out like a spreadsheet: every guest in date order, the empty nights between them,
  *  the costs, then the sum step by step, so the host can check it against their own figures. */
 function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (x: Stay) => void; onClose: () => void }) {
-  const counted = h.list.filter((x) => x.check_in >= m.start && x.check_in < m.end).sort((a, b) => a.check_in.localeCompare(b.check_in));
-  const fromBefore = h.list.filter((x) => x.check_in < m.start && x.check_out > m.start);
+  // Each stay's share of this rent month: a stay over the rent day is split by nights, the clean goes with its last night.
+  const here = h.list.map((s) => ({ s, p: s.parts.find((q) => q.month === m.month) })).filter((x): x is { s: Stay; p: Part } => !!x.p)
+    .sort((a, b) => a.s.check_in.localeCompare(b.s.check_in));
   const costs = h.costs.filter((c) => c.month === m.month).sort((a, b) => a.date.localeCompare(b.date));
-  // Night-by-night: which nights in this rent month had a guest, and where the gaps were.
   const lines: Line[] = [];
-  const stays = [...fromBefore, ...counted].sort((a, b) => a.check_in.localeCompare(b.check_in));
   let cur = m.start, booked = 0;
   const total = nightsBetween(m.start, m.end);
-  for (const s of stays) {
-    const a = s.check_in < m.start ? m.start : s.check_in;
-    const b = s.check_out > m.end ? m.end : s.check_out;
+  for (const x of here) {
+    const a = x.s.check_in < m.start ? m.start : x.s.check_in;
+    const b = x.s.check_out > m.end ? m.end : x.s.check_out;
     if (a > cur) lines.push({ kind: "gap", from: cur, to: a, nights: nightsBetween(cur, a) });
-    const start = a > cur ? a : cur;
-    if (b > start) booked += nightsBetween(start, b);
-    lines.push({ kind: "stay", s, from: a, carried: s.check_in < m.start ? "in" : s.check_out > m.end ? "out" : null });
+    booked += x.p.nights;
+    lines.push({ kind: "stay", s: x.s, p: x.p, from: a, to: b });
     if (b > cur) cur = b;
   }
   if (cur < m.end) lines.push({ kind: "gap", from: cur, to: m.end, nights: nightsBetween(cur, m.end) });
-  const paid = counted.reduce((t, x) => t + x.paid, 0), fees = counted.reduce((t, x) => t + Math.max(0, x.fee), 0);
-  const payout = counted.reduce((t, x) => t + x.revenue, 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const paid = r2(here.reduce((t, x) => t + x.p.paid, 0)), fees = r2(here.reduce((t, x) => t + Math.max(0, x.p.fee), 0));
+  const payout = r2(here.reduce((t, x) => t + x.p.revenue, 0));
+  const cleans = here.filter((x) => x.p.cleaning > 0).length;
   const rent = costs.filter((c) => c.category === "Rent to landlord"), other = costs.filter((c) => c.category !== "Rent to landlord");
   const sum = (l: Cost[]) => l.reduce((t, c) => t + c.amount, 0);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
   const empty = total - booked;
   // Worked out to the penny here, so each step on screen adds up exactly.
-  const cleaning = r2(counted.reduce((t, x) => t + x.cleaning, 0)), net = r2(payout - cleaning - sum(costs));
+  const cleaning = r2(here.reduce((t, x) => t + x.p.cleaning, 0)), net = r2(payout - cleaning - sum(costs));
+  const splitNote = (x: { s: Stay; p: Part }) => x.p.nights === x.s.nights ? "" : !x.p.first ? `last ${x.p.nights} of ${x.s.nights} nights, the rest in the month before` : `first ${x.p.nights} of ${x.s.nights} nights, the rest in the next month`;
 
   function csv() {
     const q = (v: string | number) => typeof v === "number" ? String(r2(v)) : `"${v.replace(/"/g, '""')}"`;
     const rows: (string | number)[][] = [["Dates", "Guest", "Site", "Nights", "Guest paid", "Site fee", "You got", "Cleaning", "After cleaning"]];
     for (const l of lines) {
       if (l.kind === "gap") rows.push([`${day(l.from)} – ${day(l.to)}`, "No booking", "", l.nights, "", "", "", "", ""]);
-      else if (l.carried === "in") rows.push([`${day(l.s.check_in)} – ${day(l.s.check_out)}`, `${l.s.guest} (counted in the month before)`, SITE[l.s.channel] ?? l.s.channel, l.s.nights, "", "", "", "", ""]);
-      else rows.push([`${day(l.s.check_in)} – ${day(l.s.check_out)}`, l.s.guest, SITE[l.s.channel] ?? l.s.channel, l.s.nights, l.s.paid, -Math.max(0, l.s.fee), l.s.revenue, -l.s.cleaning, l.s.net]);
+      else rows.push([`${day(l.from)} – ${day(l.to)}`, l.p.nights === l.s.nights ? l.s.guest : `${l.s.guest} (${l.p.nights} of ${l.s.nights} nights)`, SITE[l.s.channel] ?? l.s.channel, l.p.nights, l.p.paid, -Math.max(0, l.p.fee), l.p.revenue, -l.p.cleaning, l.p.net]);
     }
     rows.push([]);
     for (const c of costs) rows.push([day(c.date), c.label || c.category, c.category, "", "", "", "", "", -c.amount]);
     rows.push([], ["Guests paid", "", "", "", paid], ["Booking site fees", "", "", "", -fees], ["Your payout", "", "", "", payout],
-      [`Cleaning (${counted.length} × £${h.clean})`, "", "", "", -cleaning], ["Rent", "", "", "", -sum(rent)], ["Bills & other costs", "", "", "", -sum(other)],
+      [`Cleaning (${cleans} × £${h.clean})`, "", "", "", -cleaning], ["Rent", "", "", "", -sum(rent)], ["Bills & other costs", "", "", "", -sum(other)],
       [net < 0 ? "Loss" : "Profit", "", "", "", net], ["Nights booked", "", "", "", `${booked} of ${total}`]);
     const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -293,7 +293,7 @@ function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (
   return <div className="fin-st">
     <div className="fin-st-head">
       <div><h4>{h.name} · {span(m, true)}</h4>
-        <p className="muted small">{booked} of {total} nights booked ({total ? Math.round((booked / total) * 100) : 0}%){empty > 0 ? ` · ${plural(empty, "empty night")}` : ""}{booked ? ` · ${gbp(payout / Math.max(1, counted.reduce((t, x) => t + x.nights, 0)))} a night to you on average` : ""}</p></div>
+        <p className="muted small">{booked} of {total} nights booked ({total ? Math.round((booked / total) * 100) : 0}%){empty > 0 ? ` · ${plural(empty, "empty night")}` : ""}{booked ? ` · ${gbp(payout / booked)} a night to you on average` : ""}</p></div>
       <div className="fin-st-acts"><button className="fin-link" onClick={csv}>Download as spreadsheet</button><button className="fin-link" onClick={onClose}>Close</button></div>
     </div>
 
@@ -303,17 +303,16 @@ function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (
         {lines.length === 0 && <tr><td colSpan={8} className="muted">No stays this month.</td></tr>}
         {lines.map((l, i) => l.kind === "gap"
           ? <tr key={`g${i}`} className="gap"><td>{dr(l.from, l.to)}</td><td colSpan={1}>No booking</td><td className="r">{l.nights}</td><td colSpan={5} className="r muted">{m.upcoming && l.to > todayIso() ? "Still open" : "Empty"}</td></tr>
-          : l.carried === "in"
-            ? <tr key={l.s.id} className="carried"><td>{dr(l.s.check_in, l.s.check_out)}</td><td><b>{l.s.guest}</b><small>{SITE[l.s.channel] ?? l.s.channel} · checked in last month, so counted there</small></td><td className="r">{nightsBetween(m.start, l.s.check_out > m.end ? m.end : l.s.check_out)}</td><td colSpan={5} className="r muted">–</td></tr>
-            : <tr key={l.s.id} className={l.s.upcoming ? "ahead" : ""}>
-              <td>{dr(l.s.check_in, l.s.check_out)}</td>
-              <td><b>{l.s.guest}</b><small>{SITE[l.s.channel] ?? l.s.channel}{l.s.listing && <span className="fin-lst"> · {l.s.listing}</span>}{l.carried === "out" ? " · runs into next month, all counted here" : ""}{l.s.upcoming ? " · upcoming" : ""}</small></td>
-              <td className="r">{l.s.nights}</td>
-              <td className="r hide-s">{l.s.estimated ? "~" : ""}{gbp2(l.s.paid)}</td>
-              <td className="r hide-s">{l.s.fee > 0 ? gbp2(-l.s.fee) : "–"}{!l.s.payoutSet && l.s.feePct > 0 && <small>{l.s.feePct}%</small>}</td>
-              <td className="r"><button className="fin-payout" onClick={() => onPayout(l.s)} title="Type the real payout">{gbp2(l.s.revenue)}{l.s.payoutSet ? " ✓" : ""}</button></td>
-              <td className="r hide-s">{gbp(-l.s.cleaning)}</td>
-              <td className={`r${l.s.net < 0 ? " loss" : ""}`}><b>{gbp2(l.s.net)}</b></td>
+          : <tr key={l.s.id} className={`${l.s.upcoming ? "ahead" : ""}${l.p.nights !== l.s.nights ? " fin-sp" : ""}`}>
+              <td>{dr(l.from, l.to)}</td>
+              <td><b>{l.s.guest}</b><small>{SITE[l.s.channel] ?? l.s.channel}{l.s.listing && <span className="fin-lst"> · {l.s.listing}</span>}{l.s.upcoming ? " · upcoming" : ""}</small>
+                {l.p.nights !== l.s.nights && <small className="fin-split">Stay {dr(l.s.check_in, l.s.check_out)} · {splitNote(l)}</small>}</td>
+              <td className="r">{l.p.nights}</td>
+              <td className="r hide-s">{l.s.estimated ? "~" : ""}{gbp2(l.p.paid)}</td>
+              <td className="r hide-s">{l.p.fee > 0 ? gbp2(-l.p.fee) : "–"}{!l.s.payoutSet && l.s.feePct > 0 && <small>{l.s.feePct}%</small>}</td>
+              <td className="r"><button className="fin-payout" onClick={() => onPayout(l.s)} title={l.p.nights !== l.s.nights ? `Whole stay: ${gbp2(l.s.revenue)}. Tap to type the real payout` : "Type the real payout"}>{gbp2(l.p.revenue)}{l.s.payoutSet ? " ✓" : ""}</button></td>
+              <td className="r hide-s">{l.p.cleaning ? gbp(-l.p.cleaning) : "–"}</td>
+              <td className={`r${l.p.net < 0 ? " loss" : ""}`}><b>{gbp2(l.p.net)}</b></td>
             </tr>)}
       </tbody>
     </table></div>
@@ -326,15 +325,15 @@ function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (
     <div className="fin-sum" aria-label="How the profit is worked out">
       <h5>How it&apos;s worked out</h5>
       <dl>
-        <dt>Guests paid ({plural(counted.length, "stay")})</dt><dd>{gbp2(paid)}</dd>
+        <dt>Guests paid ({plural(here.length, "stay")}, {plural(booked, "night")})</dt><dd>{gbp2(paid)}</dd>
         <dt>− Booking site fees</dt><dd>{gbp2(-fees)}</dd>
         <dt className="sub">= Your payout</dt><dd className="sub">{gbp2(payout)}</dd>
-        <dt>− Cleaning ({counted.length} × £{h.clean})</dt><dd>{gbp2(-cleaning)}</dd>
+        <dt>− Cleaning ({cleans} × £{h.clean})</dt><dd>{gbp2(-cleaning)}</dd>
         <dt>− Rent{rent.length ? ` (due ${rent.map((c) => day(c.date)).join(", ")})` : ""}</dt><dd>{rent.length ? gbp2(-sum(rent)) : "None added"}</dd>
         <dt>− Bills &amp; other costs{other.length ? ` (${other.length})` : ""}</dt><dd>{gbp2(-sum(other))}</dd>
         <dt className={`tot${net < 0 ? " loss" : ""}`}>= {net < 0 ? "Loss" : "Profit"}{m.upcoming ? " so far" : ""}</dt><dd className={`tot${net < 0 ? " loss" : ""}`}>{gbp2(net)}</dd>
       </dl>
-      <p className="muted small">Each stay counts in the rent month it checks in, even if it runs past the {ord(h.rentDay)}. &quot;You got&quot; is the guest&apos;s total minus the site&apos;s fee; tap it to type your exact payout (✓). ~ means the price was estimated.</p>
+      <p className="muted small">A stay that runs over the {ord(h.rentDay)} is split by nights between the two rent months, and its clean counts in the month the guest leaves. &quot;You got&quot; is the guest&apos;s total minus the site&apos;s fee; tap it to type your exact payout (✓). ~ means the price was estimated.</p>
     </div>
   </div>;
 }

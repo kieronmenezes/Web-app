@@ -83,7 +83,10 @@ async function fdb(accountId: string): Promise<Sql> {
 export type FinStay = { id: string; listing: string; guest: string; channel: string; check_in: string; check_out: string; nights: number;
   /** What the guest paid, the booking site's cut, and what reached the host (revenue). payoutSet: the host typed the real payout in. */
   paid: number; fee: number; feePct: number; payoutSet: boolean;
-  revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean };
+  revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean;
+  /** The stay split by rent month: each month gets its share of the nights and money; the clean goes with the last night. */
+  parts: FinPart[] };
+export type FinPart = { month: string; nights: number; paid: number; fee: number; revenue: number; cleaning: number; net: number; first: boolean; last: boolean };
 export type FinHome = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
   revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: FinMonth[]; list: FinStay[];
   paid: number; fees: number;
@@ -99,8 +102,6 @@ function monthsBetween(from: string, to: string) {
   return out;
 }
 
-/** Revenue from every stay Best Bookings keeps, per home, by the month the stay starts,
- * less a turnover clean after each one. `from`/`to` are the first and last month (YYYY-MM). */
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const nextMonth = (m: string) => { let [y, mo] = m.split("-").map(Number); mo++; if (mo > 12) { mo = 1; y++; } return `${y}-${pad2(mo)}`; };
 const dayIn = (m: string, d: number) => { const [y, mo] = m.split("-").map(Number); return `${m}-${pad2(Math.min(d, new Date(Date.UTC(y, mo, 0)).getUTCDate()))}`; };
@@ -116,7 +117,8 @@ function rentDayOf(costs: FinExpense[]) {
 
 /** Revenue from every stay Best Bookings keeps, per home, less a turnover clean after each one and the home's expenses.
  * Each home's months run from the day its rent is due to the same day next month (4th to 4th, say), or calendar
- * months when there's no rent. `from`/`to` are the first and last month (YYYY-MM). */
+ * months when there's no rent. A stay that crosses the rent day is split by nights between the two months, and its
+ * clean counts in the month of its last night. `from`/`to` are the first and last month (YYYY-MM). */
 export async function finance(accountId: string, from: string, to: string) {
   const today = ukToday();
   const { plans: list } = await plans(accountId, { from: `${from}-01` });
@@ -134,27 +136,52 @@ export async function finance(accountId: string, from: string, to: string) {
     const at = (d: string) => periods.findIndex((x) => d >= x.start && d < x.end);
     const mine = all.filter((e) => at(e.date) >= 0).map((e) => ({ ...e, month: periods[at(e.date)].month }));
     const clean = p.changeover > 0 ? p.changeover : DEFAULT_CLEAN;
-    const kept = p.stays.filter((x) => x.decision !== "pass" && at(x.check_in) >= 0);
+    const rangeStart = periods[0]?.start ?? "", rangeEnd = periods[periods.length - 1]?.end ?? "";
+    const kept = p.stays.filter((x) => x.decision !== "pass" && x.check_in < rangeEnd && x.check_out > rangeStart);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const nightsBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+    const lastNight = (d: string) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+    /** Splits a stay across the rent months it spans, by nights, so the pennies add back up to the whole stay. */
+    const split = (x: { check_in: string; check_out: string }, paid: number, revenue: number): FinPart[] => {
+      const total = Math.max(1, nightsBetween(x.check_in, x.check_out)), out: FinPart[] = [];
+      let paidLeft = paid, revLeft = revenue, nLeft = total;
+      const cleanAt = lastNight(x.check_out);
+      for (const per of periods) {
+        const a = x.check_in > per.start ? x.check_in : per.start, b = x.check_out < per.end ? x.check_out : per.end;
+        if (b <= a) continue;
+        const n = nightsBetween(a, b);
+        nLeft -= n;
+        const pd = nLeft <= 0 ? paidLeft : r2((paid * n) / total), rv = nLeft <= 0 ? revLeft : r2((revenue * n) / total);
+        paidLeft = r2(paidLeft - pd); revLeft = r2(revLeft - rv);
+        const c = cleanAt >= per.start && cleanAt < per.end ? clean : 0;
+        out.push({ month: per.month, nights: n, paid: pd, fee: r2(pd - rv), revenue: rv, cleaning: c, net: r2(rv - c), first: a === x.check_in, last: b === x.check_out });
+      }
+      return out;
+    };
     const rows: FinStay[] = kept.map((x) => {
       const paid = Math.round((x.amount ?? x.guide ?? 0) * 100) / 100, feePct = feeOf(x.channel);
       const revenue = x.payout ?? Math.round(paid * (1 - feePct / 100) * 100) / 100;
       return { id: x.id, listing: x.listing, guest: x.guest, channel: x.channel, check_in: x.check_in, check_out: x.check_out, nights: x.nights,
-        paid, fee: Math.round((paid - revenue) * 100) / 100, feePct, payoutSet: x.payout !== null, revenue, estimated: x.amount === null, cleaning: clean, net: Math.round((revenue - clean) * 100) / 100, upcoming: x.check_out > today };
-    });
+        paid, fee: Math.round((paid - revenue) * 100) / 100, feePct, payoutSet: x.payout !== null, revenue, estimated: x.amount === null, cleaning: clean, net: Math.round((revenue - clean) * 100) / 100, upcoming: x.check_out > today,
+        parts: split(x, paid, revenue) };
+    }).filter((x) => x.parts.length);
+    const parts = rows.flatMap((x) => x.parts);
     const mm: FinMonth[] = periods.map((per) => {
-      const r = rows.filter((x) => x.check_in >= per.start && x.check_in < per.end);
-      const revenue = r.reduce((a, x) => a + x.revenue, 0), cleaning = r.length * clean;
+      const mp = parts.filter((x) => x.month === per.month);
+      const r = rows.filter((x) => x.parts.some((q) => q.month === per.month));
+      const revenue = mp.reduce((a, x) => a + x.revenue, 0), cleaning = mp.reduce((a, x) => a + x.cleaning, 0);
       const expenses = mine.filter((e) => e.month === per.month).reduce((a, e) => a + e.amount, 0);
       return { ...per, revenue: Math.round(revenue), cleaning: Math.round(cleaning), expenses: Math.round(expenses), net: Math.round(revenue - cleaning - expenses), stays: r.length,
         upcoming: per.start > today || (per.end > today && r.some((x) => x.upcoming)) };
     });
-    const revenue = rows.reduce((a, x) => a + x.revenue, 0), expenses = mine.reduce((a, e) => a + e.amount, 0);
+    const revenue = parts.reduce((a, x) => a + x.revenue, 0), expenses = mine.reduce((a, e) => a + e.amount, 0);
+    const cleanTotal = parts.reduce((a, x) => a + x.cleaning, 0);
     return { id: p.id, name: p.name, city: p.city, listings: p.listings.length, clean, cleanIsDefault: !(p.changeover > 0),
-      revenue: Math.round(revenue), cleaning: Math.round(rows.length * clean), expenses: Math.round(expenses), net: Math.round(revenue - rows.length * clean - expenses),
+      revenue: Math.round(revenue), cleaning: Math.round(cleanTotal), expenses: Math.round(expenses), net: Math.round(revenue - cleanTotal - expenses),
       costs: mine.sort((a, b) => b.date.localeCompare(a.date)), listingIds: p.listings.map((l) => l.id),
-      paid: Math.round(rows.reduce((a, x) => a + x.paid, 0)), fees: Math.round(rows.reduce((a, x) => a + x.paid - x.revenue, 0)),
+      paid: Math.round(parts.reduce((a, x) => a + x.paid, 0)), fees: Math.round(parts.reduce((a, x) => a + x.paid - x.revenue, 0)),
       rentDay, rentDaySource: (chosen ? "set" : auto ? "auto" : "none") as FinHome["rentDaySource"],
-      stays: rows.length, nights: rows.reduce((a, x) => a + x.nights, 0), estimated: rows.filter((x) => x.estimated).length,
+      stays: rows.length, nights: parts.reduce((a, x) => a + x.nights, 0), estimated: rows.filter((x) => x.estimated).length,
       months: mm, list: rows.sort((a, b) => b.check_in.localeCompare(a.check_in)) };
   }).sort((a, b) => b.net - a.net);
   const sum = (k: "revenue" | "cleaning" | "expenses" | "net" | "stays") => homes.reduce((a, h) => a + h[k], 0);

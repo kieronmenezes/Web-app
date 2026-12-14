@@ -4914,3 +4914,4 @@ body { -webkit-font-smoothing: antialiased }
 .fin-st-anchor { scroll-margin-top: 80px; margin: 4px 0 14px }
 .fin-st-acts { display: flex; gap: 14px }
 .fin-mrow.sel td:first-child { box-shadow: inset 3px 0 0 var(--brand-text, #3d3fa8) }
+.fin-led small.fin-split { color: #6a4a00 } .fin-led tr.fin-sp td:first-child { box-shadow: inset 3px 0 0 #e39a2e }
