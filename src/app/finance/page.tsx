@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { alertBox, confirmBox, promptBox } from "@/lib/dialog";
@@ -161,10 +161,13 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
   }
   const [hover, setHover] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  const [byMonth, setByMonth] = useState(false);
+  const [byMonth, setByMonth] = useState(true);
+  const nowIso = todayIso();
+  const [sel, setSel] = useState<string | null>(() => (h.months.find((x) => x.start <= nowIso && nowIso < x.end) ?? [...h.months].reverse().find((x) => x.stays))?.month ?? null);
   const nice = useMemo(() => niceMax(Math.max(1, ...h.months.map((m) => Math.max(m.revenue, m.cleaning + m.expenses)))), [h.months]);
   const hasAhead = h.months.some((m) => m.upcoming && m.stays);
   const m = hover === null ? null : h.months[hover];
+  const selM = h.months.find((x) => x.month === sel) ?? null;
   return <>
     <div className="fin-chart" onMouseLeave={() => setHover(null)}>
       <div className="fin-y" aria-hidden="true"><span style={{ bottom: "100%" }}>{gbp(nice)}</span><span style={{ bottom: "50%" }}>{gbp(nice / 2)}</span><span style={{ bottom: 0 }}>£0</span></div>
@@ -199,18 +202,22 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
     {h.estimated > 0 && <p className="muted small fin-note">{plural(h.estimated, "stay")} had no price from the booking site, so {h.estimated === 1 ? "its" : "their"} revenue is estimated from this home&apos;s average nightly rate (marked ~).</p>}
 
     <button className="fin-more" aria-expanded={byMonth} onClick={() => setByMonth(!byMonth)}>{byMonth ? "Hide" : "Show"} {h.rentDay > 1 ? "rent month by rent month" : "month by month"}</button>
+    {byMonth && <p className="muted small fin-note">Tap a month to see every guest, the empty nights, the costs and how the profit is worked out.</p>}
     {byMonth && <div className="fin-table-wrap"><table className="fin-table fin-months">
       <thead><tr><th>{h.rentDay > 1 ? `Rent month (${ord(h.rentDay)} – ${ord(h.rentDay)})` : "Month"}</th><th className="r">Stays</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">Expenses</th><th className="r">Profit</th></tr></thead>
-      <tbody>{[...h.months].reverse().map((x) => <tr key={x.month} className={x.upcoming ? "ahead" : ""}>
-        <td><b>{span(x)}</b>{x.upcoming && <small>booked so far</small>}</td>
-        <td className="r">{x.stays}</td>
-        <td className="r">{gbp(x.revenue)}</td>
-        <td className="r">{gbp(-x.cleaning)}</td>
-        <td className="r">{gbp(-x.expenses)}</td>
-        <td className={`r${x.net < 0 ? " loss" : ""}`}><b>{gbp(x.net)}</b></td>
-      </tr>)}</tbody>
+      <tbody>{[...h.months].reverse().map((x) => <Fragment key={x.month}>
+        <tr className={`fin-mrow${x.upcoming ? " ahead" : ""}${sel === x.month ? " sel" : ""}`} onClick={() => { setSel(sel === x.month ? null : x.month); if (sel !== x.month) setTimeout(() => document.getElementById(`st-${h.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }}>
+          <td><button className="fin-mbtn" aria-expanded={sel === x.month}><b>{span(x)}</b><span aria-hidden="true">{sel === x.month ? "▴" : "▾"}</span></button>{x.upcoming && <small>booked so far</small>}</td>
+          <td className="r">{x.stays}</td>
+          <td className="r">{gbp(x.revenue)}</td>
+          <td className="r">{gbp(-x.cleaning)}</td>
+          <td className="r">{gbp(-x.expenses)}</td>
+          <td className={`r${x.net < 0 ? " loss" : ""}`}><b>{gbp(x.net)}</b></td>
+        </tr>
+      </Fragment>)}</tbody>
       <tfoot><tr><td><b>Total</b></td><td className="r">{h.stays}</td><td className="r">{gbp(h.revenue)}</td><td className="r">{gbp(-h.cleaning)}</td><td className="r">{gbp(-h.expenses)}</td><td className={`r${h.net < 0 ? " loss" : ""}`}><b>{gbp(h.net)}</b></td></tr></tfoot>
     </table></div>}
+    {byMonth && selM && <div id={`st-${h.id}`} className="fin-st-anchor"><Statement h={h} m={selM} onPayout={payout} onClose={() => setSel(null)} /></div>}
     <button className="fin-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} the {plural(h.list.length, "stay")}</button>
     {open && <div className="fin-table-wrap"><table className="fin-table">
       <thead><tr><th>Stay</th><th>Listing</th><th className="r">Guest paid</th><th className="r">Site fee</th><th className="r">You got</th><th className="r">Cleaning</th><th className="r">After cleaning</th></tr></thead>
@@ -225,6 +232,111 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
       </tr>)}</tbody>
     </table></div>}
   </>;
+}
+
+const addDay = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+/** "4–6 Sept", or "29 Sept – 4 Oct" across a month end. */
+const dr = (a: string, b: string) => { const [x, y] = [day(a), day(b)]; const [xd, xm] = x.split(" "), [yd, ym] = y.split(" "); return xm === ym ? `${xd}–${yd} ${ym}` : `${x} – ${y}`; };
+const nightsBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+
+type Line = { kind: "stay"; s: Stay; from: string; carried: "in" | "out" | null } | { kind: "gap"; from: string; to: string; nights: number };
+
+/** One rent month laid out like a spreadsheet: every guest in date order, the empty nights between them,
+ *  the costs, then the sum step by step, so the host can check it against their own figures. */
+function Statement({ h, m, onPayout, onClose }: { h: Home; m: Month; onPayout: (x: Stay) => void; onClose: () => void }) {
+  const counted = h.list.filter((x) => x.check_in >= m.start && x.check_in < m.end).sort((a, b) => a.check_in.localeCompare(b.check_in));
+  const fromBefore = h.list.filter((x) => x.check_in < m.start && x.check_out > m.start);
+  const costs = h.costs.filter((c) => c.month === m.month).sort((a, b) => a.date.localeCompare(b.date));
+  // Night-by-night: which nights in this rent month had a guest, and where the gaps were.
+  const lines: Line[] = [];
+  const stays = [...fromBefore, ...counted].sort((a, b) => a.check_in.localeCompare(b.check_in));
+  let cur = m.start, booked = 0;
+  const total = nightsBetween(m.start, m.end);
+  for (const s of stays) {
+    const a = s.check_in < m.start ? m.start : s.check_in;
+    const b = s.check_out > m.end ? m.end : s.check_out;
+    if (a > cur) lines.push({ kind: "gap", from: cur, to: a, nights: nightsBetween(cur, a) });
+    const start = a > cur ? a : cur;
+    if (b > start) booked += nightsBetween(start, b);
+    lines.push({ kind: "stay", s, from: a, carried: s.check_in < m.start ? "in" : s.check_out > m.end ? "out" : null });
+    if (b > cur) cur = b;
+  }
+  if (cur < m.end) lines.push({ kind: "gap", from: cur, to: m.end, nights: nightsBetween(cur, m.end) });
+  const paid = counted.reduce((t, x) => t + x.paid, 0), fees = counted.reduce((t, x) => t + Math.max(0, x.fee), 0);
+  const payout = counted.reduce((t, x) => t + x.revenue, 0);
+  const rent = costs.filter((c) => c.category === "Rent to landlord"), other = costs.filter((c) => c.category !== "Rent to landlord");
+  const sum = (l: Cost[]) => l.reduce((t, c) => t + c.amount, 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const empty = total - booked;
+  // Worked out to the penny here, so each step on screen adds up exactly.
+  const cleaning = r2(counted.reduce((t, x) => t + x.cleaning, 0)), net = r2(payout - cleaning - sum(costs));
+
+  function csv() {
+    const q = (v: string | number) => typeof v === "number" ? String(r2(v)) : `"${v.replace(/"/g, '""')}"`;
+    const rows: (string | number)[][] = [["Dates", "Guest", "Site", "Nights", "Guest paid", "Site fee", "You got", "Cleaning", "After cleaning"]];
+    for (const l of lines) {
+      if (l.kind === "gap") rows.push([`${day(l.from)} – ${day(l.to)}`, "No booking", "", l.nights, "", "", "", "", ""]);
+      else if (l.carried === "in") rows.push([`${day(l.s.check_in)} – ${day(l.s.check_out)}`, `${l.s.guest} (counted in the month before)`, SITE[l.s.channel] ?? l.s.channel, l.s.nights, "", "", "", "", ""]);
+      else rows.push([`${day(l.s.check_in)} – ${day(l.s.check_out)}`, l.s.guest, SITE[l.s.channel] ?? l.s.channel, l.s.nights, l.s.paid, -Math.max(0, l.s.fee), l.s.revenue, -l.s.cleaning, l.s.net]);
+    }
+    rows.push([]);
+    for (const c of costs) rows.push([day(c.date), c.label || c.category, c.category, "", "", "", "", "", -c.amount]);
+    rows.push([], ["Guests paid", "", "", "", paid], ["Booking site fees", "", "", "", -fees], ["Your payout", "", "", "", payout],
+      [`Cleaning (${counted.length} × £${h.clean})`, "", "", "", -cleaning], ["Rent", "", "", "", -sum(rent)], ["Bills & other costs", "", "", "", -sum(other)],
+      [net < 0 ? "Loss" : "Profit", "", "", "", net], ["Nights booked", "", "", "", `${booked} of ${total}`]);
+    const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `${h.name} ${m.start} to ${lastDay(m.end)}.csv`.replace(/[^\w .-]+/g, ""); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  return <div className="fin-st">
+    <div className="fin-st-head">
+      <div><h4>{h.name} · {span(m, true)}</h4>
+        <p className="muted small">{booked} of {total} nights booked ({total ? Math.round((booked / total) * 100) : 0}%){empty > 0 ? ` · ${plural(empty, "empty night")}` : ""}{booked ? ` · ${gbp(payout / Math.max(1, counted.reduce((t, x) => t + x.nights, 0)))} a night to you on average` : ""}</p></div>
+      <div className="fin-st-acts"><button className="fin-link" onClick={csv}>Download as spreadsheet</button><button className="fin-link" onClick={onClose}>Close</button></div>
+    </div>
+
+    <div className="fin-st-wrap"><table className="fin-led">
+      <thead><tr><th>Dates</th><th>Guest</th><th className="r">Nights</th><th className="r hide-s">Guest paid</th><th className="r hide-s">Site fee</th><th className="r">You got</th><th className="r hide-s">Cleaning</th><th className="r">Profit</th></tr></thead>
+      <tbody>
+        {lines.length === 0 && <tr><td colSpan={8} className="muted">No stays this month.</td></tr>}
+        {lines.map((l, i) => l.kind === "gap"
+          ? <tr key={`g${i}`} className="gap"><td>{dr(l.from, l.to)}</td><td colSpan={1}>No booking</td><td className="r">{l.nights}</td><td colSpan={5} className="r muted">{m.upcoming && l.to > todayIso() ? "Still open" : "Empty"}</td></tr>
+          : l.carried === "in"
+            ? <tr key={l.s.id} className="carried"><td>{dr(l.s.check_in, l.s.check_out)}</td><td><b>{l.s.guest}</b><small>{SITE[l.s.channel] ?? l.s.channel} · checked in last month, so counted there</small></td><td className="r">{nightsBetween(m.start, l.s.check_out > m.end ? m.end : l.s.check_out)}</td><td colSpan={5} className="r muted">–</td></tr>
+            : <tr key={l.s.id} className={l.s.upcoming ? "ahead" : ""}>
+              <td>{dr(l.s.check_in, l.s.check_out)}</td>
+              <td><b>{l.s.guest}</b><small>{SITE[l.s.channel] ?? l.s.channel}{l.s.listing && <span className="fin-lst"> · {l.s.listing}</span>}{l.carried === "out" ? " · runs into next month, all counted here" : ""}{l.s.upcoming ? " · upcoming" : ""}</small></td>
+              <td className="r">{l.s.nights}</td>
+              <td className="r hide-s">{l.s.estimated ? "~" : ""}{gbp2(l.s.paid)}</td>
+              <td className="r hide-s">{l.s.fee > 0 ? gbp2(-l.s.fee) : "–"}{!l.s.payoutSet && l.s.feePct > 0 && <small>{l.s.feePct}%</small>}</td>
+              <td className="r"><button className="fin-payout" onClick={() => onPayout(l.s)} title="Type the real payout">{gbp2(l.s.revenue)}{l.s.payoutSet ? " ✓" : ""}</button></td>
+              <td className="r hide-s">{gbp(-l.s.cleaning)}</td>
+              <td className={`r${l.s.net < 0 ? " loss" : ""}`}><b>{gbp2(l.s.net)}</b></td>
+            </tr>)}
+      </tbody>
+    </table></div>
+
+    {costs.length > 0 && <div className="fin-st-wrap"><table className="fin-led costs">
+      <thead><tr><th>Date</th><th>Cost</th><th className="r">Amount</th></tr></thead>
+      <tbody>{costs.map((c) => <tr key={c.id}><td>{day(c.date)}</td><td><b>{c.category}</b>{c.label && c.label !== c.category && <small>{c.label}</small>}</td><td className="r">{gbp2(-c.amount)}</td></tr>)}</tbody>
+    </table></div>}
+
+    <div className="fin-sum" aria-label="How the profit is worked out">
+      <h5>How it&apos;s worked out</h5>
+      <dl>
+        <dt>Guests paid ({plural(counted.length, "stay")})</dt><dd>{gbp2(paid)}</dd>
+        <dt>− Booking site fees</dt><dd>{gbp2(-fees)}</dd>
+        <dt className="sub">= Your payout</dt><dd className="sub">{gbp2(payout)}</dd>
+        <dt>− Cleaning ({counted.length} × £{h.clean})</dt><dd>{gbp2(-cleaning)}</dd>
+        <dt>− Rent{rent.length ? ` (due ${rent.map((c) => day(c.date)).join(", ")})` : ""}</dt><dd>{rent.length ? gbp2(-sum(rent)) : "None added"}</dd>
+        <dt>− Bills &amp; other costs{other.length ? ` (${other.length})` : ""}</dt><dd>{gbp2(-sum(other))}</dd>
+        <dt className={`tot${net < 0 ? " loss" : ""}`}>= {net < 0 ? "Loss" : "Profit"}{m.upcoming ? " so far" : ""}</dt><dd className={`tot${net < 0 ? " loss" : ""}`}>{gbp2(net)}</dd>
+      </dl>
+      <p className="muted small">Each stay counts in the rent month it checks in, even if it runs past the {ord(h.rentDay)}. &quot;You got&quot; is the guest&apos;s total minus the site&apos;s fee; tap it to type your exact payout (✓). ~ means the price was estimated.</p>
+    </div>
+  </div>;
 }
 
 /** What each booking site keeps from what guests pay, so revenue is what reaches the host. */
