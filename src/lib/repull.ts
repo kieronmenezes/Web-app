@@ -762,7 +762,10 @@ export type CalendarCheck = { id: string; name: string; nights: number;
 const isClosed = (v: unknown): boolean | null => {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  for (const k of ["available", "isAvailable", "is_available", "bookable"]) if (typeof o[k] === "boolean") return !o[k];
+  for (const k of ["available", "isAvailable", "is_available", "bookable"]) {
+    if (typeof o[k] === "boolean") return !o[k];
+    if (typeof o[k] === "number" && (o[k] === 0 || o[k] === 1)) return o[k] === 0;
+  }
   for (const k of ["blocked", "isBlocked", "is_blocked", "closed"]) if (typeof o[k] === "boolean") return o[k] as boolean;
   for (const k of ["availableUnits", "available_units"]) if (typeof o[k] === "number") return o[k] === 0;
   for (const k of ["availability", "status"]) if (typeof o[k] === "string") {
@@ -880,20 +883,51 @@ export async function airbnbCalendar(key: Cred, rid: string, from: string, to: s
     if (!hit.id) return null;
     try { return await read(hit.id); } catch { airIds.delete(rid); }
   }
-  let ext: string | undefined;
+  let ext: string | undefined, onAirbnb: boolean | null = null;
   try {
     const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(rid)}`);
     const air = ((l?.data ?? l)?.channels ?? []).find((c) => /airbnb/i.test(c.platform ?? ""));
-    if (!air) { airIds.set(rid, { id: "", at: Date.now() }); return null; }
-    ext = air.externalId ? String(air.externalId) : undefined;
-  } catch { return null; }
+    onAirbnb = !!air;
+    ext = air?.externalId ? String(air.externalId) : undefined;
+  } catch { /* the listing lookup can fail for property ids: still try the id we have */ }
   for (const id of [...new Set([ext, rid].filter(Boolean) as string[])]) {
     try {
       const m = await read(id);
       if (m.size) { airIds.set(rid, { id, at: Date.now() }); return m; }
     } catch { /* try the next id */ }
   }
+  if (onAirbnb === false) airIds.set(rid, { id: "", at: Date.now() });
   return null;
+}
+
+/** One listing's next 60 nights as Repull, Airbnb and TrustiHost each see them, for "Compare with Airbnb". */
+export async function compareCalendar(accountId: string, propertyId: string) {
+  const acct = await getAccount(accountId);
+  const key = await repullCred(acct);
+  if (!key) throw new HttpError(400, "Connect your booking sites first (Integrations → Booking sites).");
+  const p = (await accountProperties(accountId)).find((x) => x.id === propertyId);
+  if (!p) throw new HttpError(404, "Listing not found.");
+  if (!p.repull_id) throw new HttpError(400, "This listing isn't connected through your booking sites.");
+  const today = new Date().toISOString().slice(0, 10), to = addDays(today, 59);
+  let rep: Map<string, boolean> | null = null, repErr: string | null = null, air: Map<string, boolean> | null = null, airErr: string | null = null, airRaw: string | null = null;
+  try { rep = calendarDays(await repull<unknown>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { query: { startDate: today, endDate: to } })); }
+  catch (e) { repErr = (e as Error).message.slice(0, 200); }
+  airIds.delete(p.repull_id);
+  try {
+    air = await airbnbCalendar(key, p.repull_id, today, to);
+    const id = airIds.get(p.repull_id)?.id;
+    if (id) {
+      const raw = await repull<unknown>(key, "GET", `/v1/channels/airbnb/listings/${encodeURIComponent(id)}/availability`, { query: { startDate: today, endDate: to } });
+      airRaw = JSON.stringify(raw).slice(0, 400);
+    }
+  } catch (e) { airErr = (e as Error).message.slice(0, 200); }
+  const t = await channelDb(accountId);
+  const rows = await t<{ ci: string; co: string; kind: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to}`;
+  const ours = new Map<string, string>();
+  for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking") ours.set(d, r.kind === "booking" ? "booking" : "blocked");
+  const days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] = [];
+  for (let d = today; d <= to; d = addDays(d, 1)) days.push({ date: d, repull: rep?.get(d) ?? null, airbnb: air?.get(d) ?? null, trustihost: ours.get(d) ?? null });
+  return { name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };

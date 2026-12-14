@@ -4963,3 +4963,10 @@ body { -webkit-font-smoothing: antialiased }
 .bk-check-list li { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .84rem; padding: 8px 10px; border-radius: 8px; background: #f3f7f4; border-left: 3px solid #2e7d4f }
 .bk-check-list li.bad { background: #fdf1ef; border-left-color: #b3261e }
 .bk-check-list .y { color: #1f6b3f; font-weight: 600 } .bk-check-list .n { color: #b3261e; font-weight: 700 }
+
+/* Channel Manager: Compare with Airbnb */
+.mc-cmp { display: grid; gap: 8px }
+.mc-cmp-out { border: 1px solid var(--line, #e3e3ee); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: #fbfbff }
+.mc-cmp-out p { margin: 0 }
+.mc-cmp-out .ok { color: #1f6b3a } .mc-cmp-out .bad { color: #a32020 } .mc-cmp-out .warn { color: #8a5a00 }
+.mc-cmp-raw { white-space: pre-wrap; word-break: break-all; font-size: .75rem; background: #f3f3f8; padding: 8px; border-radius: 8px; margin: 6px 0 0 }

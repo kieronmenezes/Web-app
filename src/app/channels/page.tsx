@@ -362,6 +362,50 @@ function Connections({ data, me, reload }: { data: Overview; me: Me; reload: () 
   );
 }
 
+type Compare = { name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+  days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
+const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
+function nightRanges(ds: string[]) {
+  const out: string[] = [];
+  let a = "", b = "";
+  for (const d of ds) {
+    if (b && addDays(b, 1) === d) { b = d; continue; }
+    if (a) out.push(a === b ? shortDay(a) : `${shortDay(a)} – ${shortDay(b)}`);
+    a = b = d;
+  }
+  if (a) out.push(a === b ? shortDay(a) : `${shortDay(a)} – ${shortDay(b)}`);
+  return out.join(", ");
+}
+function CompareAirbnb({ id }: { id: string }) {
+  const [r, setR] = useState<Compare | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function go() {
+    setBusy(true); setErr("");
+    try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const air = r ? r.days.filter((d) => d.airbnb === true && !d.trustihost).map((d) => d.date) : [];
+  const rep = r ? r.days.filter((d) => d.repull === true && !d.trustihost).map((d) => d.date) : [];
+  const lag = r ? r.days.filter((d) => d.airbnb === true && d.repull === false).map((d) => d.date) : [];
+  const shutAir = r ? r.days.filter((d) => d.airbnb === true).length : 0;
+  return (
+    <div className="mc-cmp">
+      <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={go}>{busy ? "Comparing…" : r ? "Compare again" : "Compare with Airbnb"}</button>
+      {err && <p className="callout small">{err}</p>}
+      {r && <div className="mc-cmp-out small">
+        <p><b>Next 60 nights.</b> Repull sent {r.repullDays} days{r.repErr ? <> (error: {r.repErr})</> : null}. Airbnb&apos;s calendar: {r.airbnbDays ? <>{r.airbnbDays} days, {shutAir} closed</> : <>couldn&apos;t be read{r.airErr ? `: ${r.airErr}` : ""}</>}.</p>
+        {!air.length && !rep.length && r.airbnbDays > 0 && <p className="ok">✓ Every night closed on Airbnb and in Repull shows as booked or blocked in TrustiHost.</p>}
+        {air.length > 0 && <p className="bad">Closed on Airbnb but open in TrustiHost: <b>{nightRanges(air)}</b>. Press Sync now to bring them in.</p>}
+        {rep.length > 0 && <p className="bad">Closed in Repull but open in TrustiHost: <b>{nightRanges(rep)}</b>. Press Sync now to bring them in.</p>}
+        {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
+        {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
+        <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>
+      </div>}
+    </div>
+  );
+}
+
 function PropertyConnections({ p, me, reload }: { p: Prop; me: Me; reload: () => void }) {
   const [adding, setAdding] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -386,6 +430,7 @@ function PropertyConnections({ p, me, reload }: { p: Prop; me: Me; reload: () =>
         </div>
       ))}
       {err && <p className="callout">{err}</p>}
+      {p.fromRepull && <CompareAirbnb id={p.id} />}
       {adding && <ConnectForm propertyId={p.id} onDone={() => { setAdding(false); reload(); }} />}
       <button className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setShowExport(!showExport)}>{showExport ? "Hide" : "Show"} TrustiHost calendar links for this listing</button>
       {showExport && (
