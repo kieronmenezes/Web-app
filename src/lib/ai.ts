@@ -9,6 +9,27 @@ const ai = () => (client ??= new Anthropic()); // reads ANTHROPIC_API_KEY
 
 export const aiConfigured = () => !!process.env.ANTHROPIC_API_KEY;
 
+/** Used when the main model is overloaded, rate-limited, erroring or too slow, so guests' replies still get written. */
+const FALLBACK_MODEL = "claude-sonnet-5-5";
+const errInfo = (e: unknown) => {
+  const x = e as { status?: number; name?: string; message?: string; error?: { error?: { type?: string } } };
+  return `${x?.name ?? "Error"}${x?.status ? ` ${x.status}` : ""}${x?.error?.error?.type ? ` ${x.error.error.type}` : ""}: ${x?.message ?? String(e)}`.slice(0, 400);
+};
+/**
+ * Runs an AI call on the main model, and if that fails for any reason (busy, rate limit, outage, timeout, empty answer)
+ * runs it again on the fallback model, each with a time limit so the whole thing finishes inside the request.
+ */
+async function twoModels<T>(label: string, run: (model: string, opts: { timeout: number; maxRetries: number }) => Promise<T>, ok: (r: T) => boolean = () => true): Promise<T> {
+  try {
+    const r = await run(MODEL, { timeout: 25_000, maxRetries: 0 });
+    if (ok(r)) return r;
+    console.error(`${label}: ${MODEL} gave no usable answer, trying ${FALLBACK_MODEL}`);
+  } catch (e) {
+    console.error(`${label}: ${MODEL} failed (${errInfo(e)}), trying ${FALLBACK_MODEL}`);
+  }
+  return run(FALLBACK_MODEL, { timeout: 25_000, maxRetries: 1 });
+}
+
 export const ESCALATE_MARK = "[ESCALATE]";
 
 const ASSISTANT_GUIDE = `You are the TrustiHost assistant, the maintenance help assistant for TrustiHost short-stay rental properties (Airbnb and similar). A guest staying at one of the properties has reported a problem. Your job is to help them fix simple issues safely themselves, and to hand everything else to the maintenance team.
@@ -170,13 +191,13 @@ function keywordTriage(text: string): TriageResult {
 export async function translate(text: string, toLang: string, fromLang?: string): Promise<string | null> {
   if (!text.trim() || (fromLang && fromLang === toLang) || !aiConfigured()) return null;
   try {
-    const res = await ai().messages.create({
-      model: MODEL,
+    const res = await twoModels("translate", (model, opts) => ai().messages.create({
+      model,
       max_tokens: 2000,
       output_config: { effort: "low" },
       system: "You translate short messages between a holiday-rental guest and their host or maintenance team. Output only the translation, with no notes or quotes. Keep the tone friendly and natural. Keep numbers, names, times, links and line breaks as they are. If the text is already in the target language, output it unchanged.",
       messages: [{ role: "user", content: `Target language: ${langName(toLang)}\n\nText:\n${text}` }],
-    });
+    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""));
     if (res.stop_reason === "refusal") return null;
     const out = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
     return out && out !== text.trim() ? out : null;
@@ -197,13 +218,13 @@ const English = z.object({
 export async function toEnglish(texts: string[]): Promise<{ lang: string; english: string }[] | null> {
   if (!texts.length || !aiConfigured()) return null;
   try {
-    const res = await ai().messages.parse({
-      model: MODEL,
+    const res = await twoModels("toEnglish", (model, opts) => ai().messages.parse({
+      model,
       max_tokens: 6000,
       output_config: { effort: "low", format: zodOutputFormat(English) },
       system: "You translate holiday-rental guests' messages for a UK host. For each numbered message, give its language code and a faithful, natural English translation. Keep names, numbers, dates, times and links exactly. Return one item per message, in the same order.",
       messages: [{ role: "user", content: texts.map((x, i) => `Message ${i + 1}:\n${x.slice(0, 3000)}`).join("\n\n") }],
-    });
+    }, opts), (r) => !!r.parsed_output);
     const items = res.parsed_output?.items;
     return items && items.length === texts.length ? items.map((x) => ({ lang: x.lang.toLowerCase().slice(0, 8), english: x.english.trim() })) : null;
   } catch (e) {
@@ -219,17 +240,17 @@ export async function toEnglish(texts: string[]): Promise<{ lang: string; englis
 export async function draftReply(input: { guest: string; listing: string; stay: string; site: string; status: string; nearby?: string | null; messages: { from: "guest" | "host"; text: string }[] }): Promise<string | null> {
   if (!aiConfigured()) return null;
   try {
-    const res = await ai().messages.create({
-      model: MODEL,
-      max_tokens: 1500,
+    const res = await twoModels("draftReply", (model, opts) => ai().messages.create({
+      model,
+      max_tokens: 3000,
       output_config: { effort: "low" },
       system: `You draft replies for a UK short-let host to their guests on ${input.site}. Write in warm, clear, natural British English, as the host ("we"). Keep it short: usually 2 to 5 sentences. Answer what the guest last asked. Never invent facts you weren't given (door or key codes, Wi-Fi passwords, addresses, prices, times, policies): leave a gap in square brackets like [check-in time] for the host to fill instead. Don't share contact details or links. Output only the message text, with no greeting line like "Subject" and no sign-off name.`,
       messages: [{ role: "user", content: `Guest: ${input.guest}\nListing: ${input.listing}\nStay: ${input.stay}\nBooking status: ${input.status}${input.nearby ? `\n\nNearby places (researched on the web for this home; you may suggest these by name when the guest asks about the area, and never name a place that isn't listed here; for anything else leave a [gap]):\n${input.nearby}` : ""}\n\nConversation so far (oldest first, translated to English where needed):\n${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}\n\nDraft the host's next reply.` }],
-    });
+    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""));
     if (res.stop_reason === "refusal") return null;
     return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim() || null;
   } catch (e) {
-    console.error("draftReply failed", e);
+    console.error("draftReply failed", errInfo(e));
     return null;
   }
 }
@@ -253,8 +274,8 @@ export async function draftGuestReply(input: {
 }): Promise<GuestDraftResult | null> {
   if (!aiConfigured()) return null;
   try {
-    const res = await ai().messages.parse({
-      model: MODEL,
+    const res = await twoModels("draftGuestReply", (model, opts) => ai().messages.parse({
+      model,
       max_tokens: 4000,
       output_config: { effort: "medium", format: zodOutputFormat(GuestDraft) },
       system: `You draft replies from a UK short-let host to a guest on ${input.site}. A person approves every reply before it is sent.
@@ -295,10 +316,10 @@ Conversation so far (oldest first, translated to English where needed):
 ${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}
 
 Draft the host's reply to the guest's latest message(s).` }],
-    });
+    }, opts), (r) => !!r.parsed_output?.reply?.trim());
     return res.parsed_output ?? null;
   } catch (e) {
-    console.error("draftGuestReply failed", e);
+    console.error("draftGuestReply failed", errInfo(e));
     return null;
   }
 }
@@ -310,8 +331,8 @@ Draft the host's reply to the guest's latest message(s).` }],
 export async function polishReply(input: { text: string; guest: string; site: string; booked: boolean; messages: { from: "guest" | "host"; text: string }[]; listing?: string; nearby?: string | null }): Promise<string | null> {
   if (!aiConfigured()) return null;
   try {
-    const res = await ai().messages.create({
-      model: MODEL,
+    const res = await twoModels("polishReply", (model, opts) => ai().messages.create({
+      model,
       max_tokens: 2000,
       output_config: { effort: "low" },
       system: `You improve a message a UK short-let host has typed to a guest on ${input.site}, before it is sent.
@@ -332,7 +353,7 @@ ${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}
 
 The host's message to improve:
 ${input.text}` }],
-    });
+    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""));
     const out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
     return out || null;
   } catch (e) {

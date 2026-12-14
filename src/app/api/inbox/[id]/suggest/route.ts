@@ -6,7 +6,7 @@ import { aiConfigured, draftReply } from "@/lib/ai";
 import { inboxDb, requireInbox } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 90;
 
 const SITE: Record<string, string> = { airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia", direct: "the host's own website" };
 

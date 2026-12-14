@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { currentDraft, draftsOn, guestLanguage, inboxDb, makeDraft, offerCurrency, requireInbox, syncThreadMessages, translateThread, autoArchiveOn, ARCHIVED_SQL } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 180;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 

@@ -4,7 +4,7 @@ import { handle, json, bad } from "@/lib/http";
 import { decideDraft, makeDraft, requireInbox } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 /**
  * The host's decision on an AI reply draft. Nothing reaches the guest until the host approves it here.
