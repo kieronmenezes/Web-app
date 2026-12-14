@@ -387,7 +387,7 @@ function RentDay({ h, onSaved }: { h: Home; onSaved: () => void }) {
       <select defaultValue={h.rentDaySource === "set" ? String(h.rentDay) : "auto"} disabled={busy} onChange={(e) => choose(e.target.value)} autoFocus>
         <option value="auto">The day rent is due (automatic)</option>
         <option value="1">The 1st (calendar months)</option>
-        {Array.from({ length: 27 }, (_, i) => i + 2).map((d) => <option key={d} value={d}>The {ord(d)} of each month</option>)}
+        {Array.from({ length: 30 }, (_, i) => i + 2).map((d) => <option key={d} value={d}>The {ord(d)} of each month{d > 28 ? " (or the last day)" : ""}</option>)}
       </select>
       <button type="button" className="btn small" onClick={() => setEdit(false)}>Cancel</button>
     </label> : <p>{text} <button className="fin-link" onClick={() => setEdit(true)}>Change</button></p>}

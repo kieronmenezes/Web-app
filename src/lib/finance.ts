@@ -112,7 +112,7 @@ function rentDayOf(costs: FinExpense[]) {
   if (!days.length) return null;
   const count = new Map<number, number>();
   for (const d of days) count.set(d, (count.get(d) ?? 0) + 1);
-  return Math.min(28, [...count.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]);
+  return Math.min(31, [...count.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]);
 }
 
 /** Revenue from every stay Best Bookings keeps, per home, less a turnover clean after each one and the home's expenses.
@@ -190,12 +190,12 @@ export async function finance(accountId: string, from: string, to: string) {
     total: { paid: homes.reduce((a, h) => a + h.paid, 0), fees: homes.reduce((a, h) => a + h.fees, 0), revenue: sum("revenue"), cleaning: sum("cleaning"), expenses: sum("expenses"), net: sum("net"), stays: sum("stays") } };
 }
 
-/** Sets the day each month's profit is worked out from for a home (1-28), or null to follow its rent. */
+/** Sets the day each month's profit is worked out from for a home (1-31; shorter months use their last day), or null to follow its rent. */
 export async function setRentDay(accountId: string, homeId: string, day: unknown) {
   const { plans: list } = await plans(accountId);
   if (!list.some((p) => p.id === homeId)) bad("Home not found.", 404);
   const d = day === null || day === "" || day === "auto" ? null : Number(day);
-  if (d !== null && (!Number.isInteger(d) || d < 1 || d > 28)) bad("Choose a day from 1 to 28.");
+  if (d !== null && (!Number.isInteger(d) || d < 1 || d > 31)) bad("Choose a day from 1 to 31.");
   const t = await fdb(accountId);
   await t`insert into finance_homes (home_id, rent_day) values (${homeId}, ${d}) on conflict (home_id) do update set rent_day = excluded.rent_day`;
 }
