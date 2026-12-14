@@ -218,7 +218,7 @@ function Inbox({ meName }: { meName: string }) {
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
                     <span className="ib-l2">{r.property ?? "Listing not matched"}{st ? ` · ${st.dates}` : ""}</span>
                     <span className="ib-l3">{r.last_incoming === false ? "You: " : ""}{r.last_preview ?? ""}</span>
-                    <span className="ib-l4">{r.has_draft && <span className="ios-pill ib-draftpill">✨ AI draft</span>}<span className="ios-pill" style={{ background: cc + "1f", color: cc }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: k[1] }}>{k[0]}</span>; })()}</span>
+                    <span className="ib-l4">{r.has_draft && <span className="ios-pill ib-draftpill">✨ AI draft</span>}<span className="ios-pill" style={{ background: cc + "1f", color: `color-mix(in srgb, ${cc} 58%, #000)` }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: `color-mix(in srgb, ${k[1]} 58%, #000)` }}>{k[0]}</span>; })()}</span>
                   </span>
                   {r.unread && <span className="ib-dot" aria-label="Unread" />}
                 </button>

@@ -347,7 +347,7 @@
   --mint: #ecedfe;
   --ink: #111128;
   --ink-2: #444457;
-  --ink-3: #6b7c71;
+  --ink-3: #55635a;
   --rule: #e1e1e9;
   --green: #a5a6f8;
   --green-d: #a5a6f8;
@@ -779,3 +779,14 @@
 .ed .ed-foot b { color: #fff }
 .ed .ed-foot-fine { border-top-color: rgb(255 255 255 / .45); color: #2e2f7a }
 .ed .mega-promo, .ed .mega-promo * { color: #1d1e63 }
+
+/* ===== Website readability (dark text on the light purple) ===== */
+.ed { --site-muted: #4d4e75 }
+.ed .ed-sec.ink h2, .ed .ed-sec.ink .ed-body, .ed .ed-sec.ink p, .ed .ed-sec.ink .ed-label,
+.ed .ed-close h2, .ed .ed-close .ed-link { color: #191a3d !important }
+.ed .ed-fine, .ed .au-foot, .ed small, .ed i, .hx-chip span, .ed-table th { color: #4d4e75 }
+.ed .ed-table td.st { color: #3d3fa8 }
+.ed .ed-btn.ghost { border-color: #3d3fa8 }
+.ed .top .nav .nav-demo, .ed .top-demo, .ed .demo-tabs button[aria-selected="true"], .bf-steps li.on .bf-n,
+.bf-steps li .bf-n, .ed .ed-plan-tabs button, .ed .ed-plan-tabs button small, .ed .ed-foot-cols nav b { color: #191a3d !important }
+.bf-n { color: #191a3d }
