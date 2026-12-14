@@ -1,4 +1,5 @@
 "use client";
+import SafeImg from "@/components/SafeImg";
 import BookingEdit, { money } from "@/components/BookingEdit";
 import Link from "next/link";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -113,7 +114,7 @@ function Switcher({ id, home, cover, onPick }: { id: string; home: Home; cover: 
 
 function Thumb({ name, cover }: { name: string; cover: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return cover ? <img className="pd-thumb" src={cover} alt="" /> : <span className="pd-thumb" style={{ background: tileColor(name) }} aria-hidden="true">{initials(name)}</span>;
+  return cover ? <SafeImg className="pd-thumb" src={cover} width={240} fallback={<span className="pd-thumb" style={{ background: tileColor(name) }} aria-hidden="true">{initials(name)}</span>} /> : <span className="pd-thumb" style={{ background: tileColor(name) }} aria-hidden="true">{initials(name)}</span>;
 }
 
 /* ---------------- overview ---------------- */

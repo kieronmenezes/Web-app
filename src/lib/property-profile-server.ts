@@ -19,6 +19,7 @@ create table if not exists property_photos (
   created_at timestamptz not null default now()
 );
 alter table property_photos add column if not exists source text;
+alter table property_photos add column if not exists broken boolean not null default false;
 create index if not exists property_photos_prop_idx on property_photos(property_id, position);
 create table if not exists property_days (
   property_id uuid not null references properties(id) on delete cascade,
@@ -263,10 +264,17 @@ export async function coverKeys(propertyIds: string[]) {
   if (!propertyIds.length) return new Map<string, string>();
   const s = await pdb();
   const rows = await s<{ property_id: string; key: string }[]>`
-    select distinct on (property_id) property_id, key from property_photos where property_id = any(${propertyIds}) order by property_id, position, created_at`;
+    select distinct on (property_id) property_id, key from property_photos where property_id = any(${propertyIds}) and not broken order by property_id, position, created_at`;
   return new Map(rows.map((r) => [r.property_id, r.key]));
 }
 export const photoUrl = (key: string) => `/api/property-photo/${key}`;
+/** True when the bytes really are a JPEG, PNG or WebP picture (not an error page saved as a photo). */
+export function looksLikeImage(b: Uint8Array) {
+  if (b.length < 12) return false;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return true; // JPEG
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return true; // PNG
+  return b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50; // WebP
+}
 
 /**
  * What someone fixing something at this home needs: where it is, how to get in, and where the fuse box and stopcock are.

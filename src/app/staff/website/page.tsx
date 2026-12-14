@@ -1,4 +1,5 @@
 "use client";
+import SafeImg from "@/components/SafeImg";
 import { confirmBox } from "@/lib/dialog";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
@@ -169,7 +170,7 @@ function Listings({ d, put }: { d: Data; put: (b: unknown, done?: string) => Pro
         const issue = !l.active ? "Hidden listing: show it to guests first" : l.nightly === null ? "Needs a nightly price" : !l.summary ? "Add a description so guests know what to expect" : null;
         return (
           <div key={l.id} className="ios-cell ws-listing">
-            <span className="ws-thumb">{l.cover ? <img src={l.cover} alt="" /> : null}</span>
+            <span className="ws-thumb">{l.cover ? <SafeImg src={l.cover} width={240} fallback={null} /> : null}</span>
             <span className="grow"><b>{l.title}</b>
               <span className="muted small">{[l.city, l.nightly !== null && `${fmt(l.nightly, l.currency)} a night`, l.instant ? "Instant book" : "Guests request to book"].filter(Boolean).join(" · ")}</span>
               {issue && <span className="small ws-issue">{issue} · <Link href={`/staff/properties/${l.id}?s=${l.nightly === null ? "pricing" : "details"}`}>Fix</Link></span>}

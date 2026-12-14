@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { ownProperty, pdb, photoUrl } from "@/lib/property-profile-server";
+import { looksLikeImage, ownProperty, pdb, photoUrl } from "@/lib/property-profile-server";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -27,8 +27,10 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   const s = await pdb();
   const [{ n, top }] = await s<{ n: number; top: number }[]>`select count(*)::int as n, coalesce(max(position), -1)::int as top from property_photos where property_id = ${id}`;
   if (n >= MAX) bad(`You can add up to ${MAX} photos for each home.`);
+  const bytes = Buffer.from(await f.arrayBuffer());
+  if (!looksLikeImage(bytes)) bad("That file isn't a picture we can show. Save it as a JPG or PNG and try again.");
   const caption = String(form?.get("caption") ?? "").trim().slice(0, 140);
-  await s`insert into property_photos (key, property_id, position, data, type, caption) values (${randomBytes(12).toString("hex")}, ${id}, ${top + 1}, ${Buffer.from(await f.arrayBuffer())}, ${f.type}, ${caption})`;
+  await s`insert into property_photos (key, property_id, position, data, type, caption) values (${randomBytes(12).toString("hex")}, ${id}, ${top + 1}, ${bytes}, ${f.type}, ${caption})`;
   return json({ photos: await list(id) }, 201);
 });
 

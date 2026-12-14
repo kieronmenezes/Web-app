@@ -1,4 +1,5 @@
 "use client";
+import SafeImg from "@/components/SafeImg";
 import BookingEdit, { PaymentFields, money, type Pay } from "@/components/BookingEdit";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -215,7 +216,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
         return [
           <div key={p.id + "n"} className="mc-name" title={p.name}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {p.cover ? <img className="mc-thumb" src={p.cover} alt="" /> : <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
+            {(() => { const fb = <span className="mc-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>; return p.cover ? <SafeImg className="mc-thumb" src={p.cover} width={160} fallback={fb} /> : fb; })()}
             <span className="mc-nm"><b>{p.name}</b>
               {(() => { const ch = [...new Set([...p.feeds.map((f) => f.channel), ...mine.map((b) => b.channel)])].filter((c) => c !== "other");
                 return ch.length ? <span className="mc-otas">{ch.slice(0, 5).map((c) => <Ota key={c} k={c} size={16} />)}</span> : <small>{p.fromRepull ? "Connected booking site" : "No sites linked"}</small>; })()}</span>

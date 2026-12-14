@@ -6,7 +6,7 @@ import { HttpError } from "./auth";
 import { decrypt, encrypt } from "./crypto";
 import { getAccount, paidForBookingSites, syncQuantity, type Account } from "./billing";
 import { accountProperties, channelDb } from "./channels";
-import { fillProfile, pdb, rawProfile } from "./property-profile-server";
+import { fillProfile, looksLikeImage, pdb, rawProfile } from "./property-profile-server";
 import { hostsOf, send } from "./notifications";
 import { mainOrigin } from "./domains";
 import { homeClosures, plans as bestPlans, watchCancellations } from "./best-bookings";
@@ -533,7 +533,7 @@ async function fetchPhoto(url: string): Promise<{ data: Buffer; type: string } |
     const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (!/^image\/(jpeg|jpg|png|webp)$/.test(type)) return null;
     const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length || buf.length > MAX_BYTES) return null;
+    if (!buf.length || buf.length > MAX_BYTES || !looksLikeImage(buf)) return null;
     try {
       const sharp = (await import("sharp")).default;
       const out = await sharp(buf).rotate().resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
@@ -555,6 +555,14 @@ export async function importRepullPhotos(accountId: string, propertyId: string) 
   const meta = (await rawProfile(propertyId)).repull as RepullMeta | undefined;
   if (!meta?.images) return { added: 0, left: 0, failed: 0 };
   meta.imported ??= [];
+  // Photos copied earlier that turned out unreadable: remove them and copy them again.
+  const bad = await s<{ key: string; source: string }[]>`select key, source from property_photos where property_id = ${propertyId} and broken and source like 'repull:%'`;
+  if (bad.length) {
+    await s`delete from property_photos where key = any(${bad.map((b) => b.key)})`;
+    const again = new Set(bad.map((b) => b.source.slice(7)));
+    meta.imported = meta.imported.filter((id) => !again.has(String(id)));
+    if (meta.tries) for (const id of again) delete meta.tries[id];
+  }
   const todo = meta.images.filter((i) => !meta.imported.includes(i.id));
   const [{ n, top }] = await s<{ n: number; top: number }[]>`select count(*)::int as n, coalesce(max(position), -1)::int as top from property_photos where property_id = ${propertyId}`;
   const room = Math.max(0, MAX_PHOTOS - n);

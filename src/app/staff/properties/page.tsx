@@ -1,4 +1,5 @@
 "use client";
+import SafeImg from "@/components/SafeImg";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -195,7 +196,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
               {me.is_admin && <input type="checkbox" aria-label={`Select ${p.name}`} checked={picked.has(p.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(p.id); else n.delete(p.id); setPicked(n); }} />}
               <Link className="pp-open" href={`/staff/properties/${p.id}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.cover ? <img className="pp-thumb" src={p.cover} alt="" /> : <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
+                {p.cover ? <SafeImg className="pp-thumb" src={p.cover} width={240} fallback={<span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>} /> : <span className="pp-thumb" style={{ background: tileColor(p.name) }} aria-hidden="true">{initials(p.name)}</span>}
                 <span className="pp-name">
                   <b>{p.name}</b>
                   <span className="muted small">{[p.kind === "room" && kind !== "room" ? "Room" : "", p.kind === "room" && !building && !p.name.startsWith(p.building) ? p.building : "", p.city, p.address].filter(Boolean).join(" · ") || "No address yet"}</span>
