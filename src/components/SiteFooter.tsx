@@ -10,7 +10,7 @@ export default function SiteFooter() {
         <div className="ed-foot-cols">
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-dark.png" alt="TrustiHost" width={150} height={27} />
+            <img src="/logo-onbrand.png" alt="TrustiHost" width={150} height={27} />
             <p style={{ maxWidth: "22em" }}>Bookings, cleaning and maintenance for short-let hosts and property managers.</p>
           </div>
           <nav aria-label="Platform"><b>Platform</b>{SOLUTIONS.filter((x) => x.live).map((x) => <Link key={x.key} href={`/platform/${x.key}`}>{x.name}</Link>)}</nav>

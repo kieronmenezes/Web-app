@@ -14,10 +14,10 @@ export default async function Sign({ params }: { params: Promise<{ slug: string 
   const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim().replace(/^www\./, "");
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", gap: 18, alignItems: "center" }}>
-      <div style={{ background: "linear-gradient(170deg, #171737, #0f1026)", border: "1px solid rgb(165 166 248 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+      <div style={{ background: "linear-gradient(135deg, #a5a6f8, #9cb0f8)", border: "1px solid rgb(165 166 248 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-dark.png" alt="TrustiHost" style={{ width: "min(420px, 90%)", height: "auto" }} />
-        <p style={{ color: "#a5a6f8", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", fontSize: ".86rem" }}>{p.name}</p>
+        <img src="/logo-onbrand.png" alt="TrustiHost" style={{ width: "min(420px, 90%)", height: "auto" }} />
+        <p style={{ color: "#1d1e63", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", fontSize: ".86rem" }}>{p.name}</p>
       </div>
       <h1 style={{ fontSize: "2.4rem" }}>Something not working?</h1>
       <p style={{ fontSize: "1.15rem", maxWidth: 460 }}>Scan this code with your phone camera to report it. Our assistant can often help straight away, and our maintenance team is on hand if not.</p>
