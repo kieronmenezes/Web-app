@@ -4971,3 +4971,9 @@ body { -webkit-font-smoothing: antialiased }
 .mc-cmp-out .ok { color: #1f6b3a } .mc-cmp-out .bad { color: #a32020 } .mc-cmp-out .warn { color: #8a5a00 }
 .mc-cmp-raw { white-space: pre-wrap; word-break: break-all; font-size: .75rem; background: #f3f3f8; padding: 8px; border-radius: 8px; margin: 6px 0 0 }
 .mc-unblock { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: var(--accent-soft, #ededfe) }
+.mc-found { display: flex; flex-direction: column; gap: 8px }
+.mc-found p { margin: 0 }
+.mc-found-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: 180px; overflow: auto }
+.mc-found-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px solid #d9d9f6; background: #fff; color: #1d1e63; font: inherit; cursor: pointer; text-align: left }
+.mc-found-list button:hover { background: #ededfe }
+.mc-found-list small { color: #5b5c85 }

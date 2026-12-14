@@ -46,10 +46,11 @@ function Ota({ k, size = 22 }: { k: string; size?: number }) {
 }
 const covers = (b: Booking, d: string) => b.check_in <= d && d < b.check_out;
 
-type SyncResult = { synced: number; sites: { imported: number; blocked: number } | null; sitesError: string | null };
+type Where = { propertyId: string; name: string; nights: number; first: string };
+type SyncResult = { synced: number; sites: { imported: number; blocked: number; where?: Where[] } | null; sitesError: string | null };
 function syncText(r: SyncResult) {
   const bits: string[] = [];
-  if (r.sites) bits.push(`Booking sites read just now: ${r.sites.blocked} closed night${r.sites.blocked === 1 ? "" : "s"} found.`);
+  if (r.sites) bits.push(r.sites.blocked ? `Booking sites read just now: ${r.sites.blocked} closed night${r.sites.blocked === 1 ? "" : "s"} added to the calendar as Blocked.` : "Booking sites read just now: no closed nights to add.");
   if (r.sitesError) bits.push(`Couldn't read the booking sites: ${r.sitesError}`);
   if (r.synced) bits.push(`${r.synced} calendar link${r.synced === 1 ? "" : "s"} synced.`);
   return bits.join(" ") || "Up to date.";
@@ -77,6 +78,7 @@ function ChannelManager({ me }: { me: Me }) {
   }, [from]);
   useEffect(() => { load(); }, [load]);
 
+  const [where, setWhere] = useState<Where[]>([]);
   async function run(label: string, fn: () => Promise<unknown>, done?: (r: unknown) => string) {
     setBusy(label); setMsg(""); setErr("");
     try { const r = await fn(); if (done) setMsg(done(r)); await load(); }
@@ -102,7 +104,7 @@ function ChannelManager({ me }: { me: Me }) {
       <label className="mc-jump" title="Jump to a date"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
         <input type="date" aria-label="Jump to a date" value="" onChange={(e) => e.target.value && setFrom(addDays(e.target.value, -1))} /></label>
       <span className="grow" />
-      <button className="mc-btn" disabled={!!busy || !(s.connections || s.sites)} onClick={() => run("sync", () => api<SyncResult>("/api/channels/sync", { body: {} }), (r) => syncText(r as SyncResult))}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
+      <button className="mc-btn" disabled={!!busy || !(s.connections || s.sites)} onClick={() => run("sync", () => api<SyncResult>("/api/channels/sync", { body: {} }), (r) => { setWhere((r as SyncResult).sites?.where ?? []); return syncText(r as SyncResult); })}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>
       <div className="mc-seg" role="tablist" aria-label="View">
         <button role="tab" aria-selected={view === "calendar"} onClick={() => setView("calendar")} title="Calendar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg><span>Calendar</span></button>
         <button role="tab" aria-selected={view === "connections"} onClick={() => setView("connections")} title="Booking site links"><Ic n="link" s={18} /><span>Site links</span>{alerts > 0 && <b className="mc-badge">{alerts}</b>}</button>
@@ -111,7 +113,8 @@ function ChannelManager({ me }: { me: Me }) {
     </div>
     {s.conflicts > 0 && <p className="callout bad"><b>Double booking:</b> {s.conflicts} stays overlap on the same home. They&apos;re outlined in red. Cancel or move one on its booking site{me.is_admin ? <>, or let <Link href="/best-bookings"><b>Best bookings</b></Link> pick which to keep and pass the rest on</> : null}.</p>}
     {s.failing > 0 && <p className="callout">{s.failing} booking site link{s.failing > 1 ? "s aren't" : " isn't"} syncing. <button className="linkish" onClick={() => setView("connections")}>See what went wrong</button></p>}
-    {msg && <p className="callout ok">{msg}</p>}
+    {msg && <div className="callout ok mc-found"><p>{msg}</p>
+      {where.length > 0 && <><p className="small">Tap a listing to jump to its first blocked night:</p><div className="mc-found-list">{where.map((w) => <button key={w.propertyId} type="button" onClick={() => setFrom(addDays(w.first, -1))}><b>{w.name}</b><small>{w.nights} night{w.nights === 1 ? "" : "s"} · from {nice(w.first, { day: "numeric", month: "short" })}</small></button>)}</div></>}</div>}
     {err && <p className="callout">{err}</p>}
 
     {data.properties.length === 0 ? (

@@ -957,6 +957,7 @@ export async function compareCalendar(accountId: string, propertyId: string) {
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
+export type BlockedWhere = { propertyId: string; name: string; nights: number; first: string };
 const CAL = "cal:";
 
 /**
@@ -966,7 +967,8 @@ const CAL = "cal:";
  */
 export async function pullCalendar(accountId: string, key: Cred) {
   const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
-  if (!props.length) return { blocked: 0 };
+  if (!props.length) return { blocked: 0, where: [] as BlockedWhere[] };
+  const where: BlockedWhere[] = [];
   const t = await channelDb(accountId);
   if (!blocksReady.has(t)) blocksReady.set(t, t.unsafe(BLOCKS_SCHEMA).then(() => undefined).catch((e) => { blocksReady.delete(t); throw e; }));
   await blocksReady.get(t);
@@ -997,7 +999,17 @@ export async function pullCalendar(accountId: string, key: Cred) {
       const tailLen = closedAir.get(lastDate) === true ? Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1 : 0;
       for (const [d, c] of closedAir) if (c && !(tailLen > 60 && d >= tail)) airShut.add(d);
     }
-    const days: Day[] = [...new Set([...closedRepull.keys(), ...airShut])].map((d) => ({ date: d, available: !(closedRepull.get(d) === true || airShut.has(d)) }));
+    // Repull's calendar can be closed past the booking window too: the same rule applies to it.
+    const repShut = new Set<string>();
+    if (closedRepull.size) {
+      const dates = [...closedRepull.keys()].sort();
+      const lastDate = dates[dates.length - 1];
+      let tail = lastDate;
+      while (closedRepull.get(tail) === true && closedRepull.get(addDays(tail, -1)) === true) tail = addDays(tail, -1);
+      const tailLen = closedRepull.get(lastDate) === true ? Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1 : 0;
+      for (const [d, c] of closedRepull) if (c && !(tailLen > 60 && d >= tail)) repShut.add(d);
+    }
+    const days: Day[] = [...new Set([...closedRepull.keys(), ...airShut])].map((d) => ({ date: d, available: !(repShut.has(d) || airShut.has(d)) }));
     const covered = new Set<string>();
     const stays = await t<{ check_in: string; check_out: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
       from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
@@ -1019,8 +1031,10 @@ export async function pullCalendar(accountId: string, key: Cred) {
         on conflict (property_id, source, external_id) do update set check_out = excluded.check_out, channel = excluded.channel, kind = 'blocked', updated_at = now()`;
     }
     blocked += shut.length;
+    if (shut.length) where.push({ propertyId: p.id, name: p.name, nights: shut.length, first: shut[0] });
   }
-  return { blocked };
+  where.sort((a, b) => a.first.localeCompare(b.first));
+  return { blocked, where };
 }
 
 /**
@@ -1067,7 +1081,7 @@ export async function openSiteNights(accountId: string, propertyId: string, date
 /* ---------- the whole sync ---------- */
 
 const running = new Map<string, Promise<RepullSync>>();
-export type RepullSync = { listings: number; added: number; linked: number; fields: number; photos: { id: string; name: string; waiting: number }[]; imported: number; removed: number; skipped: number; closed: number; blocked: number };
+export type RepullSync = { listings: number; added: number; linked: number; fields: number; photos: { id: string; name: string; waiting: number }[]; imported: number; removed: number; skipped: number; closed: number; blocked: number; blockedWhere?: BlockedWhere[] };
 
 /**
  * Listings, reservations, then the calendar. Runs once at a time per host; a second call waits for the first.
@@ -1093,11 +1107,11 @@ export function syncRepull(accountId: string, copyPhotos = false): Promise<Repul
       const l = await syncListings(accountId, key);
       const r = await syncReservations(accountId, key, !!a!.repull_synced_at);
       const c = await pushCalendar(accountId, key).catch((e) => { console.error("repull calendar push failed", e); return { closed: 0 }; });
-      const cal = await pullCalendar(accountId, key).catch((e) => { console.error("repull calendar read failed", e); return { blocked: 0 }; });
+      const cal = await pullCalendar(accountId, key).catch((e) => { console.error("repull calendar read failed", e); return { blocked: 0, where: [] as BlockedWhere[] }; });
       await s`update accounts set repull_synced_at = now(), repull_error = null where id = ${accountId}`;
       if (!a!.repull_webhook_id?.startsWith(HOOK_V)) await ensureWebhook(accountId);
       if (copyPhotos && l.photos.length) await importWaitingPhotos(accountId, l.photos);
-      return { ...l, ...r, closed: c.closed, blocked: cal.blocked };
+      return { ...l, ...r, closed: c.closed, blocked: cal.blocked, blockedWhere: cal.where };
     } catch (e) {
       await s`update accounts set repull_error = ${(e as Error).message.slice(0, 300)} where id = ${accountId}`;
       throw e;
