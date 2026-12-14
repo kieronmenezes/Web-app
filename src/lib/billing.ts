@@ -9,7 +9,7 @@ import { HttpError } from "./errors";
  */
 
 import { checkListings } from "./listing-review";
-import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, ROOM_QUOTE_OVER, SELF_SERVE_MAX, QUOTE_EMAIL, roomPence, planByKey, periodPence, isInterval, type Interval } from "./plans";
+import { PLANS, TRIAL_DAYS, DUPLICATE_PENCE, ROOM_QUOTE_OVER, SELF_SERVE_MAX, QUOTE_EMAIL, roomPence, roomPenceFor, separateRooms, ROOM_PRICE_CHANGE, planByKey, periodPence, isInterval, type Interval } from "./plans";
 export { TRIAL_DAYS };
 /** Per-listing price for one billing period (month or year): what they signed up at, else their package's price. */
 export const accountPrice = (a: Pick<Account, "price_pence" | "plan_tier"> & { billing_interval?: string | null }) =>
@@ -116,23 +116,25 @@ export const isUsable = (a: Account) => a.is_owner || USABLE.includes(a.plan_sta
  */
 export async function listingCounts(accountId: string) {
   const s = await db();
-  // Rooms are priced like houses now. Only hosts who were already paying the old per-room price keep that counting.
-  const [acc] = await s<{ legacy: boolean }[]>`select (created_at < '2026-12-15' and coalesce(billed_rooms, 0) > 0) as legacy from accounts where id = ${accountId}`;
+  // Rooms: on Complete each room is its own (cheaper) charge and the building isn't charged; on Starter and Pro a room is
+  // just a listing. Hosts still on the old room price keep the old way (building once + each room).
+  const [acc] = await s<{ legacy: boolean; plan_tier: string | null }[]>`select (created_at < ${ROOM_PRICE_CHANGE} and coalesce(billed_rooms, 0) > 0) as legacy, plan_tier from accounts where id = ${accountId}`;
   const legacyRooms = !!acc?.legacy;
+  const roomsSeparate = legacyRooms || separateRooms(acc?.plan_tier);
   const [r] = await s<{ total: number; homes: number; dups: number; rooms: number }[]>`
     with p as (
       select p.id, p.home_group::text as g, lower(trim(p.building)) as b,
         (p.home_group is not null and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'home' and r.key = p.home_group::text
           and (r.decision = 'rejected' or (r.decision = 'auto' and r.flag is not null)))) as dup_ok,
-        (${legacyRooms} and p.home_group is null and trim(p.building) <> '' and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'building' and r.key = lower(trim(p.building))
+        (${roomsSeparate} and p.home_group is null and trim(p.building) <> '' and not exists (select 1 from listing_reviews r where r.account_id = p.account_id and r.kind = 'building' and r.key = lower(trim(p.building))
           and (r.decision = 'rejected' or (r.decision = 'auto' and r.flag is not null)))) as room_ok
       from properties p where p.account_id = ${accountId} and p.active)
     select count(*)::int as total,
-      count(distinct case when dup_ok then 'g:' || g when room_ok then 'b:' || b else id::text end)::int as homes,
+      count(distinct case when dup_ok then 'g:' || g when room_ok then (case when ${legacyRooms} then 'b:' || b end) else id::text end)::int as homes,
       (count(*) filter (where dup_ok) - count(distinct g) filter (where dup_ok))::int as dups,
       (count(*) filter (where room_ok))::int as rooms
     from p`;
-  return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms, legacyRooms };
+  return { total: r.total, homes: r.homes, dups: r.dups, rooms: r.rooms, extras: r.dups + r.rooms, legacyRooms, roomsSeparate };
 }
 
 /**
@@ -142,9 +144,9 @@ export async function listingCounts(accountId: string) {
 export async function billedCounts(a: Pick<Account, "id" | "paid_homes" | "paid_rooms" | "paid_dups">) {
   const c = await listingCounts(a.id);
   return {
-    // Rooms are priced like houses (only older room-price accounts keep a separate room count).
-    homes: Math.max(1, c.homes, (a.paid_homes ?? 0) + (c.legacyRooms ? 0 : a.paid_rooms ?? 0)),
-    rooms: c.legacyRooms ? Math.max(c.rooms, a.paid_rooms ?? 0) : 0,
+    // Rooms on Starter and Pro are listings; on Complete (and old room-price accounts) they're counted as rooms.
+    homes: Math.max(1, c.homes, (a.paid_homes ?? 0) + (c.roomsSeparate ? 0 : a.paid_rooms ?? 0)),
+    rooms: c.roomsSeparate ? Math.max(c.rooms, a.paid_rooms ?? 0) : 0,
     dups: Math.max(c.dups, a.paid_dups ?? 0),
     live: c,
   };
@@ -408,7 +410,7 @@ export async function syncQuantity(accountId: string, recheck = false, payNow = 
       await s`update accounts set billed_quantity = ${quantity} where id = ${accountId}`;
     }
     await syncItem(a, dups, a.stripe_extra_item_id, a.billed_extra, DUPLICATE_PENCE, DUP_NAME, { id: "stripe_extra_item_id", qty: "billed_extra" }, payNow);
-    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, roomPence(a.plan_tier), ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" }, payNow);
+    await syncItem(a, rooms, a.stripe_room_item_id, a.billed_rooms, roomPenceFor(a), ROOM_NAME, { id: "stripe_room_item_id", qty: "billed_rooms" }, payNow);
   } catch (e) {
     console.error("couldn't update listing count in Stripe", e);
   }

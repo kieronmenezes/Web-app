@@ -21,7 +21,7 @@ const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 export default function HomePage() {
   const [listings, setListings] = useState(10);
   const [dups, setDups] = useState(0);
-  const rooms = 0; // rooms are priced like homes, so they are counted as listings
+  const [rooms, setRooms] = useState(0);
   const extras = dups + rooms;
   const [pick, setPick] = useState<PlanKey>("pro");
   const [billing, setBilling] = useState<Interval>("month");
@@ -151,18 +151,23 @@ export default function HomePage() {
                 <div className="ed-meta" style={{ display: "flex", gap: 14, marginBottom: 18 }}><span className="ed-label">Pricing</span></div>
                 <h2 id="price-h">Priced per listing. No setup fee.</h2>
               </div>
-              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free. Rooms cost the same as homes, and extra listings of the same home cost less.</p>
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free. Rooms are £35 each on Complete, and extra listings of the same home cost less.</p>
             </div>
 
             <div className="ed-calc" data-rv>
               <div>
                 <div className="ed-field" style={{ borderBottom: 0, paddingBottom: 0 }}>
-                  <label htmlFor="n">Listings</label>
-                  <small>Each home, flat or room you list. Rooms are priced the same as homes.</small>
+                  <label htmlFor="n">Properties</label>
+                  <small>Each home or flat you list.</small>
                   <input id="n" type="number" inputMode="numeric" min={1} max={5000} value={listings || ""} onChange={(e) => setListings(whole(e.target.value))} />
                   <input className="ed-range" type="range" min={1} max={SLIDER_MAX} step={1} value={Math.min(n, SLIDER_MAX)} aria-label="Properties"
                     style={{ ["--fill" as string]: `${((Math.min(n, SLIDER_MAX) - 1) / (SLIDER_MAX - 1)) * 100}%` }}
                     aria-valuetext={`${n} propert${n === 1 ? "y" : "ies"}`} onChange={(e) => setListings(Number(e.target.value))} />
+                </div>
+                <div className="ed-field" style={{ borderTop: "1px solid var(--rule)" }}>
+                  <label htmlFor="n-room">Rooms let separately</label>
+                  <small>{chosen.roomPence < chosen.pence ? `${gbp(chosen.roomPence)} a room on ${chosen.name}` : `Same as a property on ${chosen.name} (${gbp(chosen.roomPence)} a room)`}</small>
+                  <input id="n-room" type="number" inputMode="numeric" min={0} max={5000} value={rooms || ""} placeholder="0" onChange={(e) => setRooms(whole(e.target.value))} />
                 </div>
                 <div className="ed-field">
                   <label htmlFor="n-dup">Duplicate listings</label>
@@ -199,14 +204,14 @@ export default function HomePage() {
                       {billing === "year" && <span className="was">{gbp(p.pence)}</span>}
                       <p className="price"><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /><small>a listing per month</small></p>
                     </div>
-                    <p className="meta">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} a listing yearly.` : "Billed monthly, no commitment."} Homes and rooms, same price.</p>
-                    <p className="for">{n} listing{n === 1 ? "" : "s"}{extras ? ` + ${extras} more` : ""}: <Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /> {billing === "year" ? "a year" : "a month"}</p>
+                    <p className="meta">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} a listing yearly.` : "Billed monthly, no commitment."} {p.roomPence < p.pence ? `Rooms ${gbp(periodPence(p.roomPence, billing))} each.` : "Rooms cost the same as a property."}</p>
+                    <p className="for">{n} propert{n === 1 ? "y" : "ies"}{extras ? ` + ${extras} more` : ""}: <Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /> {billing === "year" ? "a year" : "a month"}</p>
                     <ul>
                       {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <em>Coming</em>}</li>; })}
                       {p.extras.map((e) => <li key={e}>{e}</li>)}
                     </ul>
                     {p.buyable
-                      ? <Link className="ed-btn" href={`/signup?plan=${p.key}&listings=${n}&rooms=0&dups=${dups || 0}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
+                      ? <Link className="ed-btn" href={`/signup?plan=${p.key}&listings=${n}&rooms=${Math.min(rooms || 0, 50)}&dups=${dups || 0}&billing=${billing}`} onClick={(e) => e.stopPropagation()}>Choose {p.name}</Link>
                       : <button className="ed-btn" onClick={(e) => { e.stopPropagation(); setPick(p.key); setWaitlist(true); }}>Join the waitlist</button>}
                   </div>
                 );

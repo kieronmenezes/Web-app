@@ -1,11 +1,11 @@
 "use client";
-import { DUPLICATE_PENCE, SELF_SERVE_MAX, billTotal, gbp, periodPence, type Interval } from "@/lib/plans";
+import { DUPLICATE_PENCE, ROOM_QUOTE_OVER, SELF_SERVE_MAX, billTotal, gbp, periodPence, type Interval } from "@/lib/plans";
 
 export type Counts = { homes: number; rooms: number; dups: number };
 
 /**
- * Hosts choose how many listings they're paying for: listings (homes and rooms alike pay the package price)
- * and duplicate listings of the same home. `live` is what they already have; the bill is never below it.
+ * Hosts choose how many listings they're paying for: properties (each pays the package price), rooms let
+ * separately (roomPence each: the package price on Starter and Pro, less on Complete) and duplicate listings of the same home. `live` is what they already have; the bill is never below it.
  */
 export default function ListingPicker({ value, onChange, packagePence, roomPence, billing, live }: {
   value: Counts; onChange: (c: Counts) => void; packagePence: number; roomPence: number; billing: Interval; live?: Counts;
@@ -14,7 +14,8 @@ export default function ListingPicker({ value, onChange, packagePence, roomPence
   const billed = { homes: Math.max(value.homes, live?.homes ?? 0, 1), rooms: Math.max(value.rooms, live?.rooms ?? 0), dups: Math.max(value.dups, live?.dups ?? 0) };
   const total = billTotal(packagePence, billing, billed.homes, billed.dups, billed.rooms, roomPence);
   const rows: { k: keyof Counts; label: string; help: string; price: number; min: number; max: number }[] = [
-    { k: "homes", label: "Listings", help: "Each home, flat or room you list. A room let separately counts as one listing.", price: packagePence, min: 1, max: SELF_SERVE_MAX },
+    { k: "homes", label: "Properties", help: "Each home or flat you list.", price: packagePence, min: 1, max: SELF_SERVE_MAX },
+    { k: "rooms", label: "Rooms let separately", help: roomPence < packagePence ? "Each room you list on its own (the building isn't charged)." : "Each room you list on its own costs the same as a property on this package.", price: roomPence, min: 0, max: ROOM_QUOTE_OVER },
     { k: "dups", label: "Duplicate listings", help: "Extra listings of a home you already counted.", price: DUPLICATE_PENCE, min: 0, max: SELF_SERVE_MAX },
   ];
   const set = (k: keyof Counts, n: number, min: number, max: number) => onChange({ ...value, [k]: Math.min(max, Math.max(min, Number.isFinite(n) ? Math.round(n) : min)) });

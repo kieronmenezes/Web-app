@@ -19,7 +19,7 @@ function Signup() {
   const [billing, setBilling] = useState<Interval>(isInterval(params.get("billing")) ? (params.get("billing") as Interval) : "month");
   const [charging, setCharging] = useState<boolean | null>(null);
   const n = (k: string, d: number) => { const v = Number(params.get(k)); return Number.isInteger(v) && v >= 0 ? v : d; };
-  const [counts, setCounts] = useState<Counts>({ homes: Math.max(1, n("listings", 1) + n("rooms", 0)), rooms: 0, dups: n("dups", 0) });
+  const [counts, setCounts] = useState<Counts>({ homes: Math.max(1, n("listings", 1)), rooms: n("rooms", 0), dups: n("dups", 0) });
   useEffect(() => { api<{ charging: boolean }>("/api/signup").then((r) => setCharging(r.charging)).catch(() => setCharging(false)); }, []);
   const [f, setF] = useState({ company: "", name: "", email: "", phone: "", password: "", password2: "", website: "", terms: false });
   const [err, setErr] = useState("");
@@ -104,7 +104,7 @@ function Signup() {
             <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
             <label className="check" style={{ alignItems: "flex-start" }}><input type="checkbox" checked={f.terms} onChange={set("terms")} style={{ marginTop: 4 }} />
               <span>I agree to the TrustiHost terms. <span className="req" aria-hidden="true">*</span>
-                <small className="muted" style={{ display: "block", marginTop: 4 }}>Duplicate listings are cheaper only when they really are the same home. Rooms are priced the same as homes. If listings turn out to be separate homes, they&apos;re billed as separate homes and the difference can be charged back to when they were grouped.</small></span></label>
+                <small className="muted" style={{ display: "block", marginTop: 4 }}>Duplicate listings and Complete room prices apply only when they really are the same home or rooms in one house. If listings turn out to be separate homes, they&apos;re billed as separate homes and the difference can be charged back to when they were grouped.</small></span></label>
             {err && <p className="callout">{err}</p>}
             <button className="btn primary big" disabled={!!busy || !f.terms}>{busy ? <><span className="spin" /> {busy}</> : charging ? "Continue" : "Create my free account"}</button>
           </form>

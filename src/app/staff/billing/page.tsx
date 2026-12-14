@@ -88,7 +88,7 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
 
   const homes = Math.max(account.homes ?? account.listings, account.paidHomes ?? 0), dups = Math.max(account.dups ?? 0, account.paidDups ?? 0), rooms = Math.max(account.rooms ?? 0, account.paidRooms ?? 0);
   const iv: Interval = account.billingInterval === "year" ? "year" : "month";
-  const monthly = Math.max(1, homes) * account.pricePence + periodPence(DUPLICATE_PENCE, iv) * dups + periodPence(roomPence(account.plan), iv) * rooms;
+  const monthly = Math.max(1, homes) * account.pricePence + periodPence(DUPLICATE_PENCE, iv) * dups + periodPence(account.roomPence ?? roomPence(account.plan), iv) * rooms;
   const running = account.usable && account.hasSubscription;
 
   return (<>
@@ -104,14 +104,14 @@ function Billing({ me, account, refresh }: { me: Me; account: Account; refresh: 
         <dt>Billing</dt><dd>{account.billingInterval === "year" ? "Yearly" : "Monthly, no commitment"}</dd>
         <dt>Price</dt><dd>{gbp(account.pricePence)} per listing per {account.billingInterval === "year" ? "year" : "month"}</dd>
         <dt>Listings</dt><dd>{account.listings} shown to guests</dd>
-        <dt>Paying for</dt><dd>{Math.max(1, homes)} listing{Math.max(1, homes) === 1 ? "" : "s"} at the package price{dups + rooms > 0 ? `, plus ${extrasText(dups, rooms, iv, roomPence(account.plan))}` : ""}</dd>
+        <dt>Paying for</dt><dd>{Math.max(1, homes)} propert{Math.max(1, homes) === 1 ? "y" : "ies"} at the package price{dups + rooms > 0 ? `, plus ${extrasText(dups, rooms, iv, account.roomPence ?? roomPence(account.plan))}` : ""}</dd>
         <dt>{account.billingInterval === "year" ? "Yearly total" : "Monthly total"}</dt><dd><b>{gbp(monthly)}</b></dd>
         {account.status === "trialing" && account.trialEndsAt && <><dt>Free until</dt><dd>{day(account.trialEndsAt)}. Your first payment is taken then.</dd></>}
         {account.status === "active" && account.periodEndsAt && <><dt>Next payment</dt><dd>{day(account.periodEndsAt)}</dd></>}
         {account.cancelAt && <><dt>Ends on</dt><dd>{day(account.cancelAt)} (cancelled; you can undo this in Manage billing)</dd></>}
       </dl>
       {rooms > ROOM_QUOTE_OVER && <p className="callout ok">You have {rooms} rooms. Over {ROOM_QUOTE_OVER}, we can offer better room pricing: <a href={`mailto:${QUOTE_EMAIL}?subject=${encodeURIComponent(`Room pricing quote: ${account.name} (${rooms} rooms)`)}`}>email us for a quote</a>.</p>}
-      <p className="muted small">The bill follows the listings shown to guests. The first listing of each home pays the package price; each duplicate listing of the same home (grouped in Best Bookings) is {gbp(DUPLICATE_PENCE)} a month. Rooms let separately are listings like any other and pay the package price{rooms > 0 ? <> (you keep your earlier room price of {gbp(roomPence(account.plan))} a room)</> : null}. Duplicates are checked automatically (same nights booked, postcode, map position, bedrooms and listing type). If they turn out to be separate homes, they&apos;re billed as separate homes and the difference can be charged back to when they were grouped. Hide a listing on the Listings page to stop paying for it; changes are part-month adjusted.</p>
+      <p className="muted small">The bill follows the listings shown to guests. The first listing of each home pays the package price; each duplicate listing of the same home (grouped in Best Bookings) is {gbp(DUPLICATE_PENCE)} a month. Rooms let separately cost the same as a property on Starter and Pro, and {gbp(roomPence("complete"))} a room on Complete (the building itself isn't charged){rooms > 0 && account.roomPence && account.roomPence !== roomPence(account.plan) ? <>. You keep your earlier room price of {gbp(account.roomPence)}</> : null}. Duplicates and rooms are checked automatically (same nights booked, postcode, map position, bedrooms and listing type). If they turn out to be separate homes, they&apos;re billed as separate homes and the difference can be charged back to when they were grouped. Hide a listing on the Listings page to stop paying for it; changes are part-month adjusted.</p>
       {!me.is_admin ? <p className="callout">Only an admin can change billing.</p>
         : !account.billingReady ? <p className="callout">Payments aren&apos;t set up on this site yet.</p>
         : running ? <button className="btn" disabled={busy} onClick={() => go("/api/staff/billing/portal")}>Manage billing (card, invoices, cancel)</button>
@@ -161,7 +161,7 @@ function Packages({ account, running, free, onDone }: { account: Account; runnin
               <b className="pk-name">{p.name}</b>
               <span className="pk-tag">{p.tagline}</span>
               <span className="pk-price"><b>{gbp(each)}</b> per listing / {billing === "year" ? "year" : "month"}</span>
-              <span className="pk-tag">Homes and rooms the same price · {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate</span>
+              <span className="pk-tag">{p.roomPence < p.pence ? `+ ${gbp(periodPence(p.roomPence, billing))} per room` : "Rooms same price as a property"} · {gbp(periodPence(DUPLICATE_PENCE, billing))} per duplicate</span>
               {!free && <span className="pk-total">{homes} × {gbp(each)}{dups + rooms ? ` + ${extrasText(dups, rooms, billing, p.roomPence)}` : ""} = <b>{gbp(billTotal(p.pence, billing, homes, dups, rooms, p.roomPence))}</b> {billing === "year" ? "a year" : "a month"}</span>}
               <ul>{p.portals.map((k) => <li key={k}>{PORTALS.find((x) => x.key === k)?.name ?? k}</li>)}{p.extras.slice(0, 3).map((e) => <li key={e}>{e}</li>)}</ul>
               {on ? <span className="pk-cur">✓ Your package</span>

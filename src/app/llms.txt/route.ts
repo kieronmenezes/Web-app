@@ -28,7 +28,7 @@ TrustiHost is UK-based software for short-let, holiday-let and serviced-accommod
 
 Priced per listing, per month. No setup fee. Monthly plans can be cancelled any time; yearly billing charges ${ANNUAL_MONTHS_PAID} months for 12. Prices exclude VAT where it applies.
 
-${plans.map((p) => `- ${p.name}: ${pounds(p.pence)} per listing a month (homes and rooms the same price). ${p.tagline}`).join("\n")}
+${plans.map((p) => `- ${p.name}: ${pounds(p.pence)} per property a month; rooms let separately ${p.roomPence < p.pence ? `${pounds(p.roomPence)} each` : "the same as a property"}. ${p.tagline}`).join("\n")}
 - Duplicate listings of a home already counted: ${pounds(DUPLICATE_PENCE)} each.
 
 Full details: ${url}/#pricing

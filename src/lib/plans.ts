@@ -1,7 +1,7 @@
 /**
- * TrustiHost packages (Dec 2026): £12 / £19 / £23 per listing a month. Every listing shown to guests pays the package
- * price, rooms included (a room is priced like a house). Only duplicate listings of one home cost less (DUPLICATE_PENCE).
- * AI is included in the listing price, so a room gets the same AI as a house for the same price.
+ * TrustiHost packages (Dec 2026): Starter £15, Pro £30, Complete £55 per listing a month. A room let separately costs the
+ * same as a listing on Starter and Pro, and £35 a room on Complete (roomPence). Duplicate listings of one home cost DUPLICATE_PENCE.
+ * AI is included in the price, so a room gets the same AI as a house.
  * TrustiHost packages. Change prices or contents here; everything else (website, sign-up, billing, owner dashboard) follows.
  * Prices are per home shown to guests, per month, in pence. Set against Hospitable (Dec 2026: $10 / $15 / $30 per extra
  * property on Host / Professional / Mogul, on top of a $29 / $59 / $99 base) and Hostaway (about $25–$50 per listing plus a
@@ -15,17 +15,17 @@ export type PlanKey = "starter" | "pro" | "complete";
 
 export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: number; tagline: string; portals: PortalKey[]; extras: string[]; buyable: boolean }[] = [
   {
-    key: "starter", name: "Starter", pence: 1200, roomPence: 800, tagline: "Every calendar and booking in one place.",
+    key: "starter", name: "Starter", pence: 1500, roomPence: 1500, tagline: "Every calendar and booking in one place.",
     portals: ["channels", "crm", "onboarding"],
     extras: ["Airbnb, Booking.com & Vrbo sync", "Your own direct booking website", "Unlimited team members", "Email support"], buyable: true,
   },
   {
-    key: "pro", name: "Pro", pence: 1900, roomPence: 1200, tagline: "Run turnovers, maintenance and pricing.",
+    key: "pro", name: "Pro", pence: 3000, roomPence: 3000, tagline: "Run turnovers, maintenance and pricing.",
     portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills"],
     extras: ["Everything in Starter", "AI troubleshooting for guests in 27 languages", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
   },
   {
-    key: "complete", name: "Complete", pence: 2300, roomPence: 1500, tagline: "Everything, with AI working on every listing.",
+    key: "complete", name: "Complete", pence: 5500, roomPence: 3500, tagline: "Everything, with AI working on every listing.",
     portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "best", "connect", "agent", "finance", "inbox"],
     extras: ["Everything in Pro", "AI-drafted guest replies", "AI photo agent for your Airbnb listings", "Landlord statements and finance", "Priority support"], buyable: true,
   },
@@ -37,14 +37,26 @@ export const TRIAL_DAYS = 30;
  * Listings on top of the package:
  *  - Duplicates (more listings of one home, grouped in Best Bookings and passing the same-home checks): the first listing
  *    pays the package price, each further one DUPLICATE_PENCE, whatever the package.
- *  - Rooms: each room let separately is a listing like any other and pays the package price.
- *    roomPence is the OLD per-room price, used only for hosts who were already paying it (see listingCounts in lib/billing).
+ *  - Rooms: each room let separately pays roomPence (the package price on Starter and Pro, £35 on Complete). There's no
+ *    charge for the building itself. Hosts who signed up before 15 Dec 2026 and were paying the old room price keep it
+ *    (LEGACY_ROOM_PENCE, with the building paying the package price once) — see listingCounts in lib/billing.
  */
 export const DUPLICATE_PENCE = 500;
 export const ROOM_QUOTE_OVER = 50;
 /** Most homes or duplicates a host can choose themselves (more: email us). */
 export const SELF_SERVE_MAX = 200;
 export const QUOTE_EMAIL = "hello@trustihost.com";
+/** The per-room prices before 15 Dec 2026, kept for hosts who were already paying them. */
+export const LEGACY_ROOM_PENCE: Record<string, number> = { starter: 800, pro: 1200, complete: 1500 };
+export const ROOM_PRICE_CHANGE = "2026-12-15";
+/** Rooms charged as their own line (cheaper than a listing): only Complete today. On the others a room is just a listing. */
+export const separateRooms = (k: string | null | undefined) => { const p = PLANS.find((x) => x.key === k) ?? PLANS[1]; return p.roomPence < p.pence; };
+/** An account still on the old room pricing. */
+export const legacyRooms = (a: { created_at?: Date | string | null; billed_rooms?: number | null }) =>
+  !!a.created_at && new Date(a.created_at) < new Date(ROOM_PRICE_CHANGE) && (a.billed_rooms ?? 0) > 0;
+/** What this account pays per room. */
+export const roomPenceFor = (a: { plan_tier?: string | null; created_at?: Date | string | null; billed_rooms?: number | null }) =>
+  legacyRooms(a) ? LEGACY_ROOM_PENCE[a.plan_tier ?? "pro"] ?? 1200 : roomPence(a.plan_tier);
 /** Price per room per month for a package (Pro's if unknown). */
 export const roomPence = (k: string | null | undefined) => (PLANS.find((p) => p.key === k) ?? PLANS[1]).roomPence;
 /** What a host pays per billing period: package price for each home, plus duplicates and rooms. */
