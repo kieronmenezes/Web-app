@@ -252,7 +252,9 @@ export async function liveListings(accountId: string) {
   const row = (r: Row, on: boolean): LiveRow => {
     const id = String(r.id), p = byRid.get(id);
     return { id, name: p?.name || r.name || `Listing ${id}`, on, choice: choices.get(id) ?? null, upcoming: p ? upcoming.get(p.id) ?? 0 : 0,
-      reason: on ? null : r.inactiveReason === "unlisted_on_airbnb" ? "Unlisted on Airbnb" : r.inactiveReason === "plan_limit" ? "Over your plan" : r.inactiveReason === "deactivated" ? "Switched off" : null };
+      reason: on ? null : r.inactiveReason === "unlisted_on_airbnb" ? "Unlisted on Airbnb" : r.inactiveReason === "plan_limit" ? "Over your plan"
+        // Switched off by TrustiHost because the plan was full (not by the host): it can be added to the plan.
+        : r.inactiveReason === "deactivated" ? (choices.get(id) === "off" ? "Switched off" : "Over your plan") : choices.get(id) === "off" ? "Switched off" : null };
   };
   const rows = [...activeRows.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => row(r, true)),
     ...inactiveRows.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => row(r, false))].sort((x, y) => Number(y.on) - Number(x.on) || x.name.localeCompare(y.name));

@@ -132,6 +132,12 @@ function guardWrite(method: string, path: string, body: unknown, priceWrite = fa
     if (!ok) throw new HttpError(403, "TrustiHost only opens and closes nights on the booking sites.");
     return;
   }
+  // Bringing in listings the host has just created on the booking site (Repull's documented import, listings only).
+  if (/^\/v1\/connections\/[^/]+\/imports$/.test(p)) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (method === "POST" && b.scope === "listings" && Object.keys(b).length === 1) return;
+    throw new HttpError(403, "TrustiHost only asks the booking sites for new listings here.");
+  }
   // Switching Airbnb sync on for a listing that's already live (Repull's documented fix for listing_not_api_connected):
   // "relist" sends no content, and the TrustiHost team presses it themselves.
   if (/^\/v1\/channels\/airbnb\/listings\/[^/]+$/.test(p)) {
@@ -292,6 +298,29 @@ async function dropWebhook(a: Account | null) {
 }
 
 /* ---------- connecting booking sites ---------- */
+
+/**
+ * Asks Repull to look for listings the host has just created on Airbnb (and their other connected sites) now, instead of
+ * waiting for its daily refresh. Repull answers straight away and imports in the background (a minute or two).
+ */
+export async function importNewListings(accountId: string) {
+  const key = await repullCred(await getAccount(accountId));
+  if (!key) throw new HttpError(400, "Connect your booking sites first.");
+  const r = await repull<{ data?: Connection[] }>(key, "GET", "/v1/connect");
+  let queued = 0, running = 0;
+  const problems: string[] = [];
+  for (const c of r.data ?? []) {
+    const handle = c.externalAccountId ? `${c.provider}:${c.externalAccountId}` : c.id ? `${c.provider}:${c.id}` : null;
+    if (!handle || !c.provider) continue;
+    try { await repull(key, "POST", `/v1/connections/${encodeURIComponent(handle)}/imports`, { body: { scope: "listings" } }); queued++; }
+    catch (e) {
+      const m = (e as Error).message;
+      if (/already running|conflict/i.test(m) && !/reauth/i.test(m)) running++;
+      else problems.push(/reauth/i.test(m) ? `${c.provider === "booking" ? "Booking.com" : c.provider === "vrbo" ? "Vrbo" : "Airbnb"} needs reconnecting (Integrations → Booking sites).` : m.slice(0, 160));
+    }
+  }
+  return { queued, running, problems };
+}
 
 export async function repullConnections(accountId: string) {
   const key = await repullCred(await getAccount(accountId));

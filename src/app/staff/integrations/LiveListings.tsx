@@ -28,6 +28,39 @@ export default function LiveListings() {
       setMsg(on ? `${r.name} is added to your plan and live on the booking sites.` : `${r.name} is added to your plan. It'll be live within a few minutes.`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
+  // Bring in listings just created on Airbnb / Booking.com / Vrbo: ask the booking sites now, then check a few times.
+  const [importing, setImporting] = useState("");
+  async function importNew() {
+    setErr(""); setMsg(""); setImporting("Asking your booking sites for new listings…");
+    try {
+      const r = await api<{ queued: number; running: number; problems: string[] }>("/api/staff/live-listings", { body: { action: "import" } });
+      if (r.problems.length && !r.queued && !r.running) { setErr(r.problems.join(" ")); return; }
+      const before = new Set(d?.rows.map((x) => x.id));
+      let found: Row[] = [];
+      for (let i = 0; i < 6; i++) {
+        setImporting(`Looking for new listings… (${(i + 1) * 20}s)`);
+        await new Promise((res) => setTimeout(res, 20000));
+        const x = await api<NonNullable<Data>>("/api/staff/live-listings", { body: { action: "refresh" } });
+        setD((old) => ({ ...x, addPrice: old?.addPrice }));
+        found = x.rows.filter((y) => !before.has(y.id));
+        if (found.length) break;
+      }
+      setMsg(found.length ? `Found ${found.length} new listing${found.length === 1 ? "" : "s"}: ${found.map((f) => f.name).join(", ")}.${found.some((f) => !f.on) ? " Tap Add to my plan to switch it on." : " It's live and on your calendar."}`
+        : "No new listings found yet. If you've only just created it on Airbnb, try again in a few minutes. New listings are also picked up automatically once a day.");
+      if (r.problems.length) setErr(r.problems.join(" "));
+    } catch (e) { setErr((e as Error).message); } finally { setImporting(""); }
+  }
+  // Take a listing off TrustiHost: two taps, then switched off everywhere and one fewer listing on the bill.
+  const [removing, setRemoving] = useState("");
+  async function remove(r: Row) {
+    if (removing !== r.id) { setRemoving(r.id); return; }
+    setRemoving(""); setBusy(r.id); setErr(""); setMsg("");
+    try {
+      const x = await api<NonNullable<Data> & { lowered: boolean }>("/api/staff/live-listings", { body: { id: r.id, remove: true } });
+      setD((old) => ({ ...x, addPrice: old?.addPrice }));
+      setMsg(`${r.name} is switched off on every booking site and hidden in TrustiHost${x.lowered ? `, and your plan is one listing lower (${d?.addPrice ?? "one listing"} a month less, credited on your next bill)` : ""}. Its past bookings are kept. Tap Keep live to bring it back.`);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
   async function choose(r: Row, choice: Row["choice"]) {
     setBusy(r.id); setErr(""); setMsg("");
     try {
@@ -39,7 +72,7 @@ export default function LiveListings() {
   }
 
   if (d === undefined) return null;
-  if (!d || !d.rows.length) return null;
+  if (!d) return null;
   const live = d.rows.filter((r) => r.on).length, picked = d.rows.filter((r) => r.choice === "on").length;
   const paused = d.rows.filter((r) => !r.on && r.reason === "Over your plan").length;
   return (
@@ -51,6 +84,10 @@ export default function LiveListings() {
             : "Every listing on this account stays live: it isn't limited."}</p></div>
         {d.managed && d.slots !== null && <div className="lv-meter" aria-label={`${live} of ${d.slots} live`}>
           <b>{live}<span>/{d.slots}</span></b><small>live</small></div>}
+      </div>
+      <div className="lv-actions">
+        <button className="btn small primary" disabled={!!importing || !!busy} onClick={importNew}>{importing ? "Looking…" : "+ Import new listings"}</button>
+        <span className="muted small">{importing || "Created a listing on Airbnb, Booking.com or Vrbo? Bring it in now."}</span>
       </div>
       {d.managed && d.slots !== null && <div className="lv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (live / Math.max(1, d.slots)) * 100)}%` }} /></div>}
       {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. {native ? "Switch another off, or add listings to your plan on the TrustiHost website" : <>Tap <b>Add to my plan</b> next to it, or switch another listing off</>}.</p>}
@@ -65,6 +102,9 @@ export default function LiveListings() {
               <button aria-pressed={r.choice === "on"} disabled={!!busy || (r.choice !== "on" && d.slots !== null && picked >= d.slots)} onClick={() => choose(r, "on")}>Keep live</button>
               <button aria-pressed={r.choice === "off"} disabled={!!busy} onClick={() => choose(r, "off")}>Off</button>
             </div>}
+            {d.managed && r.reason !== "Switched off" &&
+              <div className="lv-addwrap"><button className="btn small lv-remove" disabled={!!busy} onClick={() => remove(r)}>{removing === r.id ? "Confirm remove" : "Remove"}</button>
+                {removing === r.id && <small className="muted">Switches it off everywhere{d.addPrice ? " and lowers your plan" : ""}. <button type="button" className="linkish" onClick={() => setRemoving("")}>Cancel</button></small>}</div>}
             {d.managed && !r.on && r.reason === "Over your plan" && d.addPrice && !native &&
               <div className="lv-addwrap">
                 <button className="btn small primary lv-add" disabled={!!busy} onClick={() => addToPlan(r)}>{busy === r.id ? "Adding…" : sure === r.id ? `Confirm · ${d.addPrice}/mo` : `Add to my plan · ${d.addPrice}/mo`}</button>

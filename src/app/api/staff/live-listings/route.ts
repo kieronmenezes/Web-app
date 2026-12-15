@@ -1,7 +1,9 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { balanceRepull, chooseLive, liveListings } from "@/lib/repull-slots";
+import { db } from "@/lib/db";
 import { getAccount, monthlyEquivalent, paidForBookingSites, setPaidCounts } from "@/lib/billing";
+import { importNewListings, syncListings, repullCred } from "@/lib/repull";
 import { gbp } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
@@ -21,16 +23,41 @@ export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const b = await req.json().catch(() => ({}));
   const choice = b.choice === "on" || b.choice === "off" ? b.choice : null;
+  // Look for listings just created on Airbnb / Booking.com / Vrbo, now.
+  if (b.action === "import") return json({ ok: true, ...(await importNewListings(me.account_id)) });
+  // After an import: bring the new listings into TrustiHost (photos, details) and apply the plan.
+  if (b.action === "refresh") {
+    const key = await repullCred(await getAccount(me.account_id));
+    if (key) await syncListings(me.account_id, key).catch((e) => console.error("listings refresh failed", e));
+    await balanceRepull(me.account_id).catch(() => null);
+    return json({ ok: true, ...(await liveListings(me.account_id)) });
+  }
   if (typeof b.id !== "string") bad("Unknown listing.");
+  if (b.remove === true) {
+    // Take a listing off: switched off on every booking site, hidden in TrustiHost (its past bookings are kept), and one
+    // fewer listing on the bill. Billing counts listings active in TrustiHost, so the bill follows.
+    await chooseLive(me.account_id, b.id, "off");
+    const sx = await db();
+    await sx`update properties set active = false where account_id = ${me.account_id} and repull_id = ${b.id}`;
+    const a = await getAccount(me.account_id);
+    let lowered = false;
+    if (a && !a.is_owner && paidForBookingSites(a) && (a.paid_homes ?? 0) > 1) {
+      await setPaidCounts(a, { homes: (a.paid_homes ?? 1) - 1, rooms: a.paid_rooms ?? 0, dups: a.paid_dups ?? 0 });
+      lowered = true;
+    }
+    return json({ ok: true, removed: true, lowered, ...(await liveListings(me.account_id)) });
+  }
   if (b.add === true) {
     // Add this listing to the plan: one more listing is paid for (the part-month is charged now), then it goes live.
     const a = await getAccount(me.account_id);
     if (!a || a.is_owner) bad("This account isn't billed.");
     if (!paidForBookingSites(a!)) bad("Your subscription isn't active. Restart it in Billing first.", 402);
     await setPaidCounts(a!, { homes: Math.max(1, a!.paid_homes ?? 0) + 1, rooms: a!.paid_rooms ?? 0, dups: a!.paid_dups ?? 0 });
+    await (await db())`update properties set active = true where account_id = ${me.account_id} and repull_id = ${b.id}`;
     await chooseLive(me.account_id, b.id, "on").catch(() => balanceRepull(me.account_id));
     return json({ ok: true, added: true, ...(await liveListings(me.account_id)) });
   }
+  if (choice === "on") await (await db())`update properties set active = true where account_id = ${me.account_id} and repull_id = ${b.id}`;
   try { const r = await chooseLive(me.account_id, b.id, choice); return json({ ok: true, result: r, ...(await liveListings(me.account_id)) }); }
   catch (e) { const err = e as Error & { status?: number }; if (err.status === 400) bad(err.message); throw e; }
 });
