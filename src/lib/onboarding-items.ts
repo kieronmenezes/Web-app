@@ -35,12 +35,12 @@ export type Item = {
 
 export type SectionKey = "property" | "compliance" | "access" | "bills" | "inventory" | "contacts";
 export const SECTIONS: { key: SectionKey; title: string; blurb: string; icon: string; color: string }[] = [
-  { key: "property", title: "The property", blurb: "The basics about the home", icon: "home", color: "#c064c3" },
+  { key: "property", title: "The property", blurb: "The basics about the home", icon: "home", color: "#6a3fd2" },
   { key: "compliance", title: "Safety & compliance", blurb: "Certificates and permissions the law asks for", icon: "shield", color: "#30a46c" },
   { key: "access", title: "Access & keys", blurb: "Door codes, key safe and Wi-Fi, kept encrypted", icon: "key", color: "#ff9f0a" },
-  { key: "bills", title: "Bills & meters", blurb: "Who supplies what, and handover readings", icon: "bolt", color: "#af52de" },
+  { key: "bills", title: "Bills & meters", blurb: "Who supplies what, and handover readings", icon: "bolt", color: "#7152de" },
   { key: "inventory", title: "Inventory & condition", blurb: "What's in the home and how it was handed over", icon: "list", color: "#ff375f" },
-  { key: "contacts", title: "Contacts", blurb: "Who to call when something needs sorting", icon: "phone", color: "#c064c3" },
+  { key: "contacts", title: "Contacts", blurb: "Who to call when something needs sorting", icon: "phone", color: "#6a3fd2" },
 ];
 
 const YESNO = ["Yes", "No"];

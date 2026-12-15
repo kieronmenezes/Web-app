@@ -1,7 +1,7 @@
 /* Hosts' direct booking websites (/stay/<handle>). One fixed layout; hosts pick the colour (--brand) and font style. */
 .st {
-  --ink: #28132f; --muted: #5d6878; --line: #dde2e8; --soft: #eef1f4; --page: #f7f8f9; --paper: #fff;
-  --radius: 18px; --navy: color-mix(in srgb, var(--brand) 28%, #1e0f23);
+  --ink: #19132f; --muted: #5d6878; --line: #dde2e8; --soft: #eef1f4; --page: #f7f8f9; --paper: #fff;
+  --radius: 18px; --navy: color-mix(in srgb, var(--brand) 28%, #140f23);
   min-height: 100vh; background: var(--page); color: var(--ink);
   font-family: var(--bfont); font-size: 16px; line-height: 1.55;
 }
@@ -114,7 +114,7 @@
 .st-why span { color: var(--muted); font-size: 15px; }
 
 /* footer */
-.st-foot { background: var(--navy); color: #fae0fa; padding: 48px 0 28px; margin-top: 64px; }
+.st-foot { background: var(--navy); color: #e7e0fa; padding: 48px 0 28px; margin-top: 64px; }
 .st-foot a { color: #fff; }
 .st-foot-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; align-items: flex-start; }
 .st-foot-brand { font-family: var(--hfont); font-size: 24px; font-weight: 800; text-decoration: none; }
@@ -230,7 +230,7 @@
 .st-lines { margin: 4px 0 0; display: grid; gap: 8px; font-size: 16px; }
 .st-lines div { display: flex; justify-content: space-between; gap: 12px; }
 .st-lines dt, .st-lines dd { margin: 0; }
-.st-minus { color: #7d2f7d; }
+.st-minus { color: #442f7d; }
 .st-total { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; font-weight: 800; font-size: 18px; }
 
 @media (max-width: 1000px) {
@@ -261,5 +261,5 @@
 .st-bank div { display: flex; justify-content: space-between; gap: 12px; }
 .st-bank dt { color: var(--muted); margin: 0; }
 .st-bank dd { margin: 0; font-weight: 700; font-family: "JetBrains Mono", monospace; font-size: 15px; }
-.st-pin span { display: block; width: 44px; height: 44px; border-radius: 999px; background: var(--brand, #5c2a6d); border: 4px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35); position: relative; }
+.st-pin span { display: block; width: 44px; height: 44px; border-radius: 999px; background: var(--brand, #392a6d); border: 4px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35); position: relative; }
 .st-pin span::after { content: ""; position: absolute; inset: 12px; border-radius: 999px; background: #fff; }

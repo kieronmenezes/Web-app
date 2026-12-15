@@ -68,7 +68,7 @@ export function Marquee({ items }: { items: string[] }) {
 
 const NOTES = [
   { dot: "#e0565b", title: "New booking · Airbnb", text: "Harbour Loft · 3 nights · dates blocked everywhere" },
-  { dot: "#c064c3", title: "Clean finished ✓", text: "Camden Flat · video walkthrough uploaded" },
+  { dot: "#6a3fd2", title: "Clean finished ✓", text: "Camden Flat · video walkthrough uploaded" },
   { dot: "#2f5fb3", title: "Double booking prevented", text: "Booking.com request on taken dates was blocked" },
   { dot: "#6cc485", title: "Fixed with AI help", text: "Guest reset the Wi-Fi router in 2 minutes" },
   { dot: "#f0a640", title: "Restock needed", text: "Coffee pods and toilet rolls running low" },
@@ -84,7 +84,7 @@ export function HeroPreview() {
   }, []);
   const rows: { name: string; bars: { left: number; width: number; color: string; label: string }[] }[] = [
     { name: "Harbour Loft", bars: [{ left: 4, width: 30, color: "#e0565b", label: "Airbnb" }, { left: 40, width: 40, color: "#2f5fb3", label: "Booking.com" }] },
-    { name: "Camden Flat", bars: [{ left: 14, width: 44, color: "#2b6cb0", label: "Vrbo" }, { left: 64, width: 26, color: "#c064c3", label: "Direct" }] },
+    { name: "Camden Flat", bars: [{ left: 14, width: 44, color: "#2b6cb0", label: "Vrbo" }, { left: 64, width: 26, color: "#6a3fd2", label: "Direct" }] },
     { name: "Sea View", bars: [{ left: 0, width: 22, color: "#2f5fb3", label: "Booking.com" }, { left: 30, width: 34, color: "#e0565b", label: "Airbnb" }] },
   ];
   return (

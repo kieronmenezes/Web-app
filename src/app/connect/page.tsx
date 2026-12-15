@@ -65,7 +65,7 @@ function Join({ suggested, existing, network, onJoined }: { suggested: string; e
       </section>
       <div className="hc-how">
         {[["swap", "Pass it on", "Post the dates, guests and area. Never the guest's name."], ["search", "Hosts offer homes", "Hosts whose homes are free send offers. You compare and choose."], ["check", "The guest confirms", "The guest sees the new home on TrustiHost and confirms. It goes straight into the new host's calendar."], ["star", "Everyone's covered", "Referral fees are recorded, hosts rate each other, and problems can be reported to us."]].map(([ic, t, d], i) => (
-          <div key={i} className="hc-how-step"><span className="ios-icon sm" style={{ background: ["#c064c3", "#af52de", "#30a46c", "#ff9f0a"][i] }}><Icon name={ic} size={17} /></span><b>{t}</b><small className="muted">{d}</small></div>
+          <div key={i} className="hc-how-step"><span className="ios-icon sm" style={{ background: ["#6a3fd2", "#7152de", "#30a46c", "#ff9f0a"][i] }}><Icon name={ic} size={17} /></span><b>{t}</b><small className="muted">{d}</small></div>
         ))}
       </div>
       <section className="ios-card">
@@ -117,7 +117,7 @@ function Find({ cities }: { cities: string[] }) {
         <>
           <p className="muted small hc-count">{d.listings.length} booking{d.listings.length === 1 ? "" : "s"} looking for a home{matches ? <> · <b className="hc-good">{matches} match your free homes</b></> : null}</p>
           {d.listings.length === 0 ? (
-            <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "#af52de" }}><Icon name="search" size={30} /></span>
+            <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "#7152de" }}><Icon name="search" size={30} /></span>
               <h2>No bookings right now</h2><p className="muted">When a host in your area passes on a booking, it appears here and we&apos;ll text you. Try widening the search.</p></div>
           ) : (
             <div className="hc-grid">
@@ -210,7 +210,7 @@ function Pass({ cities }: { cities: string[] }) {
       {msg && <p className="ob-ok"><Icon name="check" size={16} />{msg}</p>}
       {err && <p className="callout">{err}</p>}
       {!d ? <p className="muted">Loading…</p> : d.length === 0 ? (
-        <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)" }}><Icon name="swap" size={30} /></span>
+        <div className="ob-empty ios-card"><span className="ios-icon lg" style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)" }}><Icon name="swap" size={30} /></span>
           <h2>Can&apos;t host a booking?</h2><p className="muted">Double booked, overbooked or out of homes? Pass it on here instead of cancelling. You keep the guest happy and earn a referral fee.</p>
           <button className="ios-btn" onClick={() => setCreating(true)}><Icon name="plus" />Pass on a booking</button></div>
       ) : (
@@ -267,7 +267,7 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
 
       {l.status === "guest_invited" && chosen && (
         <div className="hc-step-card">
-          <span className="ios-icon sm" style={{ background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)" }}><Icon name="clock" size={16} /></span>
+          <span className="ios-icon sm" style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)" }}><Icon name="clock" size={16} /></span>
           <div className="grow"><b>Waiting for {l.guest_first || "the guest"} to confirm</b><p className="muted small">They&apos;ll see {chosen.host?.name}&apos;s home and confirm on TrustiHost. Then the stay goes into that host&apos;s calendar and we tell you both.</p>
             {link && <div className="ob-linkbox"><Icon name="link" /><input type="text" readOnly value={link} aria-label="Guest link" onFocus={(e) => e.target.select()} /><button className="ios-btn" onClick={copy}>Copy</button></div>}
             <div className="ob-row-btns" style={{ marginTop: 8 }}>

@@ -4,7 +4,7 @@
  * A short burst of confetti from a point on the screen (where something was ticked off). Skipped for anyone whose
  * device asks for reduced motion. Pieces are plain DOM elements animated with CSS and removed afterwards.
  */
-const COLOURS = ["#7b2e7b", "#c064c3", "#ffd24a", "#ff8a3d", "#ef6f6c", "#c064c3", "#c064c3"];
+const COLOURS = ["#432e7b", "#6a3fd2", "#ffd24a", "#ff8a3d", "#ef6f6c", "#6a3fd2", "#6a3fd2"];
 
 export function confetti(x?: number, y?: number, pieces = 34) {
   if (typeof window === "undefined") return;

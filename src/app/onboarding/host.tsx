@@ -40,7 +40,7 @@ export function ShareSheet({ o, link: initial, hostName, onClose, onChange }: { 
           <div className="ob-linkbox"><Icon name="link" /><input type="text" readOnly value={link} aria-label="Private link" onFocus={(e) => e.target.select()} /><button className="ios-btn" onClick={copy}>Copy</button></div>
           <div className="ob-share-grid">
             <button className="ob-share-btn" onClick={() => act("text")} disabled={!o.contact_phone || !!busy}><span className="ios-icon sm" style={{ background: "#30d158" }}><Icon name="phone" /></span><b>Text it</b><small>{o.contact_phone || "No mobile number"}</small></button>
-            <a className={`ob-share-btn${o.contact_email ? "" : " off"}`} href={o.contact_email ? mail : undefined} onClick={() => o.contact_email && act("sent", "email")}><span className="ios-icon sm" style={{ background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)" }}><Icon name="send" /></span><b>Email it</b><small>{o.contact_email || "No email address"}</small></a>
+            <a className={`ob-share-btn${o.contact_email ? "" : " off"}`} href={o.contact_email ? mail : undefined} onClick={() => o.contact_email && act("sent", "email")}><span className="ios-icon sm" style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)" }}><Icon name="send" /></span><b>Email it</b><small>{o.contact_email || "No email address"}</small></a>
             <a className={`ob-share-btn${o.contact_phone ? "" : " off"}`} href={o.contact_phone ? wa : undefined} target="_blank" rel="noreferrer" onClick={() => o.contact_phone && act("sent", "WhatsApp")}><span className="ios-icon sm" style={{ background: "#25d366" }}><Icon name="send" /></span><b>WhatsApp</b><small>Opens WhatsApp with a message ready</small></a>
             <a className="ob-share-btn" href={link} target="_blank" rel="noreferrer"><span className="ios-icon sm" style={{ background: "#8e8e93" }}><Icon name="eye" /></span><b>Preview</b><small>See what they&apos;ll see</small></a>
           </div>
@@ -111,7 +111,7 @@ export function NewOnboarding({ properties, onClose, onCreated }: { properties: 
         <div className="ob-sources">
           {SOURCES.map((s) => (
             <button key={s.key} className="ob-source" onClick={() => pick(s.key)}>
-              <span className="ios-icon" style={{ background: s.key === "landlord" ? "#c064c3" : s.key === "agent" ? "#af52de" : "#30a46c" }}><Icon name={s.key === "landlord" ? "user" : s.key === "agent" ? "building" : "home"} size={24} /></span>
+              <span className="ios-icon" style={{ background: s.key === "landlord" ? "#6a3fd2" : s.key === "agent" ? "#7152de" : "#30a46c" }}><Icon name={s.key === "landlord" ? "user" : s.key === "agent" ? "building" : "home"} size={24} /></span>
               <b>{s.title}</b><small className="muted">{s.blurb}</small>
             </button>
           ))}

@@ -160,7 +160,7 @@ export function InboxMini() {
     { t: "Boiler showing F28", p: "Harbour Loft · Priya", s: "Needs reply", c: "#ff6b2c", hot: true },
     { t: "Key safe not opening", p: "Camden Flat · Sam", s: "On the way", c: "#8d6e4c" },
     { t: "Dishwasher won't start", p: "Old Mill · Aisha", s: "Assigned", c: "#f59e0b" },
-    { t: "Wi-Fi reset", p: "Lake Lodge · Tom", s: "Fixed by AI", c: "#c064c3" },
+    { t: "Wi-Fi reset", p: "Lake Lodge · Tom", s: "Fixed by AI", c: "#6a3fd2" },
   ];
   return (
     <div className="sx-inbox">

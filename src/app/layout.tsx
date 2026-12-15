@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "TrustiHost", statusBarStyle: "default" },
   other: { "apple-mobile-web-app-capable": "yes" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#c064c3" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#6a3fd2" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
