@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { Ic } from "@/components/AppShell";
 import { api, ago } from "@/components/client";
-import { LinkBox, reportLink, useGuestOrigin } from "@/components/GuestLink";
+import { CopyLink, LinkBox, buildingLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 import { PLATFORMS } from "@/lib/channels-client";
 import { SECTIONS, type Knowledge, type ProfileData } from "@/lib/property-profile";
 import { KnowledgeHub, Photos, TabForm, type Home, type Photo } from "./sections";
@@ -213,6 +213,8 @@ function OverviewSection({ home, data, photos, canEdit, setHome, go }: { home: H
         </div>
       </section>
 
+      {home.kind === "room" && home.building && <BuildingQr building={home.building} origin={origin} />}
+
       {canEdit && <section className="pd-card pd-danger">
         <div className="pd-card-head"><div><h2>Delete this listing</h2><p className="muted">Removes the listing with all its reports, chats, photos and settings. Its QR code stops working. This can&apos;t be undone.</p></div>
           {!del && <button className="pd-btn danger" onClick={() => setDel(true)}>Delete…</button>}</div>
@@ -344,4 +346,27 @@ function HomeCalendar({ home, canEdit }: { home: Home; canEdit: boolean }) {
       </aside>
     </div>
   );
+}
+
+/** The one QR code for the whole building this room is in, shown on each of its rooms (not on the listings page). */
+function BuildingQr({ building, origin }: { building: string; origin: string }) {
+  const [b, setB] = useState<{ name: string; slug: string; code: string; rooms: number } | null>(null);
+  useEffect(() => {
+    api<{ buildings: { name: string; slug: string; code: string; rooms: number }[] }>("/api/staff/buildings")
+      .then((d) => setB(d.buildings.find((x) => x.name.toLowerCase() === building.toLowerCase()) ?? null)).catch(() => {});
+  }, [building]);
+  if (!b) return null;
+  return <section className="pd-card pd-qr">
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img src={`/api/qr/building/${b.slug}`} alt={`QR code for ${b.name}`} width={150} height={150} loading="lazy" />
+    <div className="grow">
+      <h2>QR code for all of {b.name}</h2>
+      <p className="muted">One sign for the whole building ({b.rooms} room{b.rooms === 1 ? "" : "s"}). Guests scan it, tap their room, and report the problem for that room. Stay code <b className="mono">{b.code}</b>.</p>
+      <div className="pd-btns">
+        <a className="pd-btn" href={`/api/qr/building/${b.slug}?download`}>Download QR code</a>
+        <a className="pd-btn" href={`/sign/building/${b.slug}`} target="_blank" rel="noopener">Printable sign</a>
+        <CopyLink url={origin ? buildingLink(origin, b.slug) : ""} />
+      </div>
+    </div>
+  </section>;
 }
