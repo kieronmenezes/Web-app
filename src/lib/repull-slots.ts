@@ -310,6 +310,31 @@ export async function addWaiting(accountId: string, repullId: string) {
   await s`update properties set active = true where account_id = ${accountId} and repull_id = ${repullId}`;
   const managed = !a.is_owner && !decrypt(a.repull_api_key_enc)?.trim() && !!key.ws;
   if (managed) await chooseLive(accountId, repullId, "on");
-  else await repull(key, "POST", "/v1/listings/status", { body: { listingIds: [repullId], active: true } });
+  else {
+    await s`delete from repull_choices where account_id = ${accountId} and repull_id = ${repullId} and choice = 'off'`;
+    await repull(key, "POST", "/v1/listings/status", { body: { listingIds: [repullId], active: true } });
+  }
   await syncListings(accountId, key);
+}
+
+
+/**
+ * Takes a listing off TrustiHost for any account (hosts and the TrustiHost team alike): switched off on every booking site,
+ * hidden in TrustiHost (its past bookings are kept). Hosts on TrustiHost's plan go through their live choices; accounts
+ * with no limit switch it off directly.
+ */
+export async function removeListing(accountId: string, repullId: string) {
+  if (!/^[\w-]{1,64}$/.test(repullId)) throw Object.assign(new Error("Unknown listing."), { status: 400 });
+  const a = await getAccount(accountId);
+  const key = a ? await repullCred(a) : null;
+  if (!a || !key) throw Object.assign(new Error("Connect your booking sites first."), { status: 400 });
+  const s = await sdb();
+  const managed = !a.is_owner && !decrypt(a.repull_api_key_enc)?.trim() && !!key.ws;
+  if (managed) await chooseLive(accountId, repullId, "off");
+  else {
+    await s`insert into repull_choices (account_id, repull_id, choice) values (${accountId}, ${repullId}, 'off')
+      on conflict (account_id, repull_id) do update set choice = 'off', updated_at = now()`;
+    await repull(key, "POST", "/v1/listings/status", { body: { listingIds: [repullId], active: false } });
+  }
+  await s`update properties set active = false where account_id = ${accountId} and repull_id = ${repullId}`;
 }

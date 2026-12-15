@@ -85,7 +85,7 @@ export default function LiveListings() {
     try {
       const x = await api<NonNullable<Data> & { lowered: boolean }>("/api/staff/live-listings", { body: { id: r.id, remove: true } });
       setD((old) => ({ ...x, addPrice: old?.addPrice }));
-      setMsg(`${r.name} is switched off on every booking site and hidden in TrustiHost${x.lowered ? `, and your plan is one listing lower (${d?.addPrice ?? "one listing"} a month less, credited on your next bill)` : ""}. Its past bookings are kept. Tap Keep live to bring it back.`);
+      setMsg(`${r.name} is switched off on every booking site and hidden in TrustiHost${x.lowered ? `, and your plan is one listing lower (${d?.addPrice ?? "one listing"} a month less, credited on your next bill)` : ""}. Its past bookings are kept. To bring it back, add it from New listings found.`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
   }
   async function addWaiting(w: Waiting) {
@@ -148,7 +148,7 @@ export default function LiveListings() {
               <button aria-pressed={r.choice === "on"} disabled={!!busy || (r.choice !== "on" && d.slots !== null && picked >= d.slots)} onClick={() => choose(r, "on")}>Keep live</button>
               <button aria-pressed={r.choice === "off"} disabled={!!busy} onClick={() => choose(r, "off")}>Off</button>
             </div>}
-            {d.managed && r.reason !== "Switched off" &&
+            {r.reason !== "Switched off" &&
               <div className="lv-addwrap"><button className="btn small lv-remove" disabled={!!busy} onClick={() => remove(r)}>{removing === r.id ? "Confirm remove" : "Remove"}</button>
                 {removing === r.id && <small className="muted">Switches it off everywhere{d.addPrice ? " and lowers your plan" : ""}. <button type="button" className="linkish" onClick={() => setRemoving("")}>Cancel</button></small>}</div>}
             {d.managed && !r.on && r.reason === "Over your plan" && d.addPrice && !native &&

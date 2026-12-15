@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addWaiting, balanceRepull, chooseLive, liveListings, waitingListings } from "@/lib/repull-slots";
+import { addWaiting, balanceRepull, chooseLive, liveListings, removeListing, waitingListings } from "@/lib/repull-slots";
 import { db } from "@/lib/db";
 import { getAccount, monthlyEquivalent, paidForBookingSites, setPaidCounts } from "@/lib/billing";
 import { importNewListings, syncListings, repullCred } from "@/lib/repull";
@@ -42,16 +42,15 @@ export const POST = handle(async (req: Request) => {
   if (b.remove === true) {
     // Take a listing off: switched off on every booking site, hidden in TrustiHost (its past bookings are kept), and one
     // fewer listing on the bill. Billing counts listings active in TrustiHost, so the bill follows.
-    await chooseLive(me.account_id, b.id, "off");
-    const sx = await db();
-    await sx`update properties set active = false where account_id = ${me.account_id} and repull_id = ${b.id}`;
+    try { await removeListing(me.account_id, b.id); }
+    catch (e) { const err = e as Error & { status?: number }; if (err.status === 400) bad(err.message); throw e; }
     const a = await getAccount(me.account_id);
     let lowered = false;
     if (a && !a.is_owner && paidForBookingSites(a) && (a.paid_homes ?? 0) > 1) {
       await setPaidCounts(a, { homes: (a.paid_homes ?? 1) - 1, rooms: a.paid_rooms ?? 0, dups: a.paid_dups ?? 0 });
       lowered = true;
     }
-    return json({ ok: true, removed: true, lowered, ...(await liveListings(me.account_id)) });
+    return json({ ok: true, removed: true, lowered, ...(await liveListings(me.account_id)), waiting: await waitingListings(me.account_id).catch(() => []) });
   }
   if (b.add === true) {
     // Add this listing to the plan: one more listing is paid for (the part-month is charged now), then it goes live.
