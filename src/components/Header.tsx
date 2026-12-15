@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { portalForPath } from "@/lib/portals";
@@ -166,7 +167,9 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
         </button>}
         {staff && onSignOut && <button className="btn small" onClick={onSignOut}>Sign out</button>}
       </div>
-      {site && phone && <PhoneMenu close={() => setPhone(false)} />}
+      {/* Drawn straight onto the page (not inside the header): a blurred or see-through header would otherwise trap the
+          full-screen menu inside its own height, leaving a thin strip that can't scroll. */}
+      {site && phone && typeof document !== "undefined" && createPortal(<div className="ed pm-root"><PhoneMenu close={() => setPhone(false)} /></div>, document.body)}
       {site && open && <><div className="mega-scrim" onClick={() => setOpen(null)} /><MegaPanel menu={open} close={() => setOpen(null)} /></>}
     </header>
   );

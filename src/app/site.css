@@ -700,7 +700,7 @@
   .ed .top-start { display: inline-flex; align-items: center; margin-left: auto; background: var(--green); color: #fff; text-decoration: none; font-weight: 800; font-size: .9rem; padding: 10px 16px; border-radius: 999px; white-space: nowrap }
   .ed .top-burger { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); border-radius: 10px; cursor: pointer; flex: none }
   .ed .top-burger[aria-expanded="true"] { background: var(--paper-2) }
-  .pm { display: block; position: fixed; left: 0; right: 0; top: var(--top-h, 64px); bottom: 0; background: #fff; overflow-y: auto; z-index: 30; border-top: 1px solid var(--rule); -webkit-overflow-scrolling: touch }
+  .pm { display: block; position: fixed; left: 0; right: 0; top: var(--top-h, 64px); bottom: 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; z-index: 1000; border-top: 1px solid var(--rule); -webkit-overflow-scrolling: touch; touch-action: pan-y }
   .pm-in { padding: 18px var(--gut) 40px; display: grid; gap: 10px }
   .pm-head { font-weight: 800; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-top: 10px }
   .pm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
@@ -712,7 +712,7 @@
   .pm-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px }
   .pm-cta .ed-btn { justify-content: center; padding: 0 12px }
   html.menu-open, html.menu-open body { overflow: hidden }
-  .ed .top:has(.pm) { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff }
+  html.menu-open .top { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff }
   .pm { height: calc(100vh - var(--top-h, 64px)); height: calc(100dvh - var(--top-h, 64px)) }
 
   .ed-sec { padding: 56px 0 } .ed-sec.tight { padding: 44px 0 }
@@ -911,3 +911,5 @@
 .site.ed .ed-foot img { filter: brightness(0) invert(1) }
 .site.ed .top { background: rgb(28 11 66 / .84) !important }
 .site.ed:has(.ed-hero.mesh) .top:not(.solid) { background: transparent !important }
+/* The phone menu is drawn onto the page itself: its wrapper takes no space. */
+.ed.pm-root { min-height: 0 !important; height: 0; background: none !important; display: contents }
