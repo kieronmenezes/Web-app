@@ -340,6 +340,8 @@ alter table properties alter column code set default th_code();
 -- Rooms carry the building they're in, so they can be grouped and added in bulk (Room 101-110).
 alter table properties add column if not exists kind text not null default 'property';
 alter table properties add column if not exists building text not null default '';
+-- Tags for grouping listings on the Calendar (e.g. a street or building).
+alter table properties add column if not exists tags text[] not null default '{}';
 -- One QR code and stay code per building, for hosts who let rooms: guests scan it, then tap their room.
 create table if not exists buildings (
   id uuid primary key default gen_random_uuid(),

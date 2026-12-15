@@ -38,6 +38,9 @@ export const GET = handle(async (req: Request) => {
   const upcoming = ids.length ? (await t<{ n: number }[]>`select count(*)::int as n from bookings where property_id = any(${ids}) and kind = 'booking' and check_in >= current_date`)[0].n : 0;
   // keep calendars fresh: re-read stale links in the background
   if (feeds.some((f) => !f.last_synced_at || Date.now() - new Date(f.last_synced_at).getTime() > 30 * 60 * 1000)) after(() => syncAccountFeeds(me.account_id).then(() => undefined));
+  const s = await (await import("@/lib/db")).db();
+  const tagRows = ids.length ? await s<{ id: string; tags: string[] }[]>`select id, tags from properties where id = any(${ids})` : [];
+  const tagsOf = new Map(tagRows.map((r) => [r.id, r.tags ?? []]));
   const covers = await coverKeys(ids).catch(() => new Map<string, string>());
   const rates = await nightlyRates(ids, from, to).catch(() => ({}));
   // Dynamic Pricing on (and sending prices): its price is what the booking sites show, so the calendar shows it too.
@@ -46,7 +49,7 @@ export const GET = handle(async (req: Request) => {
   const properties = await Promise.all(props.map(async (p) => {
     const token = await feedToken(p.id);
     return {
-      id: p.id, name: p.name, city: p.city, active: p.active, fromRepull: !!p.repull_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
+      id: p.id, name: p.name, city: p.city, active: p.active, tags: tagsOf.get(p.id) ?? [], fromRepull: !!p.repull_id, cover: covers.has(p.id) ? photoUrl(covers.get(p.id)!) : null,
       exportLinks: PLATFORMS.map((pl) => ({ channel: pl.key, url: `${origin}/api/ical/${token}/${pl.key}.ics` })),
       feeds: feeds.filter((f) => f.property_id === p.id).map((f) => ({ ...f, url: f.url.replace(/([?&](?:t|s|token|key)=)[^&]+/gi, "$1…") })),
     };

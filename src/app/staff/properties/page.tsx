@@ -24,7 +24,7 @@ const NOUN: Record<Kind, [string, string, string]> = { property: ["property", "p
 const kindOf = (t: string | null): Kind => (t === "rooms" ? "room" : t === "all" ? "all" : "property");
 const typeParam = (k: Kind) => (k === "room" ? "type=rooms" : k === "all" ? "type=all" : "");
 const VIEWS: Record<string, { title: (n: string) => string; about: (n: string) => string; test: (p: Prop) => boolean }> = {
-  all: { title: (n) => `All ${n}`, about: (n) => `Every ${n === "rooms" ? "room" : n === "listings" ? "listing" : "property"} you manage on TrustiHost. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect.`, test: () => true },
+  all: { title: (n) => `All ${n}`, about: (n) => `Every ${n === "rooms" ? "room" : n === "listings" ? "listing" : "property"} you manage on TrustiHost. Each one has its own guest page and QR code, appears in your Calendar, and can be passed on through Host Connect.`, test: () => true },
   live: { title: () => "Shown to guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can find with their QR code or stay code. These are the ones on your bill.`, test: (p) => p.active },
   hidden: { title: () => "Hidden from guests", about: (n) => `${n[0].toUpperCase()}${n.slice(1)} guests can't find and you don't pay for. Show one again any time and its QR code starts working straight away.`, test: (p) => !p.active },
   notes: { title: () => "Needs notes", about: (n) => `The guest assistant reads your notes to explain the Wi-Fi, boiler, bins and appliances. These ${n} don't have any yet.`, test: (p) => !p.notes.trim() },
@@ -121,7 +121,7 @@ function Properties({ me, services, account, refresh }: { me: Me; services: Serv
     <header className="pp-head">
       <div className="pp-title">
         <h1>{building || town || (view === "all" ? (kind === "all" ? "All listings" : Title) : v.title(many))}</h1>
-        <p className="muted">{building ? `Your rooms at ${building}.` : town ? `Your ${many} in ${town}.` : kind === "room" && view === "all" ? "Rooms you let out one at a time, like in a hotel, B&B or guest house. Each room has its own guest page and QR code, and appears in your Channel Manager calendar." : kind === "property" && view === "all" ? "Whole apartments and houses you let out. Each one has its own guest page and QR code, appears in your Channel Manager calendar, and can be passed on through Host Connect." : v.about(many)}</p>
+        <p className="muted">{building ? `Your rooms at ${building}.` : town ? `Your ${many} in ${town}.` : kind === "room" && view === "all" ? "Rooms you let out one at a time, like in a hotel, B&B or guest house. Each room has its own guest page and QR code, and appears in your Calendar." : kind === "property" && view === "all" ? "Whole apartments and houses you let out. Each one has its own guest page and QR code, appears in your Calendar, and can be passed on through Host Connect." : v.about(many)}</p>
         <p className="pp-links small"><Link href="/channels">Open the calendar</Link><Link href="/staff">Maintenance jobs</Link>{me.is_admin && <Link href="/connect?tab=pass">Pass on a booking</Link>}
           {origin && shown.some((p) => p.active) && <button type="button" className="linkish" onClick={async () => {
             const live = shown.filter((p) => p.active);

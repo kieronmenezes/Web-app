@@ -304,7 +304,7 @@ function AddClean({ props, team, onDone }: { props: { id: string; name: string }
   return (
     <form className="ios-card cl-sheet" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/api/cleaning/cleans", { body: f }); onDone(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
       <h3>Add a clean</h3>
-      <p className="muted small">For deep cleans, mid-stay cleans or bookings the Channel Manager doesn&apos;t know about.</p>
+      <p className="muted small">For deep cleans, mid-stay cleans or bookings that aren&apos;t in your Calendar.</p>
       <div className="row">
         <div className="field grow"><label htmlFor="ac-p">Listing</label><select id="ac-p" value={f.propertyId} onChange={(e) => setF({ ...f, propertyId: e.target.value })}>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
         <div className="field grow"><label htmlFor="ac-c">Cleaner</label><select id="ac-c" value={f.cleanerId} onChange={(e) => setF({ ...f, cleanerId: e.target.value })}><option value="">Assign later</option>{team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>

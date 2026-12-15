@@ -5227,3 +5227,19 @@ body { -webkit-font-smoothing: antialiased }
 .er-n { font-size: .75rem; font-weight: 800; background: #34193d; color: #fff; padding: 1px 7px; border-radius: 99px }
 .er-msg { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; white-space: pre-wrap; word-break: break-word }
 .er-foot { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap }
+
+/* Calendar listing tags */
+.mc-tags { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch }
+.mc-tags::-webkit-scrollbar { display: none }
+.mc-tags button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center }
+.mc-tags button span { color: var(--muted); font-weight: 600; font-size: .78rem }
+.mc-tags button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink) }
+.mc-tags button[aria-pressed="true"] span { color: inherit; opacity: .75 }
+.mc-tags .mc-tag-edit { border-style: dashed; color: var(--muted) }
+.mc-tagform { display: flex; flex-direction: column; gap: 12px }
+.mc-tagform .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.mc-tagform .field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .86rem }
+.mc-taglist { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px }
+.mc-taglist label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer }
+.mc-taglist label:last-child { border-bottom: 0 }
+.mc-taglist input { width: 18px; height: 18px; flex: none }

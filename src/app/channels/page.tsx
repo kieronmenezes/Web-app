@@ -10,7 +10,7 @@ import { api, ago } from "@/components/client";
 import { PLATFORMS, SOURCE_COLORS } from "@/lib/channels-client";
 
 type Feed = { id: string; property_id: string; channel: string; url: string; last_synced_at: string | null; last_status: string | null; last_error: string | null; event_count: number };
-type Prop = { id: string; name: string; city: string; active: boolean; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
+type Prop = { id: string; name: string; city: string; active: boolean; tags?: string[]; fromRepull?: boolean; cover: string | null; exportLinks: { channel: string; url: string }[]; feeds: Feed[] };
 type Booking = { id: string; property_id: string; channel: string; source: string; check_in: string; check_out: string; kind: string; guest_name: string | null; guests: number | null; total: string | null; currency: string | null; monthly?: string | null; note: string | null; conflict: boolean; site_block?: boolean };
 type Overview = { from: string; days: number; properties: Prop[]; bookings: Booking[]; rates: Record<string, Rates>; dynamic?: string[]; dynamicPrices?: Record<string, Record<string, number>>; stats: { listings: number; connections: number; sites?: boolean; upcoming: number; conflicts: number; failing: number } };
 
@@ -120,7 +120,7 @@ function ChannelManager({ me }: { me: Me }) {
     {data.properties.length === 0 ? (
       <><div className="empty">No listings yet. Connect your booking sites in <Link href="/staff/integrations">Integrations</Link>, or add listings on the <Link href="/staff/properties">Listings page</Link>.</div></>
     ) : view === "calendar" || !me.is_owner ? (
-      <Timeline data={data} from={from} onAdd={setAdding} reload={load} />
+      <Timeline data={data} from={from} onAdd={setAdding} reload={load} admin={!!me.is_admin} />
     ) : (
       <Connections data={data} me={me} reload={load} />
     )}
@@ -142,7 +142,17 @@ function Sheet({ title, onClose, children, side }: { title: string; onClose: () 
 
 /* ---------------- calendar ---------------- */
 
-function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string; onAdd: (a: { propertyId: string; checkIn: string; checkOut?: string }) => void; reload: () => void }) {
+function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: string; onAdd: (a: { propertyId: string; checkIn: string; checkOut?: string }) => void; reload: () => void; admin?: boolean }) {
+  const [tag, setTagState] = useState("");
+  const [tagEdit, setTagEdit] = useState<string | null>(null);
+  useEffect(() => { try { setTagState(localStorage.getItem("mc:tag") || ""); } catch { /* ignore */ } }, []);
+  const setTag = (t: string) => { setTagState(t); try { localStorage.setItem("mc:tag", t); } catch { /* ignore */ } };
+  const allTags = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of data.properties) for (const t of p.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [data.properties]);
+  const activeTag = allTags.some(([t]) => t === tag) ? tag : "";
   const [sel, setSel] = useState<Booking | null>(null);
   // Nights chosen on one listing's row (tap a night, then tap another to make it a range): opens the nights panel.
   const [pickN, setPickN] = useState<{ pid: string; a: string; b: string } | null>(null);
@@ -168,6 +178,7 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
   }, [data.bookings]);
   const props = data.properties.filter((p) => {
     if (q.trim() && !`${p.name} ${p.city}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (activeTag && !(p.tags ?? []).includes(activeTag)) return false;
     const booked = (byProp.get(p.id) ?? []).some((b) => b.kind === "booking");
     return only === "all" || (only === "booked" ? booked : !booked);
   });
@@ -192,6 +203,12 @@ function Timeline({ data, from, onAdd, reload }: { data: Overview; from: string;
         <button aria-pressed={zoom === "compact"} onClick={() => pickZoom("compact")}>More days</button>
       </div>
     </div>
+    {(allTags.length > 0 || admin) && <div className="mc-tags" role="group" aria-label="Show listings with tag">
+      {allTags.length > 0 && <button aria-pressed={!activeTag} onClick={() => setTag("")}>All<span>{data.properties.length}</span></button>}
+      {allTags.map(([t, n]) => <button key={t} aria-pressed={activeTag === t} onClick={() => setTag(activeTag === t ? "" : t)}>{t}<span>{n}</span></button>)}
+      {admin && <button className="mc-tag-edit" onClick={() => setTagEdit(activeTag || "")}>{allTags.length ? (activeTag ? "Edit tag" : "+ Tag") : "+ Add a tag"}</button>}
+    </div>}
+    {tagEdit !== null && <Sheet title={tagEdit ? `Tag: ${tagEdit}` : "New tag"} onClose={() => setTagEdit(null)}><TagEditor tag={tagEdit} props={data.properties} onDone={(t) => { setTagEdit(null); if (t !== undefined) setTag(t); reload(); }} /></Sheet>}
     <div className={`mc-grid${narrow ? " narrow" : ""}${zoom === "compact" ? " compact" : ""}`} style={{ ["--days" as string]: DAYS }}>
       <div className="mc-corner">
         <div className="mc-corner-top">
@@ -707,4 +724,37 @@ function CopyField({ value }: { value: string }) {
       <button className="btn small" type="button" onClick={async () => { try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* select-and-copy still works */ } }}>{copied ? "Copied" : "Copy"}</button>
     </div>
   );
+}
+
+/** Pick which listings share a tag (a street, building or area), so the Calendar can show just those. */
+function TagEditor({ tag, props, onDone }: { tag: string; props: Prop[]; onDone: (show?: string) => void }) {
+  const [name, setName] = useState(tag);
+  const [on, setOn] = useState<Set<string>>(() => new Set(props.filter((p) => tag && (p.tags ?? []).includes(tag)).map((p) => p.id)));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  // Suggest listings whose name contains the tag, for a new tag.
+  const suggest = () => { const w = name.trim().toLowerCase(); if (w) setOn(new Set(props.filter((p) => p.name.toLowerCase().includes(w)).map((p) => p.id))); };
+  const save = async () => {
+    const n = name.trim(); if (!n) { setErr("Give the tag a name."); return; }
+    setBusy(true); setErr("");
+    try {
+      if (tag && n !== tag) await api("/api/channels/tags", { body: { tag, rename: n } });
+      await api("/api/channels/tags", { body: { tag: n, propertyIds: [...on] } });
+      onDone(n);
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await api("/api/channels/tags", { body: { tag, remove: true } }); onDone(""); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  const list = props.filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return <div className="mc-tagform">
+    <label className="field"><span>Tag name</span><input type="text" value={name} maxLength={40} placeholder="e.g. Great Noli, Kensington Road" onChange={(e) => setName(e.target.value)} /></label>
+    <div className="row"><b className="grow">{on.size} listing{on.size === 1 ? "" : "s"} tagged</b>{!tag && name.trim() && <button type="button" className="btn small" onClick={suggest}>Tick listings with &ldquo;{name.trim()}&rdquo; in the name</button>}</div>
+    <input type="search" placeholder="Search listings" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search listings" />
+    <div className="mc-taglist">{list.map((p) => <label key={p.id}><input type="checkbox" checked={on.has(p.id)} onChange={(e) => { const n = new Set(on); if (e.target.checked) n.add(p.id); else n.delete(p.id); setOn(n); }} /><span>{p.name}</span></label>)}</div>
+    {err && <p className="callout">{err}</p>}
+    <div className="row">{tag && <button type="button" className="btn small" disabled={busy} onClick={remove}>Delete tag</button>}<span className="grow" /><button type="button" className="btn" disabled={busy} onClick={() => onDone()}>Cancel</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+  </div>;
 }

@@ -41,7 +41,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "channels", name: "Channel Manager", short: "Channels", href: "/channels", live: true,
+    key: "channels", name: "Channel Manager", short: "Calendar", href: "/channels", live: true,
     blurb: "Every listing's calendar kept in sync across Airbnb, Booking.com, Vrbo and more, with double bookings flagged.",
     features: [
       "One calendar for every listing, synced across booking sites so there are no double bookings",
