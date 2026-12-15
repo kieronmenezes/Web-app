@@ -5038,16 +5038,15 @@ body { -webkit-font-smoothing: antialiased }
    homepage hero, the dashboard welcome banner, and the sign-up and onboarding pages.
    ===================================================================== */
 :root {
-  --aurora-base: #07020f;
+  --aurora-base: #120624;
   --aurora:
-    radial-gradient(ellipse 60% 38% at 22% 14%, #f05ae6 0%, #e43fc8 34%, transparent 72%),
-    radial-gradient(ellipse 34% 30% at 4% 30%, #e54ad0 0%, transparent 70%),
-    radial-gradient(ellipse 42% 34% at 6% 58%, #b46ef6 0%, transparent 72%),
-    radial-gradient(ellipse 46% 40% at 6% 86%, #4f7ff7 0%, #5a63ee 30%, transparent 72%),
-    radial-gradient(ellipse 58% 46% at 44% 76%, #6a3fd6 0%, #4d26a8 40%, transparent 76%),
-    radial-gradient(ellipse 52% 44% at 56% 42%, #2c0b58 0%, transparent 78%),
-    radial-gradient(ellipse 40% 30% at 86% 96%, #5a0f3c 0%, transparent 72%),
-    linear-gradient(118deg, #a335d8 0%, #3a1270 36%, #12052a 62%, #050009 100%);
+    radial-gradient(ellipse 30% 26% at 0% 4%, #a14bc4 0%, transparent 72%),
+    radial-gradient(ellipse 36% 46% at 0% 52%, #8257dc 0%, #7046cf 30%, transparent 74%),
+    radial-gradient(ellipse 44% 40% at 2% 98%, #6c58e6 0%, #5f47da 30%, transparent 74%),
+    radial-gradient(ellipse 56% 46% at 40% 82%, #5530c4 0%, #4a26b2 36%, transparent 78%),
+    radial-gradient(ellipse 50% 40% at 46% 30%, #2e1068 0%, transparent 78%),
+    radial-gradient(ellipse 40% 50% at 100% 60%, #14061f 0%, transparent 74%),
+    linear-gradient(115deg, #6a3cc6 0%, #3b178f 30%, #2a0f60 58%, #1a0838 82%, #12061f 100%);
 }
 .mesh {
   position: relative; isolation: isolate; overflow: hidden; color: #fff;
@@ -5072,7 +5071,7 @@ body { -webkit-font-smoothing: antialiased }
 .ed .ed-hero.mesh h1 em { color: #fff; background: none; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .55); text-underline-offset: .12em; text-decoration-thickness: .08em }
 .ed .ed-hero.mesh .ed-terms span { border-color: rgb(255 255 255 / .45) }
 .ed .ed-hero.mesh .ed-btn { background: #fff; border-color: #fff; color: #3b1248 !important; box-shadow: 0 10px 30px -12px rgb(30 10 40 / .5) }
-.ed .ed-hero.mesh .ed-btn:hover { background: #fbe6fb; border-color: #fbe6fb }
+.ed .ed-hero.mesh .ed-btn:hover { background: #ece6ff; border-color: #ece6ff }
 .ed .ed-hero.mesh .ed-btn.ghost { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .7); color: #fff !important; backdrop-filter: blur(6px) }
 .ed .ed-hero.mesh .ed-btn.ghost:hover { background: rgb(255 255 255 / .26) }
 .ed .ed-hero.mesh .ed-shot-frame { box-shadow: 0 30px 80px -30px rgb(30 10 40 / .55); border-color: rgb(255 255 255 / .5) }
@@ -5097,4 +5096,4 @@ body { -webkit-font-smoothing: antialiased }
 .ob-head.mesh .muted { color: rgb(255 255 255 / .9) }
 .ob-head.mesh .ob-new { background: #fff; color: #3b1248 }
 @media (max-width: 700px) { .hm-head.mesh, .ob-head.mesh { border-radius: 18px } }
-.au .au-pitch.mesh .au-chip { background: none !important; border: 0 !important; padding-left: 0 !important; padding-right: 0 !important; width: auto !important; color: #ffc2f5 !important }
+.au .au-pitch.mesh .au-chip { background: none !important; border: 0 !important; padding-left: 0 !important; padding-right: 0 !important; width: auto !important; color: #cfc2ff !important }
