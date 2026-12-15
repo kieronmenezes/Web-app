@@ -5148,3 +5148,19 @@ body { -webkit-font-smoothing: antialiased }
 .hm-game, .bk-deck, .own-hero, .hc-me-hero { box-shadow: 0 16px 40px -26px rgb(59 23 143 / .7) }
 @media (max-width: 1099px) { .as .as-mtop { background-color: var(--aurora-base) !important; background-image: var(--aurora) !important; background-size: 120% 300% !important; background-position: 20% 60% !important } }
 .hc-me-hero h1, .hc-me-hero h2, .hc-me-hero b { color: #fff !important }
+
+/* ===== Sign-in and sign-up: the whole page sits on the violet gradient, with the form on a white card ===== */
+.au { background: var(--aurora-base); position: relative; isolation: isolate }
+.au::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--aurora-base); background-image: var(--aurora); background-size: 120% 120%; background-position: 40% 50% }
+.au .au-top { border-bottom-color: transparent }
+.au .au-logo img { filter: brightness(0) invert(1) }
+.au .au-alt, .au .au-alt-q { color: rgb(255 255 255 / .92) }
+.au .au-alt a { color: #2a0b4f; background: #fff; border-color: #fff }
+.au .au-alt a:hover { background: #ece6ff }
+.au .au-card { background: #fff; border-radius: 24px; padding: clamp(22px, 3.4vw, 36px); box-shadow: 0 30px 80px -36px rgb(8 2 24 / .7) }
+/* The side panel no longer needs its own box: its words sit straight on the page gradient */
+.au .au-pitch.mesh { background: none !important; background-image: none !important; overflow: visible; padding-left: 0; padding-right: 0 }
+.au .au-pitch.mesh::before { display: none }
+.au .au-pitch h2 span { color: #cfc2ff }
+.au .au-feats li::before { background-color: rgb(255 255 255 / .18) }
+.au .au-foot, .ed .au .au-foot, .au .au-foot * { color: rgb(255 255 255 / .88) !important; border-top-color: rgb(255 255 255 / .14) }
