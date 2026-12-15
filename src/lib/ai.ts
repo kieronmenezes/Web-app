@@ -11,6 +11,8 @@ export const aiConfigured = () => !!process.env.ANTHROPIC_API_KEY;
 
 /** Used when the main model is overloaded, rate-limited, erroring or too slow, so guests' replies still get written. */
 const FALLBACK_MODEL = "claude-sonnet-5-5";
+/** Cheapest model, for guest troubleshooting and urgency ratings: short, simple answers where speed and cost matter most. */
+const CHEAP_MODEL = "claude-haiku-5-5";
 const errInfo = (e: unknown) => {
   const x = e as { status?: number; name?: string; message?: string; error?: { error?: { type?: string } } };
   return `${x?.name ?? "Error"}${x?.status ? ` ${x.status}` : ""}${x?.error?.error?.type ? ` ${x.error.error.type}` : ""}: ${x?.message ?? String(e)}`.slice(0, 400);
@@ -19,13 +21,13 @@ const errInfo = (e: unknown) => {
  * Runs an AI call on the main model, and if that fails for any reason (busy, rate limit, outage, timeout, empty answer)
  * runs it again on the fallback model, each with a time limit so the whole thing finishes inside the request.
  */
-async function twoModels<T>(label: string, run: (model: string, opts: { timeout: number; maxRetries: number }) => Promise<T>, ok: (r: T) => boolean = () => true): Promise<T> {
+async function twoModels<T>(label: string, run: (model: string, opts: { timeout: number; maxRetries: number }) => Promise<T>, ok: (r: T) => boolean = () => true, first = MODEL): Promise<T> {
   try {
-    const r = await run(MODEL, { timeout: 25_000, maxRetries: 0 });
+    const r = await run(first, { timeout: 25_000, maxRetries: 0 });
     if (ok(r)) return r;
-    console.error(`${label}: ${MODEL} gave no usable answer, trying ${FALLBACK_MODEL}`);
+    console.error(`${label}: ${first} gave no usable answer, trying ${FALLBACK_MODEL}`);
   } catch (e) {
-    console.error(`${label}: ${MODEL} failed (${errInfo(e)}), trying ${FALLBACK_MODEL}`);
+    console.error(`${label}: ${first} failed (${errInfo(e)}), trying ${FALLBACK_MODEL}`);
   }
   return run(FALLBACK_MODEL, { timeout: 25_000, maxRetries: 1 });
 }
@@ -85,15 +87,13 @@ export async function assistantReply(issue: AssistantIssue, turns: Turn[]): Prom
   for (const t of turns) messages.push({ role: t.role === "ai" ? "assistant" : "user", content: t.text });
   if (messages[messages.length - 1].role !== "user") messages.push({ role: "user", content: "(The guest is waiting for your next step.)" });
 
-  const res = await ai().beta.messages.create({
-    model: MODEL,
-    max_tokens: 4000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+  // Cheapest model first; if it's busy or fails, the next one up answers so the guest is never left waiting.
+  const res = await twoModels("guest troubleshooting", (model, opts) => ai().beta.messages.create({
+    model,
+    max_tokens: 1500,
     system: ASSISTANT_GUIDE,
-    output_config: { effort: "medium" },
     messages,
-  });
+  }, opts), (r) => r.content.some((b) => b.type === "text" && b.text.trim()), CHEAP_MODEL);
   if (res.stop_reason === "refusal") {
     return `I can't help with this one here, so I'll pass it to the maintenance team.\n${ESCALATE_MARK}`;
   }
@@ -113,9 +113,9 @@ export async function triage(input: { category: string; title: string; descripti
   if (!aiConfigured()) return fallback;
   try {
     const res = await ai().messages.parse({
-      model: MODEL,
-      max_tokens: 2000,
-      output_config: { effort: "low", format: zodOutputFormat(Triage) },
+      model: CHEAP_MODEL,
+      max_tokens: 1000,
+      output_config: { format: zodOutputFormat(Triage) },
       messages: [{
         role: "user",
         content: `Rate the urgency of this maintenance report from a guest in a short-stay rental.

@@ -8,7 +8,7 @@ export const SOLUTIONS: Solution[] = [
     icon: <><circle cx="9" cy="8" r="3.2" /><circle cx="17" cy="9" r="2.6" /><path d="M3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5M15 14.6c2.6.2 4.6 1.9 5.2 4.9" /></> },
   { key: "guest-portal", name: "Guest Portal", live: true, href: "/report", text: "Guests scan a QR code to report problems, with photos, videos and AI help.",
     icon: <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><circle cx="12" cy="17.5" r=".9" fill="currentColor" /></> },
-  { key: "maintenance", name: "Maintenance", live: true, href: "/staff", text: "AI troubleshooting, a job queue for your team and instant text alerts.",
+  { key: "maintenance", name: "Maintenance", live: true, href: "/staff", text: "Guest issue reports, a job queue for your team and instant text alerts (AI troubleshooting on Complete).",
     icon: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" /> },
   { key: "telephone", name: "AI Telephone", live: false, text: "An AI receptionist that answers guest calls day and night.",
     icon: <path d="M5 3.5h3l1.5 4-2 1.3a11 11 0 0 0 5.7 5.7l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 3 5.7a2 2 0 0 1 2-2.2z" /> },

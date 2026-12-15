@@ -22,12 +22,12 @@ export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: numb
   {
     key: "pro", name: "Pro", pence: 3000, roomPence: 3000, tagline: "Run turnovers, maintenance and pricing.",
     portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills"],
-    extras: ["Everything in Starter", "AI troubleshooting for guests in 27 languages", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
+    extras: ["Everything in Starter", "Guest issue reports straight to your team", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
   },
   {
     key: "complete", name: "Complete", pence: 5500, roomPence: 3500, tagline: "Everything, with AI working on every listing.",
     portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "best", "connect", "agent", "finance", "inbox"],
-    extras: ["Everything in Pro", "AI-drafted guest replies", "AI photo agent for your Airbnb listings", "Landlord statements and finance", "Priority support"], buyable: true,
+    extras: ["Everything in Pro", "AI troubleshooting for guests in 27 languages", "AI-drafted guest replies", "AI photo agent for your Airbnb listings", "Landlord statements and finance", "Priority support"], buyable: true,
   },
 ];
 
@@ -79,3 +79,6 @@ export const planByKey = (k: string | null | undefined) => PLANS.find((p) => p.k
 export const buyablePlan = (k: unknown) => PLANS.find((p) => p.key === k && p.buyable) ?? null;
 export const gbp = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const planIncludes = (k: string | null | undefined, portal: PortalKey) => !!planByKey(k)?.portals.includes(portal);
+
+/** AI troubleshooting for guests (the guest issue chat) is a Complete feature. Other packages send reports straight to the team. */
+export const guestAiIncluded = (a: { is_owner?: boolean | null; plan_tier?: string | null }) => !!a.is_owner || a.plan_tier === "complete";

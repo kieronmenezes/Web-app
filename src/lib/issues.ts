@@ -3,6 +3,7 @@ import { e164, textGuestIfAway } from "./guest-sms";
 import { twilioReady } from "./alerts";
 import { photoUrl, sameHash, sha256, HttpError } from "./auth";
 import { assistantReply, aiConfigured, translate, ESCALATE_MARK } from "./ai";
+import { guestAiIncluded } from "./plans";
 import { videosOf, videoUrl } from "./videos";
 import { tenantDb, accountOfIssue } from "./tenant";
 import { assistantKnowledge } from "./property-profile-server";
@@ -173,7 +174,12 @@ export async function runAssistant(issueId: string, accountId: string) {
     const msgs = await messagesOf(issue);
     const turns = msgs.filter((m) => m.role === "guest" || m.role === "ai").map((m) => ({ role: m.role as "guest" | "ai", text: m.body }));
     const s = await db();
-    const [acct] = await s<{ emergency_phone: string | null }[]>`select emergency_phone from accounts where id = ${accountId}`;
+    const [acct] = await s<{ emergency_phone: string | null; is_owner: boolean; plan_tier: string | null }[]>`select emergency_phone, is_owner, plan_tier from accounts where id = ${accountId}`;
+    if (!guestAiIncluded(acct ?? {})) {
+      // AI troubleshooting is in the Complete package; on other packages the report goes straight to the team.
+      if (!turns.some((x) => x.role === "ai")) await addMessage(issue, "ai", `Thanks for reporting this. I've passed it to the maintenance team, who will be in touch shortly.\n${ESCALATE_MARK}`);
+      return;
+    }
     let reply: string;
     try {
       reply = await assistantReply({
