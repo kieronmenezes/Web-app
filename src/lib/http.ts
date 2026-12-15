@@ -9,6 +9,16 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     } catch (e) {
       if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
       console.error(e);
+      // Unexpected server errors go to the owner's error log with the real message (hosts only see a short reference).
+      try {
+        const req = args.find((x): x is Request => x instanceof Request);
+        const { logError } = await import("./errlog");
+        const { currentStaff } = await import("./auth");
+        const me = await currentStaff().catch(() => null);
+        const err = e as Error & { code?: unknown };
+        await logError({ accountId: me?.account_id ?? null, accountName: me?.account_name ?? null, person: me?.name ?? null, source: "server", status: 500,
+          page: req ? `${req.method} ${new URL(req.url).pathname}` : "", message: `${err?.name ?? "Error"}: ${err?.message ?? String(e)}${typeof err?.code === "string" ? ` (${err.code})` : ""}` });
+      } catch { /* never let logging break the answer */ }
       // Stripe's own messages say exactly what's wrong (account not activated, invalid key, setting missing); show them.
       const se = e as { type?: string; message?: string; code?: string };
       if (typeof se?.type === "string" && se.type.startsWith("Stripe") && se.message) {

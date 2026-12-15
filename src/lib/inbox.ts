@@ -223,13 +223,14 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
     const queue = order.map((x) => x.id).slice(0, 250);
-    const workers = Array.from({ length: 4 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); });
+    const workers = Array.from({ length: 3 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); });
     await Promise.all(workers);
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
     return { threads, updated, messages };
   } catch (e) {
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), ${String((e as Error).message).slice(0, 300)})
       on conflict (source) do update set synced_at = now(), error = excluded.error`.catch(() => {});
+    void import("./errlog").then(({ logError }) => logError({ accountId, accountName: a.name, source: "server", page: "Background: inbox sync", message: (e as Error)?.message ?? String(e) }));
     throw e;
   }
 }
@@ -265,6 +266,9 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   for (let i = 0; i < 10; i++) {
     const page = await repull<Page<Message>>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`, { query: { limit: 100, order: "desc", cursor } });
     all.push(...(page.data ?? []));
+    // Stop as soon as a page holds messages already saved: the rest are already here.
+    const ids = (page.data ?? []).map((m) => String(m.id));
+    if (ids.length) { const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from inbox_messages where thread_id = ${threadId} and external_id = any(${ids})`; if (n > 0) break; }
     cursor = page.pagination?.nextCursor ?? undefined;
     if (!page.pagination?.hasMore || !cursor) break;
   }

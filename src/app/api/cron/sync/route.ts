@@ -1,3 +1,4 @@
+import { logError } from "@/lib/errlog";
 import { timingSafeEqual } from "crypto";
 import { pruneNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
@@ -30,13 +31,13 @@ export const GET = handle(async (req: Request) => {
   let synced = 0;
   for (const a of accounts) {
     if (Date.now() - started > 240_000) break; // leave time to finish; the rest go next run
-    try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { console.error("calendar sync failed for", a.id, e); }
+    try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { bg("calendar sync", a.id, e); }
   }
   // Repull (Airbnb, Booking.com, Vrbo, ...): a backup for the instant updates, in case one was missed.
   let repull = 0;
   for (const id of await staleRepullAccounts(8).catch(() => [] as string[])) {
     if (Date.now() - started > 200_000) break;
-    try { await syncRepull(id, true); repull++; } catch (e) { console.error("repull sync failed for", id, e); }
+    try { await syncRepull(id, true); repull++; } catch (e) { bg("repull sync", id, e); }
   }
   // Hospitable has been removed: TrustiHost only connects to the booking sites through Repull, behind the scenes.
   // Cleans: pick up new and cancelled bookings, then morning summaries for cleaners and "still no cleaner" reminders for hosts.
@@ -44,31 +45,37 @@ export const GET = handle(async (req: Request) => {
   for (const a of accounts) {
     if (Date.now() - started > 270_000) break;
     try { await requireCleaningPlan(a.id); } catch { continue; }
-    try { await generateCleans(a.id); await scheduledCleanAlerts(a.id); cleaning++; } catch (e) { console.error("cleaning alerts failed for", a.id, e); }
-    try { await morningTexts(a.id); } catch (e) { console.error("morning texts failed for", a.id, e); }
+    try { await generateCleans(a.id); await scheduledCleanAlerts(a.id); cleaning++; } catch (e) { bg("cleaning alerts", a.id, e); }
+    try { await morningTexts(a.id); } catch (e) { bg("morning texts", a.id, e); }
   }
   // Landlord statements: once a month is over, send each landlord theirs (or ask the host for missing amounts).
   for (const a of accounts) {
     if (Date.now() - started > 280_000) break;
-    try { await monthlyStatements(a.id); } catch (e) { console.error("landlord statements failed for", a.id, e); }
+    try { await monthlyStatements(a.id); } catch (e) { bg("landlord statements", a.id, e); }
     // Bills: read connected banks (Enable Banking) and mark bills paid from matching payments.
-    try { await syncBanks(a.id); } catch (e) { console.error("bank sync failed for", a.id, e); }
+    try { await syncBanks(a.id); } catch (e) { bg("bank sync", a.id, e); }
     // Duplicate listings and rooms: re-run the same-home checks every few hours and update the bill if a home failed them.
-    try { await checkListings(a.id); await syncQuantity(a.id); } catch (e) { console.error("listing checks failed for", a.id, e); }
+    try { await checkListings(a.id); await syncQuantity(a.id); } catch (e) { bg("listing checks", a.id, e); }
     // Bills: tell the host once about each bill past its due date that isn't marked as paid.
-    try { await overdueAlerts(a.id); } catch (e) { console.error("bill reminders failed for", a.id, e); }
+    try { await overdueAlerts(a.id); } catch (e) { bg("bill reminders", a.id, e); }
     // Best Bookings: welcome questions to guests whose stay is being kept.
-    try { await sendKeptQuestions(a.id); } catch (e) { console.error("welcome questions failed for", a.id, e); }
+    try { await sendKeptQuestions(a.id); } catch (e) { bg("welcome questions", a.id, e); }
   }
   // Keep the Unified Inbox fresh even when nobody has it open (a backup for Repull's instant updates).
   let inbox = 0;
   for (const id of await repullAccounts().catch(() => [] as string[])) {
     if (Date.now() - started > 290_000) break;
-    try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { console.error("inbox sync failed for", id, e); }
+    try { inbox += (await syncInbox(id, 1)).messages; } catch (e) { bg("inbox sync", id, e); }
     // Check-in day: send each arriving guest the link to report a problem to the maintenance team.
-    try { await checkinMessages(id); } catch (e) { console.error("check-in messages failed for", id, e); }
-    try { await syncReviews(id, 1); } catch (e) { console.error("reviews sync failed for", id, e); }
+    try { await checkinMessages(id); } catch (e) { bg("check-in messages", id, e); }
+    try { await syncReviews(id, 1); } catch (e) { bg("reviews sync", id, e); }
   }
   await pruneNotifications().catch((e) => console.error("notification clean-up failed", e));
   return json({ accounts: accounts.length, synced, repull, inbox, cleaning });
 });
+
+/** A background job failed for an account: logged, and listed in the Owner Portal's Errors (once a day per job). */
+function bg(job: string, accountId: string, e: unknown) {
+  console.error(`${job} failed for`, accountId, e);
+  void logError({ accountId, source: "server", page: `Background: ${job}`, message: (e as Error)?.message ?? String(e) });
+}

@@ -9,7 +9,11 @@ export async function api<T = unknown>(url: string, opts: { method?: string; bod
   else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body); }
   const res = await fetch(url, { method: opts.method ?? (body ? "POST" : "GET"), headers, body, cache: "no-store" });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status}). Check your connection and try again.`), { status: res.status });
+  if (!res.ok) {
+    const message = data.error || `Request failed (${res.status}). Check your connection and try again.`;
+    reportError(message, res.status, url);
+    throw Object.assign(new Error(message), { status: res.status });
+  }
   return data as T;
 }
 
@@ -107,4 +111,18 @@ export function videoInfo(file: File): Promise<{ seconds: number; poster: Blob |
       if (file.type.startsWith("video/")) resolve({ seconds: 0, poster: null }); else reject(new Error("That file isn't a video we can read."));
     };
   });
+}
+
+
+/**
+ * Sends an error the person saw to TrustiHost's error log (Owner Portal → Errors). Never throws, never blocks.
+ * Signed-out (401) answers aren't errors worth logging.
+ */
+export function reportError(message: string, status?: number | null, url?: string, kind: "screen" | "crash" = "screen") {
+  try {
+    if (typeof window === "undefined" || status === 401 || (url && url.startsWith("/api/errors"))) return;
+    const page = window.location.pathname + (url ? ` → ${url.split("?")[0]}` : "");
+    void fetch("/api/errors", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: String(message).slice(0, 600), status: status ?? null, page, kind }) }).catch(() => {});
+  } catch { /* ignore */ }
 }

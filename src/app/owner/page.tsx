@@ -1,6 +1,6 @@
 "use client";
 import { alertBox, confirmBox, promptBox } from "@/lib/dialog";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
@@ -48,19 +48,22 @@ export default function OwnerPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide">{me.is_owner && me.is_admin ? <Owner /> : <p className="callout">This page is only for TrustiHost.</p>}</div></main>}</StaffGate>;
 }
 
-type Tab = "overview" | "customers" | "demos" | "waitlist";
+type Tab = "overview" | "customers" | "demos" | "waitlist" | "errors";
 
 function Owner() {
   const [m, setM] = useState<Metrics | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  // How many errors need a look: shown on the Errors tab.
+  const [errCount, setErrCount] = useState<number | null>(null);
+  useEffect(() => { api<{ errors: unknown[] }>("/api/owner/errors").then((r) => setErrCount(r.errors.length)).catch(() => {}); }, []);
   const load = () => api<Metrics>("/api/owner/metrics").then(setM).catch((e) => setErr(e.message));
-  useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "customers", "demos", "waitlist"].includes(h)) setTab(h); }, []);
+  useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "customers", "demos", "waitlist", "errors"].includes(h)) setTab(h); }, []);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
   if (err) return <p className="callout">{err}</p>;
   if (!m) return <p className="muted">Loading your figures…</p>;
   const upcoming = m.calendly.demos.filter((d) => new Date(d.start).getTime() > Date.now() && d.status === "active").length;
-  const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length]];
+  const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length], ["errors", "Errors", errCount]];
   return (<>
     <div className="own-head">
       <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Owner Portal</h1></div>
@@ -73,6 +76,7 @@ function Owner() {
     {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /><ListingReviews reload={load} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
     {tab === "demos" && <Demos m={m} />}
     {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
+    {tab === "errors" && <Errors onCount={setErrCount} />}
   </>);
 }
 
@@ -339,6 +343,50 @@ function Demos({ m }: { m: Metrics }) {
     </section>
     <DemoBooking />
   </>);
+}
+
+type ErrRow = { id: string; account_name: string | null; person: string | null; page: string; message: string; status: number | null; source: string; count: number; first_at: string; last_at: string; resolved_at: string | null };
+/** Every error hosts (and you) have seen on screen, page crashes and failed background jobs, newest first. */
+function Errors({ onCount }: { onCount: (n: number) => void }) {
+  const [rows, setRows] = useState<ErrRow[] | null>(null);
+  const [all, setAll] = useState(false), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [e, setE] = useState("");
+  const load = useCallback(() => api<{ errors: ErrRow[] }>(`/api/owner/errors${all ? "?all=1" : ""}`).then((r) => { setRows(r.errors); if (!all) onCount(r.errors.length); }).catch((x) => setE(x.message)), [all, onCount]);
+  useEffect(() => { load(); }, [load]);
+  const done = async (ids: string[] | "all") => {
+    setBusy(true);
+    try { const r = await api<{ errors: ErrRow[] }>("/api/owner/errors", { body: ids === "all" ? { all: true } : { ids } }); setRows(r.errors); onCount(r.errors.length); }
+    catch (x) { setE((x as Error).message); } finally { setBusy(false); }
+  };
+  const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const shown = (rows ?? []).filter((r) => !q.trim() || `${r.account_name} ${r.person} ${r.page} ${r.message}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const src: Record<string, string> = { screen: "Seen on screen", browser: "Page crashed", server: "Server" };
+  return (
+    <section className="panel er">
+      <div className="er-head">
+        <div className="grow"><h2>Errors</h2><p className="muted small">Every error message you or a host has seen, page crashes, and background jobs that failed (last 30 days). The same error on the same page is counted, not repeated.</p></div>
+        <button className="btn small" onClick={load}>Refresh</button>
+        {!all && !!rows?.length && <button className="btn small" disabled={busy} onClick={() => done("all")}>Mark all dealt with</button>}
+      </div>
+      <div className="er-tools">
+        <input type="search" placeholder="Search errors, hosts or pages" value={q} onChange={(x) => setQ(x.target.value)} />
+        <label className="er-all"><input type="checkbox" checked={all} onChange={(x) => setAll(x.target.checked)} /> Show dealt with</label>
+      </div>
+      {e && <p className="callout small">{e}</p>}
+      {!rows ? <p className="muted">Loading…</p> : !shown.length ? <p className="callout ok">✓ No errors to look at.</p> :
+        <ul className="er-list">{shown.map((r) => (
+          <li key={r.id} className={r.resolved_at ? "done" : ""}>
+            <div className="er-top">
+              <b>{r.account_name ?? "Unknown account"}{r.person ? ` · ${r.person}` : ""}</b>
+              <span className={`er-src ${r.source}`}>{src[r.source] ?? r.source}</span>
+              {r.count > 1 && <span className="er-n">×{r.count}</span>}
+              <small className="muted">{when(r.last_at)}</small>
+            </div>
+            <p className="er-msg">{r.message}</p>
+            <div className="er-foot"><small className="muted">{r.page || "—"}{r.status ? ` · status ${r.status}` : ""}{r.count > 1 ? ` · first ${when(r.first_at)}` : ""}</small>
+              {!r.resolved_at && <button className="btn small" disabled={busy} onClick={() => done([r.id])}>Dealt with</button>}</div>
+          </li>))}</ul>}
+    </section>
+  );
 }
 
 function Waitlist({ rows }: { rows: Metrics["waitlist"] }) {

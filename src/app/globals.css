@@ -5212,3 +5212,18 @@ body { -webkit-font-smoothing: antialiased }
 .ll-card h4 { margin: 0; font-size: 1.2rem } .ll-card ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.4 }
 .ll-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px }
 @media (max-width: 560px) { .ll-btns, .ll-btns .btn { width: 100% } .lpk-bar { flex-wrap: wrap } .lpk-bar .grow { flex-basis: 100% } .lpk-bar .btn { flex: 1 } .ll-search { width: 100% } }
+/* Owner Portal: Errors */
+.er { display: flex; flex-direction: column; gap: 12px }
+.er-head { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap } .er-head h2 { margin: 0 } .er-head p { margin: 4px 0 0 }
+.er-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.er-tools input[type="search"] { flex: 1; min-width: 200px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; background: var(--surface) }
+.er-all { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: .9rem }
+.er-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.er-list li { border: 1px solid var(--line); border-left: 4px solid #c0392b; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--surface) }
+.er-list li.done { border-left-color: #2a9d55; opacity: .7 }
+.er-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .er-top small { margin-left: auto }
+.er-src { font-size: .72rem; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--sunk) }
+.er-src.server { background: #fde8e3; color: #8a2a14 } .er-src.browser { background: #fff3e0; color: #7a4a00 }
+.er-n { font-size: .75rem; font-weight: 800; background: #34193d; color: #fff; padding: 1px 7px; border-radius: 99px }
+.er-msg { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; white-space: pre-wrap; word-break: break-word }
+.er-foot { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap }

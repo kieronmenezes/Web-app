@@ -80,6 +80,23 @@ export async function platformKey(): Promise<string | undefined> {
 }
 
 /** How to reach Repull for this host, or undefined when they haven't connected a booking site yet. */
+/**
+ * Keeps each Repull key under its limit (600 requests a minute): at most ~8 requests a second from this server, and
+ * after a "too many requests" everything on that key waits until Repull says to try again.
+ */
+const sent = new Map<string, number[]>();
+const busyUntil = new Map<string, number>();
+async function pace(key: string) {
+  for (;;) {
+    const now = Date.now();
+    const hold = (busyUntil.get(key) ?? 0) - now;
+    if (hold > 0) { await new Promise((r) => setTimeout(r, hold)); continue; }
+    const recent = (sent.get(key) ?? []).filter((t) => now - t < 1000);
+    if (recent.length < 8) { recent.push(now); sent.set(key, recent); return; }
+    await new Promise((r) => setTimeout(r, 1000 - (now - recent[0]) + 5));
+  }
+}
+
 export async function repullCred(a?: Account | null): Promise<Cred | undefined> {
   const own = decrypt(a?.repull_api_key_enc)?.trim();
   if (own) return { key: own, ws: null }; // a host who saved their own key earlier
@@ -182,6 +199,7 @@ export async function repull<T>(cred: Cred | string, method: string, path: strin
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
   for (let attempt = 0; ; attempt++) {
+    await pace(key);
     let res: Response;
     try {
       res = await fetch(url, {
@@ -194,9 +212,12 @@ export async function repull<T>(cred: Cred | string, method: string, path: strin
       throw new HttpError(502, "Couldn't reach the booking sites. Please try again in a minute.");
     }
     if (res.ok) { const t = await res.text(); return (t ? JSON.parse(t) : undefined) as T; }
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+    // Busy (Repull allows 600 requests a minute per key): wait as told and try again, a few times, before giving up.
+    if ((res.status === 429 && attempt < 5) || (res.status >= 500 && attempt < 2)) {
       const wait = Number(res.headers.get("retry-after"));
-      await new Promise((r) => setTimeout(r, Number.isFinite(wait) && wait > 0 ? Math.min(wait, 10) * 1000 : 700 * (attempt + 1)));
+      const ms = Number.isFinite(wait) && wait > 0 ? Math.min(wait, 10) * 1000 : 800 * (attempt + 1);
+      if (res.status === 429) busyUntil.set(key, Date.now() + ms);
+      await new Promise((r) => setTimeout(r, ms + Math.random() * 400));
       continue;
     }
     let detail = "", code = "";
@@ -215,6 +236,7 @@ export async function repull<T>(cred: Cred | string, method: string, path: strin
       throw new HttpError(400, "The booking-site connection isn't working right now. Please try again later, or contact TrustiHost support.");
     if (res.status === 403) throw new HttpError(403, String(detail || "This listing is inactive.").slice(0, 300));
     if (res.status === 422 && detail) throw Object.assign(new HttpError(422, String(detail).slice(0, 300)), { code });
+    if (res.status === 429) throw Object.assign(new HttpError(503, "The booking sites are busy right now. Please try again in a minute."), { code: "rate_limited" });
     throw Object.assign(new HttpError(502, `The booking sites didn't accept that (status ${res.status})${detail ? `: ${String(detail).slice(0, 200)}` : "."}`), { code: code || (res.status === 404 ? "not_found" : "") });
   }
 }
