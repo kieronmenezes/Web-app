@@ -53,22 +53,22 @@ export default function PinMap({ lat, lng, onMove, height = 380, label }: { lat:
   const zoom = (by: number) => setZ((v) => Math.max(5, Math.min(19, v + by)));
 
   return (
-    <div className={`pm${drag ? " dragging" : ""}${onMove ? " movable" : ""}${KEY ? "" : " osm"}`} ref={box} style={{ height }}
+    <div className={`pmap${drag ? " dragging" : ""}${onMove ? " movable" : ""}${KEY ? "" : " osm"}`} ref={box} style={{ height }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={label ?? "Map"}>
-      <div className="pm-tiles" aria-hidden="true">
+      <div className="pmap-tiles" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {tiles.map((t) => <img key={t.k} src={t.src} alt="" draggable={false} style={{ transform: `translate(${t.x}px, ${t.y}px)` }} />)}
       </div>
-      <div className={`pm-pin${drag ? " up" : ""}`} aria-hidden="true">
+      <div className={`pmap-pin${drag ? " up" : ""}`} aria-hidden="true">
         <svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 51s17-17.5 17-30A17 17 0 0 0 3 21c0 12.5 17 30 17 30z" fill="#432e7b" stroke="#fff" strokeWidth="3" /><circle cx="20" cy="20.5" r="6.5" fill="#fff" /></svg>
-        <span className="pm-shadow" />
+        <span className="pmap-shadow" />
       </div>
-      {onMove && <span className="pm-tip">{drag ? "Let go to place the pin" : moved ? "Pin moved ✓ Drag again to adjust" : "Drag the map to move the pin"}</span>}
-      <div className="pm-zoom" onPointerDown={(e) => e.stopPropagation()}>
+      {onMove && <span className="pmap-tip">{drag ? "Let go to place the pin" : moved ? "Pin moved ✓ Drag again to adjust" : "Drag the map to move the pin"}</span>}
+      <div className="pmap-zoom" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(-1)}>−</button>
       </div>
-      <span className="pm-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()}>OpenStreetMap</a>{KEY ? <> · © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()}>MapTiler</a></> : null}</span>
+      <span className="pmap-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()}>OpenStreetMap</a>{KEY ? <> · © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()}>MapTiler</a></> : null}</span>
     </div>
   );
 }
