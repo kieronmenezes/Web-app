@@ -424,7 +424,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
           <div className="ios-group">
             <button className="ios-cell link" onClick={() => load(true)}>Check for new messages</button>
             <button className="ios-cell link" onClick={() => patch({ unread: true })}>Mark as unread</button>
-            {d.autoArchive && ["declined", "cancelled", "expired"].includes(t.reservation_status ?? "")
+            {d.autoArchive && t.archived && ["declined", "cancelled", "expired"].includes(t.reservation_status ?? "")
               ? <div className="ios-cell muted small">Archived automatically because this booking was {t.reservation_status}.</div>
               : <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>}
           </div>

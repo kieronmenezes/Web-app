@@ -45,6 +45,7 @@ create table if not exists inbox_threads (
 alter table inbox_threads add column if not exists detail_v int not null default 0;
 alter table inbox_threads add column if not exists offer jsonb;
 alter table inbox_threads add column if not exists keep_open boolean not null default false; -- host moved it back to the inbox, so auto-archive leaves it alone
+alter table inbox_threads add column if not exists reopened boolean not null default false;  -- the guest wrote again after it was archived (or declined / cancelled): back in the inbox until it's answered
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
 alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
 alter table inbox_messages add column if not exists tr_done boolean not null default false;
@@ -305,6 +306,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     if (r[0]?.inserted) { added++; if (incoming && Date.now() - at.getTime() < 3 * 86400_000) fresh.push(body || "Sent a photo"); }
   }
   await refreshThread(t, threadId, started);
+  // A guest who writes again brings an archived (or declined / cancelled) conversation straight back to the inbox.
+  if (announce && fresh.length) await t`update inbox_threads set archived = false, reopened = true where id = ${threadId} and last_incoming`;
   // A guest's first enquiry gets an instant "thanks, we'll be with you shortly" (if the host switched it on)...
   if (announce && fresh.length) await autoFirstReply(accountId, threadId).catch((e) => console.error("auto reply failed", e));
   // ...and new guest messages get an AI reply drafted for the host to approve.
@@ -356,7 +359,8 @@ export async function sendMessage(accountId: string, threadId: string, body: str
   await t`insert into inbox_messages (thread_id, external_id, incoming, body, sent_at, comm_type, status, sender, body_en, lang, tr_done)
     values (${threadId}, ${ext}, false, ${text}, now(), ${sent?.channel ?? null}, ${sent?.status ?? "sent"}, ${staffName}, ${lang ? body : null}, ${lang ?? "en"}, true)
     on conflict (thread_id, external_id) do update set sender = excluded.sender, body = excluded.body, body_en = excluded.body_en, lang = excluded.lang, tr_done = true`;
-  await t`update inbox_threads set seen_at = now() where id = ${threadId}`;
+  // Answered: a declined / cancelled conversation the guest had re-opened goes back to Archived.
+  await t`update inbox_threads set seen_at = now(), reopened = false where id = ${threadId}`;
   await refreshThread(t, threadId);
   return { rewritten: !!sent?.contentRewritten, delivered: text, queued: sent?.status === "queued", id: ext };
 }
@@ -554,10 +558,10 @@ export const CLOSED_STATUSES = ["declined", "cancelled", "expired"];
 
 /**
  * SQL for "this conversation counts as archived": archived by hand, or (with auto-archive on) the booking was declined,
- * cancelled or expired. Those never show in the inbox lists, even if the guest writes again; they're in Archived.
+ * cancelled or expired. If the guest writes again it comes back to the inbox (reopened) until the host replies or archives it.
  */
 export const ARCHIVED_SQL = (auto: boolean) => auto
-  ? `(archived or reservation_status in ('declined','cancelled','expired'))`
+  ? `(archived or (reservation_status in ('declined','cancelled','expired') and not reopened))`
   : `archived`;
 
 export async function siteCounts(accountId: string) {

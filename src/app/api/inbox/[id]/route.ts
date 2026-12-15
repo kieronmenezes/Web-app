@@ -61,7 +61,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   if (!UUID.test(id)) bad("Conversation not found.", 404);
   const body = await req.json().catch(() => ({}));
   const t = await inboxDb(me.account_id);
-  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived} where id = ${id}`;
+  // Archiving by hand also clears "the guest wrote again"; moving back to the inbox sets it, so declined / cancelled ones can be kept there too.
+  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived}, reopened = ${!body.archived} where id = ${id}`;
   if (body.unread === true) await t`update inbox_threads set seen_at = null where id = ${id}`;
   return json({ ok: true });
 });
