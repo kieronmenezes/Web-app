@@ -5,7 +5,7 @@ import Header from "./Header";
 import AppShell from "./AppShell";
 import AuthShell from "./AuthShell";
 import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
-import { api } from "./client";
+import { api, reportError } from "./client";
 import { isAppMode, useNativeApp } from "./app-mode";
 import PayGate from "./PayGate";
 
@@ -23,7 +23,17 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const path = usePathname();
   const [state, setState] = useState<MeResp | null>(null);
   const [err, setErr] = useState("");
-  const refresh = useCallback(() => api<MeResp>("/api/staff/me").then(setState).catch((e) => setErr(e.message)), []);
+  // A brief server hiccup (503) is tried again quietly before anything is shown.
+  const refresh = useCallback(async () => {
+    for (let i = 0; ; i++) {
+      try { setState(await api<MeResp>("/api/staff/me")); setErr(""); return; }
+      catch (e) {
+        if ((e as { status?: number }).status === 503 && i < 2) { await new Promise((r) => setTimeout(r, 1500 * (i + 1))); continue; }
+        if ((e as { status?: number }).status === 503) reportError((e as Error).message, 503, "/api/staff/me");
+        setErr((e as Error).message); return;
+      }
+    }
+  }, []);
   useEffect(() => { refresh(); }, [refresh]);
   // Cleaning-only logins (e.g. a cleaning company) can only be in the Cleaning Portal.
   const lockedOut = !!state?.me?.cleaning_only && path !== "/cleaning" && !path.startsWith("/cleaning/") && path !== "/notifications";

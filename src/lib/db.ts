@@ -394,16 +394,36 @@ end $$;
 create index if not exists technicians_email_idx on technicians (lower(email));
 `;
 
+/** The database address or password is wrong (not a passing hiccup). */
+function badSetup(e: unknown) {
+  const x = e as { code?: string; message?: string };
+  return /ENOTFOUND|EAI_AGAIN|28P01|28000|3D000/.test(String(x?.code ?? "")) || /password authentication failed|does not exist|getaddrinfo|invalid connection string/i.test(String(x?.message ?? ""));
+}
+
 export async function db() {
   const s = sql();
   if (!globalThis.__thMigrated) {
     globalThis.__thMigrated = (async () => {
-      await s.unsafe("create extension if not exists pgcrypto").catch(() => {});
-      await s.unsafe(SCHEMA);
+      // A database that's waking up, or another server starting at the same moment, can make the first try fail:
+      // try again a few times before giving up.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await s.unsafe("create extension if not exists pgcrypto").catch(() => {});
+          await s.unsafe(SCHEMA);
+          return;
+        } catch (e) {
+          if (attempt >= 3 || badSetup(e)) throw e;
+          await new Promise((r) => setTimeout(r, [400, 1200, 2500][attempt]));
+        }
+      }
     })().catch((e) => {
       globalThis.__thMigrated = undefined;
       console.error("database setup failed", e);
-      throw new ConfigError("The app can't reach its database. Check that DATABASE_URL in Vercel is the Neon connection string, then redeploy.");
+      const why = (e as Error)?.message ?? String(e);
+      void import("./errlog").then(({ logError }) => logError({ source: "server", page: "Database start-up", message: why })).catch(() => {});
+      // Only a wrong address or password is a setup problem; anything else is a brief hiccup, worded for hosts.
+      if (badSetup(e)) throw new ConfigError("The app can't reach its database. Check that DATABASE_URL in Vercel is the Neon connection string, then redeploy.");
+      throw new ConfigError("TrustiHost couldn't load just now. Please try again in a moment.");
     });
   }
   await globalThis.__thMigrated;
