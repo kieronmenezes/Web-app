@@ -30,11 +30,18 @@ export default function LiveListings() {
   }
   // Bring in listings just created on Airbnb / Booking.com / Vrbo: ask the booking sites now, then check a few times.
   const [importing, setImporting] = useState("");
+  const [reconnect, setReconnect] = useState(false);
+  // The booking site's sign-in page (Repull Connect): signing in again brings in every listing on the account.
+  async function signInAgain(provider = "airbnb") {
+    setBusy("reconnect"); setErr("");
+    try { const r = await api<{ url?: string }>("/api/channels/sites", { body: { action: "connect", provider } }); if (r.url) window.location.href = r.url; }
+    catch (e) { setErr((e as Error).message); setBusy(""); }
+  }
   async function importNew() {
     setErr(""); setMsg(""); setImporting("Asking your booking sites for new listings…");
     try {
       const r = await api<{ queued: number; running: number; problems: string[] }>("/api/staff/live-listings", { body: { action: "import" } });
-      if (r.problems.length && !r.queued && !r.running) { setErr(r.problems.join(" ")); return; }
+      if (r.problems.length && !r.queued && !r.running) { setErr(r.problems.join(" ")); setReconnect(r.problems.some((p) => /reconnect/i.test(p))); return; }
       const before = new Set(d?.rows.map((x) => x.id));
       let found: Row[] = [];
       for (let i = 0; i < 6; i++) {
@@ -88,7 +95,9 @@ export default function LiveListings() {
       <div className="lv-actions">
         <button className="btn small primary" disabled={!!importing || !!busy} onClick={importNew}>{importing ? "Looking…" : "+ Import new listings"}</button>
         <span className="muted small">{importing || "Created a listing on Airbnb, Booking.com or Vrbo? Bring it in now."}</span>
+        {!importing && <button type="button" className="linkish small" disabled={!!busy} onClick={() => signInAgain("airbnb")}>Or sign in to Airbnb again to bring every listing in</button>}
       </div>
+      {reconnect && <p className="callout small">Airbnb has disconnected. <button className="btn small primary" disabled={!!busy} onClick={() => signInAgain("airbnb")}>{busy === "reconnect" ? "Opening…" : "Reconnect Airbnb"}</button> Signing in again also brings in all your listings.</p>}
       {d.managed && d.slots !== null && <div className="lv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (live / Math.max(1, d.slots)) * 100)}%` }} /></div>}
       {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. {native ? "Switch another off, or add listings to your plan on the TrustiHost website" : <>Tap <b>Add to my plan</b> next to it, or switch another listing off</>}.</p>}
       <div className="lv-list">
