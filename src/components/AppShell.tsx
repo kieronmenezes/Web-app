@@ -9,6 +9,8 @@ import { isAppMode, isInstalledWebApp, isNativeApp, startPush, stopPush } from "
 import { disableBrowserPush, refreshBrowserPush, setIconBadge } from "./web-push";
 import { api } from "./client";
 import type { Me, Account, Services } from "./StaffGate";
+/** Inside the App Store app (checked on the client only). */
+const nativeApp = () => typeof window !== "undefined" && isNativeApp();
 
 /* ---------- icons ---------- */
 const X: Record<string, React.ReactNode> = {
@@ -226,7 +228,7 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
       ...(me.is_admin ? [{ href: "/staff/profile", label: "Your profile", icon: "user" }] : []),
       { href: "/staff/team", label: "Team", icon: "team" },
       { href: "/staff/settings", label: "Settings", icon: "settings" },
-      ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
+      ...(me.is_admin && !me.is_owner && !nativeApp() ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
     ] }],
   };
   if (path === "/best-bookings" && me.is_admin) {
@@ -320,7 +322,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       ...(me.is_admin ? [{ href: "/staff/profile", label: "Your profile, points and reviews", icon: "user" }] : []),
       { href: "/staff", label: "Team queue", icon: "queue" }, { href: "/staff/guest", label: "Guest maintenance view", icon: "phone" },
       { href: "/staff/team", label: "Team", icon: "team" }, { href: "/staff/settings", label: "Settings", icon: "settings" },
-      ...(me.is_admin && !me.is_owner ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
+      ...(me.is_admin && !me.is_owner && !nativeApp() ? [{ href: "/staff/billing", label: "Billing", icon: "billing" }] : []),
       ...(me.is_admin ? [{ href: "/connect?tab=pass", label: "Pass on a booking", icon: "swap" }, { href: "/connect?tab=find", label: "Find bookings", icon: "find" }] : []),
     ];
     const seen = new Set<string>();
@@ -455,7 +457,7 @@ function Highlight({ me, account, path }: { me: Me; account: Account; path: stri
       <span className="as-ico"><Ic n="owner" /></span><span className="as-label">Owner Portal<small>Revenue, customers and demos</small></span>
     </Link>
   );
-  if (!me.is_admin) return null;
+  if (!me.is_admin || nativeApp()) return null;
   const days = account.status === "trialing" && account.trialEndsAt ? Math.max(0, Math.ceil((Date.parse(account.trialEndsAt) - Date.now()) / 86400000)) : null;
   return (
     <Link href="/staff/billing" className="as-hl" aria-current={path === "/staff/billing" ? "page" : undefined} title="Plans and billing">
@@ -487,7 +489,7 @@ function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account
       <span className="as-foot-icons">
       {!me.cleaning_only && !me.maintenance_only && <>
         {icon("/staff/team", "team", "Team")}
-        {me.is_admin && !me.is_owner && icon("/staff/billing", "billing", "Billing")}
+        {me.is_admin && !me.is_owner && !nativeApp() && icon("/staff/billing", "billing", "Billing")}
         {icon("/staff/settings", "settings", "Settings")}
       </>}
       <button className="as-ibtn" onClick={onSignOut} title="Sign out" aria-label="Sign out"><Ic n="signout" /></button>
@@ -499,7 +501,7 @@ function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account
           {!me.cleaning_only && !me.maintenance_only && <><Link role="menuitem" href="/staff/team"><Ic n="team" s={17} />Team</Link><Link role="menuitem" href="/staff/settings"><Ic n="settings" s={17} />Settings</Link></>}
           {me.cleaning_only && <Link role="menuitem" href="/cleaning/account"><Ic n="user" s={17} />My account</Link>}
           {me.maintenance_only && <Link role="menuitem" href="/staff/account"><Ic n="user" s={17} />My account</Link>}
-          {me.is_admin && !me.is_owner && !me.cleaning_only && <Link role="menuitem" href="/staff/billing"><Ic n="billing" s={17} />Billing</Link>}
+          {me.is_admin && !me.is_owner && !me.cleaning_only && !nativeApp() && <Link role="menuitem" href="/staff/billing"><Ic n="billing" s={17} />Billing</Link>}
           <button role="menuitem" onClick={onSignOut}><Ic n="signout" s={17} />Sign out</button>
         </div>
       )}

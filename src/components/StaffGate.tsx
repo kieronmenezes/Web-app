@@ -6,7 +6,7 @@ import AppShell from "./AppShell";
 import AuthShell from "./AuthShell";
 import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
 import { api } from "./client";
-import { isAppMode } from "./app-mode";
+import { isAppMode, useNativeApp } from "./app-mode";
 import PayGate from "./PayGate";
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
@@ -53,6 +53,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   }, [state, refresh]);
 
   // Inside the iPhone app, signing in happens on the app's own screen (mobile number and texted code).
+  const native = useNativeApp();
   const toApp = !!state && !state.me && !state.needsSetup && isAppMode();
   useEffect(() => { if (toApp) window.location.replace(`/app?next=${encodeURIComponent(path)}`); }, [toApp, path]);
 
@@ -74,7 +75,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
     return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>
       <Fragment key={state.me.id}>{children(state.me, state.services, state.account, refresh)}</Fragment></AppShell>;
   }
-  return <AuthShell alt={state.needsSetup ? undefined : { href: "/signup", text: "New to TrustiHost?", cta: "Create an account" }}>
+  return <AuthShell alt={state.needsSetup || native ? undefined : { href: "/signup", text: "New to TrustiHost?", cta: "Create an account" }}>
     {state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}
   </AuthShell>;
 }

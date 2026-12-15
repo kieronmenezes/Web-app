@@ -843,3 +843,12 @@
     to   { background-position: 0 100%, 8% 6%, 92% 8%, 50% 40%, 0 0 }
   }
 }
+
+/* Privacy policy */
+.pv { padding-top: clamp(40px, 6vw, 72px); padding-bottom: 72px }
+.pv h1 { margin: 0 0 6px }
+.pv h2 { font-size: 1.25rem; margin: 34px 0 10px }
+.pv p, .pv li { line-height: 1.65; color: var(--ink) }
+.pv ul { padding-left: 1.2em; display: grid; gap: 6px }
+.pv a { color: #4b3fb3 }
+.pv-meta { color: var(--site-muted, #4d4e75); font-size: .92rem }

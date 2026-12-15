@@ -8,9 +8,13 @@ import PaymentForm, { PayBadges } from "@/components/PaymentForm";
 import { PLANS, planByKey, periodPence, billTotal, extrasText, DUPLICATE_PENCE, roomPence, ROOM_QUOTE_OVER, QUOTE_EMAIL, ANNUAL_SAVING_PCT, type Interval } from "@/lib/plans";
 import { PORTALS } from "@/lib/portals";
 import ListingPicker, { type Counts } from "@/components/ListingPicker";
+import { useNativeApp } from "@/components/app-mode";
 
 export default function BillingPage() {
-  return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col"><Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense></div></main>}</StaffGate>;
+  const native = useNativeApp();
+  return <StaffGate>{(me, _s, account, refresh) => <main className="wrap"><div className="col">{native
+    ? <section className="panel"><h1>Billing</h1><p className="muted">Your TrustiHost subscription can&apos;t be changed in this app. To change your package, listings or card, sign in to TrustiHost in a web browser.</p></section>
+    : <Suspense><Billing me={me} account={account} refresh={refresh} /></Suspense>}</div></main>}</StaffGate>;
 }
 
 const gbp = (pence: number) => `£${(pence / 100).toFixed(2)}`;

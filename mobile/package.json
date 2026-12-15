@@ -2,7 +2,7 @@
   "name": "trustihost-cleaning-app",
   "private": true,
   "version": "1.0.0",
-  "description": "The TrustiHost Cleaning iPhone app. It opens trustihost.com/app inside a native shell and adds phone notifications.",
+  "description": "The TrustiHost iPhone app. It opens trustihost.com/app inside a native shell and adds phone notifications.",
   "scripts": {
     "sync": "cap sync ios",
     "open": "cap open ios"

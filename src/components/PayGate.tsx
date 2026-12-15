@@ -5,6 +5,8 @@ import PaymentForm, { PayBadges } from "./PaymentForm";
 import { api } from "./client";
 import ListingPicker, { type Counts } from "./ListingPicker";
 import type { Account, Me } from "./StaffGate";
+import { useNativeApp } from "./app-mode";
+import DeleteAccount from "./DeleteAccount";
 import { PLANS, planByKey, billTotal, ANNUAL_SAVING_PCT, gbp, type Interval } from "@/lib/plans";
 
 /**
@@ -25,6 +27,7 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
   const chosen = planByKey(plan) ?? PLANS[1];
   const total = billTotal(chosen.pence, billing, Math.max(counts.homes, live.homes), Math.max(counts.dups, live.dups), Math.max(counts.rooms, live.rooms), chosen.roomPence);
   const canPay = me.is_admin && !me.cleaning_only;
+  const native = useNativeApp();
 
   // Back from Stripe: confirm the payment. The portal opens only once Stripe says it has gone through.
   useEffect(() => {
@@ -54,6 +57,15 @@ export default function PayGate({ me, account, refresh, signOut }: { me: Me; acc
     setBusy("");
   }
 
+  if (native && !checking) return (
+    <AuthShell>
+      <h1>Your account isn&apos;t active yet</h1>
+      <p className="muted">{ended ? "Your TrustiHost subscription has ended." : "Your TrustiHost account hasn't been set up yet."} Subscriptions can&apos;t be started or changed in this app. Sign in to TrustiHost in a web browser to set it up, then come back here.</p>
+      <button className="btn" onClick={refresh}>I&apos;ve done it, check again</button>
+      <button className="btn" onClick={signOut}>Sign out</button>
+      <DeleteAccount />
+    </AuthShell>
+  );
   return (
     <AuthShell pitch={false} foot="Payments are handled securely by Stripe · TrustiHost never sees your card">
       <div className="au-intro">

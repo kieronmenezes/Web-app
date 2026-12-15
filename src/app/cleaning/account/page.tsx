@@ -4,9 +4,10 @@ import { useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
 import HostsCard from "@/components/HostsCard";
+import DeleteAccount from "@/components/DeleteAccount";
 
 export default function CleaningAccount() {
-  return <StaffGate>{(me, _s, _a, refresh) => <main className="wrap"><div className="col ios cl"><Account me={me} refresh={refresh} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me, _s, _a, refresh) => <main className="wrap"><div className="col ios cl"><Account me={me} refresh={refresh} /><DeleteAccount /></div></main>}</StaffGate>;
 }
 
 function Account({ me, refresh }: { me: Me; refresh: () => void }) {

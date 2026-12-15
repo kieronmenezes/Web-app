@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { api } from "./client";
 
 /**
@@ -22,6 +23,13 @@ export function isAppMode() {
   if (typeof window === "undefined") return false;
   if (isNativeApp() || isInstalledWebApp()) return true;
   try { return localStorage.getItem("th_app") === "1"; } catch { return false; }
+}
+/** True inside the App Store app. Sign-up and payment are hidden there: Apple only allows in-app purchases for
+ * subscriptions bought inside an app, so TrustiHost's are bought and managed on the website instead. */
+export function useNativeApp() {
+  const [native, setNative] = useState(false);
+  useEffect(() => { setNative(isNativeApp()); }, []);
+  return native;
 }
 export function markAppMode() { try { localStorage.setItem("th_app", "1"); } catch { /* private mode */ } }
 

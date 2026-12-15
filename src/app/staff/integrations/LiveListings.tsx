@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/components/client";
+import { useNativeApp } from "@/components/app-mode";
 
 type Row = { id: string; name: string; on: boolean; choice: "on" | "off" | null; upcoming: number; reason: string | null };
 type Data = { managed: boolean; slots: number | null; rows: Row[] } | null;
@@ -9,6 +10,7 @@ type Data = { managed: boolean; slots: number | null; rows: Row[] } | null;
 /** The host picks which of their booking-site listings are live under their TrustiHost plan. */
 export default function LiveListings() {
   const [d, setD] = useState<Data | undefined>(undefined);
+  const native = useNativeApp();
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [msg, setMsg] = useState("");
   const load = useCallback(() => api<Data>("/api/staff/live-listings").then(setD).catch((e) => { setErr(e.message); setD(null); }), []);
   useEffect(() => { load(); }, [load]);
@@ -39,7 +41,7 @@ export default function LiveListings() {
           <b>{live}<span>/{d.slots}</span></b><small>live</small></div>}
       </div>
       {d.managed && d.slots !== null && <div className="lv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (live / Math.max(1, d.slots)) * 100)}%` }} /></div>}
-      {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. Switch another off, or <Link href="/staff/billing">add listings in Billing</Link>.</p>}
+      {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. Switch another off{native ? ", or add listings to your plan on the TrustiHost website" : <>, or <Link href="/staff/billing">add listings in Billing</Link></>}.</p>}
       <div className="lv-list">
         {d.rows.map((r) => (
           <div key={r.id} className={`lv-row${r.on ? " on" : ""}`}>

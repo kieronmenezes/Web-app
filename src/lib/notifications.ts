@@ -27,6 +27,7 @@ export const KINDS = {
   bill_amount: { label: "A bill's amount changes, seen in your bank payments", side: "host", text: false },
   repull_paused: { label: "Listings are paused because you have more than your plan covers", side: "host", text: false },
   repull_cap: { label: "Repull refused to switch on listings (TrustiHost owner)", side: "host", text: false },
+  account_deletion: { label: "A customer deletes their TrustiHost account (TrustiHost owner)", side: "host", text: false },
   // cleaners
   host_message: { label: "Your host messages you", side: "cleaner", text: true },
   clean_update: { label: "New, changed or cancelled cleans", side: "cleaner", text: true },

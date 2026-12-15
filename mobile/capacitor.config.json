@@ -1,6 +1,6 @@
 {
   "appId": "com.trustihost.cleaning",
-  "appName": "TrustiHost Cleaning",
+  "appName": "TrustiHost",
   "webDir": "www",
   "server": {
     "url": "https://trustihost.com/app",
@@ -14,7 +14,7 @@
   "ios": {
     "appendUserAgent": "TrustiHostApp",
     "contentInset": "never",
-    "backgroundColor": "#0f3520"
+    "backgroundColor": "#0e0a2b"
   },
   "plugins": {
     "PushNotifications": {

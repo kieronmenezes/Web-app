@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/client";
 import { isMfa, type MfaStart } from "@/components/EmailCode";
-import { isNativeApp, markAppMode } from "@/components/app-mode";
+import { markAppMode } from "@/components/app-mode";
 
 /** Where to go after opening: the page asked for, else cleaners to their cleans and hosts (Home Screen app) to their portal. */
 function landing(me?: { cleaning_only?: boolean } | null) {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next && next.startsWith("/") && !next.startsWith("//")) return next;
-  return me && !me.cleaning_only && !isNativeApp() ? "/home" : "/cleaning";
+  return me && !me.cleaning_only ? "/home" : "/cleaning";
 }
 
 /** Where the TrustiHost iPhone app opens. Signed-in people go straight to their cleans; everyone else signs in here. */

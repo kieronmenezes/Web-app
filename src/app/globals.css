@@ -5020,3 +5020,12 @@ body { -webkit-font-smoothing: antialiased }
 .ac-off { display: flex; flex-direction: column; gap: 8px; margin-top: 8px }
 .ac-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
 .ac-row span { font-weight: 600 }
+
+/* Delete my account */
+.da { display: grid; gap: 10px; margin-top: 18px }
+.da h2 { font-size: 1.05rem; margin: 0 }
+.da p { margin: 0 }
+.da .field input { margin-top: 6px }
+.da-red { color: #a32020 !important; border-color: #e7b4b4 !important }
+.da-red.solid { background: #b42318 !important; color: #fff !important; border-color: #b42318 !important }
+.da-red.solid:disabled { opacity: .45 }

@@ -3,6 +3,7 @@ import { confirmBox } from "@/lib/dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, ago } from "@/components/client";
+import { useNativeApp } from "@/components/app-mode";
 
 type Conn = { id: string; provider: string; status: string; name: string | null; avatar: string | null; since: string | null };
 export type SiteStats = { listings: number; linked: number; bookings: number; blockedNights: number; closedNights: number; conversations: number; unread: number; inboxAt: string | null };
@@ -27,6 +28,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
   const router = useRouter();
   const sp = useSearchParams();
   const [st, setSt] = useState<Status | null>(null);
+  const native = useNativeApp();
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -66,7 +68,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
         {st.configured && <span className={`pill ${st.problem ? "s-escalated" : "s-fixed"}`}>{st.problem ? "Needs attention" : "Syncing"}</span>}
       </div>
 
-      {st.canConnect === false && <p className="callout">Airbnb, Booking.com and Vrbo can be connected once your subscription is paid. <a href="/staff/billing">Go to Billing</a> to start it, then come back here.{st.configured && conns.length ? " Your connected listings are paused until then." : ""}</p>}
+      {st.canConnect === false && <p className="callout">Airbnb, Booking.com and Vrbo can be connected once your subscription is paid. {native ? "Manage your subscription on the TrustiHost website." : <a href="/staff/billing">Go to Billing</a>} to start it, then come back here.{st.configured && conns.length ? " Your connected listings are paused until then." : ""}</p>}
       {!st.available ? (
         <p className="callout">The Connect buttons for Airbnb, Booking.com and Vrbo aren&apos;t switched on yet. You can still pull your data in with your own Repull API key below.</p>
       ) : (<>

@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${url}/signup`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
     ...SOLUTIONS.filter((s) => s.live).map((s) => ({ url: `${url}/platform/${s.key}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.8 })),
     { url: `${url}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${url}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     ...POSTS.map((p) => ({ url: `${url}/blog/${p.slug}`, lastModified: new Date(`${p.updated ?? p.published}T12:00:00Z`), changeFrequency: "monthly" as const, priority: 0.7 })),
     ...AUDIENCES.map((a) => ({ url: `${url}/solutions/${a.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.7 })),
   ];

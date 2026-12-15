@@ -1,4 +1,4 @@
-# Putting the TrustiHost Cleaning app on the App Store
+# Putting the TrustiHost app on the App Store
 
 The app lives in the `mobile/` folder. It's a thin iPhone wrapper around **trustihost.com/app**. Almost everything (screens, messages, cleans) comes from the website. That means **you don't need to resubmit the app when the portal changes**. You only resubmit for a new icon, a new name, or a new version of the wrapper itself.
 
@@ -57,7 +57,7 @@ Sign up as an **Organisation** if TrustiHost is a company. The App Store then sh
 
 1. Go to developer.apple.com → **Account** → **Certificates, IDs & Profiles** → **Identifiers** → **+**.
 2. Choose **App IDs** → **App**.
-3. Description: `TrustiHost Cleaning`. Bundle ID (Explicit): `com.trustihost.cleaning`.
+3. Description: `TrustiHost`. Bundle ID (Explicit): `com.trustihost.cleaning`.
 4. Under Capabilities, tick **Push Notifications**. Save.
 
 ## Step 2: Make the notification key (so the portal can buzz phones)
@@ -109,7 +109,7 @@ Xcode opens. Then:
 2. Tick **Automatically manage signing** and choose your Team.
 3. Click **+ Capability** → **Push Notifications**. Click **+ Capability** again → **Background Modes**, then tick **Remote notifications**.
 4. **General** tab: set Version `1.0` and Build `1`.
-5. **App icon:** in the left list open **App → Assets → AppIcon** and drop in a 1024×1024 PNG of the TrustiHost logo on dark green. It must have no transparency.
+5. **App icon:** in the left list open **App → Assets → AppIcon** and the TrustiHost icon (lilac T on dark indigo, 1024×1024, no transparency) is already there. Check it shows.
 6. Plug in your iPhone, pick it at the top of Xcode, and press ▶︎ to try it. Set `APNS_ENV=sandbox` in Vercel while you test this way.
 
 ## Step 5: Send it to Apple
@@ -117,20 +117,20 @@ Xcode opens. Then:
 1. In Xcode choose **Any iOS Device** at the top, then **Product → Archive**.
 2. When the Organizer window opens, click **Distribute App** → **App Store Connect** → **Upload**.
 3. Go to **appstoreconnect.apple.com** → **Apps** → **+** → **New App**:
-   - Name `TrustiHost Cleaning`
+   - Name `TrustiHost`
    - Bundle ID `com.trustihost.cleaning`
    - SKU `trustihost-cleaning`
 4. **TestFlight** tab: after about 15 minutes the build appears. Add yourself and a friendly cleaner as testers to try it on real phones first.
 5. **App Store** tab, fill in:
-   - **Subtitle:** "Cleans, checklists and messages"
-   - **Description:** "The app for cleaners working with TrustiHost hosts. See your cleans for today, follow the checklist room by room, add photos, and message your host…"
+   - **Subtitle:** "Run your short lets"
+   - **Description:** "TrustiHost for hosts and their teams. Hosts see bookings, guest messages, cleans and maintenance in one place. Cleaners see today's cleans, follow the checklist room by room and add photos. Maintenance staff get repair jobs. Requires a TrustiHost account."
    - **Screenshots:** take them on an iPhone 15 Pro Max or 16 Pro Max (6.9-inch). Open the app, press side button + volume up.
-   - **Privacy Policy URL:** Apple requires one. TrustiHost doesn't have a privacy policy page yet. Have one written (or ask Claude to draft one for your solicitor to check), publish it at `https://trustihost.com/privacy`, then put that link here.
+   - **Privacy Policy URL:** `https://trustihost.com/privacy`. It's a draft: have your solicitor check it and fill in the company name, number and address first.
    - **App Privacy:** you collect **Name**, **Phone number**, **Email**, **Photos** and **Other user content** (messages). All are linked to the user and used for **App Functionality**. Not used for tracking.
    - **Category:** Business. **Age rating:** 4+.
 6. **App Review Information** (very important):
-   - **Sign-in required:** Yes. Create a demo cleaner in Cleaning team, for example `appreview@trustihost.com` with a password, and give Apple that email and password. They'll use "Sign in with email and password instead".
-   - **Notes:** "This app is for cleaning staff invited by short-let hosts who use TrustiHost. Cleaners see their assigned cleans, complete checklists with photos, and message their host. Use the demo login provided."
+   - **Sign-in required:** Yes. Give Apple a demo **host** login on an active (paid or Free) account with a few test listings, for example `appreview@trustihost.com`, plus a demo cleaner login. They'll use "Sign in with email and password instead".
+   - **Notes:** "TrustiHost is business software for short-let hosts and the cleaners and maintenance staff they invite. Accounts are created and paid for on our website; the app has no sign-up or purchases. Hosts manage bookings, guest messages, cleans and repairs; cleaners complete checklists with photos and get push notifications. Accounts can be deleted in Profile → Delete my account. Use the demo logins provided."
 7. Click **Add for Review**, then **Submit**. Review usually takes 1–3 days.
 
 ## Step 6: Once it's live
