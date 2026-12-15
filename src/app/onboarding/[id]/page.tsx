@@ -68,7 +68,7 @@ function Detail({ id, hostName }: { id: string; hostName: string }) {
     <>
       <Link href="/onboarding" className="ob-back"><Icon name="chev" size={14} />All onboarding</Link>
       <section className="ob-dhead">
-        <Ring p={s.progress} size={84} color={s.stage === "Ready to go live" || isLive ? "#30a46c" : "#a5a6f8"} />
+        <Ring p={s.progress} size={84} color={s.stage === "Ready to go live" || isLive ? "#30a46c" : "#c064c3"} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="ob-dhead-pills"><span className={`ios-pill ${isLive || s.stage === "Ready to go live" ? "st-fixed" : s.stage === "Ready to review" ? "amber" : "st-assigned"}`}>{s.stage}</span>
             {o.due_date && !isLive && <span className="ios-pill plain">Due {fmtDate(o.due_date)}</span>}</div>

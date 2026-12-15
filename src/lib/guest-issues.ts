@@ -22,7 +22,7 @@ const other = (what: string): Problem => ({ key: "other", label: `Something else
 
 export const AREAS: Area[] = [
   {
-    key: "wifi", tint: "#a5a6f8", label: "Wi-Fi & internet", category: "Wi-Fi & TV",
+    key: "wifi", tint: "#c064c3", label: "Wi-Fi & internet", category: "Wi-Fi & TV",
     icon: "M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M2 9.5a14.5 14.5 0 0 1 20 0M12 19h.01",
     problems: [
       { key: "no-signal", label: "No Wi-Fi network showing", tips: ["Find the router. Its lights should be on. If they're all off, check it's plugged in and switched on at the wall.", "Switch the router off at the wall, wait 30 seconds, then switch it back on.", "Give it 3 minutes to start up, then look for the network again."] },
@@ -33,7 +33,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "tv", tint: "#a5a6f8", label: "TV & entertainment", category: "Wi-Fi & TV",
+    key: "tv", tint: "#c064c3", label: "TV & entertainment", category: "Wi-Fi & TV",
     icon: "M3.5 7.5h17v11h-17zM8.5 3.5l3.5 4 3.5-4",
     problems: [
       { key: "wont-turn-on", label: "TV won't turn on", tips: ["Check it's switched on at the wall socket.", "Press the power button on the TV itself (usually underneath or on the back, bottom right).", "Try new batteries in the remote, if there are spares."] },
@@ -86,7 +86,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "leaks", tint: "#a5a6f8", label: "Leaks, water & damp", category: "Plumbing",
+    key: "leaks", tint: "#c064c3", label: "Leaks, water & damp", category: "Plumbing",
     icon: "M12 3.5c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z",
     problems: [
       { key: "burst", label: "Water pouring out, or a burst pipe", level: "emergency",
@@ -148,7 +148,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "cleaning", tint: "#3b3d9b", label: "Cleaning & supplies", category: "Other",
+    key: "cleaning", tint: "#9b3b9b", label: "Cleaning & supplies", category: "Other",
     icon: "M11 3.5 12.6 8l4.4 1.6-4.4 1.6L11 15.5l-1.6-4.3L5 9.6 9.4 8zM18 4.5h.01M17 16l1 2.5 2.5 1-2.5 1L17 23",
     problems: [
       { key: "not-clean", label: "Wasn't clean when I arrived" },
@@ -159,7 +159,7 @@ export const AREAS: Area[] = [
     ],
   },
   {
-    key: "outdoor", tint: "#2f317d", label: "Outdoors, hot tub & parking", category: "Other",
+    key: "outdoor", tint: "#7d2f7d", label: "Outdoors, hot tub & parking", category: "Other",
     icon: "M4 20.5h16M7 20.5V13M17 20.5V10M12 20.5V6.5M9 9.5l3-3 3 3",
     problems: [
       { key: "hot-tub", label: "Hot tub not heating or working", tips: ["Check the lid is fully on: hot tubs heat slowly with the lid off.", "Check the control panel for an error code and take a photo of it."] },

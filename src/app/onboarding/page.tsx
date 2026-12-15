@@ -56,10 +56,10 @@ function Board({ hostName }: { hostName: string }) {
       </header>
 
       <div className="ob-stats">
-        {stat(active.filter((r) => /Waiting|Not sent|working/.test(r.stage)).length, "With the landlord or agent", "#a5a6f8", "clock")}
+        {stat(active.filter((r) => /Waiting|Not sent|working/.test(r.stage)).length, "With the landlord or agent", "#c064c3", "clock")}
         {stat(active.filter((r) => r.stage === "Ready to review").length, "Ready to review", "#ff9f0a", "list")}
         {stat(active.filter((r) => r.stage === "Ready to go live").length, "Ready to go live", "#30a46c", "check")}
-        {stat(rows.filter((r) => r.status === "live").length, "Live", "#a5a6f8", "home")}
+        {stat(rows.filter((r) => r.status === "live").length, "Live", "#c064c3", "home")}
       </div>
 
       <section className={`ob-watch${expired.length ? " bad" : d.alerts.length ? " warn" : ""}`}>
@@ -99,7 +99,7 @@ function Board({ hostName }: { hostName: string }) {
 
       {shown.length === 0 ? (
         <div className="ob-empty ios-card">
-          <span className="ios-icon lg" style={{ background: "#a5a6f8" }}><Icon name="home" size={30} /></span>
+          <span className="ios-icon lg" style={{ background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)" }}><Icon name="home" size={30} /></span>
           <h2>{tab === "active" ? "No properties coming in yet" : tab === "live" ? "Nothing live yet" : "Nothing archived"}</h2>
           {tab === "active" && <><p className="muted">Start one and send the landlord a private link. They&apos;ll see a simple checklist: certificates, keys and codes, bills, meters, inventory and contacts.</p>
             <button className="ios-btn" onClick={() => setCreating(true)}><Icon name="plus" />Onboard a property</button></>}
@@ -110,7 +110,7 @@ function Board({ hostName }: { hostName: string }) {
             <Link key={r.id} href={`/onboarding/${r.id}`} className="ob-tile">
               {r.unseen && <span className="ob-new-dot" aria-label="New activity" />}
               <div className="ob-tile-top">
-                <Ring p={r.progress} size={52} color={r.stage === "Ready to go live" || r.status === "live" ? "#30a46c" : "#a5a6f8"} />
+                <Ring p={r.progress} size={52} color={r.stage === "Ready to go live" || r.status === "live" ? "#30a46c" : "#c064c3"} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <h3>{r.name}</h3>
                   <p className="muted small">{[r.city, r.postcode].filter(Boolean).join(" · ") || "No address yet"}</p>

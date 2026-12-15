@@ -14,7 +14,7 @@ const qty = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(2));
 
 export default function InvoicePaper({ inv }: { inv: PaperInvoice }) {
   const s = inv.sender;
-  const colour = s?.colour && /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : "#272868";
+  const colour = s?.colour && /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : "#582768";
   return (
     <article className="inv-paper" style={{ ["--inv" as string]: colour }} aria-label={`Invoice ${inv.number}`}>
       {inv.status === "paid" && <div className="inv-stamp" aria-label="Paid">Paid</div>}

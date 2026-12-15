@@ -68,7 +68,7 @@ export function Marquee({ items }: { items: string[] }) {
 
 const NOTES = [
   { dot: "#e0565b", title: "New booking · Airbnb", text: "Harbour Loft · 3 nights · dates blocked everywhere" },
-  { dot: "#a5a6f8", title: "Clean finished ✓", text: "Camden Flat · video walkthrough uploaded" },
+  { dot: "#c064c3", title: "Clean finished ✓", text: "Camden Flat · video walkthrough uploaded" },
   { dot: "#2f5fb3", title: "Double booking prevented", text: "Booking.com request on taken dates was blocked" },
   { dot: "#6cc485", title: "Fixed with AI help", text: "Guest reset the Wi-Fi router in 2 minutes" },
   { dot: "#f0a640", title: "Restock needed", text: "Coffee pods and toilet rolls running low" },

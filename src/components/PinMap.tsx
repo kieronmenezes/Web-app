@@ -60,7 +60,7 @@ export default function PinMap({ lat, lng, onMove, height = 380, label }: { lat:
         {tiles.map((t) => <img key={t.k} src={t.src} alt="" draggable={false} style={{ transform: `translate(${t.x}px, ${t.y}px)` }} />)}
       </div>
       <div className={`pm-pin${drag ? " up" : ""}`} aria-hidden="true">
-        <svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 51s17-17.5 17-30A17 17 0 0 0 3 21c0 12.5 17 30 17 30z" fill="#2e307b" stroke="#fff" strokeWidth="3" /><circle cx="20" cy="20.5" r="6.5" fill="#fff" /></svg>
+        <svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 51s17-17.5 17-30A17 17 0 0 0 3 21c0 12.5 17 30 17 30z" fill="#7b2e7b" stroke="#fff" strokeWidth="3" /><circle cx="20" cy="20.5" r="6.5" fill="#fff" /></svg>
         <span className="pm-shadow" />
       </div>
       {onMove && <span className="pm-tip">{drag ? "Let go to place the pin" : moved ? "Pin moved ✓ Drag again to adjust" : "Drag the map to move the pin"}</span>}

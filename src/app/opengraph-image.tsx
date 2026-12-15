@@ -10,13 +10,13 @@ export default function Image() {
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72,
-        background: "linear-gradient(135deg, #a5a6f8 0%, #9cb0f8 100%)", color: "#ffffff", fontFamily: "sans-serif" }}>
-        <div style={{ display: "flex", fontSize: 44, fontWeight: 800 }}><span>Trusti</span><span style={{ color: "#1d1e63", marginLeft: -8 }}>Host</span></div>
+        background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)", color: "#ffffff", fontFamily: "sans-serif" }}>
+        <div style={{ display: "flex", fontSize: 44, fontWeight: 800 }}><span>Trusti</span><span style={{ color: "#521d63", marginLeft: -8 }}>Host</span></div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05 }}>Hosting. Perfected.</div>
-          <div style={{ fontSize: 34, marginTop: 24, color: "#1d1e63", lineHeight: 1.3 }}>Channel manager, cleaning, maintenance and guest messaging for UK short-let hosts.</div>
+          <div style={{ fontSize: 34, marginTop: 24, color: "#521d63", lineHeight: 1.3 }}>Channel manager, cleaning, maintenance and guest messaging for UK short-let hosts.</div>
         </div>
-        <div style={{ display: "flex", gap: 18, fontSize: 26, color: "#1d1e63" }}>
+        <div style={{ display: "flex", gap: 18, fontSize: 26, color: "#521d63" }}>
           <span>Airbnb</span><span>·</span><span>Booking.com</span><span>·</span><span>Vrbo</span><span>·</span><span>{`From ${gbp(Math.min(...PLANS.map((p) => p.pence))).replace(".00", "")} per listing`}</span>
         </div>
       </div>

@@ -1,6 +1,6 @@
 /** The colours and font styles hosts can pick for their booking website (shared by the website and the settings page). */
 export const COLOURS: { v: string; l: string; hex: string }[] = [
-  { v: "forest", l: "Forest", hex: "#272868" }, { v: "ocean", l: "Ocean", hex: "#2a2b6d" }, { v: "teal", l: "Teal", hex: "#11706b" },
+  { v: "forest", l: "Forest", hex: "#582768" }, { v: "ocean", l: "Ocean", hex: "#5c2a6d" }, { v: "teal", l: "Teal", hex: "#11706b" },
   { v: "coral", l: "Coral", hex: "#b4472f" }, { v: "berry", l: "Berry", hex: "#8a2a54" }, { v: "plum", l: "Plum", hex: "#5a3a7a" },
   { v: "sand", l: "Sand", hex: "#8a6a2e" }, { v: "charcoal", l: "Charcoal", hex: "#2b2f36" },
 ];

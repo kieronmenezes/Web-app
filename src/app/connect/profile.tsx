@@ -28,7 +28,7 @@ export default function MyProfile({ onChange }: { onChange?: () => void }) {
       <Hero d={d} onChange={changed} />
       {!d.joined && (
         <div className="hc-step-card">
-          <span className="ios-icon sm" style={{ background: "#a5a6f8" }}><Icon name="swap" size={16} /></span>
+          <span className="ios-icon sm" style={{ background: "linear-gradient(135deg, #8B5CCB 0%, #D76ABD 50%, #F39AC5 100%)" }}><Icon name="swap" size={16} /></span>
           <div className="grow"><b>Join Host Connect to start earning points</b><p className="muted small">Pass on bookings you can&apos;t host, take bookings for your empty nights, and build your reputation with reviews from other hosts.</p>
             <Link className="ios-btn" href="/connect" style={{ marginTop: 8, display: "inline-flex" }}>Join Host Connect</Link></div>
         </div>
