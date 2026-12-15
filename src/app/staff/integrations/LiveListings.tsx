@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/components/client";
 import { useNativeApp } from "@/components/app-mode";
@@ -15,6 +16,15 @@ export default function LiveListings() {
   const [sure, setSure] = useState(""); // the listing whose "Add to my plan" is waiting for a second tap
   const load = useCallback(() => api<Data>("/api/staff/live-listings").then(setD).catch((e) => { setErr(e.message); setD(null); }), []);
   useEffect(() => { load(); }, [load]);
+  // Coming from "Before you add listings" (the host has seen what it costs): look for new listings now.
+  const autoImport = useRef(false);
+  useEffect(() => {
+    if (autoImport.current || !d || typeof window === "undefined" || new URLSearchParams(window.location.search).get("import") !== "1") return;
+    autoImport.current = true;
+    window.history.replaceState(null, "", window.location.pathname + "#live-listings");
+    importNew();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d]);
   // Back from the booking site's sign-in: Repull imports in the background, so keep checking for a few minutes.
   const watched = useRef(false);
   useEffect(() => {
@@ -51,12 +61,6 @@ export default function LiveListings() {
   // Bring in listings just created on Airbnb / Booking.com / Vrbo: ask the booking sites now, then check a few times.
   const [importing, setImporting] = useState("");
   const [reconnect, setReconnect] = useState(false);
-  // The booking site's sign-in page (Repull Connect): signing in again brings in every listing on the account.
-  async function signInAgain(provider = "airbnb") {
-    setBusy("reconnect"); setErr("");
-    try { const r = await api<{ url?: string }>("/api/channels/sites", { body: { action: "connect", provider } }); if (r.url) window.location.href = r.url; }
-    catch (e) { setErr((e as Error).message); setBusy(""); }
-  }
   async function importNew() {
     setErr(""); setMsg(""); setImporting("Asking your booking sites for new listings…");
     try {
@@ -121,16 +125,16 @@ export default function LiveListings() {
           <b>{live}<span>/{d.slots}</span></b><small>live</small></div>}
       </div>
       <div className="lv-actions">
-        <button className="btn small primary" disabled={!!importing || !!busy} onClick={importNew}>{importing ? "Looking…" : "+ Import new listings"}</button>
+        <Link className="btn small primary" aria-disabled={!!importing || !!busy} href="/staff/integrations/add-listings?via=import">{importing ? "Looking…" : "+ Import new listings"}</Link>
         <span className="muted small">{importing || "Created a listing on Airbnb, Booking.com or Vrbo? Bring it in now."}</span>
-        {!importing && <button type="button" className="linkish small" disabled={!!busy} onClick={() => signInAgain("airbnb")}>Or sign in to Airbnb again to bring every listing in</button>}
+        {!importing && <Link className="linkish small" href="/staff/integrations/add-listings?via=signin&provider=airbnb">Or sign in to Airbnb again to bring every listing in</Link>}
       </div>
-      {reconnect && <p className="callout small">Airbnb has disconnected. <button className="btn small primary" disabled={!!busy} onClick={() => signInAgain("airbnb")}>{busy === "reconnect" ? "Opening…" : "Reconnect Airbnb"}</button> Signing in again also brings in all your listings.</p>}
+      {reconnect && <p className="callout small">Airbnb has disconnected. <Link className="btn small primary" href="/staff/integrations/add-listings?via=signin&provider=airbnb">Reconnect Airbnb</Link> Signing in again also brings in all your listings.</p>}
       {d.managed && d.slots !== null && <div className="lv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (live / Math.max(1, d.slots)) * 100)}%` }} /></div>}
       {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. {native ? "Switch another off, or add listings to your plan on the TrustiHost website" : <>Tap <b>Add to my plan</b> next to it, or switch another listing off</>}.</p>}
       {!!d.waiting?.length && <div className="lv-waiting">
         <b>New listings found ({d.waiting.length})</b>
-        <p className="muted small">These are on your booking sites but not in TrustiHost yet. Add the ones you want.</p>
+        <p className="muted small">These are on your booking sites but not in TrustiHost yet. Add the ones you want{d.addPrice ? `: each one beyond your plan adds ${d.addPrice} a month` : ""}.</p>
         {d.waiting.map((w) => <div key={w.id} className="lv-row">
           <span className="lv-dot held" aria-hidden="true" />
           <div className="grow"><b>{w.name}</b><span className="muted small">{w.active ? "Ready to add" : w.reason ?? "Switched off"}</span></div>
