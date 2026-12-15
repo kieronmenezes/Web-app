@@ -13,6 +13,10 @@ export const aiConfigured = () => !!process.env.ANTHROPIC_API_KEY;
 const FALLBACK_MODEL = "claude-sonnet-5-5";
 /** Cheapest model, for guest troubleshooting and urgency ratings: short, simple answers where speed and cost matter most. */
 const CHEAP_MODEL = "claude-haiku-5-5";
+/** Mid-priced model for guest replies the host asks for: writes naturally, costs a fraction of the top model. */
+const REPLY_MODEL = "claude-sonnet-5-5";
+/** How guest replies should sound, so they read like the host wrote them, not an AI. */
+const HUMAN_STYLE = `Sound like a real, friendly host typing on their phone, not like an AI or a hotel. Use everyday words and contractions (we're, you'll). Vary sentence length. Don't use em dashes, bullet points, exclamation marks on every line, or stock phrases like "I hope this message finds you well", "Absolutely!", "Rest assured", "Don't hesitate to reach out", "I'd be delighted" or "Thank you for reaching out". Don't repeat the guest's question back to them. Get straight to the answer.`;
 const errInfo = (e: unknown) => {
   const x = e as { status?: number; name?: string; message?: string; error?: { error?: { type?: string } } };
   return `${x?.name ?? "Error"}${x?.status ? ` ${x.status}` : ""}${x?.error?.error?.type ? ` ${x.error.error.type}` : ""}: ${x?.message ?? String(e)}`.slice(0, 400);
@@ -25,11 +29,11 @@ async function twoModels<T>(label: string, run: (model: string, opts: { timeout:
   try {
     const r = await run(first, { timeout: 25_000, maxRetries: 0 });
     if (ok(r)) return r;
-    console.error(`${label}: ${first} gave no usable answer, trying ${FALLBACK_MODEL}`);
+    console.error(`${label}: ${first} gave no usable answer, trying the backup model`);
   } catch (e) {
-    console.error(`${label}: ${first} failed (${errInfo(e)}), trying ${FALLBACK_MODEL}`);
+    console.error(`${label}: ${first} failed (${errInfo(e)}), trying the backup model`);
   }
-  return run(FALLBACK_MODEL, { timeout: 25_000, maxRetries: 1 });
+  return run(first === FALLBACK_MODEL ? MODEL : FALLBACK_MODEL, { timeout: 25_000, maxRetries: 1 });
 }
 
 export const ESCALATE_MARK = "[ESCALATE]";
@@ -244,9 +248,9 @@ export async function draftReply(input: { guest: string; listing: string; stay: 
       model,
       max_tokens: 3000,
       output_config: { effort: "low" },
-      system: `You draft replies for a UK short-let host to their guests on ${input.site}. Write in warm, clear, natural British English, as the host ("we"). Keep it short: usually 2 to 5 sentences. Answer what the guest last asked. Never invent facts you weren't given (door or key codes, Wi-Fi passwords, addresses, prices, times, policies): leave a gap in square brackets like [check-in time] for the host to fill instead. Don't share contact details or links. Output only the message text, with no greeting line like "Subject" and no sign-off name.`,
+      system: `You draft replies for a UK short-let host to their guests on ${input.site}. Write in warm, clear, natural British English, as the host ("we"). Keep it short: usually 2 to 5 sentences. Answer what the guest last asked. Never invent facts you weren't given (door or key codes, Wi-Fi passwords, addresses, prices, times, policies): leave a gap in square brackets like [check-in time] for the host to fill instead. Don't share contact details or links. Output only the message text, with no greeting line like "Subject" and no sign-off name. ${HUMAN_STYLE}`,
       messages: [{ role: "user", content: `Guest: ${input.guest}\nListing: ${input.listing}\nStay: ${input.stay}\nBooking status: ${input.status}${input.nearby ? `\n\nNearby places (researched on the web for this home; you may suggest these by name when the guest asks about the area, and never name a place that isn't listed here; for anything else leave a [gap]):\n${input.nearby}` : ""}\n\nConversation so far (oldest first, translated to English where needed):\n${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}\n\nDraft the host's next reply.` }],
-    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""));
+    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""), REPLY_MODEL);
     if (res.stop_reason === "refusal") return null;
     return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim() || null;
   } catch (e) {
@@ -281,6 +285,7 @@ export async function draftGuestReply(input: {
       system: `You draft replies from a UK short-let host to a guest on ${input.site}. A person approves every reply before it is sent.
 
 Write as the host ("we"), in warm, clear, natural British English. Usually 2 to 6 short sentences. Answer every question in the guest's latest messages. No markdown, no subject line, no sign-off name (the site shows the host's name).
+${HUMAN_STYLE}
 
 Facts: use only the property information and booking details below. Never invent times, prices, fees, availability, distances, amenities, codes or policies. If something isn't covered, say you'll check and come back to them shortly, and add it to "missing".
 
@@ -316,7 +321,7 @@ Conversation so far (oldest first, translated to English where needed):
 ${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}`).join("\n")}
 
 Draft the host's reply to the guest's latest message(s).` }],
-    }, opts), (r) => !!r.parsed_output?.reply?.trim());
+    }, opts), (r) => !!r.parsed_output?.reply?.trim(), REPLY_MODEL);
     return res.parsed_output ?? null;
   } catch (e) {
     console.error("draftGuestReply failed", errInfo(e));
@@ -337,7 +342,7 @@ export async function polishReply(input: { text: string; guest: string; site: st
       output_config: { effort: "low" },
       system: `You improve a message a UK short-let host has typed to a guest on ${input.site}, before it is sent.
 
-Rewrite it so it sounds warm, clear, polite and professional, in natural British English, and fits the conversation: answer what the guest asked in the way the host intended, greet the guest by first name if it's the start of a reply, and fix spelling, grammar and tone.
+Rewrite it so it sounds warm, clear, polite and professional, in natural British English, and fits the conversation: answer what the guest asked in the way the host intended, greet the guest by first name if it's the start of a reply, and fix spelling, grammar and tone. ${HUMAN_STYLE}
 
 Rules:
 - Keep the host's meaning, decisions and facts exactly. Never add new facts, times, prices, promises, apologies for things the host didn't mention, or offers. If the host said no, keep it a polite no.
@@ -353,7 +358,7 @@ ${input.messages.map((m) => `${m.from === "guest" ? "Guest" : "Host"}: ${m.text}
 
 The host's message to improve:
 ${input.text}` }],
-    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""));
+    }, opts), (r) => r.stop_reason === "refusal" || r.content.some((b) => b.type === "text" && b.text.trim() !== ""), REPLY_MODEL);
     const out = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
     return out || null;
   } catch (e) {
