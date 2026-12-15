@@ -406,7 +406,7 @@
 
 /* Sections */
 .ed-sec.alt { background: var(--paper-2) }
-.ed-sec.ink { background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%) }
+.ed-sec.ink { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%) }
 .ed-sec.ink .ed-label, .ed-sec.ink .ed-num { color: #6a3fd2 }
 .ed-sec.ink .ed-body { color: #d4cfe2 }
 .ed-points { border-top: 0 }
@@ -418,7 +418,7 @@
 .ed-sec.ink .ed-points li { color: #d4cfe2 }
 .ed-transcript { border-top: 0; display: flex; flex-direction: column; gap: 10px }
 .ed-transcript div { border: 0; background: rgb(255 255 255 / .08); border-radius: 14px 14px 14px 4px; padding: 12px 16px; max-width: 92% }
-.ed-transcript div.team { background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%); border-radius: 14px 14px 4px 14px; align-self: flex-end }
+.ed-transcript div.team { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); border-radius: 14px 14px 4px 14px; align-self: flex-end }
 .ed-transcript span { font-family: var(--sans); font-weight: 600; color: #a79bc8 }
 .ed-transcript div.team span { color: #d3c6f5 }
 
@@ -486,7 +486,7 @@
 .ed-close .ed-btn { background: #fff; color: var(--green) !important; border-color: #fff }
 .ed-close .ed-btn:hover { background: var(--mint) }
 .ed-close .ed-link { color: #fff }
-.ed-foot { background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%); color: #d4cfe2 }
+.ed-foot { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #d4cfe2 }
 .ed-foot b { font-family: var(--sans); font-weight: 800; color: #6a3fd2 }
 .ed-foot-fine { border-top-color: #362768; color: #a79bc8 }
 
@@ -609,7 +609,7 @@
 .ed-transcript { position: relative; min-height: 360px }
 .ed-transcript div.ai { background: rgb(106 63 210 / .14) }
 .ed-transcript .typing { display: flex; gap: 5px; padding: 14px 16px; width: max-content; background: rgb(255 255 255 / .1); border-radius: 14px 14px 14px 4px }
-.ed-transcript .typing.team { align-self: flex-end; background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%); border-radius: 14px 14px 4px 14px }
+.ed-transcript .typing.team { align-self: flex-end; background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); border-radius: 14px 14px 4px 14px }
 .ed-transcript .typing i { width: 7px; height: 7px; border-radius: 50%; background: #d4cfe2; animation: ty 1s infinite ease-in-out }
 .ed-transcript .typing i:nth-child(2) { animation-delay: .15s } .ed-transcript .typing i:nth-child(3) { animation-delay: .3s }
 @keyframes ty { 0%, 60%, 100% { opacity: .3; transform: none } 30% { opacity: 1; transform: translateY(-4px) } }
@@ -638,7 +638,7 @@
 @media (max-width: 720px) { .hx-chip.b { top: auto; bottom: -22px; right: 12px } }
 
 /* Menu promo box: readable, on-brand */
-.ed .mega-promo { background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%); color: #fff; border-radius: 16px; padding: 22px; gap: 8px }
+.ed .mega-promo { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #fff; border-radius: 16px; padding: 22px; gap: 8px }
 .ed .mega-promo b, .ed .mega-promo strong { color: #fff; font-weight: 800; font-size: 1.12rem }
 .ed .mega-promo small { color: #d5c9f5; font-size: .9rem; line-height: 1.5 }
 .ed .top .mega-promo .btn, .ed .top .mega-promo .btn.lux-cta { background: #fff; border: 0; color: #6a3fd2; border-radius: 999px; font-weight: 800; padding: 10px 18px; box-shadow: none; margin-top: 8px }
@@ -766,7 +766,7 @@
 .ed-faq p { margin: 0 0 18px; max-width: 40em; color: var(--ink-2); line-height: 1.6 }
 
 /* ===== Brand: #6a3fd2 with white — no dark navy bands ===== */
-.ed .ed-sec.ink, .ed .ed-foot, .ed .mega-promo { background: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%); color: #2d1d63 }
+.ed .ed-sec.ink, .ed .ed-foot, .ed .mega-promo { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #2d1d63 }
 .ed .ed-sec.ink h2, .ed .ed-sec.ink h3 { color: #fff; text-shadow: 0 1px 2px rgb(45 29 99 / .18) }
 .ed .ed-sec.ink .ed-body, .ed .ed-sec.ink .ed-lede, .ed .ed-sec.ink .ed-points li { color: #2d1d63 }
 .ed .ed-sec.ink .ed-points li b { color: #fff }
@@ -833,7 +833,7 @@
 .ed-close { background: linear-gradient(110deg, #ded4f8 0%, #c8b8f3 50%, #d6cdf6 100%) !important }
 .ed-foot { background: linear-gradient(180deg, #c8b8f3 0%, #d6caf6 100%) }
 /* Main buttons: a gentle lilac blend that deepens on hover */
-.ed-btn:not(.ghost) { background-image: linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%) }
+.ed-btn:not(.ghost) { background-image: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%) }
 .ed-btn:not(.ghost):hover { background-image: linear-gradient(120deg, #ae97ed 0%, #a991eb 100%) }
 /* Slow drift on the hero wash, off for reduced motion */
 @media (prefers-reduced-motion: no-preference) {

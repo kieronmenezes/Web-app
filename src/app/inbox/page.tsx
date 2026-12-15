@@ -238,7 +238,7 @@ function Inbox({ meName }: { meName: string }) {
       </aside>
       <section className="ib-detail">
         {selected ? <Conversation key={selected} id={selected} meName={meName} onClose={() => select(null)} onChange={load} />
-          : <div className="ib-none"><span className="ios-icon" style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
+          : <div className="ib-none"><span className="ios-icon" style={{ background: "linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%)", width: 64, height: 64 }}><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6z" /></svg></span>
             <b>Every guest message, one inbox</b><span className="muted small">Pick a conversation. Replies go straight back to the guest on Airbnb, Booking.com or Vrbo.</span></div>}
       </section>
     </div>

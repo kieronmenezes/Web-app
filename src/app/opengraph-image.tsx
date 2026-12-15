@@ -10,7 +10,7 @@ export default function Image() {
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72,
-        background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)", color: "#ffffff", fontFamily: "sans-serif" }}>
+        background: "linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%)", color: "#ffffff", fontFamily: "sans-serif" }}>
         <div style={{ display: "flex", fontSize: 44, fontWeight: 800 }}><span>Trusti</span><span style={{ color: "#2d1d63", marginLeft: -8 }}>Host</span></div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05 }}>Hosting. Perfected.</div>

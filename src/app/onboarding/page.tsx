@@ -99,7 +99,7 @@ function Board({ hostName }: { hostName: string }) {
 
       {shown.length === 0 ? (
         <div className="ob-empty ios-card">
-          <span className="ios-icon lg" style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)" }}><Icon name="home" size={30} /></span>
+          <span className="ios-icon lg" style={{ background: "linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%)" }}><Icon name="home" size={30} /></span>
           <h2>{tab === "active" ? "No properties coming in yet" : tab === "live" ? "Nothing live yet" : "Nothing archived"}</h2>
           {tab === "active" && <><p className="muted">Start one and send the landlord a private link. They&apos;ll see a simple checklist: certificates, keys and codes, bills, meters, inventory and contacts.</p>
             <button className="ios-btn" onClick={() => setCreating(true)}><Icon name="plus" />Onboard a property</button></>}

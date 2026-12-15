@@ -14,7 +14,7 @@ export default async function Sign({ params }: { params: Promise<{ slug: string 
   const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim().replace(/^www\./, "");
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", gap: 18, alignItems: "center" }}>
-      <div style={{ background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)", border: "1px solid rgb(106 63 210 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+      <div style={{ background: "linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%)", border: "1px solid rgb(106 63 210 / .5)", borderRadius: 22, padding: "26px 30px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-onbrand.png" alt="TrustiHost" style={{ width: "min(420px, 90%)", height: "auto" }} />
         <p style={{ color: "#2d1d63", fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", fontSize: ".86rem" }}>{p.name}</p>

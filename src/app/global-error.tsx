@@ -7,7 +7,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
   useEffect(() => { console.error(error); if (isStaleBuild(error)) reloadOnce(); }, [error]);
   return (
     <html lang="en">
-      <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(135deg, #6f40d2 0%, #6a3fd2 50%, #4f34bd 100%)", color: "#fff", fontFamily: "Nunito, system-ui, sans-serif", padding: 16, textAlign: "center" }}>
+      <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%)", color: "#fff", fontFamily: "Nunito, system-ui, sans-serif", padding: 16, textAlign: "center" }}>
         <div style={{ maxWidth: 420 }}>
           <h2 style={{ margin: "0 0 8px" }}>TrustiHost needs a reload</h2>
           <p style={{ margin: "0 0 16px", opacity: 0.85 }}>It may have just been updated. Your saved work is safe.</p>
