@@ -5243,3 +5243,13 @@ body { -webkit-font-smoothing: antialiased }
 .mc-taglist label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer }
 .mc-taglist label:last-child { border-bottom: 0 }
 .mc-taglist input { width: 18px; height: 18px; flex: none }
+
+/* Integrations: tidy, collapsible extras */
+details.ig-sync > summary, details.bs-rules > summary, details.ig-owner > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+details.ig-sync > summary::-webkit-details-marker, details.bs-rules > summary::-webkit-details-marker, details.ig-owner > summary::-webkit-details-marker { display: none }
+details.ig-sync > summary::after, details.bs-rules > summary::after, details.ig-owner > summary::after { content: "›"; margin-left: auto; font-size: 1.3rem; line-height: 1; color: var(--muted); transition: transform .15s }
+details[open].ig-sync > summary::after, details[open].bs-rules > summary::after, details[open].ig-owner > summary::after { transform: rotate(90deg) }
+details[open].ig-sync > summary { margin-bottom: 6px }
+.ig-dots { display: inline-flex; gap: 5px } .ig-dots .ig-dot { margin: 0; align-self: center }
+details.ig-owner { margin-top: 14px; padding: 12px 14px; border-radius: 14px; border: 1px dashed #c9c3dc; background: #faf9fd }
+details.ig-owner .rk { margin-top: 10px }

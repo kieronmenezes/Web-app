@@ -18,7 +18,8 @@ export const GET = handle(async () => {
   const me = await requireStaff(true);
   const a = await getAccount(me.account_id);
   // The Repull key: TrustiHost's own account holds the platform key; any host admin can also use their own Repull key.
-  const owner = { keySaved: !!decrypt(a?.repull_api_key_enc), fromEnv: repullFromEnv(a), platform: !!a?.is_owner };
+  // Back-end settings (the Repull key) are for TrustiHost's own account only; hosts just see their booking sites.
+  const owner = a?.is_owner ? { keySaved: !!decrypt(a?.repull_api_key_enc), fromEnv: repullFromEnv(a), platform: true } : null;
   // Hosts pay before connecting: every listing connected is billed to TrustiHost.
   const canConnect = paidForBookingSites(a) || !!decrypt(a?.repull_api_key_enc)?.trim();
   if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner, canConnect });

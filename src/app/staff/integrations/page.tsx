@@ -43,9 +43,10 @@ function Integrations({ refresh }: { refresh: () => void }) {
     <section className="ig-sec">
       <div className="ig-sec-h"><span className="ig-logo" aria-hidden="true">B</span><div><h2>Booking sites</h2><p className="muted small">Airbnb, Booking.com, Vrbo and Plum Guide.</p></div></div>
       <BookingSites onChange={refresh} onStatus={setSt} />
+      {on && <LiveListings />}
       {on && s && (
-        <div className="ig-sync">
-          <h3>What&apos;s kept in step</h3>
+        <details className="ig-sync">
+          <summary><b>What&apos;s syncing</b><span className="ig-dots" aria-hidden="true">{rows.map((r) => <span key={r.title} className={`ig-dot${r.ok ? " ok" : ""}`} />)}</span><span className="muted small">{rows.every((r) => r.ok) ? "All in step" : "Tap to see"}</span></summary>
           {rows.map((r) => (
             <div key={r.title} className="ig-row">
               <span className={`ig-dot${r.ok ? " ok" : ""}`} aria-hidden="true" />
@@ -54,9 +55,8 @@ function Integrations({ refresh }: { refresh: () => void }) {
             </div>
           ))}
           <p className="muted small">{on.syncedAt ? `Last full check ${ago(on.syncedAt)}. ` : ""}Dates closed by hand on a booking site show up within 10 minutes.</p>
-        </div>
+        </details>
       )}
-      {on && <LiveListings />}
     </section>
     <section className="ig-sec" id="whatsapp">
       <div className="ig-sec-h"><span className="ig-logo wa" aria-hidden="true">W</span><div><h2>WhatsApp</h2><p className="muted small">Guest and team messages on WhatsApp, in the same inbox.</p></div></div>

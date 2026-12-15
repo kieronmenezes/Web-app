@@ -70,7 +70,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
 
       {st.canConnect === false && <p className="callout">Airbnb, Booking.com and Vrbo can be connected once your subscription is paid. {native ? "Manage your subscription on the TrustiHost website." : <a href="/staff/billing">Go to Billing</a>} to start it, then come back here.{st.configured && conns.length ? " Your connected listings are paused until then." : ""}</p>}
       {!st.available ? (
-        <p className="callout">The Connect buttons for Airbnb, Booking.com and Vrbo aren&apos;t switched on yet. You can still pull your data in with your own Repull API key below.</p>
+        <p className="callout">{st.owner ? "The Connect buttons for Airbnb, Booking.com and Vrbo aren't switched on yet. Add the Repull key in Owner settings below." : "Connecting Airbnb, Booking.com and Vrbo isn't available just yet. We'll let you know as soon as it is."}</p>
       ) : (<>
         <div className="bs-list">
           {SITES.map((site) => {
@@ -106,8 +106,9 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
             {st.live ? "New bookings and messages arrive instantly. Everything is also checked every 10 minutes." : "Checked every 10 minutes."}
           </p>
           {st.problem && <p className="callout">{st.problem}</p>}
-          <div className="bs-rules">
-            <b>Your listing settings stay as you set them</b>
+          <details className="bs-rules">
+            <summary><b>Sync settings</b></summary>
+            <b className="small">Your listing settings stay as you set them</b>
             <p className="muted small">TrustiHost never changes instant book or request to book, minimum stays, prices, house rules or descriptions on Airbnb, Booking.com or Vrbo. Change those on the booking site yourself.</p>
             <label className="bs-toggle">
               <input type="checkbox" checked={st.pushCalendar} disabled={!!busy} onChange={async (e) => {
@@ -117,10 +118,10 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
               }} />
               <span><b>Close booked dates on the booking sites</b><span className="muted small">{st.pushCalendar ? "On: when a stay is booked or blocked in TrustiHost, those nights are closed on your other sites. This is the only change TrustiHost makes there." : "Off: TrustiHost only reads from the booking sites and changes nothing on them."}</span></span>
             </label>
-          </div>
+          </details>
         </>}
       </>)}
-      {st.owner && <RepullKey owner={st.owner} busy={busy} act={act} />}
+      {st.owner?.platform && <details className="ig-owner"><summary><b>Owner settings</b><span className="muted small">Only you see this</span></summary><RepullKey owner={st.owner} busy={busy} act={act} /></details>}
       {msg && <p className="callout ok" role="status">{msg}</p>}
       {err && <p className="callout">{err}</p>}
     </section>
