@@ -5170,3 +5170,5 @@ body { -webkit-font-smoothing: antialiased }
 .lv-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px }
 .lv-remove { color: var(--red, #b3361a); border-color: #f1c9bf; background: #fff }
 .lv-row { flex-wrap: wrap }
+.lv-waiting { border: 1.5px dashed #e7b8e7; background: #fdf6fd; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 }
+.lv-waiting p { margin: 0 }

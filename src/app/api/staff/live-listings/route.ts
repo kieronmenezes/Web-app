@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { balanceRepull, chooseLive, liveListings } from "@/lib/repull-slots";
+import { addWaiting, balanceRepull, chooseLive, liveListings, waitingListings } from "@/lib/repull-slots";
 import { db } from "@/lib/db";
 import { getAccount, monthlyEquivalent, paidForBookingSites, setPaidCounts } from "@/lib/billing";
 import { importNewListings, syncListings, repullCred } from "@/lib/repull";
@@ -15,7 +15,7 @@ export const GET = handle(async () => {
   const a = await getAccount(me.account_id);
   // What one more listing costs a month, so the host can add a paused listing to their plan in one tap.
   const addPrice = a && !a.is_owner && paidForBookingSites(a) ? gbp(Math.round(monthlyEquivalent(a))) : null;
-  return json({ ...(await liveListings(me.account_id)), addPrice });
+  return json({ ...(await liveListings(me.account_id)), addPrice, waiting: await waitingListings(me.account_id).catch(() => []) });
 });
 
 /** { id, choice: "on" | "off" | null }: the host picks which listings stay live. Repull follows straight away. */
@@ -30,7 +30,13 @@ export const POST = handle(async (req: Request) => {
     const key = await repullCred(await getAccount(me.account_id));
     if (key) await syncListings(me.account_id, key).catch((e) => console.error("listings refresh failed", e));
     await balanceRepull(me.account_id).catch(() => null);
-    return json({ ok: true, ...(await liveListings(me.account_id)) });
+    return json({ ok: true, ...(await liveListings(me.account_id)), waiting: await waitingListings(me.account_id).catch(() => []) });
+  }
+  // Add one listing that's on the booking site but not in TrustiHost yet.
+  if (b.action === "add-waiting" && typeof b.id === "string") {
+    try { await addWaiting(me.account_id, b.id); }
+    catch (e) { const err = e as Error & { status?: number }; if (err.status === 400) bad(err.message); throw e; }
+    return json({ ok: true, ...(await liveListings(me.account_id)), waiting: await waitingListings(me.account_id).catch(() => []) });
   }
   if (typeof b.id !== "string") bad("Unknown listing.");
   if (b.remove === true) {

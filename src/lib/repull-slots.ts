@@ -2,7 +2,7 @@ import { db } from "./db";
 import { billedCounts, getAccount, paidForBookingSites, syncAccount, type Account } from "./billing";
 import { channelDb } from "./channels";
 import { hostsOf, send } from "./notifications";
-import { keyInfo, platformKey, repull, repullCred, type Cred } from "./repull";
+import { keyInfo, platformKey, repull, repullCred, syncListings, type Cred } from "./repull";
 import { decrypt } from "./crypto";
 
 /**
@@ -269,10 +269,47 @@ export async function chooseLive(accountId: string, repullId: string, choice: "o
     const a = await getAccount(accountId);
     const slots = a ? await repullSlots(a) : 0;
     const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from repull_choices where account_id = ${accountId} and choice = 'on' and repull_id <> ${repullId}`;
-    if (slots !== null && n >= slots) throw Object.assign(new Error(`You pay for ${slots} listing${slots === 1 ? "" : "s"} and have already picked ${n}. Switch one off first, or add listings in Billing.`), { status: 400 });
+    if (slots !== null && n >= slots) throw Object.assign(new Error(`You pay for ${slots} listing${slots === 1 ? "" : "s"} and have already picked ${n}. Switch one off first, or tap Add to my plan.`), { status: 400 });
   }
   if (choice) await s`insert into repull_choices (account_id, repull_id, choice) values (${accountId}, ${repullId}, ${choice})
     on conflict (account_id, repull_id) do update set choice = excluded.choice, updated_at = now()`;
   else await s`delete from repull_choices where account_id = ${accountId} and repull_id = ${repullId}`;
   return balanceRepull(accountId);
+}
+
+
+/**
+ * Listings on the host's connected booking sites that aren't in TrustiHost yet (just created, just imported by a sign-in,
+ * or switched off in Repull, e.g. unlisted on Airbnb). The host adds each with one tap.
+ */
+export async function waitingListings(accountId: string) {
+  const a = await getAccount(accountId);
+  const key = a ? await repullCred(a) : null;
+  if (!a || !key) return [] as { id: string; name: string; active: boolean; reason: string | null }[];
+  const s = await sdb();
+  const have = new Set((await s<{ repull_id: string }[]>`select repull_id from properties where account_id = ${accountId} and repull_id is not null and active`).map((r) => r.repull_id));
+  const [on, off] = await Promise.all([list(key), list(key, "inactive").catch(() => [] as Row[])]);
+  const out = new Map<string, { id: string; name: string; active: boolean; reason: string | null }>();
+  for (const [rows, active] of [[on, true], [off, false]] as const) for (const r of rows) {
+    if (r.id === undefined || r.status === "archived") continue;
+    const id = String(r.id);
+    if (have.has(id) || out.has(id)) continue;
+    out.set(id, { id, name: r.name || `Listing ${id}`, active,
+      reason: active ? null : r.inactiveReason === "unlisted_on_airbnb" ? "Unlisted on Airbnb" : r.inactiveReason === "plan_limit" ? "Over your plan" : "Switched off" });
+  }
+  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name));
+}
+
+/** Adds one waiting listing: switched on (within the plan for hosts) and brought into TrustiHost with its photos and details. */
+export async function addWaiting(accountId: string, repullId: string) {
+  if (!/^[\w-]{1,64}$/.test(repullId)) throw Object.assign(new Error("Unknown listing."), { status: 400 });
+  const a = await getAccount(accountId);
+  const key = a ? await repullCred(a) : null;
+  if (!a || !key) throw Object.assign(new Error("Connect your booking sites first."), { status: 400 });
+  const s = await sdb();
+  await s`update properties set active = true where account_id = ${accountId} and repull_id = ${repullId}`;
+  const managed = !a.is_owner && !decrypt(a.repull_api_key_enc)?.trim() && !!key.ws;
+  if (managed) await chooseLive(accountId, repullId, "on");
+  else await repull(key, "POST", "/v1/listings/status", { body: { listingIds: [repullId], active: true } });
+  await syncListings(accountId, key);
 }
