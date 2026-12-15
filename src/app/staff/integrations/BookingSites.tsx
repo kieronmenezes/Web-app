@@ -86,7 +86,7 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
                 </div>
                 {!c && <button className="btn small primary" disabled={!!busy || st.canConnect === false} onClick={() => connect(site.key)}>{busy === "connect" + site.key ? "Opening…" : "Connect"}</button>}
                 {c && !ok && <button className="btn small" disabled={!!busy} onClick={() => connect(site.key)}>Sign in again</button>}
-                {c && ok && <button className="btn small" disabled={!!busy} onClick={() => router.push(`/staff/integrations/add-listings?via=signin&provider=${site.key}`)} title={`Sign in to ${site.name} again: every listing on your ${site.name} account, including new ones, comes into TrustiHost.`}>{busy === "connect" + site.key ? "Opening…" : "Bring in new listings"}</button>}
+                {c && ok && <button className="btn small" disabled={!!busy} onClick={() => connect(site.key)} title={`Sign in to ${site.name} again: every listing on your ${site.name} account, including new ones, comes into TrustiHost.`}>{busy === "connect" + site.key ? "Opening…" : "Bring in new listings"}</button>}
                 {c && <button className="btn small" disabled={!!busy} onClick={async () => (await confirmBox(`Disconnect ${site.name}? Its bookings stay in your calendar but stop updating.`)) && act("dc" + c.provider, { action: "disconnect", provider: c.provider }, () => `${site.name} disconnected.`)}>Disconnect</button>}
               </div>
             );

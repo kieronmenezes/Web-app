@@ -5172,13 +5172,3 @@ body { -webkit-font-smoothing: antialiased }
 .lv-row { flex-wrap: wrap }
 .lv-waiting { border: 1.5px dashed #e7b8e7; background: #fdf6fd; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 }
 .lv-waiting p { margin: 0 }
-/* "Before you add listings" */
-.axl { display: flex; flex-direction: column; gap: 14px; padding: clamp(20px, 4vw, 34px) }
-.axl h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.2rem) } .axl h2 { margin: 6px 0 0; font-size: 1.15rem }
-.axl-cost { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px }
-.axl-cost > div { background: var(--accent-soft); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px }
-.axl-cost small { color: var(--muted) } .axl-cost b { font-size: 1.4rem } .axl-cost b span { font-size: .85rem; font-weight: 600; color: var(--muted) }
-.axl-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.45 }
-.axl-ok { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-weight: 600; cursor: pointer }
-.axl-ok input { margin-top: 3px; width: 18px; height: 18px; accent-color: #b562c5 }
-.axl-foot { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap }
