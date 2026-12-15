@@ -39,7 +39,9 @@ export const POST = handle(async (req: Request) => {
     case "remove-key": await removeRepull(me.account_id); return json({ ok: true });
     case "connect": {
       const provider = typeof b.provider === "string" && /^[a-z0-9._-]{2,40}$/.test(b.provider) ? b.provider : bad("Choose a booking site.");
-      return json({ url: await connectSession(me.account_id, `${originOf(req)}/staff/integrations?sites=back`, provider) });
+      // Signing in from "Import new listings" comes back to the listings picker; everything else to Integrations.
+      const back = b.back === "listings" ? "/staff/integrations/listings?sites=back" : "/staff/integrations?sites=back";
+      return json({ url: await connectSession(me.account_id, `${originOf(req)}${back}`, provider) });
     }
     case "disconnect": await disconnectProvider(me.account_id, String(b.provider ?? "")); return json({ ok: true });
     case "sync": return json(await syncRepull(me.account_id));
