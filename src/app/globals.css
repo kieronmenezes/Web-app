@@ -5050,19 +5050,20 @@ body { -webkit-font-smoothing: antialiased }
 }
 .mesh {
   position: relative; isolation: isolate; overflow: hidden; color: #fff;
-  background-color: var(--aurora-base) !important;
-  background-image: var(--aurora) !important;
-  background-size: 118% 118% !important; background-position: 50% 50%;
-  animation: mesh-drift 26s ease-in-out infinite alternate;
+  background-color: var(--aurora-base) !important; background-image: none !important;
+  animation: none !important;
 }
-/* A soft veil and fine grain keep text readable and the colours rich, not flat. */
-.mesh::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 70% 60% at 40% 42%, rgb(10 2 24 / .32), transparent 75%) }
-.mesh::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .14; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }
-@keyframes mesh-drift { 0% { background-position: 35% 40% } 50% { background-position: 65% 45% } 100% { background-position: 50% 62% } }
-@media (prefers-reduced-motion: reduce) { .mesh { animation: none } }
-@media (max-width: 700px) { .mesh { background-size: 150% 125% !important } }
+/* The gradient sits on its own layer, a little larger than the box, and drifts by moving that layer
+   (cheap for the browser) instead of repainting the background on every frame, which made scrolling
+   stutter and flash on iPads and phones. */
+.mesh::before { content: ""; position: absolute; inset: -9%; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(ellipse 70% 60% at 40% 42%, rgb(10 2 24 / .32), transparent 75%), var(--aurora);
+  background-color: var(--aurora-base);
+  transform: translate3d(0, 0, 0); backface-visibility: hidden;
+  animation: mesh-drift 26s ease-in-out infinite alternate }
+@keyframes mesh-drift { 0% { transform: translate3d(-3%, -2%, 0) } 50% { transform: translate3d(3%, -1%, 0) } 100% { transform: translate3d(0, 3%, 0) } }
+@media (prefers-reduced-motion: reduce) { .mesh::before { animation: none } }
+@media (max-width: 700px) { .mesh::before { inset: -12% -28% } }
 
 /* 1. Homepage hero */
 .ed .ed-hero.mesh { background-color: var(--aurora-base); padding-bottom: clamp(32px, 5vw, 64px) }

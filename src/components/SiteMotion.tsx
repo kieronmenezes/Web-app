@@ -36,14 +36,36 @@ export function useReveal() {
     if (!ok) return;
     const root = document.querySelector(".ed"); if (!root) return;
     const els = Array.from(root.querySelectorAll<HTMLElement>("[data-rv]"));
-    const vh = window.innerHeight;
-    els.forEach((el) => { if (el.getBoundingClientRect().top < vh * 0.92) el.classList.add("rv-in"); });
+    // Marked with an attribute, not a class: React rewrites the class list when a component re-renders,
+    // which used to hide a section again for good.
+    const show = (el: Element) => el.setAttribute("data-in", "");
+    const pending = () => els.filter((el) => !el.hasAttribute("data-in"));
+    /** Anything at or above the bottom of the screen is shown, whether or not the observer has fired yet. */
+    const sweep = () => { const vh = window.innerHeight; pending().forEach((el) => { if (el.getBoundingClientRect().top < vh * 0.96) show(el); }); };
+    sweep();
     root.classList.add("rv-on");
-    const io = new IntersectionObserver((list) => list.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add("rv-in"); io.unobserve(e.target); }
-    }), { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-    els.forEach((el) => { if (!el.classList.contains("rv-in")) io.observe(el); });
-    return () => io.disconnect();
+    let io: IntersectionObserver | null = null;
+    if ("IntersectionObserver" in window) {
+      io = new IntersectionObserver((list) => list.forEach((e) => {
+        if (e.isIntersecting) { show(e.target); io?.unobserve(e.target); }
+      }), { rootMargin: "0px 0px -6% 0px", threshold: 0 });
+      pending().forEach((el) => io!.observe(el));
+    }
+    // Safety net: phones can delay the observer during a fast flick, which left blank gaps until a refresh.
+    let raf = 0;
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sweep(); }); };
+    const showAll = () => els.forEach(show);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("pageshow", sweep);
+    document.addEventListener("visibilitychange", sweep);
+    // If nothing has been swept after a while (a stalled tab), stop hiding things.
+    const idle = window.setTimeout(() => { if (!("IntersectionObserver" in window)) showAll(); }, 1500);
+    return () => {
+      io?.disconnect(); cancelAnimationFrame(raf); clearTimeout(idle);
+      window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll);
+      window.removeEventListener("pageshow", sweep); document.removeEventListener("visibilitychange", sweep);
+    };
   }, [ok]);
 }
 

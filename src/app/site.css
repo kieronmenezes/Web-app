@@ -510,15 +510,15 @@
    Motion. Everything is visible without JS or with reduced motion; the
    page opts in (.rv-on) only when motion is allowed.
    ===================================================================== */
-.rv-on [data-rv] { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1) }
+.rv-on [data-rv] { opacity: 0; transform: translateY(18px); transition: opacity .5s cubic-bezier(.2,.7,.2,1), transform .5s cubic-bezier(.2,.7,.2,1) }
 .rv-on [data-rv="r"] { transform: translateX(36px) }
-.rv-on [data-rv].rv-in { opacity: 1; transform: none }
+.rv-on [data-rv][data-in] { opacity: 1; transform: none }
 .rv-on [data-rv="stagger"] { opacity: 1; transform: none }
 .rv-on [data-rv="stagger"] > * { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1) }
-.rv-on [data-rv="stagger"].rv-in > * { opacity: 1; transform: none }
-.rv-on [data-rv="stagger"].rv-in > :nth-child(2) { transition-delay: .09s }
-.rv-on [data-rv="stagger"].rv-in > :nth-child(3) { transition-delay: .18s }
-.rv-on [data-rv="stagger"].rv-in > :nth-child(4) { transition-delay: .27s }
+.rv-on [data-rv="stagger"][data-in] > * { opacity: 1; transform: none }
+.rv-on [data-rv="stagger"][data-in] > :nth-child(2) { transition-delay: .09s }
+.rv-on [data-rv="stagger"][data-in] > :nth-child(3) { transition-delay: .18s }
+.rv-on [data-rv="stagger"][data-in] > :nth-child(4) { transition-delay: .27s }
 
 @media (prefers-reduced-motion: no-preference) {
   .ed-hero-copy > * { animation: hx-up .9s cubic-bezier(.2,.7,.2,1) both }
