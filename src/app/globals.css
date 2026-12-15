@@ -5164,3 +5164,6 @@ body { -webkit-font-smoothing: antialiased }
 .au .au-pitch h2 span { color: #cfc2ff }
 .au .au-feats li::before { background-color: rgb(255 255 255 / .18) }
 .au .au-foot, .ed .au .au-foot, .au .au-foot * { color: rgb(255 255 255 / .88) !important; border-top-color: rgb(255 255 255 / .14) }
+.lv-add { margin-left: auto; white-space: nowrap }
+.lv-addwrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto }
+.lv-addwrap .linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--brand-text, #8b5ccb); text-decoration: underline; cursor: pointer }

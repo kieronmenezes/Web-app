@@ -178,7 +178,7 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   } else if (paused > (prev?.repull_paused ?? 0)) {
     await send(accountId, await hostsOf(accountId), {
       kind: "repull_paused", title: `${paused} listing${paused === 1 ? "" : "s"} paused`,
-      body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Choose which listings stay live in Integrations, or add listings in Billing to switch ${paused === 1 ? "it" : "them"} back on.`,
+      body: `You have more listings connected than your plan covers (${slots ?? 0}). ${paused === 1 ? "It isn't" : "They aren't"} syncing with the booking sites. Tap "Add to my plan" next to it in Integrations, or choose which listings stay live, to switch ${paused === 1 ? "it" : "them"} back on.`,
       url: "/staff/integrations#live-listings", dedupe: `repull_paused:${paused}`,
     }).catch(() => {});
   }

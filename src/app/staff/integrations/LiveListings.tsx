@@ -1,26 +1,38 @@
 "use client";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/components/client";
 import { useNativeApp } from "@/components/app-mode";
 
 type Row = { id: string; name: string; on: boolean; choice: "on" | "off" | null; upcoming: number; reason: string | null };
-type Data = { managed: boolean; slots: number | null; rows: Row[] } | null;
+type Data = { managed: boolean; slots: number | null; rows: Row[]; addPrice?: string | null } | null;
 
 /** The host picks which of their booking-site listings are live under their TrustiHost plan. */
 export default function LiveListings() {
   const [d, setD] = useState<Data | undefined>(undefined);
   const native = useNativeApp();
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [msg, setMsg] = useState("");
+  const [sure, setSure] = useState(""); // the listing whose "Add to my plan" is waiting for a second tap
   const load = useCallback(() => api<Data>("/api/staff/live-listings").then(setD).catch((e) => { setErr(e.message); setD(null); }), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (d && typeof window !== "undefined" && window.location.hash === "#live-listings") document.getElementById("live-listings")?.scrollIntoView({ behavior: "smooth" }); }, [d]);
 
+  // Add a paused listing to the plan in one tap: charged now (part-month), then switched on.
+  async function addToPlan(r: Row) {
+    if (sure !== r.id) { setSure(r.id); return; }
+    setSure("");
+    setBusy(r.id); setErr(""); setMsg("");
+    try {
+      const x = await api<NonNullable<Data>>("/api/staff/live-listings", { body: { id: r.id, add: true } });
+      setD((old) => ({ ...x, addPrice: old?.addPrice }));
+      const on = x.rows.find((y) => y.id === r.id)?.on;
+      setMsg(on ? `${r.name} is added to your plan and live on the booking sites.` : `${r.name} is added to your plan. It'll be live within a few minutes.`);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
   async function choose(r: Row, choice: Row["choice"]) {
     setBusy(r.id); setErr(""); setMsg("");
     try {
       const x = await api<NonNullable<Data> & { result: { switchedOn: number; switchedOff: number } | null }>("/api/staff/live-listings", { body: { id: r.id, choice } });
-      setD(x);
+      setD((old) => ({ ...x, addPrice: old?.addPrice }));
       const on = x.rows.find((y) => y.id === r.id)?.on;
       setMsg(`${r.name}: ${choice === "on" ? "kept live" : choice === "off" ? "switched off" : "left to TrustiHost"}${on === undefined ? "" : on ? ". It's live on the booking sites." : ". It's paused on the booking sites."}`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
@@ -41,7 +53,7 @@ export default function LiveListings() {
           <b>{live}<span>/{d.slots}</span></b><small>live</small></div>}
       </div>
       {d.managed && d.slots !== null && <div className="lv-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (live / Math.max(1, d.slots)) * 100)}%` }} /></div>}
-      {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. Switch another off{native ? ", or add listings to your plan on the TrustiHost website" : <>, or <Link href="/staff/billing">add listings in Billing</Link></>}.</p>}
+      {paused > 0 && <p className="callout small">{paused} listing{paused === 1 ? " is" : "s are"} paused because you have more than your plan covers. {native ? "Switch another off, or add listings to your plan on the TrustiHost website" : <>Tap <b>Add to my plan</b> next to it, or switch another listing off</>}.</p>}
       <div className="lv-list">
         {d.rows.map((r) => (
           <div key={r.id} className={`lv-row${r.on ? " on" : ""}`}>
@@ -53,6 +65,11 @@ export default function LiveListings() {
               <button aria-pressed={r.choice === "on"} disabled={!!busy || (r.choice !== "on" && d.slots !== null && picked >= d.slots)} onClick={() => choose(r, "on")}>Keep live</button>
               <button aria-pressed={r.choice === "off"} disabled={!!busy} onClick={() => choose(r, "off")}>Off</button>
             </div>}
+            {d.managed && !r.on && r.reason === "Over your plan" && d.addPrice && !native &&
+              <div className="lv-addwrap">
+                <button className="btn small primary lv-add" disabled={!!busy} onClick={() => addToPlan(r)}>{busy === r.id ? "Adding…" : sure === r.id ? `Confirm · ${d.addPrice}/mo` : `Add to my plan · ${d.addPrice}/mo`}</button>
+                {sure === r.id && <small className="muted">You&apos;re charged for the rest of this month now. <button type="button" className="linkish" onClick={() => setSure("")}>Cancel</button></small>}
+              </div>}
           </div>
         ))}
       </div>
