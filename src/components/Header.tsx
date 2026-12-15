@@ -108,6 +108,14 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
     const ro = new ResizeObserver(set); ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // On the website, the bar is see-through over the top of the page and turns solid once you scroll.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!site) return;
+    const on = () => setScrolled(window.scrollY > 12);
+    on(); window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [site]);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
@@ -129,7 +137,7 @@ export default function Header({ staff, onSignOut, site }: { staff?: { name: str
     ...(staff.is_admin && staff.is_owner ? [["/owner", "Owner"]] : []),
   ] : [];
   return (
-    <header className="top" ref={ref} onMouseLeave={() => { if (hover.current) setOpen(null); }}>
+    <header className={`top${site && (scrolled || open || phone) ? " solid" : ""}`} ref={ref} onMouseLeave={() => { if (hover.current) setOpen(null); }}>
       <div className="top-in">
         <Link className="brand" href={staff?.cleaning_only ? "/cleaning" : staff ? (staff.maintenance_only || (staff.is_cleaner && !staff.is_admin) ? "/staff" : "/home") : site ? "/" : "/report"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
