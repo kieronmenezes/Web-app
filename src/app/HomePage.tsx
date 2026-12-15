@@ -40,7 +40,7 @@ export default function HomePage() {
       <Header site />
       <main id="main">
 
-        <section className="ed-hero">
+        <section className="ed-hero mesh">
           <div className="ed-wrap">
             <div className="ed-hero-copy">
               <p className="ed-label">Short-let software for hosts and property managers</p>

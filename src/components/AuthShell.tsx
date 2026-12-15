@@ -27,7 +27,7 @@ export default function AuthShell({ children, alt, pitch = HOSTS, foot = "Protec
       <div className={`au-main${pitch ? "" : " solo"}`}>
         <div className="au-card">{children}</div>
         {pitch && (
-          <section className="au-pitch" aria-label="About TrustiHost">
+          <section className="au-pitch mesh" aria-label="About TrustiHost">
             <span className="au-chip">{pitch.chip}</span>
             <h2>{pitch.title} <span>{pitch.glow}</span></h2>
             <ul className="au-feats">{pitch.feats.map(([b, t]) => <li key={b}><b>{b}</b><span>{t}</span></li>)}</ul>

@@ -112,7 +112,7 @@ function Home({ me }: { me: Me }) {
 
   return (
     <div className="hm">
-      <header className="hm-head">
+      <header className="hm-head mesh">
         <div className="grow">
           <p className="hm-hi">{greeting()}, {me.name.split(/\s+/)[0]}</p>
           <h1>{label}</h1>

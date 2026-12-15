@@ -47,7 +47,7 @@ function Board({ hostName }: { hostName: string }) {
 
   return (
     <>
-      <header className="ob-head">
+      <header className="ob-head mesh">
         <div className="grow">
           <h1>Property Onboarding</h1>
           <p className="muted">Take on homes from landlords, agents or yourself. One private link collects the certificates, codes, bills and inventory.</p>

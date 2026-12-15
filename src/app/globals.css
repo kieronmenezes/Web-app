@@ -5029,3 +5029,66 @@ body { -webkit-font-smoothing: antialiased }
 .da-red { color: #a32020 !important; border-color: #e7b4b4 !important }
 .da-red.solid { background: #b42318 !important; color: #fff !important; border-color: #b42318 !important }
 .da-red.solid:disabled { opacity: .45 }
+
+/* =====================================================================
+   Mesh gradient: purple and magenta upper-left, turquoise upper-right, crimson lower-left,
+   orange and golden yellow across the centre and bottom. Overlapping soft radial gradients,
+   with a slow drift (off for people who prefer reduced motion). Used on the homepage hero,
+   the dashboard welcome banner, and the sign-up and onboarding pages.
+   ===================================================================== */
+.mesh {
+  --mesh-purple: #5b21b6; --mesh-magenta: #d61f8c; --mesh-crimson: #c81e3a; --mesh-orange: #f97316; --mesh-gold: #fbbf24; --mesh-teal: #14b8a6;
+  position: relative; isolation: isolate; overflow: hidden; color: #fff;
+  background-color: #ef5b3c !important;
+  background-image:
+    radial-gradient(ellipse 55% 80% at 0% 0%, var(--mesh-purple) 0%, var(--mesh-purple) 12%, transparent 62%),
+    radial-gradient(ellipse 34% 55% at 30% 0%, var(--mesh-magenta) 0%, transparent 68%),
+    radial-gradient(ellipse 48% 85% at 100% 0%, var(--mesh-teal) 0%, var(--mesh-teal) 18%, transparent 62%),
+    radial-gradient(ellipse 55% 70% at 0% 100%, var(--mesh-crimson) 0%, var(--mesh-crimson) 10%, transparent 66%),
+    radial-gradient(ellipse 50% 55% at 48% 62%, var(--mesh-orange) 0%, transparent 72%),
+    radial-gradient(ellipse 60% 65% at 78% 100%, #fcd34d 0%, var(--mesh-gold) 22%, transparent 68%),
+    radial-gradient(ellipse 35% 45% at 32% 100%, #fb7a2a 0%, transparent 70%) !important;
+  background-size: 118% 118% !important; background-position: 50% 50%;
+  animation: mesh-drift 26s ease-in-out infinite alternate;
+}
+/* A soft veil and fine grain keep text readable and the colours rich, not flat. */
+.mesh::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 70% 60% at 40% 42%, rgb(30 10 40 / .2), transparent 75%) }
+.mesh::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .14; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }
+@keyframes mesh-drift { 0% { background-position: 35% 40% } 50% { background-position: 65% 45% } 100% { background-position: 50% 62% } }
+@media (prefers-reduced-motion: reduce) { .mesh { animation: none } }
+@media (max-width: 700px) { .mesh { background-size: 150% 125% !important } }
+
+/* 1. Homepage hero */
+.ed .ed-hero.mesh { background-color: #e2475a; padding-bottom: clamp(32px, 5vw, 64px) }
+.ed .ed-hero.mesh h1, .ed .ed-hero.mesh .ed-lede, .ed .ed-hero.mesh .ed-label, .ed .ed-hero.mesh .ed-terms, .ed .ed-hero.mesh .ed-swipe,
+.ed .ed-hero.mesh figcaption, .ed .ed-hero.mesh figcaption * { color: #fff !important; text-shadow: 0 1px 12px rgb(30 10 40 / .25) }
+.ed .ed-hero.mesh h1 em { color: #fff; background: none; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .55); text-underline-offset: .12em; text-decoration-thickness: .08em }
+.ed .ed-hero.mesh .ed-terms span { border-color: rgb(255 255 255 / .45) }
+.ed .ed-hero.mesh .ed-btn { background: #fff; border-color: #fff; color: #3b1248 !important; box-shadow: 0 10px 30px -12px rgb(30 10 40 / .5) }
+.ed .ed-hero.mesh .ed-btn:hover { background: #fff3e6; border-color: #fff3e6 }
+.ed .ed-hero.mesh .ed-btn.ghost { background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .7); color: #fff !important; backdrop-filter: blur(6px) }
+.ed .ed-hero.mesh .ed-btn.ghost:hover { background: rgb(255 255 255 / .26) }
+.ed .ed-hero.mesh .ed-shot-frame { box-shadow: 0 30px 80px -30px rgb(30 10 40 / .55); border-color: rgb(255 255 255 / .5) }
+
+/* 2. Dashboard welcome banner: colourful, but compact */
+.hm-head.mesh { padding: clamp(18px, 3vw, 28px) clamp(18px, 3vw, 30px); border-radius: 22px; align-items: center; box-shadow: 0 16px 40px -24px rgb(91 33 182 / .55) }
+.hm-head.mesh .hm-hi { color: rgb(255 255 255 / .9) }
+.hm-head.mesh h1 { color: #fff; text-shadow: 0 1px 10px rgb(30 10 40 / .25) }
+.hm-head.mesh .hm-seg { background: rgb(255 255 255 / .18); border-color: rgb(255 255 255 / .3) }
+.hm-head.mesh .hm-seg button { color: #fff }
+.hm-head.mesh .hm-seg button[aria-pressed="true"] { background: #fff; color: #3b1248 }
+.hm-head.mesh .hm-arrow, .hm-head.mesh .hm-today { background: rgb(255 255 255 / .18); border-color: rgb(255 255 255 / .35); color: #fff }
+.hm-head.mesh .hm-today:disabled { opacity: .6 }
+
+/* 3. Sign-up / sign-in side panel and the onboarding header */
+.au .au-pitch.mesh { background-color: #e2475a; color: #fff }
+.au .au-pitch.mesh h2, .au .au-pitch.mesh h2 span, .au .au-pitch.mesh .au-feats b { color: #fff }
+.au .au-pitch.mesh .au-feats span { color: rgb(255 255 255 / .88) }
+.au .au-pitch.mesh .au-chip { background: rgb(255 255 255 / .2); color: #fff; border-color: rgb(255 255 255 / .35) }
+.ob-head.mesh { padding: clamp(18px, 3vw, 28px) clamp(18px, 3vw, 30px); border-radius: 22px; align-items: center }
+.ob-head.mesh h1 { color: #fff }
+.ob-head.mesh .muted { color: rgb(255 255 255 / .9) }
+.ob-head.mesh .ob-new { background: #fff; color: #3b1248 }
+@media (max-width: 700px) { .hm-head.mesh, .ob-head.mesh { border-radius: 18px } }
