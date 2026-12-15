@@ -314,8 +314,7 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   if (announce && fresh.length) await t`update inbox_threads set archived = false, reopened = true where id = ${threadId} and last_incoming`;
   // A guest's first enquiry gets an instant "thanks, we'll be with you shortly" (if the host switched it on)...
   if (announce && fresh.length) await autoFirstReply(accountId, threadId).catch((e) => console.error("auto reply failed", e));
-  // ...and new guest messages get an AI reply drafted for the host to approve.
-  if (announce && fresh.length) await makeDraft(accountId, threadId).catch((e) => console.error("AI draft failed", e));
+  // AI reply drafts are only written when the host taps "✨ AI reply" (saves AI credit on messages nobody needs a draft for).
   if (announce && fresh.length) {
     const [x] = await t<{ guest_name: string | null; channel: string | null }[]>`select guest_name, channel from inbox_threads where id = ${threadId}`;
     const site = ({ airbnb: "Airbnb", booking: "Booking.com", vrbo: "Vrbo", expedia: "Expedia" } as Record<string, string>)[x?.channel ?? ""] ?? "a booking site";

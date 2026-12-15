@@ -101,7 +101,7 @@ function Inbox({ meName }: { meName: string }) {
     try { await api("/api/inbox/sync", { body: {} }); await load(); } catch (e) { setErr((e as Error).message); } finally { setSyncing(false); }
   }
   const rows = data?.threads ?? null;
-  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.aiDrafts || data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"]];
+  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"]];
   const [autoEdit, setAutoEdit] = useState<string | null>(null); // the instant-reply wording being edited
   async function autoSave(body: { on?: boolean; text?: string }) {
     try { await api("/api/inbox/auto-reply", { body }); await load(); setAutoEdit(null); } catch (e) { setErr((e as Error).message); }
@@ -124,7 +124,7 @@ function Inbox({ meName }: { meName: string }) {
   }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
-    if (!on && !(await confirmBox("Turn off AI reply drafts? Drafts already written stay until you send or discard them.", { ok: "Turn off" }))) return;
+    if (!on && !(await confirmBox("Turn off the AI reply button? Replies already written stay until you send or discard them.", { ok: "Turn off" }))) return;
     try { await api("/api/inbox/ai-drafts", { body: { on } }); await load(); } catch (e) { setErr((e as Error).message); }
   }
 
@@ -140,8 +140,8 @@ function Inbox({ meName }: { meName: string }) {
           </div>
           <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
-            title="TrustiHost AI writes a reply to each new guest message. Nothing is sent until you approve it.">
-            <span className="sw" aria-hidden="true" /> AI reply drafts {data.aiDrafts ? "on" : "off"}</button>}
+            title="Shows the ✨ AI reply button in each conversation. A reply is only written when you tap it, and nothing is sent until you approve it.">
+            <span className="sw" aria-hidden="true" /> AI reply button {data.aiDrafts ? "on" : "off"}</button>}
           {data && <button type="button" className={`ib-aiswitch${data.autoArchive ? " on" : ""}`} aria-pressed={!!data.autoArchive} onClick={archiveSwitch}
             title="Declined, cancelled and expired conversations go straight to Archived and never show in your inbox lists.">
             <span className="sw" aria-hidden="true" /> Auto-archive declined &amp; cancelled {data.autoArchive ? "on" : "off"}</button>}
@@ -297,6 +297,13 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
     }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
+  /** The full AI reply (checks the listing's details, Airbnb's rules and past replies), only when the host asks for it. */
+  async function aiReply() {
+    if (drafting) return;
+    setDrafting(true); setErr("");
+    try { await api(`/api/inbox/${id}/draft`, { body: { action: "write" } }); await load(); onChange(); }
+    catch (e) { setErr((e as Error).message); } finally { setDrafting(false); }
+  }
   async function suggest() {
     if (drafting) return;
     setDrafting(true); setErr("");
@@ -320,6 +327,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
 
   if (!d) return <div className="ib-none">{err ? <p className="callout">{err}</p> : <span className="spin" />}</div>;
   const t = d.thread; const [cn, cc] = chan(t.channel); const st = stay(t);
+  const lastIn = !!d.messages[d.messages.length - 1]?.incoming;
   let lastDay = "";
   return (
     <div className="ib-job">
@@ -376,7 +384,9 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             <div className="ib-quick" role="group" aria-label="Reply tools">
               {text.trim()
                 ? <button type="button" className="ib-ai" disabled={polishing} onClick={improve} title="Rewrites what you've typed so it reads well and fits the conversation. You check it before sending.">{polishing ? "Improving…" : "✨ Make it sound better"}</button>
-                : <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>}
+                : d.aiDrafts && !d.draft && lastIn
+                  ? <button type="button" className="ib-ai" disabled={drafting} onClick={aiReply} title="TrustiHost AI writes a reply for you to check. It only runs when you tap this, so no AI credit is spent otherwise.">{drafting ? "Writing a reply…" : "✨ AI reply"}</button>
+                  : <button type="button" className="ib-ai" disabled={drafting} onClick={suggest}>{drafting ? "Writing…" : "✨ Suggest a reply"}</button>}
               {before !== null && <button type="button" onClick={() => { setText(before); setBefore(null); }}>↩ Undo</button>}
               {d.guestLang && <button type="button" className={`ib-trtoggle${trOff ? "" : " on"}`} aria-pressed={!trOff} onClick={() => setTrOff(!trOff)}
                 title={trOff ? "Your reply goes in English" : `You write in English; ${t.guest_name.split(" ")[0]} gets it in ${langEn(d.guestLang)}`}>
