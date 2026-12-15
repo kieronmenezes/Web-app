@@ -135,8 +135,17 @@ export async function tenantDb(accountId: string): Promise<Sql> {
     const local = /@(localhost|127\.0\.0\.1)[:/]/.test(databaseUrl() || "");
     const sql = postgres(withDatabase(databaseUrl()!, name), { max: 3, prepare: false, ssl: local ? false : "require", idle_timeout: 20, onnotice: () => {} });
     const ready = (async () => {
-      await sql.unsafe("create extension if not exists pgcrypto").catch(() => {});
-      await sql.unsafe(TENANT_SCHEMA);
+      // Same as the main database: a database that's waking up gets a few more tries.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await sql.unsafe("create extension if not exists pgcrypto").catch(() => {});
+          await sql.unsafe(TENANT_SCHEMA);
+          return;
+        } catch (e) {
+          if (attempt >= 3) throw e;
+          await new Promise((r) => setTimeout(r, [400, 1200, 2500][attempt]));
+        }
+      }
     })();
     entry = { sql, ready };
     pools.set(name, entry);
