@@ -178,9 +178,13 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     const first = !prev?.synced_at;
     let threads = 0, updated = 0, messages = 0, lookups = 0;
     const stale: string[] = [];
+    const found = new Set<string>(); // conversations seen for the first time: brought in quietly (no alerts or auto-replies)
     let cursor: string | undefined;
-    for (let page = 0; page < pages; page++) {
-      const res = await repull<Page<Conversation>>(key, "GET", "/v1/conversations", { query: { limit: 100, order: "recent", cursor } });
+    // Repull doesn't document sorting conversations, so read every page (not just the first): a new conversation can be
+    // anywhere in the list. Only conversations with new activity have their messages fetched, so this stays quick.
+    const maxPages = Math.max(pages, 40);
+    for (let page = 0; page < maxPages; page++) {
+      const res = await repull<Page<Conversation>>(key, "GET", "/v1/conversations", { query: { limit: 100, cursor } });
       for (const c of res.data ?? []) {
         threads++;
         const ext = String(c.id);
@@ -208,7 +212,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
         const fresh = !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
-        if (fresh) { stale.push(row.id); updated++; }
+        if (fresh) { stale.push(row.id); updated++; if (!row.messages_synced_at) found.add(row.id); }
         // Open booking requests are re-checked each time: the guest may have withdrawn, or it may have expired.
         if (resv && !b && (fresh || row.reservation_status === "request") && lookups++ < 60) await reservationInfo(t, key, row.id, resv);
       }
@@ -217,8 +221,8 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     }
     // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
-    const queue = order.map((x) => x.id).slice(0, 120);
-    const workers = Array.from({ length: 4 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first); });
+    const queue = order.map((x) => x.id).slice(0, 250);
+    const workers = Array.from({ length: 4 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); });
     await Promise.all(workers);
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
     return { threads, updated, messages };
@@ -256,7 +260,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   const started = new Date();
   const all: Message[] = [];
   let cursor: string | undefined;
-  for (let i = 0; i < 2; i++) {
+  // Up to 1,000 messages: enough for any stay, whichever order Repull returns them in.
+  for (let i = 0; i < 10; i++) {
     const page = await repull<Page<Message>>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`, { query: { limit: 100, order: "desc", cursor } });
     all.push(...(page.data ?? []));
     cursor = page.pagination?.nextCursor ?? undefined;
