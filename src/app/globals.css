@@ -645,7 +645,7 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
 .m-tabs a:hover { color: var(--ink); background: var(--sunk) }
 .m-tabs a[aria-current="page"] { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #e1d8f8 }
 .gv { display: grid; grid-template-columns: 400px 1fr; gap: 24px; align-items: start }
-.gv-phone-wrap { display: flex; flex-direction: column; gap: 10px; position: sticky; top: calc(var(--top-h, 60px) + 12px) }
+.gv-phone-wrap { display: flex; flex-direction: column; gap: 10px }
 .gv-bar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center }
 .gv-bar .btn[aria-pressed="true"], .gv-prop .btn[aria-pressed="true"] { background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #e1d8f8; border-color: #140f26 }
 .gv-phone { width: 380px; max-width: 100%; height: min(760px, calc(100dvh - var(--top-h, 60px) - 120px)); min-height: 520px; margin: 0 auto; border-radius: 44px; padding: 12px;
