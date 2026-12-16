@@ -137,7 +137,10 @@ export async function finance(accountId: string, from: string, to: string) {
     const all = costs.get(p.id) ?? [];
     const chosen = set.get(p.id), auto = rentDayOf(all);
     const rentDay = chosen ?? auto ?? 1;
-    const periods = months.map((m) => ({ month: m, start: dayIn(m, rentDay), end: dayIn(nextMonth(m), rentDay) }));
+    // Rent paid at the end of the month (28th–31st) belongs to that month: use calendar months, so December is
+    // 1–31 December with one rent payment, not "31 December to 31 January" (which looks like rent paid twice or in advance).
+    const startDay = rentDay >= 28 ? 1 : rentDay;
+    const periods = months.map((m) => ({ month: m, start: dayIn(m, startDay), end: dayIn(nextMonth(m), startDay) }));
     const at = (d: string) => periods.findIndex((x) => d >= x.start && d < x.end);
     const mine = all.filter((e) => at(e.date) >= 0).map((e) => ({ ...e, month: periods[at(e.date)].month }));
     const clean = p.changeover > 0 ? p.changeover : DEFAULT_CLEAN;
@@ -206,6 +209,8 @@ export async function setRentDay(accountId: string, homeId: string, day: unknown
 }
 
 const PAYER_NOT_HOST = /landlord|included|guest|tenant/i;
+/** Two costs are the same kind: both rent, or the same category name. */
+const sameCost = (a: string, b: string) => (/rent/i.test(a) && /rent/i.test(b)) || a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Every cost for each home in these months: the host's own expenses, bills from Bills that the host pays,
  * and repair costs recorded on fixed Maintenance jobs. */
@@ -226,7 +231,8 @@ async function expensesFor(accountId: string, homes: { id: string; listings: str
     const start = ym(e.spent_on), end = e.ends_on ? ym(e.ends_on) : null;
     for (const m of months) {
       if (e.repeat === "monthly" ? m < start || (end && m > end) : m !== start) continue;
-      const date = e.repeat === "monthly" ? `${m}-${e.spent_on.slice(8, 10)}` : e.spent_on;
+      // A monthly cost on the 31st falls on the last day of shorter months (30 Nov, 28 Feb), not on a date that doesn't exist.
+      const date = e.repeat === "monthly" ? dayIn(m, Number(e.spent_on.slice(8, 10))) : e.spent_on;
       add(e.home_id, { id: e.id, source: "manual", category: e.category, label: e.note, amount: Number(e.amount), date, month: m, repeat: e.repeat === "monthly", upcoming: date > today });
     }
   }
@@ -248,6 +254,10 @@ async function expensesFor(accountId: string, homes: { id: string; listings: str
         if (!due) continue;
         const raw = override.get(`${a.id}|${m}`) ?? a.amount;
         if (raw === null || raw === undefined) continue;
+        // The same cost typed in by hand in Finance (e.g. rent to the landlord) isn't counted a second time from Bills.
+        const cat = /rent/i.test(a.service) ? "Rent to landlord" : a.service;
+        const home = homeOf.get(a.property_id!);
+        if (home && out.get(home)!.some((x) => x.source === "manual" && x.month === m && sameCost(x.category, cat))) continue;
         add(homeOf.get(a.property_id!), { id: `bill-${a.id}-${m}`, source: "bill", category: /rent/i.test(a.service) ? "Rent to landlord" : a.service,
           label: [a.service, a.supplier].filter(Boolean).join(" · "), amount: Number(raw), date: due, month: m, repeat: a.frequency !== "once", upcoming: due > today });
       }

@@ -248,10 +248,10 @@ function Overview({ h, onSaved }: { h: Home; onSaved: () => void }) {
     {h.months.some((x) => x.net < 0 && x.revenue > 0) && <p className="muted small fin-note">In months that made a loss, the line across the bar shows where revenue reached.</p>}
     {h.estimated > 0 && <p className="muted small fin-note">{plural(h.estimated, "stay")} had no price from the booking site, so {h.estimated === 1 ? "its" : "their"} revenue is estimated from this home&apos;s average nightly rate (marked ~).</p>}
 
-    <button className="fin-more" aria-expanded={byMonth} onClick={() => setByMonth(!byMonth)}>{byMonth ? "Hide" : "Show"} {h.rentDay > 1 ? "rent month by rent month" : "month by month"}</button>
+    <button className="fin-more" aria-expanded={byMonth} onClick={() => setByMonth(!byMonth)}>{byMonth ? "Hide" : "Show"} {(h.rentDay > 1 && h.rentDay < 28) ? "rent month by rent month" : "month by month"}</button>
     {byMonth && <p className="muted small fin-note">Tap a month to see every guest, the empty nights, the costs and how the profit is worked out.</p>}
     {byMonth && <div className="fin-table-wrap"><table className="fin-table fin-months">
-      <thead><tr><th>{h.rentDay > 1 ? `Rent month (${ord(h.rentDay)} – ${ord(h.rentDay)})` : "Month"}</th><th className="r">Stays</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">Expenses</th><th className="r">Profit</th></tr></thead>
+      <thead><tr><th>{(h.rentDay > 1 && h.rentDay < 28) ? `Rent month (${ord(h.rentDay)} – ${ord(h.rentDay)})` : "Month"}</th><th className="r">Stays</th><th className="r">Revenue</th><th className="r">Cleaning</th><th className="r">Expenses</th><th className="r">Profit</th></tr></thead>
       <tbody>{[...h.months].reverse().map((x) => <Fragment key={x.month}>
         <tr className={`fin-mrow${x.upcoming ? " ahead" : ""}${sel === x.month ? " sel" : ""}`} onClick={() => { setSel(sel === x.month ? null : x.month); if (sel !== x.month) setTimeout(() => document.getElementById(`st-${h.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }}>
           <td><button className="fin-mbtn" aria-expanded={sel === x.month}><b>{span(x)}</b><span aria-hidden="true">{sel === x.month ? "▴" : "▾"}</span></button>{x.upcoming && <small>booked so far</small>}</td>
@@ -363,7 +363,7 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
       <label>Rent for {h.name} is paid on the <select value={h.rentDaySource === "none" ? "" : String(h.rentDay)} disabled={dayBusy} onChange={(e) => setDay(e.target.value)}>
         {h.rentDaySource === "none" && <option value="">Choose a day…</option>}
         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{ord(d)}{d > 28 ? " (or the last day)" : ""}</option>)}
-      </select>{h.rentDaySource !== "none" && <> of each month, so this month runs {span(m, true)}.</>}</label>
+      </select>{h.rentDaySource !== "none" && (h.rentDay >= 28 ? <> of each month. Rent at the end of the month counts in that month, so months run 1st to the last day.</> : <> of each month, so this month runs {span(m, true)}.</>)}</label>
     </div>
 
     <div className="fin-st-wrap"><table className="fin-led">
