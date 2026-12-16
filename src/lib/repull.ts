@@ -820,7 +820,9 @@ export async function pushCalendar(accountId: string, key?: Cred, only?: string[
   try {
     const { plans: list } = await bestPlans(accountId);
     await watchCancellations(accountId, list, pushing).catch((e) => console.error("best bookings cancellation check failed", e));
-    closures = homeClosures(list); planOk = true;
+    // Automatic blocking is off for now (owner's choice): Best Bookings no longer closes duplicate listings on the
+    // booking sites. Nights it closed before are reopened below (they're no longer wanted). Hosts block by hand.
+    closures = AUTO_BLOCK ? homeClosures(list) : new Map(); planOk = true;
   } catch (e) { console.error("best bookings calendar plan failed", accountId, e); }
   // The host chose "Don't change anything on the booking sites": TrustiHost only reads.
   if (!key) return { closed: 0, opened: 0, failed: 0, off: "not_connected" };
@@ -1080,6 +1082,8 @@ export type BlockedWhere = { propertyId: string; name: string; nights: number; f
 const CAL = "cal:";
 /** Copy nights closed by hand on Airbnb / Booking.com / Vrbo into TrustiHost as blocks. Off: blocking is manual for now. */
 const IMPORT_SITE_BLOCKS = false;
+/** Close a duplicate listing's nights on the booking sites when its twin is booked (Best Bookings). Off: manual for now. */
+const AUTO_BLOCK = false;
 
 /**
  * Nights closed on the listing itself (blocked by hand on Airbnb, Booking.com or Vrbo, or held by a booking site)
