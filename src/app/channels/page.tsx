@@ -607,7 +607,7 @@ function AirbnbControl() {
   );
 }
 
-type Compare = { openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+type Compare = { airbnbTitle?: string | null; airbnbListing?: string | null; openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
@@ -667,6 +667,7 @@ function CompareAirbnb({ id }: { id: string }) {
           : <p className="ok">✓ Opened on Airbnb and Repull.</p>)}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
+        <p className="small"><b>Linked Airbnb listing:</b> {r.airbnbTitle ?? "name not available"}{r.airbnbListing ? ` (Airbnb id ${r.airbnbListing})` : ""}. Check this is the listing you&apos;re looking at in the Airbnb app.</p>
         <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>
       </div>}
     </div>

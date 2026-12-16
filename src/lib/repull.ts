@@ -1061,7 +1061,19 @@ export async function compareCalendar(accountId: string, propertyId: string) {
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today} and night <= ${to}`) held.add(r.night);
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) opened.add(r.night);
   } catch { /* tables not made yet */ }
-  return { held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
+  // Which Airbnb listing this is linked to (title and id), so the host can check it's the one they're looking at.
+  let airbnbTitle: string | null = null, airbnbListing: string | null = null;
+  try {
+    const id = airIds.get(p.repull_id)?.id;
+    if (id) {
+      const raw = await repull<Record<string, unknown> & { data?: Record<string, unknown> }>(key, "GET", `/v1/channels/airbnb/listings/${encodeURIComponent(id)}`);
+      const x = (raw?.data ?? raw ?? {}) as Record<string, unknown>;
+      const ext = [x.airbnbListingId, x.externalId, x.airbnbId, x.listingId].find((v) => v != null);
+      airbnbListing = ext != null ? String(ext) : id;
+      airbnbTitle = [x.name, x.title, x.nickname, x.publicName].find((v) => typeof v === "string" && v) as string | undefined ?? null;
+    }
+  } catch { /* optional */ }
+  return { airbnbTitle, airbnbListing, held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
