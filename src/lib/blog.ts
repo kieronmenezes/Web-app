@@ -1,3 +1,9 @@
+import { DUPLICATE_PENCE, ROOM_QUOTE_OVER, PLANS } from "./plans";
+
+/** Prices quoted in posts come from plans.ts, so a price change never leaves a post out of date. */
+const P = Object.fromEntries(PLANS.map((p) => [p.key, p.pence / 100])) as Record<"starter" | "pro" | "complete", number>;
+const ROOM = Object.fromEntries(PLANS.map((p) => [p.key, p.roomPence / 100])) as Record<"starter" | "pro" | "complete", number>;
+
 /**
  * TrustiHost blog: practical guides for UK short-let and holiday-let hosts, written to answer what hosts search for.
  * Each post is plain data, rendered by app/blog. Paragraphs and list items can hold links written as [text](/path).
@@ -224,7 +230,7 @@ export const POSTS: Post[] = [
         rows: [
           ["Hospitable", "Monthly plan plus a fee per extra property (varies by plan)", "Yes: plans start around $29–$99 a month", "No"],
           ["Hostaway", "Quoted per listing per month; reviews report roughly $25–$50 per listing", "Quote-based", "Often reported, roughly $100–$1,000"],
-          ["TrustiHost", "Per home per month: £12 Starter, £20 Pro, £32 Complete", "No", "No"],
+          ["TrustiHost", `Per home per month: £${P.starter} Starter, £${P.pro} Pro, £${P.complete} Complete`, "No", "No"],
         ],
         note: "Hospitable and Hostaway figures in US dollars as published or reported; TrustiHost prices in pounds, VAT may apply.",
       } },
@@ -232,12 +238,12 @@ export const POSTS: Post[] = [
       { p: "This is where pricing models differ most for UK hosts. If you list the same home more than once, or let a house room by room, some tools charge every listing as if it were a separate property." },
       { ul: [
         "**Hospitable** bills per property and lets you merge listings of the same unit from different sites into one property. Separate units in the same building are separate properties.",
-        "**TrustiHost** charges duplicate listings of one home a fixed £5 each, and a house let room by room is one package price plus a fixed price per room (£8 Starter, £12 Pro, £15 Complete). Duplicate listings are checked automatically, so the lower price only applies to genuine duplicates.",
+        `**TrustiHost** charges duplicate listings of one home a fixed £${DUPLICATE_PENCE / 100} each. A house let room by room pays for each room and nothing for the building: £${ROOM.starter} a room on Starter, £${ROOM.pro} on Pro, and a lower £${ROOM.complete} a room on Complete. Duplicate listings are checked automatically, so the lower price only applies to genuine duplicates.`,
       ] },
       { h2: "Worked example: 5 homes" },
-      { p: "A host with five separate homes on monthly billing would pay £100 a month on TrustiHost Pro (5 × £20), with no base or setup fee. On a plan with a base fee, the total depends on how many properties the base fee covers and the price for each extra one, so it's worth working out your own number from the provider's current price list." },
+      { p: `A host with five separate homes on monthly billing would pay £${5 * P.pro} a month on TrustiHost Pro (5 × £${P.pro}), with no base or setup fee. On a plan with a base fee, the total depends on how many properties the base fee covers and the price for each extra one, so it's worth working out your own number from the provider's current price list.` },
       { h2: "Worked example: a six-bedroom house let room by room" },
-      { p: "On TrustiHost Pro, that's £20 for the house plus 6 × £12 for the rooms: £92 a month. If a tool counts each room as a full property, the same house costs six times its per-property price." },
+      { p: `On TrustiHost Pro, each room is charged like a listing: 6 × £${ROOM.pro} = £${6 * ROOM.pro} a month. On Complete, rooms cost £${ROOM.complete} instead of £${P.complete}: 6 × £${ROOM.complete} = £${6 * ROOM.complete} a month, AI tools included. There's no extra charge for the house itself.` },
       { h2: "What's included matters as much as the price" },
       { p: "A cheaper channel manager can cost more overall if you then pay separately for cleaning schedules, maintenance tracking, guest messaging or owner statements. Make a list of the tools you use today and what each costs, and compare the total." },
       { p: "TrustiHost includes the [Channel Manager](/platform/channels) on every package, adds [cleaning](/platform/cleaning) and [maintenance](/platform/maintenance) on Pro, and adds Host Connect with AI-drafted guest replies on Complete. Try your own numbers in the [price calculator](/#pricing)." },
@@ -273,7 +279,7 @@ export const POSTS: Post[] = [
       { h2: "Pricing your rooms" },
       { p: "Price each room on its own merits: size, private or shared bathroom, natural light and noise. Compare with similar rooms nearby on the same sites, and adjust for weekdays and weekends if you see business travellers during the week." },
       { h2: "What software costs for room lets" },
-      { p: "Software pricing can quietly eat into room-let profits if every room is charged as a full property. On TrustiHost, a house let room by room pays the package price once, then a fixed price per room: £8 on Starter, £12 on Pro or £15 on Complete. A six-bedroom house on Pro is £20 + 6 × £12 = £92 a month. Over 50 rooms, [get in touch](mailto:hello@trustihost.com) for a quote." },
+      { p: `Software pricing can quietly eat into room-let profits. On TrustiHost, a house let room by room pays for each room and nothing for the building: £${ROOM.starter} a room on Starter, £${ROOM.pro} on Pro, or £${ROOM.complete} on Complete (where a whole home is £${P.complete}). A six-bedroom house is £${6 * ROOM.pro} a month on Pro or £${6 * ROOM.complete} on Complete. Over ${ROOM_QUOTE_OVER} rooms, [get in touch](mailto:hello@trustihost.com) for a quote.` },
     ],
   },
   {

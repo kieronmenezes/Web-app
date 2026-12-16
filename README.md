@@ -29,9 +29,11 @@ The home page (`/`) presents TrustiHost as a channel manager, shows the four too
 
 | Package | Per listing / month (monthly billing) | Includes | On sale |
 |---|---|---|---|
-| Starter | £2.50 | Channel Manager | Waitlist until Channel Manager launches |
-| Pro | £5 | Channel Manager, Maintenance, Cleaning | Yes, 30-day free trial |
-| Complete | £9 | Everything in Pro, plus Host Connect | Yes, 30-day free trial |
+| Starter | £15 | Channel Manager, direct booking website, CRM, Property Onboarding | Yes |
+| Pro | £30 | Everything in Starter, plus Cleaning, Maintenance, Dynamic Pricing, Bills and VA Desk | Yes |
+| Complete | £55 | Everything in Pro, plus Host Connect, Best Bookings, AI tools, Finance and landlord statements (Unified Inbox coming soon) | Yes |
+
+Payment is taken at sign-up: there is no free trial (`TRIAL_DAYS` in `plans.ts` isn't used by billing). Duplicate listings of one home cost £5 each. A house let room by room pays per room and nothing for the building: the package price on Starter and Pro, £35 a room on Complete (hosts on the older room prices before 15 Dec 2026 keep them). Over 50 rooms or 200 homes is by quote.
 
 Hosts can pay monthly with no commitment, or yearly for the price of 10 months (save 17%). Change `ANNUAL_MONTHS_PAID` in `src/lib/plans.ts` to adjust the annual discount. The home page has a listings slider and a Monthly/Annually switch.
 
@@ -69,11 +71,11 @@ Included in Pro and Complete.
 
 ## Selling it to other hosts
 
-Other hosts sign up at `/hosts` → `/signup`, add a card on Stripe's checkout page, and get a 30-day free trial. After that Stripe charges **£2.50 per listing per month**, where listings means properties shown to guests (minimum 1).
+Other hosts sign up at `/hosts` → `/signup`, and pay by card on Stripe's checkout page; the first payment is taken straight away. Stripe then charges the package price per listing each month (or year), where listings means properties shown to guests (minimum 1).
 
 - Each host has a separate account: their own properties, team, jobs and Hostaway connection. They never see each other's data.
 - Other hosts' teams get **text alerts only**. Phone calls stay on for the TrustiHost account.
-- If a host's trial ends without payment, or they cancel, their QR codes pause ("Reporting is paused for this property") and their portal shows only the Billing page. Nothing is deleted, and restarting switches everything back on.
+- If a host's payment fails, or they cancel, their QR codes pause ("Reporting is paused for this property") and their portal shows only the Billing page. Nothing is deleted, and restarting switches everything back on.
 - Hosts manage their card, invoices and cancellation through Stripe's billing page (the **Billing** tab).
 - **Leads** (Owner Portal → Leads): TrustiHost's sales pipeline. A board from New to Won (drag a card to move it), a table, and a Follow-ups list of what's due, plus figures: open pipeline value at the Pro price, reply rate, wins, and how many leads come from the Samuel Leeds community. Each lead opens a panel with its details, the agents' draft emails (with their compliance check, Copy, Open in email and Mark sent, which moves it to Contacted and sets a follow-up in 5 days), a timeline of notes and changes, and "They asked not to be contacted", which deletes their contact details and stops them being added again. Leads come from the lead-gen agents in Claude Code (`/lead-gen`, rules in `docs/sales/playbook.md`), which import through **Import** or post to `/api/owner/leads/import` with `LEADS_API_TOKEN`, from website demo requests, or from **+ Add lead**. **Export** downloads the filtered list as CSV.
 - The TrustiHost account (the first one created) is never billed. Its admins land in the **Owner Portal** (`/owner`) after signing in, and have an **Owner** button in the portal switcher. It shows:

@@ -13,7 +13,7 @@ export function siteUrl(): string {
 export const SITE_NAME = "TrustiHost";
 export const SITE_TITLE = "TrustiHost | Channel Manager & Short-Let Property Management Software (UK)";
 export const SITE_DESCRIPTION =
-  "Channel manager and property management software for UK short-let, holiday-let and serviced-accommodation hosts. Sync Airbnb, Booking.com and Vrbo, run cleaning and maintenance, message guests and send landlord statements, from £12 per listing.";
+  `Channel manager and property management software for UK short-let, holiday-let and serviced-accommodation hosts. Sync Airbnb, Booking.com and Vrbo, run cleaning and maintenance, message guests and send landlord statements, from £${Math.min(...PLANS.map((p) => p.pence)) / 100} per listing.`;
 
 /** Organization, WebSite and SoftwareApplication (with package prices) for the home page. */
 export function homeJsonLd() {
