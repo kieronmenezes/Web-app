@@ -5349,3 +5349,13 @@ details.ig-owner .rk { margin-top: 10px }
 .st-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; background: var(--surface) }
 .st-choice label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft) }
 .st-choice input { margin-top: 3px; accent-color: var(--accent) } .st-choice b { display: block } .st-choice span span { color: var(--muted); font-size: .84rem }
+
+/* Readability: light text on the dark violet gradient (portal pages only; the public website keeps its own header) */
+body:not(:has(.ed)) .top { color: #fff }
+body:not(:has(.ed)) .top .nav a, body:not(:has(.ed)) .top .nav a:hover { color: #fff }
+body:not(:has(.ed)) .top .nav a[aria-current="page"] { background: #fff; color: #4b2aa8 }
+body:not(:has(.ed)) .top .seg button, body:not(:has(.ed)) .top .btn { color: #fff; border-color: rgb(255 255 255 / .55) }
+body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; color: #4b2aa8 }
+.price-change.up, .rail-owner[aria-current="page"] { color: #fff !important }
+.cm-badge { color: #fff }
+.mx-lane[aria-pressed="true"] b { color: #fff }

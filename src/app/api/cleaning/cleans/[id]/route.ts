@@ -62,7 +62,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const before = await cleanRow(me.account_id, id);
   if (body.cleanerId !== undefined) {
     const cleaner = body.cleanerId || null;
-    if (cleaner) { const s = await db(); const [ok] = await s`select 1 from technicians where id = ${cleaner} and account_id = ${me.account_id} and active`; if (!ok) bad("Choose someone on your team."); }
+    if (cleaner) { const s = await db(); const [ok] = await s`select 1 from technicians where id = ${cleaner} and account_id = ${me.account_id} and active and not maintenance_only`; if (!ok) bad("Choose someone on your cleaning team."); }
     await t`update cleans set cleaner_id = ${cleaner} where id = ${id}`;
   }
   if (body.hostNotes !== undefined) await t`update cleans set host_notes = ${str(body.hostNotes, 2000, "Notes", false) || null} where id = ${id}`;

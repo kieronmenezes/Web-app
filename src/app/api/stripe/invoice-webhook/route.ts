@@ -18,10 +18,11 @@ export async function POST(req: Request) {
   try { event = stripe().webhooks.constructEvent(body, req.headers.get("stripe-signature") ?? "", secret); }
   catch { return new Response("bad signature", { status: 400 }); }
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-    const meta = (event.data.object as { metadata?: Record<string, string> | null }).metadata;
+    const obj = event.data.object as { id?: string; metadata?: Record<string, string> | null };
+    const meta = obj.metadata;
     // Direct bookings on a host's website (same Connect webhook).
     if (meta?.site_request && meta.account && /^[0-9a-f-]{36}$/i.test(meta.site_request) && /^[0-9a-f-]{36}$/i.test(meta.account))
-      await confirmBookingPayment(meta.site_request, meta.account).catch((e) => console.error("booking webhook", e));
+      await confirmBookingPayment(meta.site_request, meta.account, obj.id, event.account ?? undefined).catch((e) => console.error("booking webhook", e));
     const id = meta?.invoice_id;
     // We don't trust the event's contents: confirmCardPayment asks Stripe again before marking anything paid.
     if (id && /^[0-9a-f-]{36}$/i.test(id)) await confirmCardPayment(id).catch((e) => console.error("invoice webhook", e));

@@ -21,10 +21,13 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /* ---------- rental agreement ---------- */
 
-/** The agreement for one booking, filled in. `r` needs the stay, the guest's name, contact and address. */
+/**
+ * The agreement for one booking, filled in. `r` needs the stay, the guest's name, contact and address.
+ * The property is named by its area only: the preview is public, so the exact street address isn't shown before booking.
+ */
 export async function agreementFor(accountId: string, settings: SiteSettings, slug: string, r: {
   ref?: string; name: string; email?: string; phone?: string; address?: string; check_in: string; check_out: string; guests: number; total?: number | null; currency?: string | null;
-}) {
+}, fullAddress = false) {
   const l = await siteListing(accountId, slug);
   if (!l) bad("This home isn't available to book.", 404);
   const s = await sdb();
@@ -35,7 +38,7 @@ export async function agreementFor(accountId: string, settings: SiteSettings, sl
   const rules = [l!.houseRules, ...l!.rules.filter(([k]) => !["Check-in", "Check-out"].includes(k)).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n");
   return fillAgreement(settings.agreement, {
     host: settings.name, guest_name: r.name, guest_address: r.address ?? "", guest_email: r.email ?? "", guest_phone: r.phone ?? "",
-    property: l!.listing.name, property_address: [p?.address, p?.city].filter(Boolean).join(", ") || l!.area,
+    property: l!.listing.name, property_address: (fullAddress ? [p?.address, p?.city].filter(Boolean).join(", ") : [l!.area, p?.city].filter((x, i, a) => x && a.indexOf(x) === i).join(", ")) || l!.area,
     check_in: nice(r.check_in), check_out: nice(r.check_out), check_in_time: rule("Check-in").replace(/^from /, ""), check_out_time: rule("Check-out").replace(/^by /, ""),
     nights: String(nights), guests: String(r.guests), total: r.total != null ? money(r.total, r.currency ?? "GBP") : "as shown on the booking page",
     deposit, cancellation: l!.policy ? `${l!.policy.name}. ${l!.policy.text}` : "As agreed with the Host.", house_rules: rules || "As given by the Host.",
@@ -125,21 +128,33 @@ export async function cardOpen(accountId: string, settings: SiteSettings, r: Sit
 }
 
 /** Opens a Stripe payment page on the host's account for the deposit or what's left. */
-export async function payBooking(r: SiteRequest & { account_id: string }, settings: SiteSettings, handle: string, deposit: boolean, origin: string) {
-  if (!(await cardOpen(r.account_id, settings, r))) bad("Card payment isn't available for this booking. Please pay as shown on this page.", 409);
+export async function payBooking(r0: SiteRequest & { account_id: string }, settings: SiteSettings, handle: string, deposit: boolean, origin: string) {
+  let r = r0;
   const s = await sdb();
-  const [b] = await s<{ stripe_account: string }[]>`select stripe_account from booking_sites where account_id = ${r.account_id}`;
-  const a = await amounts(r);
-  const amount = deposit && a.depositNow ? a.depositNow : a.left;
-  const [p] = await s<{ name: string }[]>`select name from properties where id = ${r.property_id}`;
-  const opts = { stripeAccount: b.stripe_account };
   const st = stripe();
   try {
+    // An earlier payment page that went through (e.g. the deposit): record it, then carry on with what's left.
+    let old: Stripe.Checkout.Session | null = null;
     if (r.pay_session && r.pay_account) {
-      const old = await st.checkout.sessions.retrieve(r.pay_session, {}, { stripeAccount: r.pay_account }).catch(() => null);
-      if (old?.status === "complete") { await confirmBookingPayment(r.id, r.account_id); bad("This payment has already gone through. Refresh the page.", 409); }
-      if (old?.status === "open" && old.amount_total === Math.round(amount * 100) && old.url) return old.url;
-      if (old?.status === "open") await st.checkout.sessions.expire(r.pay_session, {}, { stripeAccount: r.pay_account }).catch(() => {});
+      old = await st.checkout.sessions.retrieve(r.pay_session, {}, { stripeAccount: r.pay_account }).catch(() => null);
+      if (old?.status === "complete") {
+        await confirmBookingPayment(r.id, r.account_id);
+        r = { ...((await requestById(r.account_id, r.id)) ?? r), account_id: r.account_id };
+        if (!r.payments.some((x) => x.ref === old!.id)) bad("Your last payment is still being processed. Refresh the page in a moment.", 409);
+        old = null;
+      }
+    }
+    if (!(await cardOpen(r.account_id, settings, r))) bad("Card payment isn't available for this booking. Please pay as shown on this page.", 409);
+    const [b] = await s<{ stripe_account: string }[]>`select stripe_account from booking_sites where account_id = ${r.account_id}`;
+    const a = await amounts(r);
+    const amount = deposit && a.depositNow ? a.depositNow : a.left;
+    const [p] = await s<{ name: string }[]>`select name from properties where id = ${r.property_id}`;
+    const opts = { stripeAccount: b.stripe_account };
+    if (old?.status === "open" && old.amount_total === Math.round(amount * 100) && old.url) return old.url;
+    if (old?.status === "open") {
+      // Close the old page first, so the guest can't pay twice. If it can't be closed, don't replace it.
+      try { await st.checkout.sessions.expire(r.pay_session!, {}, { stripeAccount: r.pay_account! }); }
+      catch { bad("We couldn't reset your earlier payment page. Please try again in a moment.", 503); }
     }
     const what = `${p?.name ?? "Your stay"}, ${r.check_in} to ${r.check_out}`;
     const session = await st.checkout.sessions.create({
@@ -165,12 +180,16 @@ export async function payBooking(r: SiteRequest & { account_id: string }, settin
  * Asks Stripe whether the booking's open payment went through, and records it. Safe to call any number of times.
  * Returns true when a new payment was recorded.
  */
-export async function confirmBookingPayment(requestId: string, accountId: string): Promise<boolean> {
+export async function confirmBookingPayment(requestId: string, accountId: string, sessionId?: string, stripeAccount?: string): Promise<boolean> {
   const r = await requestById(accountId, requestId);
-  if (!r?.pay_session || !r.pay_account) return false;
-  if (r.payments.some((p) => p.ref === r.pay_session)) return false;
+  if (!r) return false;
+  // A specific session (from Stripe's webhook or the return link) or else the booking's latest payment page.
+  const sid = sessionId && /^cs_[\w]+$/.test(sessionId) ? sessionId : r.pay_session;
+  const acct = stripeAccount && /^acct_[\w]+$/.test(stripeAccount) ? stripeAccount : r.pay_account;
+  if (!sid || !acct) return false;
+  if (r.payments.some((p) => p.ref === sid)) return false;
   let session: Stripe.Checkout.Session;
-  try { session = await stripe().checkout.sessions.retrieve(r.pay_session, {}, { stripeAccount: r.pay_account }); }
+  try { session = await stripe().checkout.sessions.retrieve(sid, {}, { stripeAccount: acct }); }
   catch (e) { console.error("stripe session check", (e as Error).message); return false; }
   if (session.payment_status !== "paid" || session.metadata?.site_request !== r.id || !session.amount_total) return false;
   const amount = session.amount_total / 100;
@@ -182,6 +201,14 @@ export async function confirmBookingPayment(requestId: string, accountId: string
   const fresh = (await requestById(accountId, r.id))!;
   const left = Math.max(0, Number(fresh.total ?? 0) - Number(fresh.paid));
   const cur = fresh.currency ?? "GBP";
+  if (fresh.status !== "confirmed") {
+    // Paid on a page opened before the booking was cancelled or declined: the money was taken, so record it and tell the host.
+    await send(accountId, await hostsOf(accountId), {
+      kind: "site_booking", url: "/staff/website?tab=bookings", dedupe: `sitepay:${session.id}`,
+      title: `Refund needed: ${money(amount, cur)}`, body: `${r.name} paid ${money(amount, cur)} by card for booking ${r.ref}, which is ${fresh.status}. Refund it in your Stripe dashboard.`,
+    }).catch(() => undefined);
+    return true;
+  }
   await send(accountId, await hostsOf(accountId), {
     kind: "site_booking", url: "/staff/website?tab=bookings", dedupe: `sitepay:${session.id}`,
     title: `Payment received: ${money(amount, cur)}`, body: `${r.name} paid ${money(amount, cur)} by card for booking ${r.ref}.${left > 0 ? ` ${money(left, cur)} still to pay.` : " Paid in full."}`,

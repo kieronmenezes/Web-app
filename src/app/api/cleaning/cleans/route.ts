@@ -65,7 +65,7 @@ export const POST = handle(async (req: Request) => {
   const props = await accountProperties(me.account_id);
   if (!props.some((p) => p.id === propertyId)) bad("Choose one of your properties.", 404);
   const cleaner = typeof body.cleanerId === "string" && body.cleanerId ? body.cleanerId : null;
-  if (cleaner) { const s = await db(); const [ok] = await s`select 1 from technicians where id = ${cleaner} and account_id = ${me.account_id} and active`; if (!ok) bad("Choose someone on your team."); }
+  if (cleaner) { const s = await db(); const [ok] = await s`select 1 from technicians where id = ${cleaner} and account_id = ${me.account_id} and active and not maintenance_only`; if (!ok) bad("Choose someone on your cleaning team."); }
   const t = await cleaningDb(me.account_id);
   const guests = guestsOf(body.guests);
   const checkout = timeOf(body.checkoutTime, "check-out");

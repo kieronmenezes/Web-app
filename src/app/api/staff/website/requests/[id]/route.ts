@@ -2,7 +2,8 @@ import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
 import { confirmRequest, requestById, sdb } from "@/lib/booking-site";
 import { channelDb } from "@/lib/channels";
-import { emailGuest } from "@/lib/site-booking";
+import { confirmBookingPayment, emailGuest } from "@/lib/site-booking";
+import { stripe } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,11 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     if (r!.status !== "confirmed") bad("Only confirmed bookings can be cancelled.");
     if (r!.booking_id) { const c = await channelDb(me.account_id); await c`delete from bookings where id = ${r!.booking_id}`; }
     await s`update site_requests set status = 'cancelled', decided_at = now() where id = ${r!.id}`;
+    // Close any open card payment page, then record a payment that went through just before.
+    if (r!.pay_session && r!.pay_account) {
+      await stripe().checkout.sessions.expire(r!.pay_session, {}, { stripeAccount: r!.pay_account }).catch(() => {});
+      await confirmBookingPayment(r!.id, me.account_id).catch(() => false);
+    }
   } else if (action === "record-payment") {
     // A bank transfer or cash payment the host received: added to what the guest has paid, and shown on their invoice.
     const b = body;

@@ -55,7 +55,7 @@ function Setup({ me, onDone }: { me: Me; onDone: () => void }) {
     <div className="col" style={{ gap: 18, margin: "0 auto" }}>
       <div className="field" style={{ gap: 4 }}><span className="label">WhatsApp Inbox</span><h1>Message guests on WhatsApp</h1>
         <p className="muted">Connect your WhatsApp business number and every guest message lands here. Your whole team can reply from TrustiHost, and you get an alert the moment a guest writes.</p></div>
-      {me.is_admin ? <WhatsAppConnect onChange={onDone} /> : <p className="callout">Ask an admin on your account to connect your WhatsApp number in Settings.</p>}
+      {me.is_admin ? <WhatsAppConnect onChange={onDone} /> : <p className="callout">Ask an admin on your account to connect your WhatsApp number in Integrations.</p>}
     </div>
   );
 }

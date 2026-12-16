@@ -564,9 +564,10 @@ export const CLOSED_STATUSES = ["declined", "cancelled", "expired"];
 /**
  * SQL for "this conversation counts as archived": archived by hand, or (with auto-archive on) the booking was declined,
  * cancelled or expired. If the guest writes again it comes back to the inbox (reopened) until the host replies or archives it.
+ * One the host moved back to the inbox by hand (keep_open) stays there until they archive it.
  */
 export const ARCHIVED_SQL = (auto: boolean) => auto
-  ? `(archived or (reservation_status in ('declined','cancelled','expired') and not reopened))`
+  ? `(archived or (reservation_status in ('declined','cancelled','expired') and not reopened and not keep_open))`
   : `archived`;
 
 export async function siteCounts(accountId: string) {

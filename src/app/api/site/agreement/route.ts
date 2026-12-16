@@ -10,6 +10,7 @@ export const POST = handle(async (req: Request) => {
   const b = await req.json().catch(() => ({}));
   const site = await liveSite(String(b.site ?? ""));
   if (!site) bad("This website isn't available.", 404);
+  if (site!.settings.sign !== "on") return json({ text: "", required: false });
   const l = await siteListing(site!.account_id, String(b.listing ?? ""));
   if (!l) bad("This home isn't available to book.", 404);
   const checkIn = String(b.checkIn ?? ""), checkOut = String(b.checkOut ?? ""), guests = Math.max(1, Math.min(50, Math.round(Number(b.guests) || 1)));

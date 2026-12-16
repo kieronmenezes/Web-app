@@ -12,7 +12,7 @@ type Thread = { id: string; guest_name: string; guest_picture: string | null; ch
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
 type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
-type Msg = { id: string; incoming: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
+type Msg = { id: string; incoming: boolean; auto?: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
@@ -327,7 +327,8 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
 
   if (!d) return <div className="ib-none">{err ? <p className="callout">{err}</p> : <span className="spin" />}</div>;
   const t = d.thread; const [cn, cc] = chan(t.channel); const st = stay(t);
-  const lastIn = !!d.messages[d.messages.length - 1]?.incoming;
+  // The guest is waiting for a reply when their message is the latest one, ignoring TrustiHost's automatic replies.
+  const lastIn = !![...d.messages].reverse().find((m) => !m.auto)?.incoming;
   let lastDay = "";
   return (
     <div className="ib-job">

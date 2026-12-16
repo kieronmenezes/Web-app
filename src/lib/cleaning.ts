@@ -245,7 +245,7 @@ async function usualCleaner(accountId: string, propertyId: string): Promise<stri
   const id = (await rawProfile(propertyId).catch(() => ({} as Record<string, never>)))?.cleaning?.usual_cleaner;
   if (typeof id !== "string") return null;
   const s = await db();
-  const [ok] = await s`select 1 from technicians where id = ${id} and account_id = ${accountId} and active`;
+  const [ok] = await s`select 1 from technicians where id = ${id} and account_id = ${accountId} and active and not maintenance_only`;
   return ok ? id : null;
 }
 

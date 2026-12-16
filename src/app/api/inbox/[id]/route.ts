@@ -32,7 +32,10 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     from inbox_threads where id = ${id}`;
   // Guest messages in another language get an English translation (waits a few seconds at most; the rest come on the next look).
   await Promise.race([translateThread(me.account_id, id).catch((e) => console.error("inbox translate failed", e)), new Promise((r) => setTimeout(r, 8000))]);
-  const messages = await t`select id, incoming, body, sent_at, comm_type, status, sender, attachments, body_en, lang from inbox_messages where thread_id = ${id} order by sent_at, external_id`;
+  // `auto`: TrustiHost's automatic reply (instant first reply / check-in message), so the page knows the guest is still waiting for a person.
+  const messages = await t`select m.id, m.incoming, m.body, m.sent_at, m.comm_type, m.status, m.sender, m.attachments, m.body_en, m.lang,
+    exists (select 1 from inbox_auto x where x.thread_id = m.thread_id and x.ext = m.external_id) as auto
+    from inbox_messages m where m.thread_id = ${id} order by m.sent_at, m.external_id`;
   const guestLang = await guestLanguage(me.account_id, id);
   const s = await db();
   const [prop] = thread.property_id ? await s<{ name: string; city: string; slug: string; code: string | null }[]>`select name, city, slug, code from properties where id = ${thread.property_id as string}` : [];
@@ -57,7 +60,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   const body = await req.json().catch(() => ({}));
   const t = await inboxDb(me.account_id);
   // Archiving by hand also clears "the guest wrote again"; moving back to the inbox sets it, so declined / cancelled ones can be kept there too.
-  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived}, reopened = ${!body.archived} where id = ${id}`;
+  if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived}, reopened = ${!body.archived}, keep_open = ${!body.archived} where id = ${id}`;
   if (body.unread === true) await t`update inbox_threads set seen_at = null where id = ${id}`;
   return json({ ok: true });
 });

@@ -47,7 +47,7 @@ export async function morningMessage(accountId: string, day: string): Promise<st
   const s = await db();
   const rows = await t<{ property_id: string; scheduled_date: string; status: string; cleaner_id: string | null; checkout_time: string | null; checkin_time: string | null; guests: number | null; due_date: string | null }[]>`
     select property_id::text, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, status, cleaner_id::text, checkout_time, checkin_time, guests, to_char(due_date, 'YYYY-MM-DD') as due_date
-    from cleans where status <> 'cancelled' and scheduled_date between ${addDays(day, -14)}::date and ${addDays(day, 1)}::date order by checkout_time nulls last, checkin_time nulls last`;
+    from cleans where status not in ('cancelled', 'deleted') and scheduled_date between ${addDays(day, -14)}::date and ${addDays(day, 1)}::date order by checkout_time nulls last, checkin_time nulls last`;
   const ids = [...new Set(rows.flatMap((r) => [r.property_id, r.cleaner_id].filter(Boolean) as string[]))];
   const props = new Map((await s<{ id: string; name: string }[]>`select id::text, name from properties where id::text = any(${ids})`).map((p) => [p.id, p.name]));
   const people = new Map((await s<{ id: string; name: string }[]>`select id::text, name from technicians where id::text = any(${ids})`).map((p) => [p.id, p.name.split(" ")[0]]));
