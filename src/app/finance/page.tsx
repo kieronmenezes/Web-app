@@ -10,7 +10,7 @@ type Stay = { id: string; listing: string; guest: string; channel: string; check
   paid: number; fee: number; feePct: number; payoutSet: boolean;
   revenue: number; estimated: boolean; cleaning: number; net: number; upcoming: boolean; parts: Part[] };
 type Part = { month: string; nights: number; paid: number; fee: number; revenue: number; cleaning: number; net: number; first: boolean; last: boolean };
-type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean };
+type Cost = { id: string; source: "manual" | "bill" | "maintenance"; category: string; label: string; amount: number; date: string; month: string; repeat: boolean; upcoming: boolean; usual?: number; skipped?: boolean; changed?: boolean };
 type Home = { id: string; name: string; city: string; listings: number; clean: number; cleanIsDefault: boolean;
   revenue: number; cleaning: number; expenses: number; net: number; stays: number; nights: number; estimated: number; months: Month[]; list: Stay[]; costs: Cost[]; paid: number; fees: number;
   rentDay: number; rentDaySource: "set" | "auto" | "none" };
@@ -305,7 +305,15 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
   const costs = h.costs.filter((c) => c.month === m.month).sort((a, b) => a.date.localeCompare(b.date) || (a.source === "manual" ? 1 : 0) - (b.source === "manual" ? 1 : 0));
   // The same cost twice in one month (typed in twice, or typed in and also in Bills): flag every copy after the first.
   const seen = new Set<string>(), twice = new Set<string>();
-  for (const c of costs) { const k = `${/rent/i.test(c.category) ? "rent" : c.category.trim().toLowerCase()}|${c.amount.toFixed(2)}`; if (seen.has(k)) twice.add(c.id); seen.add(k); }
+  for (const c of costs) { if (c.skipped) continue; const k = `${/rent/i.test(c.category) ? "rent" : c.category.trim().toLowerCase()}|${c.amount.toFixed(2)}`; if (seen.has(k)) twice.add(c.id); seen.add(k); }
+  const monthCost = async (c: Cost, body: Record<string, unknown>) => {
+    try { await api(`/api/finance/expenses/${c.id}`, { method: "PATCH", body: { month: m.month, ...body } }); onSaved(); } catch (e) { await alertBox((e as Error).message); }
+  };
+  const changeMonth = async (c: Cost) => {
+    const v = await promptBox(`${c.category} for ${span(m, true)} only. Other months stay at ${gbp2(c.usual ?? c.amount)}.`, String(c.amount), { title: "Change this month", ok: "Save" });
+    if (v === null || v === undefined || String(v).trim() === "") return;
+    await monthCost(c, { amount: String(v) });
+  };
   const removeDup = async (c: Cost) => {
     const ok = await confirmBox(c.repeat ? `Remove this copy of ${c.category} (${gbp2(c.amount)})? It's a monthly cost, so this copy goes from every month. The other copy stays.` : `Remove this copy of ${c.category} (${gbp2(c.amount)})? The other copy stays.`, { ok: "Remove", danger: true });
     if (!ok) return;
@@ -389,7 +397,10 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
     {costs.length > 0 && <div className="fin-st-wrap"><table className="fin-led costs">
       <thead><tr><th>Date</th><th>Cost</th><th className="r">Amount</th></tr></thead>
       <tbody>{costs.map((c) => <tr key={c.id} className={twice.has(c.id) ? "fin-dup" : undefined}><td>{day(c.date)}</td><td><b>{c.category}</b>{c.label && c.label !== c.category && <small>{c.label}</small>}
-        {twice.has(c.id) && <small className="fin-dup-note">Added twice this month{c.source === "manual" ? <> · <button type="button" onClick={() => removeDup(c)}>Remove this copy</button></> : c.source === "bill" ? " · also in Bills: remove one of them" : ""}</small>}</td><td className="r">{gbp2(-c.amount)}</td></tr>)}</tbody>
+        {c.source === "manual" && c.repeat && <small className="fin-mo">{c.skipped ? <>Skipped this month · <button type="button" onClick={() => monthCost(c, { reset: true })}>Count it</button></>
+          : <>{c.changed ? <>Usually {gbp2(c.usual ?? 0)} · <button type="button" onClick={() => monthCost(c, { reset: true })}>Back to usual</button> · </> : "Every rent month · "}
+            <button type="button" onClick={() => changeMonth(c)}>Change this month</button> · <button type="button" onClick={() => monthCost(c, { skip: true })}>Skip this month</button></>}</small>}
+        {twice.has(c.id) && <small className="fin-dup-note">Added twice this month{c.source === "manual" ? <> · <button type="button" onClick={() => removeDup(c)}>Remove this copy</button></> : c.source === "bill" ? " · also in Bills: remove one of them" : ""}</small>}</td><td className="r">{c.skipped ? <s>{gbp2(-(c.usual ?? 0))}</s> : gbp2(-c.amount)}</td></tr>)}</tbody>
     </table></div>}
 
     <div className="fin-work" aria-label="How the profit is worked out">
@@ -513,34 +524,35 @@ function Expenses({ h, categories, onSaved }: { h: Home; categories: string[]; o
   }
 
   return <div className="fin-exp">
-    <RentBills h={h} onSaved={onSaved} />
-    <h3 className="fin-sub">Other costs</h3>
+    <p className="fin-hint">Add rent and bills once as <b>Every rent month</b>: each is counted once in every rent month. To change or skip one month, open that month in Overview.</p>
     {byCat.length > 0 && <div className="fin-cats" aria-label="Expenses by type">
       {byCat.map(([c, v]) => <div key={c} className="fin-cat"><span>{c}</span><span className="fin-cat-bar" aria-hidden="true"><i style={{ width: `${(v / top) * 100}%` }} /></span><b>{gbp(v)}</b></div>)}
     </div>}
 
     {form ? <form className="fin-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h3>{form.id ? "Change expense" : "Add a cost"}</h3>
-      {!form.id && form.repeat === "monthly" && /rent|utilit|council|insurance/i.test(form.category) && <p className="fin-hint">Rent and regular bills are easier in <b>Rent &amp; bills</b> above: they're tracked paid or not and matched to your bank.</p>}
       <div className="fin-form-grid">
         <label>Type<input list={`fin-cats-${h.id}`} value={form.category} onChange={(e) => set("category", e.target.value)} required maxLength={60} />
           <datalist id={`fin-cats-${h.id}`}>{categories.map((c) => <option key={c} value={c} />)}</datalist></label>
         <label>Amount<span className="fin-money">£<input inputMode="decimal" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="850" required /></span></label>
-        <label>{form.repeat === "monthly" ? "First month" : "Date"}<input type="date" value={form.date} onChange={(e) => set("date", e.target.value)} required /></label>
+        <label>{form.repeat === "monthly" ? "First payment date" : "Date"}<input type="date" value={form.date} onChange={(e) => set("date", e.target.value)} required /></label>
         <label className="fin-wide"><span>Note <small>(optional)</small></span><input value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={200} placeholder="e.g. December rent to Mr Patel" /></label>
       </div>
       <div className="fin-repeat" role="radiogroup" aria-label="How often">
+        <label><input type="radio" checked={form.repeat === "monthly"} onChange={() => set("repeat", "monthly")} /> Every rent month</label>
         <label><input type="radio" checked={form.repeat === "once"} onChange={() => set("repeat", "once")} /> One-off</label>
-        <label><input type="radio" checked={form.repeat === "monthly"} onChange={() => set("repeat", "monthly")} /> Every month</label>
         {form.repeat === "monthly" && <label className="fin-ends">Until <input type="date" value={form.ends} onChange={(e) => set("ends", e.target.value)} /> <small>leave empty to keep going</small></label>}
       </div>
       <div className="fin-form-acts">
         <button className="btn primary" disabled={busy}>{busy ? "Saving…" : form.id ? "Save changes" : "Add expense"}</button>
         <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
       </div>
-    </form> : <button className="btn fin-add" onClick={() => setForm(blank())}>+ Add a one-off or other cost</button>}
+    </form> : <div className="fin-rb-add">
+      <button className="btn primary" onClick={() => setForm({ ...blank(), category: "Rent to landlord", repeat: "monthly" })}>+ Add rent or a monthly bill</button>
+      <button className="btn" onClick={() => setForm(blank())}>+ Add a one-off cost</button>
+    </div>}
 
-    {h.costs.length === 0 ? <p className="muted fin-none">No expenses in this period. Add rent, repairs or anything else this home costs. Bills you track in <Link href="/bills">Bills</Link> and repair costs from <Link href="/staff">Maintenance</Link> appear here by themselves.</p>
+    {h.costs.length === 0 ? <p className="muted fin-none">No expenses in this period. Add rent, bills, repairs or anything else this home costs. Repair costs from <Link href="/staff">Maintenance</Link> appear here by themselves.</p>
       : <ul className="fin-costs">
         {rows.map(({ c, n, total, first, last, ahead }) => <li key={c.id}>
           <div>
@@ -562,79 +574,3 @@ function niceMax(n: number) {
   return 10 * p;
 }
 
-/* ---------- Rent & bills: kept in the Bills portal, added and seen from here ---------- */
-
-type HomeBill = { id: string; property_id: string; listing: string; service: string; supplier: string; payer: string; frequency: string;
-  amount: number | null; first_due: string | null; due: string | null; status: string; hostPays: boolean };
-type BillsData = { listings: { id: string; name: string }[]; bills: HomeBill[]; movable: { id: string; category: string; note: string; amount: number; first: string }[]; services: string[] };
-type BillForm = { id: string | null; service: string; supplier: string; amount: string; frequency: string; first_due: string; payer: string; property_id: string };
-const WHO = [["Host", "I pay it"], ["Landlord", "The landlord pays"], ["Included in rent", "Included in the rent"]] as const;
-const OFTEN: Record<string, string> = { monthly: "a month", quarterly: "a quarter", yearly: "a year", once: "once" };
-
-function RentBills({ h, onSaved }: { h: Home; onSaved: () => void }) {
-  const [d, setD] = useState<BillsData | null>(null);
-  const [form, setForm] = useState<BillForm | null>(null);
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<BillsData>(`/api/finance/homes/${h.id}/bills`).then(setD).catch(() => setD(null)), [h.id]);
-  useEffect(() => { load(); }, [load]);
-  const done = () => { setForm(null); load(); onSaved(); };
-  const fresh = (service: string): BillForm => ({ id: null, service, supplier: "", amount: "", frequency: "monthly", first_due: todayIso(), payer: "Host", property_id: d?.listings[0]?.id ?? "" });
-  const set = (k: keyof BillForm, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  async function save() {
-    if (!form) return;
-    setBusy(true);
-    try {
-      const body = { service: form.service, supplier: form.supplier, amount: form.amount, frequency: form.frequency, first_due: form.first_due || null, payer: form.payer, property_id: form.property_id };
-      await api(form.id ? `/api/bills/${form.id}` : "/api/bills", { method: form.id ? "PATCH" : "POST", body });
-      done();
-    } catch (e) { await alertBox((e as Error).message); } finally { setBusy(false); }
-  }
-  async function stop(b: HomeBill) {
-    if (!(await confirmBox(`Stop tracking ${b.service}${b.supplier ? ` (${b.supplier})` : ""}? It's taken out of Finance from now on, and you can turn it back on in Bills.`, { title: `Stop ${b.service}?`, ok: "Stop tracking", danger: true }))) return;
-    try { await api(`/api/bills/${b.id}`, { method: "PATCH", body: { active: false } }); done(); } catch (e) { await alertBox((e as Error).message); }
-  }
-  async function move(id: string) {
-    try { await api(`/api/finance/homes/${h.id}/bills`, { method: "POST", body: { move: id } }); done(); } catch (e) { await alertBox((e as Error).message); }
-  }
-  if (!d) return <section className="fin-rb"><h3 className="fin-sub">Rent &amp; bills</h3><p className="muted">Loading…</p></section>;
-  const hasRent = d.bills.some((b) => /^rent/i.test(b.service));
-  const dueTxt = (b: HomeBill) => { const day = Number((b.first_due ?? "").slice(8, 10)); return b.frequency === "monthly" ? (day ? `due on the ${ord(day)}` : "due by month end") : b.first_due ? `next due ${day ? ord(day) : ""} ${mon(b.first_due.slice(0, 7))}` : ""; };
-
-  return <section className="fin-rb" aria-label="Rent and bills">
-    <div className="fin-rb-head"><h3 className="fin-sub">Rent &amp; bills</h3><Link href="/bills" className="fin-rb-link">Open Bills</Link></div>
-    <p className="muted fin-rb-why">Add each once. It shows in every month here, and in <Link href="/bills">Bills</Link> to tick off as paid and match to your bank.</p>
-
-    {d.movable.length > 0 && <div className="fin-rb-move">
-      <p><b>{d.movable.length === 1 ? "1 monthly cost was typed into Finance." : `${d.movable.length} monthly costs were typed into Finance.`}</b> Move {d.movable.length === 1 ? "it" : "them"} to Bills so {d.movable.length === 1 ? "it's" : "they're"} tracked and only counted once.</p>
-      <ul>{d.movable.map((m) => <li key={m.id}><span>{m.category}{m.note ? ` · ${m.note}` : ""} · {gbp2(m.amount)} a month</span><button className="btn small" onClick={() => move(m.id)}>Move to Bills</button></li>)}</ul>
-    </div>}
-
-    {d.bills.length > 0 && <ul className="fin-rb-list">{d.bills.map((b) => <li key={b.id} className={b.hostPays ? "" : "off"}>
-      <div><b>{b.service}</b><small>{[b.supplier, dueTxt(b), d.listings.length > 1 ? b.listing : "", b.hostPays ? "" : (b.payer || "Not paid by you")].filter(Boolean).join(" · ")}</small></div>
-      <span className={`fin-rb-st ${b.hostPays ? b.status : "na"}`}>{!b.hostPays ? "Not your cost" : b.status === "paid" ? "Paid this month" : b.status === "problem" ? "Problem" : b.due ? "Not paid yet" : "Not due this month"}</span>
-      <b className="fin-amt">{b.amount === null ? "–" : `${gbp2(b.amount)} ${OFTEN[b.frequency] ?? ""}`}</b>
-      <span className="fin-acts"><button onClick={() => setForm({ id: b.id, service: b.service, supplier: b.supplier, amount: b.amount === null ? "" : String(b.amount), frequency: b.frequency, first_due: b.first_due ?? "", payer: b.payer || "Host", property_id: b.property_id })}>Edit</button><button onClick={() => stop(b)}>Stop</button></span>
-    </li>)}</ul>}
-
-    {form ? <form className="fin-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3>{form.id ? `Change ${form.service}` : /^rent/i.test(form.service) ? "Add rent" : "Add a bill"}</h3>
-      <div className="fin-form-grid">
-        <label>What<select value={form.service} onChange={(e) => set("service", e.target.value)}>{(d.services.includes(form.service) ? d.services : [form.service, ...d.services]).map((x) => <option key={x}>{x}</option>)}</select></label>
-        <label>Amount<span className="fin-money">£<input inputMode="decimal" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder={/^rent/i.test(form.service) ? "3400" : "85"} required /></span></label>
-        <label>How often<select value={form.frequency} onChange={(e) => set("frequency", e.target.value)}><option value="monthly">Every month</option><option value="quarterly">Every 3 months</option><option value="yearly">Every year</option><option value="once">Just once</option></select></label>
-        <label>{form.frequency === "monthly" ? "First payment date" : "Next due date"}<input type="date" value={form.first_due} onChange={(e) => set("first_due", e.target.value)} required /></label>
-        <label>Paid to <small>(optional)</small><input value={form.supplier} onChange={(e) => set("supplier", e.target.value)} maxLength={120} placeholder={/^rent/i.test(form.service) ? "e.g. Mr Patel or Foxtons" : "e.g. Octopus Energy"} /></label>
-        <label>Who pays<select value={WHO.some(([v]) => v === form.payer) ? form.payer : "Host"} onChange={(e) => set("payer", e.target.value)}>{WHO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        {d.listings.length > 1 && <label className="fin-wide">Listing<select value={form.property_id} onChange={(e) => set("property_id", e.target.value)}>{d.listings.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
-      </div>
-      {form.frequency === "monthly" && form.first_due && <p className="fin-hint">Due on the {ord(Number(form.first_due.slice(8, 10)))} of each month{/^rent/i.test(form.service) && h.rentDaySource !== "set" ? ", so this home's months run from that day too" : ""}.</p>}
-      <div className="fin-form-acts">
-        <button className="btn primary" disabled={busy}>{busy ? "Saving…" : form.id ? "Save changes" : "Add"}</button>
-        <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
-      </div>
-    </form> : <div className="fin-rb-add">
-      {!hasRent && <button className="btn primary" onClick={() => setForm(fresh("Rent"))}>+ Add rent</button>}
-      <button className={`btn${hasRent ? " primary" : ""}`} onClick={() => setForm(fresh("Electricity"))}>+ Add a bill</button>
-    </div>}
-  </section>;
-}

@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { bad, handle, json } from "@/lib/http";
-import { deleteExpense, expenseById, saveExpense } from "@/lib/finance";
+import { deleteExpense, expenseById, saveExpense, setExpenseMonth } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
 const idOf = async (ctx: { params: Promise<{ id: string }> }) => {
@@ -17,7 +17,10 @@ export const GET = handle(async (_req: Request, ctx: { params: Promise<{ id: str
 });
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireStaff(true);
-  await saveExpense(me.account_id, await idOf(ctx), await req.json().catch(() => ({})));
+  const b = await req.json().catch(() => ({}));
+  // { month, amount | skip | reset }: one rent month of a monthly cost.
+  if (typeof b.month === "string") await setExpenseMonth(me.account_id, await idOf(ctx), b);
+  else await saveExpense(me.account_id, await idOf(ctx), b);
   return json({ ok: true });
 });
 export const DELETE = handle(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
