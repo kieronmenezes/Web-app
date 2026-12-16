@@ -173,6 +173,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
   const a = await requireInbox(accountId);
   const key = (await repullCred(a))!;
   const t = await inboxDb(accountId);
+  const syncStarted = Date.now();
   try {
     const props = await accountProperties(accountId);
     const byListing = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
@@ -223,20 +224,25 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
       cursor = res.pagination?.nextCursor ?? undefined;
       if (!res.pagination?.hasMore || !cursor) break;
     }
-    // Enquiries from the last 60 days that still have no dates: look once more (a few each time).
+    // Fetch messages a few at a time, newest conversations first.
+    const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
+    const queue = order.map((x) => x.id).slice(0, 250);
+    let failed: Error | null = null, ok = 0;
+    const workers = Array.from({ length: 3 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) {
+      try { messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); ok++; } catch (e) { failed ??= e as Error; console.warn("inbox: one conversation failed", id, (e as Error).message); }
+    } });
+    await Promise.all(workers);
+    if (failed && !ok) throw failed;
+    // Enquiries from the last 60 days that still have no dates: look once more (a few each time), after the messages.
     const noDates = await t<{ id: string; external_id: string; reservation_ref: string | null }[]>`
       select id, external_id, reservation_ref from inbox_threads where source = ${SRC} and check_in is null and (stay_checked_at is null or stay_checked_at < '2026-12-16 20:30+00')
         and last_message_at > now() - interval '60 days' and coalesce(reservation_status, 'inquiry') in ('inquiry', 'request', 'preapproved', 'offered')
-      order by last_message_at desc limit 15`;
+      order by last_message_at desc limit 5`;
+    if (Date.now() - syncStarted < 60_000)
     for (const n of noDates) {
       try { await enquiryStay(t, key, n.id, n, await repull<unknown>(key, "GET", `/v1/conversations/${encodeURIComponent(n.external_id)}`), accountId); } catch { /* try again later */ }
       await t`update inbox_threads set stay_checked_at = now() where id = ${n.id}`;
     }
-    // Fetch messages a few at a time, newest conversations first.
-    const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
-    const queue = order.map((x) => x.id).slice(0, 250);
-    const workers = Array.from({ length: 3 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); });
-    await Promise.all(workers);
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
     return { threads, updated, messages };
   } catch (e) {
@@ -347,8 +353,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   a ??= await requireInbox(accountId);
   t ??= await inboxDb(accountId);
   const key = (await repullCred(a))!;
-  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null; check_in: string | null; reservation_ref: string | null; reservation_status: string | null }[]>`
-    select external_id, guest_name, guest_picture, property_id, check_in::text as check_in, reservation_ref, reservation_status from inbox_threads where id = ${threadId} and source = ${SRC}`;
+  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null; check_in: string | null; reservation_ref: string | null; reservation_status: string | null; stay_checked: boolean }[]>`
+    select external_id, guest_name, guest_picture, property_id, check_in::text as check_in, reservation_ref, reservation_status, stay_checked_at is not null as stay_checked from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) return 0;
   const started = new Date();
   const all: Message[] = [];
@@ -364,10 +370,15 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     if (!page.pagination?.hasMore || !cursor) break;
   }
   // A guest's name and picture for conversations without a booking (enquiries), and an enquiry's dates.
-  if (!th.guest_name || !th.guest_picture || !th.check_in) {
+  // (Dates are looked for once per conversation here, so a conversation without any doesn't cost extra calls every sync.)
+  const lookStay = !th.check_in && !th.stay_checked;
+  if (!th.guest_name || !th.guest_picture || lookStay) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
-      if (!th.check_in) await enquiryStay(t, key, threadId, th, d, accountId);
+      if (lookStay) {
+        await t`update inbox_threads set stay_checked_at = now() where id = ${threadId}`;
+        try { await enquiryStay(t, key, threadId, th, d, accountId); } catch (e) { console.warn("enquiry dates", threadId, (e as Error).message); }
+      }
       const g = d?.guest as (NonNullable<Detail["guest"]> & { avatar?: string | null }) | null | undefined;
       const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
       const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
