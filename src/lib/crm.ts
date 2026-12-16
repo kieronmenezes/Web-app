@@ -35,6 +35,16 @@ create index if not exists guests_phone_idx on guests(account_id, phone) where p
 create index if not exists guests_name_idx on guests(account_id, name_key);
 create table if not exists guest_stays (booking_id uuid primary key, guest_id uuid not null references guests(id) on delete cascade);
 create index if not exists guest_stays_guest_idx on guest_stays(guest_id);
+-- A saved copy of each stay, so the guest's history (where and when they stayed) stays in the CRM even after the
+-- booking site stops sharing it.
+alter table guest_stays add column if not exists property_id uuid;
+alter table guest_stays add column if not exists channel text;
+alter table guest_stays add column if not exists check_in date;
+alter table guest_stays add column if not exists check_out date;
+alter table guest_stays add column if not exists guests int;
+alter table guest_stays add column if not exists total numeric(12,2);
+alter table guest_stays add column if not exists currency text;
+alter table guest_stays add column if not exists seen_at timestamptz;
 create table if not exists guest_requests (request_id uuid primary key, guest_id uuid not null references guests(id) on delete cascade);
 create table if not exists guest_notes (
   id uuid primary key default gen_random_uuid(),
@@ -114,7 +124,49 @@ export async function syncGuests(accountId: string) {
   // Website inquiries and requests that didn't become bookings are guests too (people you can follow up).
   const seen = new Set((await t<{ request_id: string }[]>`select r.request_id from guest_requests r join guests g on g.id = r.guest_id where g.account_id = ${accountId}`).map((r) => r.request_id));
   for (const r of site.values()) if (!seen.has(r.id)) { await attach(t, accountId, { name: r.name, email: cleanEmail(r.email), phone: cleanPhone(r.phone), requestId: r.id }); added++; }
+  await keepHistory(accountId, t, c, props, site, inbox).catch((e) => console.error("crm: keeping history", e));
   return added;
+}
+
+/**
+ * Saves a copy of every linked stay (where, when, how many, price) and fills in phone numbers and emails the booking
+ * sites have shared since, so the guest record keeps them after Airbnb and others hide or delete the details.
+ */
+async function keepHistory(accountId: string, t: Sql, c: Sql, props: string[], site: Map<string, { email: string; phone: string }>,
+  inbox: Map<string, { email: string | null; phone: string | null }>) {
+  const links = await t<{ booking_id: string; guest_id: string }[]>`select s.booking_id, s.guest_id from guest_stays s join guests g on g.id = s.guest_id where g.account_id = ${accountId}`;
+  if (!links.length) return;
+  const rows = await c<{ id: string; property_id: string; channel: string; source: string; external_id: string; check_in: string; check_out: string; guests: number | null; total: string | null; currency: string | null; guest_email: string | null; guest_phone: string | null }[]>`
+    select id, property_id, channel, source, external_id, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, total, currency, guest_email, guest_phone
+    from bookings where id = any(${links.map((l) => l.booking_id)}) and kind = 'booking' and property_id = any(${props})`;
+  if (rows.length) {
+    await t`update guest_stays s set property_id = v.property_id::uuid, channel = v.channel, check_in = v.check_in::date, check_out = v.check_out::date,
+        guests = v.guests::int, total = v.total::numeric, currency = v.currency, seen_at = now()
+      from (select * from unnest(${rows.map((r) => r.id)}::uuid[], ${rows.map((r) => r.property_id)}::text[], ${rows.map((r) => r.channel)}::text[],
+        ${rows.map((r) => r.check_in)}::text[], ${rows.map((r) => r.check_out)}::text[], ${rows.map((r) => (r.guests === null ? null : String(r.guests)))}::text[],
+        ${rows.map((r) => r.total)}::text[], ${rows.map((r) => r.currency)}::text[]) as x(booking_id, property_id, channel, check_in, check_out, guests, total, currency)) v
+      where s.booking_id = v.booking_id`;
+  }
+  // Contact details that arrived after the guest was first saved.
+  const missing = new Set((await t<{ id: string }[]>`select id from guests where account_id = ${accountId} and (phone = '' or email = '')`).map((g) => g.id));
+  if (!missing.size) return;
+  const byBooking = new Map(rows.map((r) => [r.id, r]));
+  const found = new Map<string, { email: string; phone: string }>();
+  for (const l of links) {
+    if (!missing.has(l.guest_id)) continue;
+    const b = byBooking.get(l.booking_id);
+    if (!b) continue;
+    const w = b.external_id.startsWith("site:") ? site.get(b.external_id.slice(5)) : undefined;
+    const i = b.source === "repull" ? inbox.get(b.external_id) : undefined;
+    const email = cleanEmail(w?.email ?? b.guest_email ?? i?.email), phone = cleanPhone(w?.phone ?? b.guest_phone ?? i?.phone);
+    const f = found.get(l.guest_id) ?? { email: "", phone: "" };
+    found.set(l.guest_id, { email: f.email || email, phone: f.phone || phone });
+  }
+  for (const [id, f] of found) {
+    if (!f.email && !f.phone) continue;
+    await t`update guests set email = case when email = '' then ${f.email} else email end, phone = case when phone = '' then ${f.phone} else phone end, updated_at = now()
+      where id = ${id} and ((email = '' and ${f.email} <> '') or (phone = '' and ${f.phone} <> ''))`;
+  }
 }
 
 /* ---------- reading ---------- */
@@ -124,6 +176,8 @@ export type GuestRow = {
   id: string; name: string; email: string; phone: string; tags: string[]; blocked: boolean; marketing: boolean;
   stays: number; nights: number; spent: number; currency: string; first: string | null; last: string | null; next: string | null; staying: boolean;
   channels: string[]; enquired: number; created_at: string;
+  /** Homes they've stayed in (most recent first) and their ids. */
+  places: string[]; placeIds: string[];
 };
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
@@ -131,15 +185,24 @@ const nightsOf = (a: string, b: string) => Math.round((Date.parse(b) - Date.pars
 
 async function staysFor(accountId: string, t: Sql, guestIds?: string[]) {
   const links = guestIds
-    ? await t<{ booking_id: string; guest_id: string }[]>`select booking_id, guest_id from guest_stays where guest_id = any(${guestIds})`
-    : await t<{ booking_id: string; guest_id: string }[]>`select s.booking_id, s.guest_id from guest_stays s join guests g on g.id = s.guest_id where g.account_id = ${accountId}`;
+    ? await t<{ booking_id: string; guest_id: string }[]>`select booking_id::text, guest_id::text from guest_stays where guest_id = any(${guestIds})`
+    : await t<{ booking_id: string; guest_id: string }[]>`select s.booking_id::text, s.guest_id::text from guest_stays s join guests g on g.id = s.guest_id where g.account_id = ${accountId}`;
   if (!links.length) return new Map<string, Stay[]>();
   const c = await channelDb(accountId);
   const rows = await c<{ id: string; property_id: string; channel: string; check_in: string; check_out: string; guests: number | null; total: string | null; currency: string | null }[]>`
     select id, property_id, channel, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, total, currency
     from bookings where id = any(${links.map((l) => l.booking_id)}) and kind = 'booking'`;
   const names = new Map((await propsOf(accountId)).map((p) => [p.id, p.name]));
-  const byBooking = new Map(rows.map((r) => [r.id, r]));
+  const byBooking = new Map<string, (typeof rows)[number]>(rows.map((r) => [r.id, r]));
+  // Stays the booking site no longer shares: use the saved copy, if the stay had already finished when it was last seen
+  // (one that vanished before it happened was cancelled).
+  const gone = links.filter((l) => !byBooking.has(l.booking_id)).map((l) => l.booking_id);
+  if (gone.length) {
+    const kept = await t<{ booking_id: string; property_id: string; channel: string; check_in: string; check_out: string; guests: number | null; total: string | null; currency: string | null }[]>`
+      select booking_id::text, property_id::text, channel, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, guests, total::text, currency
+      from guest_stays where booking_id = any(${gone}) and property_id is not null and check_out <= (seen_at at time zone 'Europe/London')::date`;
+    for (const k of kept) byBooking.set(k.booking_id, { id: k.booking_id, property_id: k.property_id, channel: k.channel, check_in: k.check_in, check_out: k.check_out, guests: k.guests, total: k.total, currency: k.currency });
+  }
   const out = new Map<string, Stay[]>();
   for (const l of links) {
     const b = byBooking.get(l.booking_id);
@@ -166,6 +229,7 @@ function summarise(g: { id: string; name: string; email: string; phone: string; 
     first: stays.length ? stays[stays.length - 1].check_in : null, last: done[0]?.check_in ?? null, next: future[0] ?? null,
     staying: stays.some((s) => s.check_in <= now && s.check_out > now),
     channels: [...new Set(stays.map((s) => s.channel))], enquired, created_at: g.created_at,
+    places: [...new Set(stays.map((s) => s.property))], placeIds: [...new Set(stays.map((s) => s.property_id))],
   };
 }
 

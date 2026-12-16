@@ -5388,3 +5388,25 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 }
 .fin-mo { display: block; color: var(--muted); font-size: .78rem }
 .fin-mo button { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: #5a35c8; text-decoration: underline; cursor: pointer }
+
+/* Guest CRM list */
+.crm2-count { margin: 4px 0 6px }
+.crm2-list { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden }
+.crm2-headrow, .crm2-row { display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1.2fr) minmax(160px, 1fr) 150px; gap: 16px; align-items: center; padding: 12px 18px }
+.crm2-headrow { background: var(--sunk); font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 9px; padding-bottom: 9px }
+.crm2-row { border-top: 1px solid var(--line); cursor: pointer; transition: background .12s }
+.crm2-row:hover { background: var(--accent-soft) } .crm2-row.blocked { background: #fdf3f4 }
+.crm2-who { display: flex; gap: 12px; align-items: center; min-width: 0 }
+.crm2-name { display: flex; flex-direction: column; gap: 4px; min-width: 0 } .crm2-name a { color: inherit; text-decoration: none }
+.crm2-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block }
+.crm2-contact { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.crm2-c { display: flex; gap: 7px; align-items: center; font-size: .88rem; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.crm2-c span { color: var(--accent); width: 14px; text-align: center; flex: none } .crm2-c:hover { color: var(--accent) }
+.crm2-c.none { color: var(--muted); font-size: .82rem; font-style: italic }
+.crm2-places, .crm2-hist { display: flex; flex-direction: column; gap: 2px; font-size: .9rem; min-width: 0 }
+@media (max-width: 900px) {
+  .crm2-headrow { display: none }
+  .crm2-row { grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 14px }
+  .crm2-who { grid-column: 1 / -1 }
+  .crm2-contact { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 6px 14px }
+}

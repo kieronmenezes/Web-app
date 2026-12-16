@@ -720,7 +720,7 @@ async function syncReservations(accountId: string, key: Cred, announce: boolean)
       values (${propertyId}, ${repullChannel(r.source || r.platform)}, 'repull', ${ext}, ${ci}, ${co}, ${owner ? "blocked" : "booking"}, ${name}, ${guests}, ${Number.isFinite(total) ? total : null}, ${currency},
         ${txt(g.email, 160)}, ${txt(g.phone, 40)})
       on conflict (property_id, source, external_id) do update set channel = excluded.channel, check_in = excluded.check_in, check_out = excluded.check_out, kind = excluded.kind,
-        guest_name = excluded.guest_name, guests = excluded.guests, total = excluded.total, currency = excluded.currency,
+        guest_name = coalesce(excluded.guest_name, bookings.guest_name), guests = excluded.guests, total = excluded.total, currency = excluded.currency,
         guest_email = coalesce(excluded.guest_email, bookings.guest_email), guest_phone = coalesce(excluded.guest_phone, bookings.guest_phone), updated_at = now()
       returning (xmax = 0) as inserted`;
     if (row?.inserted && !owner && co >= today) notes.push({ kind: "new", r, propertyId, name });
