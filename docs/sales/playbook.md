@@ -109,6 +109,7 @@ This is not legal advice. Check unclear cases with a solicitor or the ICO's guid
 ## Our main pitch when someone switches
 
 - One per-listing price that covers the channel manager, cleaning, maintenance, dynamic pricing and (on Complete) AI, landlord statements and Host Connect. No base fee and no setup fee.
-- 30-day free trial. Hostaway users can import listings and reservations directly.
+- 30-day free trial. Airbnb, Booking.com, Vrbo and Plum Guide connect directly and bring their bookings with them; other sites connect by iCal. There is **no direct import from Hostaway, Guesty, Smoobu or Lodgify**, so never promise one.
+- Never present a tool that isn't live yet (in `src/lib/portals.ts`, `live: false`, for example the Unified Inbox and the Contractor Portal) as available, even where a package lists it. Say "coming soon".
 - Guests report problems by QR code in 27 languages, and the team gets text alerts.
 - Name the exact tools the prospect would stop paying for only when we know them.
