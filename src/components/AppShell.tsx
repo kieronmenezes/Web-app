@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { allowed, needs } from "@/lib/plan-gate";
 import { PORTALS, type PortalKey } from "@/lib/portals";
 import { ICONS } from "./PortalRail";
 import { SECTIONS } from "@/lib/property-profile";
@@ -68,7 +69,7 @@ export const Ic = ({ n, s = 20 }: { n: string; s?: number }) => n.startsWith("si
 );
 
 /* ---------- what's in the menu ---------- */
-export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[]; keepType?: boolean;
+export type Item = { href: string; label: string; icon: string; badge?: string; n?: number; soon?: boolean; locked?: string; match?: (path: string, q: URLSearchParams) => boolean; children?: Item[]; keepType?: boolean;
   /** Only shown when this count (from /api/staff/counts) is above zero. */
   needs?: string };
 export type SubGroup = { title?: string; items: Item[] };
@@ -83,9 +84,10 @@ export function useSubGroups(groups: SubGroup[], key: string) {
 }
 
 const portal = (k: PortalKey) => PORTALS.find((p) => p.key === k)!;
+const GATED = new Set<PortalKey>(["maintenance", "cleaning", "pricing", "bills", "va", "best", "connect", "agent", "finance"]);
 const starts = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 
-function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } {
+function mainItems(me: Me, services: Services, plan: string | null = null): { items: Item[]; soon: Item[] } {
   if (me.maintenance_only) return { items: [
     { href: "/staff", label: me.own_jobs_only ? "My jobs" : "Jobs", icon: "maintenance", badge: "maintenance", match: (p) => p === "/staff" },
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
@@ -99,7 +101,9 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     { href: "/cleaning/account", label: "My account", icon: "user", match: starts("/cleaning/account") },
   ], soon: [] };
   const live = (k: PortalKey) => portal(k).live || (k === "inbox" && !!services.inbox);
-  const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), match: starts(portal(k).href), ...extra });
+  // Features outside the host's package stay in the menu with the package that includes them.
+  const lockOf = (k: PortalKey) => (!me.is_owner && GATED.has(k) && !allowed(plan, k) ? needs(k) : undefined);
+  const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), locked: lockOf(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
     { href: "/home", label: "Home", icon: "home", match: (x) => x === "/home" },
     { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
@@ -314,7 +318,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
     set(); mq.addEventListener("change", set);
     return () => { mq.removeEventListener("change", set); document.documentElement.style.removeProperty("--top-h"); };
   }, []);
-  const { items, soon } = useMemo(() => mainItems(me, services), [me, services]);
+  const { items, soon } = useMemo(() => mainItems(me, services, account.plan), [me, services, account.plan]);
   const [extra, setExtra] = useState<SubGroup[]>([]);
   const base = subPanel(path, me, services);
   const sub = base && extra.length ? { ...base, groups: [...base.groups, ...extra] } : base;
@@ -400,6 +404,7 @@ function NavLink({ i, path, count, q, n }: { i: Item; path: string; count?: numb
       <span className="as-ico"><Ic n={i.icon} />{count ? <b className="as-dot">{count > 99 ? "99+" : count}</b> : null}</span>
       <span className="as-label">{i.label}</span>
       {i.soon && <em className="as-pill">Soon</em>}
+      {i.locked && !i.soon && <em className="as-pill as-lock" title={`Included in ${i.locked}`}>{i.locked}</em>}
       {count ? <b className="as-count">{count > 99 ? "99+" : count}</b> : n !== undefined ? <span className="as-n">{n}</span> : null}
     </Link>
   );

@@ -11,7 +11,7 @@ export async function api<T = unknown>(url: string, opts: { method?: string; bod
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = data.error || `Request failed (${res.status}). Check your connection and try again.`;
-    if (!(res.status === 503 && url === "/api/staff/me")) reportError(message, res.status, url); // retried by the page first
+    if (!(res.status === 503 && url === "/api/staff/me") && res.status !== 403 && res.status !== 402) reportError(message, res.status, url); // retried by the page first
     throw Object.assign(new Error(message), { status: res.status });
   }
   return data as T;

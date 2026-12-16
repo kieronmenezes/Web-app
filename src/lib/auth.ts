@@ -1,6 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { allowed, apiPortal, needs } from "./plan-gate";
+import { PORTALS } from "./portals";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { db } from "./db";
 import { HttpError, ConfigError } from "./errors";
@@ -142,6 +144,9 @@ export async function requireStaff(admin = false, opts: { allowInactive?: boolea
   if (!opts.allowInactive && !me.is_owner) {
     const a = await getAccount(me.account_id);
     if (!a || !isUsable(await syncAccount(a))) throw new HttpError(402, "Your TrustiHost subscription isn't active. An admin can restart it on the Billing page.");
+    // Only the features in the host's package (Starter, Pro, Complete).
+    const k = me.cleaning_only || me.maintenance_only ? null : apiPortal((await headers()).get("x-th-path") ?? "");
+    if (k && !allowed(a.plan_tier, k)) throw new HttpError(403, `${PORTALS.find((p) => p.key === k)?.name ?? "This feature"} is included in the ${needs(k)} package. An admin can upgrade on the Billing page.`);
   }
   return me;
 }

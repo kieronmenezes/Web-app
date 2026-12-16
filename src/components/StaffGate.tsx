@@ -8,6 +8,24 @@ import EmailCode, { isMfa, type MfaStart } from "@/components/EmailCode";
 import { api, reportError } from "./client";
 import { isAppMode, useNativeApp } from "./app-mode";
 import PayGate from "./PayGate";
+import Link from "next/link";
+import { PORTALS, type PortalKey } from "@/lib/portals";
+import { PLANS } from "@/lib/plans";
+import { allowed, needs, pagePortal } from "@/lib/plan-gate";
+
+/** Shown in place of a feature the host's package doesn't include. */
+function Locked({ k, admin, plan }: { k: PortalKey; admin: boolean; plan: string | null }) {
+  const p = PORTALS.find((x) => x.key === k)!;
+  const now = PLANS.find((x) => x.key === (plan ?? "pro"))?.name ?? "current";
+  return <main className="wrap"><div className="col"><section className="lock-card">
+    <span className="lock-badge">{needs(k)} package</span>
+    <h1>{p.name}</h1>
+    <p className="muted">{p.blurb}</p>
+    <ul className="lock-list">{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
+    <p>{p.name} isn&apos;t included in your {now} package. It&apos;s part of {PLANS.filter((x) => x.buyable && x.portals.includes(k)).map((x) => x.name).join(" and ")}.</p>
+    {admin ? <Link className="btn primary" href="/staff/billing">See packages and upgrade</Link> : <p className="muted small">Ask an admin on your account to upgrade on the Billing page.</p>}
+  </section></div></main>;
+}
 
 export type Me = { id: string; name: string; email: string; phone: string; is_admin: boolean; is_cleaner?: boolean; cleaning_only?: boolean; maintenance_only?: boolean; own_jobs_only?: boolean; account_id: string; account_name: string; is_owner: boolean; links?: string[] };
 export type Account = {
@@ -82,8 +100,11 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
       <button className="btn" onClick={signOut}>Sign out</button></section></div></main></>;
     // No portal at all until the payment has gone through: just the pay screen.
     if (!state.account.usable) return <PayGate me={state.me} account={state.account} refresh={refresh} signOut={signOut} />;
+    // A feature that isn't in the host's package shows what it does and how to get it, instead of the feature.
+    const gated = !state.me.is_owner && !state.me.cleaning_only && !state.me.maintenance_only ? pagePortal(path) : null;
+    const locked = gated && !allowed(state.account.plan, gated) ? gated : null;
     return <AppShell me={state.me} account={state.account} services={state.services} onSignOut={signOut}>
-      <Fragment key={state.me.id}>{children(state.me, state.services, state.account, refresh)}</Fragment></AppShell>;
+      <Fragment key={state.me.id}>{locked ? <Locked k={locked} admin={state.me.is_admin} plan={state.account.plan} /> : children(state.me, state.services, state.account, refresh)}</Fragment></AppShell>;
   }
   return <AuthShell alt={state.needsSetup || native ? undefined : { href: "/signup", text: "New to TrustiHost?", cta: "Create an account" }}>
     {state.needsSetup ? <Setup needsCode={state.setupNeedsCode} done={refresh} /> : <Login done={() => { setJustSignedIn(true); refresh(); }} />}

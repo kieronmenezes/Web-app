@@ -5410,3 +5410,11 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
   .crm2-who { grid-column: 1 / -1 }
   .crm2-contact { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 6px 14px }
 }
+
+/* Features outside the host's package */
+.as-pill.as-lock { background: linear-gradient(135deg, #8b5ccb, #d76abd); color: #fff }
+.lock-card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 12px; max-width: 640px }
+.lock-card h1 { margin: 0 } .lock-card p { margin: 0 }
+.lock-badge { align-self: flex-start; font-size: .78rem; font-weight: 800; color: #fff; padding: 5px 12px; border-radius: 999px; background: linear-gradient(135deg, #8b5ccb, #d76abd) }
+.lock-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px }
+.lock-card .btn { align-self: flex-start }
