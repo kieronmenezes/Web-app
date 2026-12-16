@@ -1,7 +1,7 @@
 import { plans } from "./best-bookings";
 import { channelDb } from "./channels";
 import { tenantDb } from "./tenant";
-import { billsDb, dueIn } from "./bills";
+import { billsDb, dueIn, saveAccount } from "./bills";
 import { bad, str } from "./http";
 
 /** What each booking site keeps from what the guest paid, in %, unless the host sets their own.
@@ -335,4 +335,59 @@ export async function expenseById(accountId: string, id: string) {
     select id::text, home_id::text, category, note, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on, repeat, to_char(ends_on, 'YYYY-MM-DD') as ends_on
     from finance_expenses where id::text = ${id}`;
   return r ?? null;
+}
+
+/* ---------- Rent & bills: the Bills portal, seen from one home ---------- */
+
+export type HomeBill = { id: string; property_id: string; listing: string; service: string; supplier: string; payer: string; frequency: string;
+  amount: number | null; first_due: string | null; due: string | null; status: string; hostPays: boolean };
+
+async function homeOf(accountId: string, homeId: string) {
+  const { plans: list } = await plans(accountId);
+  const h = list.find((p) => p.id === homeId);
+  if (!h) bad("Home not found.", 404);
+  return h!;
+}
+
+/** The home's regular bills from the Bills portal (every listing of the home), with this month's due date and paid state,
+ * and the host's own monthly expenses that look like rent or bills, so they can be moved to Bills. */
+export async function homeBills(accountId: string, homeId: string) {
+  const h = await homeOf(accountId, homeId);
+  const listings = h.listings.map((l) => ({ id: l.id, name: l.name }));
+  const names = new Map(listings.map((l) => [l.id, l.name]));
+  const b = await billsDb(accountId);
+  const now = new Date(), month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+  const accs = listings.length ? await b<{ id: string; property_id: string; service: string; supplier: string; payer: string; frequency: string; amount: string | null; first_due: string | null; created_at: Date }[]>`
+    select id::text, property_id::text, service, supplier, payer, frequency, amount, to_char(first_due, 'YYYY-MM-DD') as first_due, created_at
+    from bill_accounts where active and property_id::text = any(${listings.map((l) => l.id)}) order by (service ilike 'rent%') desc, service` : [];
+  const per = accs.length ? await b<{ account_id: string; status: string }[]>`select account_id::text, status from bill_periods where period = ${month}::date and account_id::text = any(${accs.map((a) => a.id)})` : [];
+  const status = new Map(per.map((p) => [p.account_id, p.status]));
+  const bills: HomeBill[] = accs.map((a) => ({ id: a.id, property_id: a.property_id, listing: names.get(a.property_id) ?? "", service: a.service, supplier: a.supplier, payer: a.payer,
+    frequency: a.frequency, amount: a.amount === null ? null : Number(a.amount), first_due: a.first_due, due: dueIn(a, month), status: status.get(a.id) ?? "unpaid", hostPays: !PAYER_NOT_HOST.test(a.payer) }));
+  const t = await fdb(accountId);
+  const own = await t<{ id: string; category: string; note: string; amount: string; spent_on: string }[]>`
+    select id::text, category, note, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on from finance_expenses
+    where home_id::text = ${homeId} and repeat = 'monthly' and (ends_on is null or ends_on >= current_date)`;
+  const movable = own.filter((e) => /rent|utilit|council|insurance|broadband|electric|gas|water|bill|service charge|mortgage/i.test(`${e.category} ${e.note}`))
+    .map((e) => ({ id: e.id, category: e.category, note: e.note, amount: Number(e.amount), first: e.spent_on }));
+  return { listings, bills, movable };
+}
+
+const SERVICE_OF = (c: string) => (/rent/i.test(c) ? "Rent" : /council/i.test(c) ? "Council tax / business rates" : /insurance/i.test(c) ? "Insurance" : /electric/i.test(c) ? "Electricity"
+  : /gas/i.test(c) ? "Gas" : /water/i.test(c) ? "Water" : /broadband|internet|wifi/i.test(c) ? "Broadband" : /mortgage/i.test(c) ? "Mortgage" : /service charge/i.test(c) ? "Service charge" : "Other");
+
+/** Moves one of the host's monthly expenses into the Bills portal (so it's tracked paid / not paid and matched to the bank),
+ * keeping its amount and day, and removes the Finance copy so it isn't counted twice. */
+export async function moveToBills(accountId: string, homeId: string, expenseId: string) {
+  const h = await homeOf(accountId, homeId);
+  if (!h.listings.length) bad("This home has no listings to attach the bill to.");
+  const t = await fdb(accountId);
+  const [e] = await t<{ category: string; note: string; amount: string; spent_on: string }[]>`
+    select category, note, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on from finance_expenses where id::text = ${expenseId} and home_id::text = ${homeId} and repeat = 'monthly'`;
+  if (!e) bad("Expense not found.", 404);
+  const service = SERVICE_OF(`${e.category} ${e.note}`);
+  const id = await saveAccount(accountId, null, { property_id: h.listings[0].id, service: service === "Other" ? e.category : service, supplier: e.note, payer: "Host",
+    frequency: "monthly", amount: e.amount, first_due: e.spent_on });
+  await t`delete from finance_expenses where id::text = ${expenseId} and home_id::text = ${homeId}`;
+  return id;
 }

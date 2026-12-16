@@ -5364,3 +5364,25 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 .fin-led.costs tr.fin-dup td { background: #fdecea }
 .fin-dup-note { display: block; color: #a3271b; font-weight: 600 }
 .fin-dup-note button { background: none; border: 0; padding: 0; font: inherit; color: #a3271b; text-decoration: underline; cursor: pointer }
+
+/* Finance: Rent & bills (kept in the Bills portal) */
+.fin-rb { display: grid; gap: 12px; padding-bottom: 20px; margin-bottom: 8px; border-bottom: 1px solid var(--fin-line) }
+.fin-rb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+.fin-sub { margin: 0; font-size: 1.05rem }
+.fin-rb-link { font-size: .85rem; font-weight: 700; color: #5a35c8 }
+.fin-rb-why { margin: -4px 0 0; font-size: .86rem }
+.fin-rb-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fin-line) }
+.fin-rb-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--fin-line) }
+.fin-rb-list li.off { opacity: .7 }
+.fin-rb-list li > div { min-width: 0 } .fin-rb-list li > div b { display: block } .fin-rb-list small { color: var(--muted); font-size: .8rem }
+.fin-rb-st { font-size: .76rem; font-weight: 700; white-space: nowrap; color: #6b6480 }
+.fin-rb-st.paid { color: #1e7b34 } .fin-rb-st.unpaid { color: #8a5a00 } .fin-rb-st.problem { color: #b3261e }
+.fin-rb-add { display: flex; flex-wrap: wrap; gap: 8px }
+.fin-rb-move { border: 1px solid #e6c98a; background: #fff8e8; border-radius: 12px; padding: 12px 14px; font-size: .88rem }
+.fin-rb-move p { margin: 0 0 8px } .fin-rb-move ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.fin-rb-move li { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+.fin-hint { margin: 0; font-size: .84rem; color: var(--muted) }
+@media (max-width: 640px) {
+  .fin-rb-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .fin-rb-list li .fin-rb-st { grid-column: 1; grid-row: 2 } .fin-rb-list li .fin-acts { grid-column: 2; grid-row: 2 }
+}
