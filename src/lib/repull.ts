@@ -1133,21 +1133,23 @@ export async function pullCalendar(accountId: string, key: Cred) {
     const stays = await t<{ check_in: string; check_out: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
       from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
     for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= to; d = addDays(d, 1)) covered.add(d);
-    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`) covered.add(r.night);
+    // Nights TrustiHost itself closed on the site without a stay on this listing (e.g. Best Bookings closing a duplicate
+    // listing because its twin is booked) are still shown, so the Calendar matches Airbnb; they just say why.
+    const ours = new Set((await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`).map((r) => r.night));
     // Nights the host reopened in TrustiHost in the last 20 minutes: the booking sites can take a moment to catch up.
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) covered.add(r.night);
     const shut = days.filter((d) => d.date && (d.available === false || d.availableUnits === 0)).map((d) => d.date!.slice(0, 10)).filter((d) => !covered.has(d)).sort();
     // Consecutive closed nights become one block.
-    const ranges: { from: string; to: string }[] = [];
-    for (const d of shut) { const last = ranges.at(-1); if (last && last.to === d) last.to = addDays(d, 1); else ranges.push({ from: d, to: addDays(d, 1) }); }
+    const ranges: { from: string; to: string; ours: boolean }[] = [];
+    for (const d of shut) { const last = ranges.at(-1), o = ours.has(d); if (last && last.to === d && last.ours === o) last.to = addDays(d, 1); else ranges.push({ from: d, to: addDays(d, 1), ours: o }); }
     const linked = (((await rawProfile(p.id)).repull ?? {}) as Partial<RepullMeta>).channels ?? [];
     const channel = repullChannel(linked[0] ?? "airbnb");
     const keep = ranges.map((r) => CAL + r.from);
     await t`delete from bookings where property_id = ${p.id} and source = 'repull' and external_id like ${CAL + "%"} and check_out > ${today} and not (external_id = any(${keep}))`;
     for (const r of ranges) {
       await t`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, note)
-        values (${p.id}, ${channel}, 'repull', ${CAL + r.from}, ${r.from}, ${r.to}, 'blocked', 'Closed on the booking site')
-        on conflict (property_id, source, external_id) do update set check_out = excluded.check_out, channel = excluded.channel, kind = 'blocked', updated_at = now()`;
+        values (${p.id}, ${channel}, 'repull', ${CAL + r.from}, ${r.from}, ${r.to}, 'blocked', ${r.ours ? "Closed by TrustiHost (a linked listing is booked)" : "Closed on the booking site"})
+        on conflict (property_id, source, external_id) do update set check_out = excluded.check_out, channel = excluded.channel, kind = 'blocked', note = excluded.note, updated_at = now()`;
     }
     blocked += shut.length;
     if (shut.length) where.push({ propertyId: p.id, name: p.name, nights: shut.length, first: shut[0] });
