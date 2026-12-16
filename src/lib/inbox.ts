@@ -46,6 +46,7 @@ alter table inbox_threads add column if not exists detail_v int not null default
 alter table inbox_threads add column if not exists offer jsonb;
 alter table inbox_threads add column if not exists keep_open boolean not null default false; -- host moved it back to the inbox, so auto-archive leaves it alone
 alter table inbox_threads add column if not exists reopened boolean not null default false;  -- the guest wrote again after it was archived (or declined / cancelled): back in the inbox until it's answered
+alter table inbox_threads add column if not exists stay_checked_at timestamptz;
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
 alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
 alter table inbox_messages add column if not exists tr_done boolean not null default false;
@@ -222,6 +223,15 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
       cursor = res.pagination?.nextCursor ?? undefined;
       if (!res.pagination?.hasMore || !cursor) break;
     }
+    // Enquiries from the last 60 days that still have no dates: look once more (a few each time).
+    const noDates = await t<{ id: string; external_id: string; reservation_ref: string | null }[]>`
+      select id, external_id, reservation_ref from inbox_threads where source = ${SRC} and check_in is null and stay_checked_at is null
+        and last_message_at > now() - interval '60 days' and coalesce(reservation_status, 'inquiry') in ('inquiry', 'request', 'preapproved', 'offered')
+      order by last_message_at desc limit 15`;
+    for (const n of noDates) {
+      try { await enquiryStay(t, key, n.id, n, await repull<unknown>(key, "GET", `/v1/conversations/${encodeURIComponent(n.external_id)}`)); } catch { /* try again later */ }
+      await t`update inbox_threads set stay_checked_at = now() where id = ${n.id}`;
+    }
     // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
     const queue = order.map((x) => x.id).slice(0, 250);
@@ -253,13 +263,57 @@ async function reservationInfo(t: Sql, key: Cred, threadId: string, resv: string
   } catch (e) { console.warn("booking details for a conversation unavailable", resv, (e as Error).message); }
 }
 
+/** Finds the dates, guest count and booking reference anywhere in a Repull record (names vary by booking site). */
+function stayIn(o: unknown, depth = 0): { checkIn?: string; checkOut?: string; guests?: number; resv?: string } {
+  const out: { checkIn?: string; checkOut?: string; guests?: number; resv?: string } = {};
+  if (!o || typeof o !== "object" || depth > 3) return out;
+  const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
+  for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+    const key = k.toLowerCase().replace(/[_-]/g, "");
+    if (!out.checkIn && /^(checkin|checkindate|startdate|arrival|arrivaldate|from)$/.test(key)) out.checkIn = day(v);
+    else if (!out.checkOut && /^(checkout|checkoutdate|enddate|departure|departuredate|to)$/.test(key)) out.checkOut = day(v);
+    else if (out.guests === undefined && /^(guests|numberofguests|guestcount|numguests|occupancy)$/.test(key)) {
+      const g = typeof v === "number" ? v : v && typeof v === "object" ? Number((v as Record<string, unknown>).total ?? 0) || (Number((v as Record<string, unknown>).adults ?? 0) + Number((v as Record<string, unknown>).children ?? 0)) : NaN;
+      if (g > 0 && g < 100) out.guests = g;
+    } else if (!out.resv && /^(reservationid|bookingid|inquiryid|reservationcode)$/.test(key) && (typeof v === "string" || typeof v === "number")) out.resv = String(v);
+    else if (v && typeof v === "object") {
+      const inner = stayIn(v, depth + 1);
+      out.checkIn ??= inner.checkIn; out.checkOut ??= inner.checkOut; out.guests ??= inner.guests; out.resv ??= inner.resv;
+    }
+  }
+  return out;
+}
+
+const loggedShape = new Set<string>();
+/** An enquiry's dates: from Repull's conversation record, or the enquiry's reservation if it has one. */
+async function enquiryStay(t: Sql, key: Cred, threadId: string, th: { reservation_ref: string | null }, d: unknown) {
+  const x = stayIn(d);
+  if (x.checkIn && x.checkOut && x.checkOut > x.checkIn) {
+    await t`update inbox_threads set check_in = coalesce(check_in, ${x.checkIn}::date), check_out = coalesce(check_out, ${x.checkOut}::date), guests = coalesce(guests, ${x.guests ?? null}),
+      reservation_ref = coalesce(reservation_ref, ${x.resv ?? null}) where id = ${threadId}`;
+    return;
+  }
+  const resv = th.reservation_ref ?? x.resv;
+  if (resv) {
+    if (!th.reservation_ref) await t`update inbox_threads set reservation_ref = ${resv} where id = ${threadId} and reservation_ref is null`;
+    await reservationInfo(t, key, threadId, resv);
+    return;
+  }
+  // Not found: note what Repull sent (field names only, no guest details) so the owner can see why.
+  const shape = d && typeof d === "object" ? Object.keys(d as object).sort().join(", ") : typeof d;
+  if (!loggedShape.has(shape)) {
+    loggedShape.add(shape);
+    void import("./errlog").then(({ logError }) => logError({ source: "server", page: "Inbox: enquiry without dates", message: `Repull's conversation record has no stay dates. Fields: ${shape.slice(0, 400)}` })).catch(() => {});
+  }
+}
+
 /** Fetches one conversation's newest messages (up to 200) from Repull. Returns how many were new. `announce` notifies the team of new guest messages. */
 export async function syncThreadMessages(accountId: string, threadId: string, a?: Account, t?: Sql, announce = false): Promise<number> {
   a ??= await requireInbox(accountId);
   t ??= await inboxDb(accountId);
   const key = (await repullCred(a))!;
-  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null }[]>`
-    select external_id, guest_name, guest_picture, property_id from inbox_threads where id = ${threadId} and source = ${SRC}`;
+  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null; check_in: string | null; reservation_ref: string | null; reservation_status: string | null }[]>`
+    select external_id, guest_name, guest_picture, property_id, check_in::text as check_in, reservation_ref, reservation_status from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) return 0;
   const started = new Date();
   const all: Message[] = [];
@@ -274,10 +328,11 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     cursor = page.pagination?.nextCursor ?? undefined;
     if (!page.pagination?.hasMore || !cursor) break;
   }
-  // A guest's name and picture for conversations without a booking (enquiries).
-  if (!th.guest_name || !th.guest_picture) {
+  // A guest's name and picture for conversations without a booking (enquiries), and an enquiry's dates.
+  if (!th.guest_name || !th.guest_picture || !th.check_in) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
+      if (!th.check_in) await enquiryStay(t, key, threadId, th, d);
       const g = d?.guest as (NonNullable<Detail["guest"]> & { avatar?: string | null }) | null | undefined;
       const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
       const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
