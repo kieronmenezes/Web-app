@@ -1059,7 +1059,13 @@ export async function compareCalendar(accountId: string, propertyId: string) {
   for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking") ours.set(d, r.kind === "booking" ? "booking" : "blocked");
   const days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] = [];
   for (let d = today; d <= to; d = addDays(d, 1)) days.push({ date: d, repull: rep?.get(d) ?? null, airbnb: air?.get(d) ?? null, trustihost: ours.get(d) ?? null });
-  return { name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
+  // Why closed nights might be missing: TrustiHost thinks it closed them itself, or they were reopened in the last 20 minutes.
+  const held = new Set<string>(), opened = new Set<string>();
+  try {
+    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today} and night <= ${to}`) held.add(r.night);
+    for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) opened.add(r.night);
+  } catch { /* tables not made yet */ }
+  return { held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
@@ -1084,8 +1090,8 @@ const CAL = "cal:";
  * that no reservation explains are added to the TrustiHost calendar as blocked dates, so it matches the booking sites.
  * Nights TrustiHost closed itself are left out, so nothing loops. Runs for the next 12 months.
  */
-export async function pullCalendar(accountId: string, key: Cred) {
-  const props = (await accountProperties(accountId)).filter((p) => p.repull_id);
+export async function pullCalendar(accountId: string, key: Cred, onlyProperty?: string) {
+  const props = (await accountProperties(accountId)).filter((p) => p.repull_id && (!onlyProperty || p.id === onlyProperty));
   if (!props.length) return { blocked: 0, where: [] as BlockedWhere[] };
   const where: BlockedWhere[] = [];
   const t = await channelDb(accountId);
@@ -1093,7 +1099,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
   await blocksReady.get(t);
   const today = new Date().toISOString().slice(0, 10), to = addDays(today, 365);
   let blocked = 0;
-  for (const p of props) {
+  for (const p of props) try {
     // Repull's calendar, plus Airbnb's own calendar as Repull last read it: nights closed straight in the Airbnb app
     // don't always reach Repull's calendar, so a night closed in either counts.
     let closedRepull = new Map<string, boolean>(), closedAir: Map<string, boolean> | null = null;
@@ -1153,6 +1159,9 @@ export async function pullCalendar(accountId: string, key: Cred) {
     }
     blocked += shut.length;
     if (shut.length) where.push({ propertyId: p.id, name: p.name, nights: shut.length, first: shut[0] });
+  } catch (e) {
+    console.error("calendar read failed for a listing", p.id, e);
+    void import("./errlog").then(({ logError }) => logError({ accountId, source: "server", page: `Background: reading ${p.name}'s calendar`, message: (e as Error)?.message ?? String(e) })).catch(() => {});
   }
   where.sort((a, b) => a.first.localeCompare(b.first));
   return { blocked, where };

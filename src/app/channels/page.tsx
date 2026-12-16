@@ -607,7 +607,7 @@ function AirbnbControl() {
   );
 }
 
-type Compare = { name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+type Compare = { held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
@@ -630,6 +630,10 @@ function CompareAirbnb({ id }: { id: string }) {
     setBusy(true); setErr("");
     try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
+  async function pull() {
+    setBusy(true); setErr("");
+    try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`, { method: "POST", body: {} })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
   const air = r ? r.days.filter((d) => d.airbnb === true && !d.trustihost).map((d) => d.date) : [];
   const rep = r ? r.days.filter((d) => d.repull === true && !d.trustihost).map((d) => d.date) : [];
   const lag = r ? r.days.filter((d) => d.airbnb === true && d.repull === false).map((d) => d.date) : [];
@@ -641,8 +645,15 @@ function CompareAirbnb({ id }: { id: string }) {
       {r && <div className="mc-cmp-out small">
         <p><b>Next 60 nights.</b> Repull sent {r.repullDays} days{r.repErr ? <> (error: {r.repErr})</> : null}. Airbnb&apos;s calendar: {r.airbnbDays ? <>{r.airbnbDays} days, {shutAir} closed</> : <>couldn&apos;t be read{r.airErr ? `: ${r.airErr}` : ""}</>}.</p>
         {!air.length && !rep.length && r.airbnbDays > 0 && <p className="ok">✓ Every night closed on Airbnb and in Repull shows as booked or blocked in TrustiHost.</p>}
-        {air.length > 0 && <p className="bad">Closed on Airbnb but open in TrustiHost: <b>{nightRanges(air)}</b>. Press Sync now to bring them in.</p>}
-        {rep.length > 0 && <p className="bad">Closed in Repull but open in TrustiHost: <b>{nightRanges(rep)}</b>. Press Sync now to bring them in.</p>}
+        {air.length > 0 && <p className="bad">Closed on Airbnb but open in TrustiHost: <b>{nightRanges(air)}</b>.</p>}
+        {rep.length > 0 && <p className="bad">Closed in Repull but open in TrustiHost: <b>{nightRanges(rep)}</b>.</p>}
+        {(air.length > 0 || rep.length > 0) && <>
+          {(() => { const miss = [...new Set([...air, ...rep])].sort(); const h = miss.filter((d) => r.held?.includes(d)), o = miss.filter((d) => r.opened?.includes(d));
+            return <>{h.length > 0 && <p className="small">TrustiHost closed {nightRanges(h)} itself (for a linked listing&apos;s booking), so it didn&apos;t add them as a block.</p>}
+              {o.length > 0 && <p className="small">{nightRanges(o)} were reopened in TrustiHost in the last 20 minutes; Airbnb may still be catching up.</p>}</>; })()}
+          <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={pull}>{busy ? "Bringing them in…" : "Bring them in now"}</button>
+        </>}
+        {typeof r.pulled === "number" && !air.length && !rep.length && <p className="ok">✓ Brought in. These nights now show on the Calendar.</p>}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
         <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>
