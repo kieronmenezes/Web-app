@@ -302,7 +302,15 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
   // Each stay's share of this rent month: a stay over the rent day is split by nights, the clean goes with its last night.
   const here = h.list.map((s) => ({ s, p: s.parts.find((q) => q.month === m.month) })).filter((x): x is { s: Stay; p: Part } => !!x.p)
     .sort((a, b) => a.s.check_in.localeCompare(b.s.check_in));
-  const costs = h.costs.filter((c) => c.month === m.month).sort((a, b) => a.date.localeCompare(b.date));
+  const costs = h.costs.filter((c) => c.month === m.month).sort((a, b) => a.date.localeCompare(b.date) || (a.source === "manual" ? 1 : 0) - (b.source === "manual" ? 1 : 0));
+  // The same cost twice in one month (typed in twice, or typed in and also in Bills): flag every copy after the first.
+  const seen = new Set<string>(), twice = new Set<string>();
+  for (const c of costs) { const k = `${/rent/i.test(c.category) ? "rent" : c.category.trim().toLowerCase()}|${c.amount.toFixed(2)}`; if (seen.has(k)) twice.add(c.id); seen.add(k); }
+  const removeDup = async (c: Cost) => {
+    const ok = await confirmBox(c.repeat ? `Remove this copy of ${c.category} (${gbp2(c.amount)})? It's a monthly cost, so this copy goes from every month. The other copy stays.` : `Remove this copy of ${c.category} (${gbp2(c.amount)})? The other copy stays.`, { ok: "Remove", danger: true });
+    if (!ok) return;
+    try { await api(`/api/finance/expenses/${c.id}`, { method: "DELETE" }); onSaved(); } catch (e) { await alertBox((e as Error).message); }
+  };
   const lines: Line[] = [];
   let cur = m.start, booked = 0;
   const total = nightsBetween(m.start, m.end);
@@ -380,7 +388,8 @@ function Statement({ h, m, onPayout, onClose, onSaved }: { h: Home; m: Month; on
 
     {costs.length > 0 && <div className="fin-st-wrap"><table className="fin-led costs">
       <thead><tr><th>Date</th><th>Cost</th><th className="r">Amount</th></tr></thead>
-      <tbody>{costs.map((c) => <tr key={c.id}><td>{day(c.date)}</td><td><b>{c.category}</b>{c.label && c.label !== c.category && <small>{c.label}</small>}</td><td className="r">{gbp2(-c.amount)}</td></tr>)}</tbody>
+      <tbody>{costs.map((c) => <tr key={c.id} className={twice.has(c.id) ? "fin-dup" : undefined}><td>{day(c.date)}</td><td><b>{c.category}</b>{c.label && c.label !== c.category && <small>{c.label}</small>}
+        {twice.has(c.id) && <small className="fin-dup-note">Added twice this month{c.source === "manual" ? <> · <button type="button" onClick={() => removeDup(c)}>Remove this copy</button></> : c.source === "bill" ? " · also in Bills: remove one of them" : ""}</small>}</td><td className="r">{gbp2(-c.amount)}</td></tr>)}</tbody>
     </table></div>}
 
     <div className="fin-work" aria-label="How the profit is worked out">

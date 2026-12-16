@@ -290,6 +290,16 @@ export async function saveExpense(accountId: string, id: string | null, b: Recor
   const ends = repeat === "monthly" && b.ends ? dateOf(b.ends) : null;
   if (ends && ends < spent) bad("The last month must be after the first.");
   const t = await fdb(accountId);
+  // Refuse the same cost twice: same home, kind and amount, in a month the other one already covers.
+  const others = await t<{ category: string; amount: string; spent_on: string; repeat: string; ends_on: string | null }[]>`
+    select category, amount, to_char(spent_on, 'YYYY-MM-DD') as spent_on, repeat, to_char(ends_on, 'YYYY-MM-DD') as ends_on
+    from finance_expenses where home_id::text = ${homeId} and amount = ${amount} and id::text <> ${id ?? ""}`;
+  const kind = (c: string) => (/rent/i.test(c) ? "rent" : c.trim().toLowerCase());
+  const span = (s: string, r: string, e: string | null): [string, string] => [ym(s), r === "monthly" ? (e ? ym(e) : "9999-12") : ym(s)];
+  const [a0, a1] = span(spent, repeat, ends);
+  const clash = others.find((o) => { const [b0, b1] = span(o.spent_on, o.repeat, o.ends_on); return kind(o.category) === kind(category) && a0 <= b1 && b0 <= a1; });
+  const mon = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  if (clash) bad(`${category} (£${amount.toLocaleString("en-GB", { minimumFractionDigits: amount % 1 ? 2 : 0 })}) is already added for ${clash.repeat === "monthly" ? "every month from " + mon(clash.spent_on) : mon(clash.spent_on)}. Edit that one instead of adding it again.`, 409);
   if (id) {
     const [r] = await t`update finance_expenses set category = ${category}, note = ${note}, amount = ${amount}, spent_on = ${spent}, repeat = ${repeat}, ends_on = ${ends}
       where id::text = ${id} and home_id::text = ${homeId} returning id`;

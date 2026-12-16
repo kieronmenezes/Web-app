@@ -5359,3 +5359,8 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 .price-change.up, .rail-owner[aria-current="page"] { color: #fff !important }
 .cm-badge { color: #fff }
 .mx-lane[aria-pressed="true"] b { color: #fff }
+
+/* Finance: a cost entered twice in one month */
+.fin-led.costs tr.fin-dup td { background: #fdecea }
+.fin-dup-note { display: block; color: #a3271b; font-weight: 600 }
+.fin-dup-note button { background: none; border: 0; padding: 0; font: inherit; color: #a3271b; text-decoration: underline; cursor: pointer }
