@@ -6,3 +6,6 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 .vercel
+
+# Prospect data holds personal data: keep it out of git
+sales/leads/
