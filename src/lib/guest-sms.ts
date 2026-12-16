@@ -43,7 +43,7 @@ export async function textReportLink(i: { id: string; ref: number; token: string
   if (!to) return;
   const host = await hostName(i.accountId);
   const link = `${siteOrigin(host.subdomain)}/i/${i.id}#t=${i.token}`;
-  let msg = `We've got your report about ${i.property}. You can close the page: we'll text you updates, and you can reply to this text to message the team.`;
+  let msg = `We've got your report about ${i.property}. Open this link any time to see updates and message the team.`;
   if (i.lang !== "en") msg = (await translate(msg, i.lang, "en").catch(() => null)) ?? msg;
   await sms(to, `${host.name}: ${msg}\n\n${link}`);
 }

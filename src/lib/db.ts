@@ -422,7 +422,8 @@ export async function db() {
       globalThis.__thMigrated = undefined;
       console.error("database setup failed", e);
       const why = (e as Error)?.message ?? String(e);
-      void import("./errlog").then(({ logError }) => logError({ source: "server", page: "Database start-up", message: why })).catch(() => {});
+      // Not written to the error log: that needs this same database, and trying would loop while it is down.
+      void why;
       // Only a wrong address or password is a setup problem; anything else is a brief hiccup, worded for hosts.
       if (badSetup(e)) throw new ConfigError("The app can't reach its database. Check that DATABASE_URL in Vercel is the Neon connection string, then redeploy.");
       throw new ConfigError("TrustiHost couldn't load just now. Please try again in a moment.");

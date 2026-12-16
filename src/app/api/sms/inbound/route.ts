@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     // They've left the page, so they can't tap "get a technician": hand it to the team now.
     const t = await issueDb(issue);
     await t`update issues set status = 'escalated', escalated_at = now(), ai_pending = false, updated_at = now() where id = ${issue.id} and status = 'troubleshooting'`;
-    await addMessage(issue, "system", "Sent to the maintenance team. A technician will reply by text.");
+    await addMessage(issue, "system", "Sent to the maintenance team. A technician will reply on your report page.");
     after(() => alertEscalated({ id: issue.id, ref: issue.ref, property: issue.property_name, title: issue.title, entry: null, availability: null, accountId: issue.account_id }));
   }
   if (issue.status === "fixed" || issue.status === "resolved") return twiml("Thanks, we've passed your message on. This report was marked as fixed, so if the problem is back, tap \"It's broken again\" on your report page.");

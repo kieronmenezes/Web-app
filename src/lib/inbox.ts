@@ -213,7 +213,9 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
         const fresh = !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
-        if (fresh) { stale.push(row.id); updated++; if (!row.messages_synced_at) found.add(row.id); }
+        // A conversation seen for the first time is read in quietly only if its latest message is old (a backlog);
+        // a brand-new enquiry still alerts the host, gets the instant reply and reopens from the archive.
+        if (fresh) { stale.push(row.id); updated++; if (!row.messages_synced_at && (!last || Date.now() - last.getTime() > 2 * 3600_000)) found.add(row.id); }
         // Open booking requests are re-checked each time: the guest may have withdrawn, or it may have expired.
         if (resv && !b && (fresh || row.reservation_status === "request") && lookups++ < 60) await reservationInfo(t, key, row.id, resv);
       }

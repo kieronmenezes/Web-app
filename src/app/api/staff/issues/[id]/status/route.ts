@@ -17,7 +17,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const issue = await staffIssue(id, me);
   const body = await req.json().catch(() => ({}));
   const status = String(body.status);
-  if (!(status in NOTE)) bad("Unknown status.");
+  if (!Object.hasOwn(NOTE, status)) bad("Unknown status."); // not `in`, which also accepts names like "constructor"
   if (status === "on_the_way" && !issue.assigned_tech_id) bad("Assign the job to someone first.", 409);
   const s = await issueDb(issue);
   if (status === "escalated")

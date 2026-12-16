@@ -105,6 +105,7 @@ alter table clean_media add column if not exists ai jsonb;
 alter table cleans add column if not exists ready_alerted boolean not null default false;
 alter table cleans add column if not exists checkout_time text;   -- 'HH:MM', the leaving guests' check-out
 alter table cleans add column if not exists checkin_time text;    -- 'HH:MM', the next guests' check-in
+alter table cleans add column if not exists auto_cancelled boolean not null default false; -- cancelled by TrustiHost because the booking went, so it may come back
 -- Saved filters on the Cleaning Portal board (per staff member); one can be pinned as the default view.
 create table if not exists clean_views (
   id uuid primary key default gen_random_uuid(),
@@ -217,7 +218,7 @@ export async function generateCleans(accountId: string) {
         values (${pid}, ${"auto:" + date}, ${date}, ${next?.check_in ?? null}, ${b.guests}, ${nights}, ${b.guest_name})
         on conflict (property_id, auto_key) do update set due_date = excluded.due_date, guests = coalesce(excluded.guests, cleans.guests),
           nights = excluded.nights, guest_name = coalesce(excluded.guest_name, cleans.guest_name),
-          status = case when cleans.status = 'cancelled' then 'scheduled' else cleans.status end
+          status = case when cleans.status = 'cancelled' and cleans.auto_cancelled then 'scheduled' else cleans.status end, auto_cancelled = false
         returning id, (xmax = 0) as inserted`;
       if (row?.inserted && date >= new Date().toISOString().slice(0, 10)) {
         // A brand-new clean: hand it to the home's usual cleaner, if it has one.
@@ -233,7 +234,7 @@ export async function generateCleans(accountId: string) {
     select id, property_id, auto_key, to_char(scheduled_date, 'YYYY-MM-DD') as scheduled_date, to_char(due_date, 'YYYY-MM-DD') as due_date, cleaner_id
     from cleans where property_id = any(${ids}) and auto_key is not null and status = 'scheduled' and scheduled_date >= current_date`;
   for (const c of autos) if (!wanted.has(`${c.property_id}|${c.auto_key}`)) {
-    await t`update cleans set status = 'cancelled' where id = ${c.id}`;
+    await t`update cleans set status = 'cancelled', auto_cancelled = true where id = ${c.id}`;
     await autoCancelled(accountId, { ...c, status: "cancelled" }).catch((e) => console.error("cancel alert failed", e));
   }
   await newAutoCleans(accountId, created, { firstRun: before === 0 }).catch((e) => console.error("new clean alerts failed", e));

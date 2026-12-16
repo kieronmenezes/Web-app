@@ -62,7 +62,10 @@ export const POST = handle(async (req: Request) => {
     await chooseLive(me.account_id, b.id, "on").catch(() => balanceRepull(me.account_id));
     return json({ ok: true, added: true, ...(await liveListings(me.account_id)) });
   }
-  if (choice === "on") await (await db())`update properties set active = true where account_id = ${me.account_id} and repull_id = ${b.id}`;
-  try { const r = await chooseLive(me.account_id, b.id, choice); return json({ ok: true, result: r, ...(await liveListings(me.account_id)) }); }
+  // The plan limit is checked first; the listing only goes live in TrustiHost once that passes.
+  let r: Awaited<ReturnType<typeof chooseLive>>;
+  try { r = await chooseLive(me.account_id, b.id, choice); }
   catch (e) { const err = e as Error & { status?: number }; if (err.status === 400) bad(err.message); throw e; }
+  if (choice === "on") await (await db())`update properties set active = true where account_id = ${me.account_id} and repull_id = ${b.id}`;
+  return json({ ok: true, result: r!, ...(await liveListings(me.account_id)) });
 });

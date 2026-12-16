@@ -52,7 +52,10 @@ async function send(accountId: string, issueId: string, people: Recipient[], sms
   const ref = sms.match(/MX-\d+/)?.[0] ?? "Maintenance";
   const body = sms.replace(/^TrustiHost:?\s*/, "").replace(/\s*(Open it in TrustiHost: )?https?:\/\/\S+\s*$/, "").trim();
   const title = /EMERGENCY/.test(sms) ? `Emergency: ${ref}` : /assigned/.test(sms) ? `Job for you: ${ref}` : /needs a technician/.test(sms) ? `Needs a technician: ${ref}` : `New maintenance report: ${ref}`;
-  await notify(accountId, people.map((p) => p.id), { kind: "maintenance_job", title, body, url: `/staff?issue=${issueId}`, dedupe: `mx:${issueId}:${title}` });
+  // One per person: the link carries their login at this host (so someone working for several hosts lands on the right one),
+  // and the duplicate key includes the minute, so a reopened or reassigned job alerts again while retries still don't double up.
+  const minute = Math.floor(Date.now() / 60_000);
+  for (const p of people) await notify(accountId, [p.id], { kind: "maintenance_job", title, body, url: `/staff?issue=${issueId}&as=${p.id}`, dedupe: `mx:${issueId}:${title}:${minute}` });
   for (const p of people) await record(accountId, issueId, p.id, "sms", "sent", "App notification").catch(() => {});
 }
 

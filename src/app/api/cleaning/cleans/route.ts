@@ -39,7 +39,7 @@ export const GET = handle(async (req: Request) => {
       (select count(*)::int from clean_tasks k where k.clean_id = c.id and k.done) as tasks_done,
       (select count(*)::int from inventory_counts i where i.clean_id = c.id and i.count < i.par) as restock
     from cleans c
-    where c.property_id = any(${ids}) and ${view === "done" ? t`c.status = 'done'` : view === "past" ? t`c.status = 'done' and c.finished_at < current_date` : view === "today" ? t`(c.status in ('scheduled', 'in_progress') and c.scheduled_date <= current_date) or (c.status = 'done' and c.finished_at >= current_date)` : t`c.status in ('scheduled', 'in_progress') and c.scheduled_date <= current_date + 30`}
+    where c.property_id = any(${ids}) and (${view === "done" ? t`c.status = 'done'` : view === "past" ? t`c.status = 'done' and c.finished_at < current_date` : view === "today" ? t`(c.status in ('scheduled', 'in_progress') and c.scheduled_date <= current_date) or (c.status = 'done' and c.finished_at >= current_date)` : t`c.status in ('scheduled', 'in_progress') and c.scheduled_date <= current_date + 30`})
       and ${mine ? t`c.cleaner_id = ${me.id}` : t`true`}
     order by ${view === "done" || view === "past" ? t`c.finished_at desc nulls last` : t`c.scheduled_date, c.checkout_time nulls last, c.due_date nulls last`} limit ${view === "past" ? 500 : 200}`;
   const names = await techNames(rows.map((r) => r.cleaner_id));

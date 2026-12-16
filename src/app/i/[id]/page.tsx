@@ -99,7 +99,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
         <div className="col">
           <a className="btn small" href="/report" style={{ alignSelf: "flex-start" }}>← Report something else</a>
           {!closed && (issue.textUpdates
-            ? <p className="callout ok">You can close this page. We&apos;ll text updates to your phone, and you can reply by text to message the team.</p>
+            ? <p className="callout ok">You can close this page. We&apos;ve texted you a link to it, so you can come back for updates and message the team here.</p>
             : <p className="callout">Keep this page open, or copy the link below to come back later. Want updates by text? Add your mobile number when you send it to the team.</p>)}
           <section className="panel">
             <div className="row">

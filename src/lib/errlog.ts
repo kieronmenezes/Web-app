@@ -44,6 +44,8 @@ export async function logError(e: ErrorEntry) {
       values (${e.accountId ?? null}, ${e.accountName?.slice(0, 120) ?? null}, ${e.person?.slice(0, 120) ?? null}, ${page}, ${message}, ${e.status ?? null}, ${e.source ?? "screen"})
       on conflict (day, coalesce(account_id::text, ''), page, md5(message)) do update set count = error_log.count + 1, last_at = now(), resolved_at = null,
         person = coalesce(excluded.person, error_log.person), status = coalesce(excluded.status, error_log.status)`;
+    // Now and then, clear out entries nobody will look at again (the Errors page shows 30 days).
+    if (Math.random() < 0.02) await s`delete from error_log where last_at < now() - interval '60 days'`;
   } catch (err) { console.error("error log write failed", err); }
 }
 
