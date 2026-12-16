@@ -889,7 +889,7 @@ export async function pushCalendar(accountId: string, key?: Cred, only?: string[
 
 /* ---------- calendar: check the closed nights really reached Repull and Airbnb ---------- */
 
-export type CalendarCheck = { id: string; name: string; nights: number;
+export type CalendarCheck = { paused?: boolean; id: string; name: string; nights: number;
   repullOpen: string[]; airbnbOpen: string[] | null; airbnbNote: string | null; resent: number; error: string | null };
 
 const isClosed = (v: unknown): boolean | null => {
@@ -968,25 +968,19 @@ export async function checkCalendar(accountId: string, only?: string[], opts: { 
         row.repullOpen = want.filter((d) => days.get(d) === false);
       }
       if (!days.size) row.error = "Repull didn't send its calendar back.";
-    } catch (e) { row.error = `Repull: ${(e as Error).message}`; }
+    } catch (e) {
+      const m = (e as Error).message.replace(/^Repull:\s*/i, "");
+      // A listing switched off in TrustiHost (not on the host's plan) can't be read: that's expected, not a fault.
+      if (/inactive/i.test(m)) { row.paused = true; row.error = null; continue; }
+      row.error = m;
+    }
     // Airbnb's own calendar (as Repull last read it from Airbnb).
     try {
-      const l = await repull<Listing & { data?: Listing }>(key, "GET", `/v1/listings/${encodeURIComponent(rid)}`);
-      const chans = (l?.data ?? l)?.channels ?? [];
-      const air = chans.find((c) => /airbnb/i.test(c.platform ?? ""));
-      if (!air) { row.airbnbNote = "Not on Airbnb"; continue; }
-      const ids = [...new Set([air.externalId, rid].filter(Boolean).map(String))];
-      let readAir: (() => Promise<Map<string, boolean>>) | null = null, airId = "";
-      for (const id of ids) {
-        try {
-          const path = `/v1/channels/airbnb/listings/${encodeURIComponent(id)}/availability`;
-          const fn = async () => calendarDays(await repull<unknown>(key, "GET", path, { query: { startDate: from, endDate: to } }));
-          const m = await fn();
-          if (m.size) { readAir = fn; airId = id; break; }
-        } catch { /* try the next id */ }
-      }
-      if (!readAir) { row.airbnbNote = "Couldn't read Airbnb's calendar"; continue; }
-      let air2 = await readAir();
+      // Same reader as "Compare with Airbnb" (it finds which id Airbnb's calendar answers to).
+      const first = await airbnbCalendar(key, rid, from, to);
+      if (!first || !first.size) { row.airbnbNote = first ? "Airbnb's calendar is empty for these dates" : "Not on Airbnb"; continue; }
+      const readAir = async () => (await airbnbCalendar(key, rid, from, to)) ?? new Map<string, boolean>();
+      let air2 = first;
       const known = want.filter((d) => air2.has(d));
       if (!known.length) { row.airbnbNote = "Airbnb's calendar doesn't cover these dates yet"; continue; }
       row.airbnbOpen = known.filter((d) => air2.get(d) === false);

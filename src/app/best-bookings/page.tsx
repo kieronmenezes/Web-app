@@ -411,11 +411,11 @@ function Months({ p }: { p: Plan }) {
 
 type Sent = { closed: number; opened: number; failed: number; error?: string; off?: "not_allowed" | "not_connected" };
 /** What happened on the booking sites, in a sentence for the host. */
-type Check = { id: string; name: string; nights: number; repullOpen: string[]; airbnbOpen: string[] | null; airbnbNote: string | null; resent: number; error: string | null };
+type Check = { paused?: boolean; id: string; name: string; nights: number; repullOpen: string[]; airbnbOpen: string[] | null; airbnbNote: string | null; resent: number; error: string | null };
 const nightsList = (d: string[]) => d.slice(0, 6).map(day).join(", ") + (d.length > 6 ? ` and ${d.length - 6} more` : "");
 /** One line on what Repull and Airbnb show after a block. */
 function checkText(c: Check[]): { ok: boolean; text: string } {
-  const bad = c.filter((x) => x.error || x.repullOpen.length || (x.airbnbOpen && x.airbnbOpen.length));
+  const bad = c.filter((x) => !x.paused && (x.error || x.repullOpen.length || (x.airbnbOpen && x.airbnbOpen.length)));
   if (!bad.length) {
     const air = c.some((x) => x.airbnbOpen !== null);
     return { ok: true, text: air ? "Checked: closed in Repull and on Airbnb." : "Checked: closed in Repull. Airbnb's own calendar couldn't be read yet, so tap Check Airbnb in a few minutes." };
@@ -440,6 +440,7 @@ function CalendarCheckPanel({ p }: { p: Plan }) {
     {res && <ul className="bk-check-list">
       {res.map((x) => {
         const repullOk = !x.error && !x.repullOpen.length, airOk = x.airbnbOpen !== null && !x.airbnbOpen.length;
+        if (x.paused) return <li key={x.id} className="off"><b>{x.name}</b><span>Switched off in TrustiHost (not on your plan), so it isn&apos;t checked.</span></li>;
         return <li key={x.id} className={repullOk && (airOk || x.airbnbOpen === null) && !x.error ? "ok" : "bad"}>
           <b>{x.name}</b>
           {x.nights === 0 ? <span>No blocked nights to check.</span> : <>
