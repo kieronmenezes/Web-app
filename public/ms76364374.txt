@@ -1,0 +1,5 @@
+﻿{
+  "Description": "Domain ownership verification file for Microsoft 365 - place in the website root",
+  "Domain": "trustihost.com",
+  "Id": "c4d2702a-0be8-4085-84dc-a769638e74ca"
+}
