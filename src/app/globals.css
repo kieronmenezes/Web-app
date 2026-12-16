@@ -938,7 +938,8 @@ a.lux-tool:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -28px rg
   .ib-bar .ios-btn { flex: 1 1 100%; padding: 13px }
   .ib-body.show-info { grid-template-columns: 1fr } .ib-body.show-info .ib-convo { display: none } .ib-body.show-info .ib-info { border-left: 0 }
   .ib-chat { overflow: visible; min-height: 50vh; flex: none }
-  .ib-compose { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 2; border-radius: 0 0 20px 20px }
+  /* The reply box sits under the last message and scrolls with the page, so it never floats over the chat or jumps as the browser bar moves. */
+  .ib-compose { position: static; border-radius: 0 0 20px 20px }
   .ib-keys { display: none }
 }
 .find-mine { animation: ios-in .45s var(--spring) both }

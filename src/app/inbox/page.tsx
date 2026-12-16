@@ -283,7 +283,7 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
     if (n !== seen.current) { seen.current = n; const go = () => {
         const el = chat.current; if (!el) return;
         if (el.scrollHeight > el.clientHeight + 2) el.scrollTo({ top: el.scrollHeight });
-        else el.lastElementChild?.scrollIntoView({ block: "center" }); // phones: the page scrolls, not the chat
+        else (el.parentElement?.querySelector(".ib-compose") ?? el.lastElementChild)?.scrollIntoView({ block: "end" }); // phones: the page scrolls, not the chat
       }; requestAnimationFrame(go); setTimeout(go, 250); }
   }, [d]);
 

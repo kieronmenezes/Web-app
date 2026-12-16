@@ -233,7 +233,7 @@ function JobDetail({ id, me, startFix, onChange, onClose, next: nextJob, onNext 
   useEffect(() => {
     const n = d?.messages.length ?? 0;
     // Keep the newest message in view inside the chat pane (not the whole page).
-    if (n !== seen.current) { seen.current = n; const el = chatEnd.current?.parentElement; if (el && el.scrollHeight > el.clientHeight) el.scrollTo({ top: el.scrollHeight }); }
+    if (n !== seen.current) { seen.current = n; const el = chatEnd.current?.parentElement; if (el && el.scrollHeight > el.clientHeight + 2) el.scrollTo({ top: el.scrollHeight }); else if (el && window.innerWidth <= 900 && n > 0) (el.parentElement?.querySelector(".ib-compose") ?? chatEnd.current)?.scrollIntoView({ block: "end" }); }
   }, [d?.messages.length]);
 
   async function act(path: string, body?: unknown, form?: FormData) {

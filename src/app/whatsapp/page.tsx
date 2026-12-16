@@ -198,7 +198,7 @@ function Conversation({ id, me, onClose, onChange }: { id: string; me: Me; onClo
   useEffect(() => { try { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch {} }, [text, draftKey]);
   useEffect(() => {
     const n = d?.messages.length ?? 0;
-    if (n !== seen.current) { seen.current = n; const go = () => { const el = chat.current; if (!el) return; if (el.scrollHeight > el.clientHeight + 2) el.scrollTo({ top: el.scrollHeight }); else el.lastElementChild?.scrollIntoView({ block: "center" }); }; requestAnimationFrame(go); setTimeout(go, 250); }
+    if (n !== seen.current) { seen.current = n; const go = () => { const el = chat.current; if (!el) return; if (el.scrollHeight > el.clientHeight + 2) el.scrollTo({ top: el.scrollHeight }); else (el.parentElement?.querySelector(".ib-compose") ?? el.lastElementChild)?.scrollIntoView({ block: "end" }); }; requestAnimationFrame(go); setTimeout(go, 250); }
   }, [d]);
   useEffect(() => { if (info && !homes) api<{ properties: { id: string; name: string }[] }>("/api/staff/properties").then((r) => setHomes(r.properties)).catch(() => setHomes([])); }, [info, homes]);
 
