@@ -622,6 +622,24 @@ function nightRanges(ds: string[]) {
   if (a) out.push(a === b ? shortDay(a) : `${shortDay(a)} – ${shortDay(b)}`);
   return out.join(", ");
 }
+/** Re-sends "open" to Airbnb for nights TrustiHost has free, even when Airbnb's data says they're already open
+ *  (an old block from previous software can still show in the Airbnb app). Nights with a booking or block in TrustiHost are skipped. */
+function ForceOpen({ days, busy, onOpen }: { days: { date: string; trustihost: string | null }[]; busy: boolean; onOpen: (n: string[]) => void }) {
+  const [from, setFrom] = useState(days[0]?.date ?? "");
+  const [to, setTo] = useState(days[0]?.date ?? "");
+  const free = days.filter((d) => d.date >= from && d.date <= to && !d.trustihost).map((d) => d.date);
+  return (
+    <details className="mc-force"><summary>Airbnb app still shows dates closed?</summary>
+      <p className="small">Pick the nights (check-in to last night). TrustiHost sends them to Airbnb as open again, even if Airbnb says they already are. Nights booked or blocked in TrustiHost are left alone.</p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <label className="small">From <input type="date" value={from} min={days[0]?.date} max={days[days.length - 1]?.date} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="small">To <input type="date" value={to} min={from} max={days[days.length - 1]?.date} onChange={(e) => setTo(e.target.value)} /></label>
+        <button className="btn small primary" disabled={busy || !free.length} onClick={() => onOpen(free)}>{busy ? "Opening…" : free.length ? `Open ${free.length} night${free.length === 1 ? "" : "s"} on Airbnb` : "No free nights picked"}</button>
+      </div>
+    </details>
+  );
+}
+
 function CompareAirbnb({ id }: { id: string }) {
   const [r, setR] = useState<Compare | null>(null);
   const [busy, setBusy] = useState(false);
@@ -667,6 +685,7 @@ function CompareAirbnb({ id }: { id: string }) {
           : <p className="ok">✓ Opened on Airbnb and Repull.</p>)}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
+        <ForceOpen days={r.days} busy={busy} onOpen={openNights} />
         <p className="small"><b>Linked Airbnb listing:</b> {r.airbnbTitle ?? "name not available"}{r.airbnbListing ? ` (Airbnb id ${r.airbnbListing})` : ""}. Check this is the listing you&apos;re looking at in the Airbnb app.</p>
         <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>
       </div>}
