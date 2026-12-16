@@ -6,6 +6,7 @@ import { channelDb } from "./channels";
 import { coverKeys, pdb, photoUrl, rawProfile } from "./property-profile-server";
 import { CANCEL_POLICIES, type ProfileData } from "./property-profile";
 import { COLOURS, STYLES } from "./booking-site-options";
+import { dynamicPrices } from "./pricing";
 export { COLOURS, STYLES };
 
 /**
@@ -37,6 +38,20 @@ create table if not exists site_requests (
   created_at timestamptz not null default now(), decided_at timestamptz
 );
 create index if not exists site_requests_account_idx on site_requests(account_id, created_at desc);
+-- Guest details, the signed rental agreement and card payments (through the host's own Stripe account).
+alter table site_requests add column if not exists details jsonb not null default '{}'::jsonb;
+alter table site_requests add column if not exists agreement text;
+alter table site_requests add column if not exists signed_name text;
+alter table site_requests add column if not exists signature text;
+alter table site_requests add column if not exists signed_at timestamptz;
+alter table site_requests add column if not exists signed_ip text;
+alter table site_requests add column if not exists paid numeric(12,2) not null default 0;
+alter table site_requests add column if not exists paid_at timestamptz;
+alter table site_requests add column if not exists pay_session text;
+alter table site_requests add column if not exists pay_account text;
+alter table site_requests add column if not exists payments jsonb not null default '[]'::jsonb;
+alter table booking_sites add column if not exists stripe_account text;
+alter table booking_sites add column if not exists stripe_ready boolean not null default false;
 `;
 let ready: Promise<unknown> | null = null;
 export async function sdb() {
@@ -52,10 +67,12 @@ export type SiteSettings = {
   name: string; headline: string; intro: string; about: string;
   colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string;
   slogan: string; slogan_photo: string; privacy: string; terms: string;
+  /** Rental agreement guests sign when they book ("" = use the standard one), whether signing is required, and card payments. */
+  agreement: string; sign: string; card: string;
 };
 export type Site = { account_id: string; handle: string; enabled: boolean; settings: SiteSettings; logo_v: number; has_logo: boolean };
 
-const DEFAULTS: SiteSettings = { name: "", headline: "Book direct for the best price", intro: "Stay with us and book straight from the host: no booking site fees.", about: "", colour: "forest", style: "modern", hero: "", email: "", phone: "", whatsapp: "", instagram: "", slogan: "", slogan_photo: "", privacy: "", terms: "" };
+const DEFAULTS: SiteSettings = { name: "", headline: "Book direct for the best price", intro: "Stay with us and book straight from the host: no booking site fees.", about: "", colour: "forest", style: "modern", hero: "", email: "", phone: "", whatsapp: "", instagram: "", slogan: "", slogan_photo: "", privacy: "", terms: "" , agreement: "", sign: "on", card: "" };
 
 export async function siteFor(accountId: string, accountName = ""): Promise<Site> {
   const s = await sdb();
@@ -87,7 +104,9 @@ export function cleanSettings(v: Record<string, unknown>, prev: SiteSettings): S
   const out = { ...prev };
   const t = (k: keyof SiteSettings, max: number) => { if (k in v) out[k] = clip(v[k], max); };
   t("name", 60); t("headline", 90); t("intro", 300); t("about", 1500); t("phone", 30); t("whatsapp", 30); t("hero", 24);
-  t("slogan", 60); t("slogan_photo", 24); t("privacy", 8000); t("terms", 8000);
+  t("slogan", 60); t("slogan_photo", 24); t("privacy", 8000); t("terms", 8000); t("agreement", 20000);
+  if ("sign" in v) out.sign = v.sign === "on" || v.sign === true ? "on" : "";
+  if ("card" in v) out.card = v.card === "on" || v.card === true ? "on" : "";
   if ("email" in v) { const e = clip(v.email, 120); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) bad("Enter a valid email address, or leave it empty."); out.email = e; }
   if ("instagram" in v) out.instagram = clip(v.instagram, 40).replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
   if ("colour" in v) { if (!COLOURS.some((c) => c.v === v.colour)) bad("Choose one of the colours."); out.colour = String(v.colour); }
@@ -237,22 +256,26 @@ export async function siteCalendar(accountId: string, propertyId: string, from: 
   const end = iso(at(start) + Math.min(days, 400) * DAY);
   const taken = await takenNights(accountId, propertyId, start, end, num(d.booking_rules?.prep_days) ?? 0);
   const s = await sdb();
-  const over = await s<{ day: string; price: string | null; min_stay: number | null }[]>`
-    select to_char(day, 'YYYY-MM-DD') as day, price, min_stay from property_days where property_id = ${propertyId} and day >= ${start} and day < ${end}`;
+  const over = await s<{ day: string; price: string | null; min_stay: number | null; no_checkin: boolean; no_checkout: boolean }[]>`
+    select to_char(day, 'YYYY-MM-DD') as day, price, min_stay, no_checkin, no_checkout from property_days where property_id = ${propertyId} and day >= ${start} and day < ${end}`;
   const byDay = new Map(over.map((o) => [o.day, o]));
+  // Dynamic Pricing (when on and sending prices) is what the Calendar and the booking sites show, so the website uses it too.
+  const dyn = (await dynamicPrices(accountId, [propertyId], start, end).catch(() => ({} as Record<string, Record<string, number>>)))[propertyId] ?? null;
   const notice = NOTICE[txt(d.booking_rules?.notice)] ?? 0;
   const window = WINDOW[txt(d.booking_rules?.window)] ?? 731;
   const first = iso(at(todayUk()) + notice * DAY), last = iso(at(todayUk()) + window * DAY);
-  const out: { day: string; free: boolean; price: number | null; min: number | null }[] = [];
+  const out: { day: string; free: boolean; price: number | null; min: number | null; noIn?: boolean; noOut?: boolean }[] = [];
   for (let t = at(start); t < at(end); t += DAY) {
     const day = iso(t);
     const o = byDay.get(day);
-    out.push({ day, free: !taken.has(day) && day >= first && day <= last, price: nightPrice(d, day, o?.price), min: o?.min_stay ?? null });
+    out.push({ day, free: !taken.has(day) && day >= first && day <= last, price: nightPrice(d, day, o?.price, dyn?.[day]), min: o?.min_stay ?? null,
+      ...(o?.no_checkin ? { noIn: true } : {}), ...(o?.no_checkout ? { noOut: true } : {}) });
   }
   return { days: out, currency: txt(d.base?.currency) || "GBP", minStay: num(d.general?.min_stay) ?? 1, maxStay: num(d.general?.max_stay), sleeps: num(d.essentials?.sleeps) };
 }
 
-function nightPrice(d: ProfileData, day: string, override?: string | null) {
+function nightPrice(d: ProfileData, day: string, override?: string | null, dynamic?: number) {
+  if (typeof dynamic === "number" && dynamic > 0) return withMarkup(dynamic, d);
   if (override !== undefined && override !== null) return withMarkup(Number(override), d);
   const dow = new Date(at(day)).getUTCDay();
   const weekend = num(d.base?.weekend), nightly = num(d.base?.nightly);
@@ -285,9 +308,12 @@ export async function quote(accountId: string, propertyId: string, checkIn: stri
   if (inDays.length && !inDays.includes(dayOf(checkIn))) bad(`Check-in is on ${inDays.join(", ")} only.`);
   if (outDays.length && !outDays.includes(dayOf(checkOut))) bad(`Check-out is on ${outDays.join(", ")} only.`);
   const s = await sdb();
-  const over = await s<{ day: string; price: string | null; min_stay: number | null }[]>`
-    select to_char(day, 'YYYY-MM-DD') as day, price, min_stay from property_days where property_id = ${propertyId} and day >= ${checkIn} and day < ${checkOut}`;
+  const over = await s<{ day: string; price: string | null; min_stay: number | null; no_checkin: boolean; no_checkout: boolean }[]>`
+    select to_char(day, 'YYYY-MM-DD') as day, price, min_stay, no_checkin, no_checkout from property_days where property_id = ${propertyId} and day >= ${checkIn} and day <= ${checkOut}`;
   const byDay = new Map(over.map((o) => [o.day, o]));
+  if (byDay.get(checkIn)?.no_checkin) bad("Check-in isn't possible on that day. Choose another check-in date.");
+  if (byDay.get(checkOut)?.no_checkout) bad("Check-out isn't possible on that day. Choose another check-out date.");
+  const dyn = (await dynamicPrices(accountId, [propertyId], checkIn, checkOut).catch(() => ({} as Record<string, Record<string, number>>)))[propertyId] ?? null;
   const min = byDay.get(checkIn)?.min_stay ?? num(d.general?.min_stay) ?? 1;
   if (nights < min) bad(`The minimum stay for these dates is ${min} nights.`);
   const max = num(d.general?.max_stay);
@@ -297,7 +323,7 @@ export async function quote(accountId: string, propertyId: string, checkIn: stri
   for (let t = at(checkIn); t < at(checkOut); t += DAY) {
     const day = iso(t);
     if (taken.has(day)) bad("Sorry, some of those nights are already booked. Choose other dates.");
-    const p = nightPrice(d, day, byDay.get(day)?.price);
+    const p = nightPrice(d, day, byDay.get(day)?.price, dyn?.[day]);
     if (p === null) bad("This home doesn't have a price for those dates yet. Please get in touch to book.");
     stay += p;
   }
@@ -333,9 +359,13 @@ export type SiteRequest = {
   id: string; property_id: string; ref: string; token: string; status: "request" | "inquiry" | "confirmed" | "declined" | "cancelled";
   check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string;
   total: string | null; currency: string | null; lines: Quote["lines"]; booking_id: string | null; created_at: string;
+  details: GuestDetails; agreement: string | null; signed_name: string | null; signature: string | null; signed_at: string | null;
+  paid: string; paid_at: string | null; pay_session: string | null; pay_account: string | null; payments: { at: string; amount: number; how: string; ref?: string }[];
 };
+export type GuestDetails = { address?: string; city?: string; postcode?: string; country?: string; arrival?: string; reason?: string; others?: string; adults?: number; children?: number };
 const COLS = `id, property_id, ref, token, status, to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out,
-  guests, name, email, phone, message, total, currency, lines, booking_id, created_at`;
+  guests, name, email, phone, message, total, currency, lines, booking_id, created_at,
+  details, agreement, signed_name, signed_at, paid, paid_at, pay_session, pay_account, payments`;
 
 export async function requestsFor(accountId: string, limit = 50) {
   const s = await sdb();
@@ -344,7 +374,7 @@ export async function requestsFor(accountId: string, limit = 50) {
 export async function requestByToken(token: string) {
   if (!/^[a-f0-9]{32}$/.test(token)) return null;
   const s = await sdb();
-  const [r] = await s.unsafe<(SiteRequest & { account_id: string })[]>(`select account_id, ${COLS} from site_requests where token = $1`, [token]);
+  const [r] = await s.unsafe<(SiteRequest & { account_id: string })[]>(`select account_id, ${COLS}, signature from site_requests where token = $1`, [token]);
   return r ?? null;
 }
 export async function requestById(accountId: string, id: string) {

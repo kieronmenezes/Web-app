@@ -8,10 +8,10 @@ import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { COLOURS as COLOURS_PUBLIC, STYLES as STYLES_PUBLIC } from "@/lib/booking-site-options";
 
-type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string; slogan: string; slogan_photo: string; privacy: string; terms: string };
+type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string; slogan: string; slogan_photo: string; privacy: string; terms: string agreement: string; sign: string; card: string; };
 type Site = { handle: string; enabled: boolean; settings: Settings; logo_v: number; has_logo: boolean };
 type Listing = { id: string; slug: string; name: string; city: string; title: string; nightly: number | null; currency: string; cover: string | null; instant: boolean; active: boolean; onSite: boolean; summary: string };
-type Req = { id: string; property_id: string; ref: string; token: string; status: string; check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string; total: string | null; currency: string | null; created_at: string };
+type Req = { id: string; property_id: string; ref: string; token: string; status: string; check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string; total: string | null; currency: string | null; created_at: string details?: { address?: string; city?: string; postcode?: string; country?: string; arrival?: string; reason?: string; others?: string }; signed_at?: string | null; paid?: string; payments?: { at: string; amount: number; how: string }[]; };
 type Data = { site: Site; url: string; listings: Listing[]; requests: Req[]; photos: { key: string; url: string; name: string }[] };
 
 export default function WebsitePage() {
@@ -23,7 +23,7 @@ const nice = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB
 
 function Website() {
   const q = useSearchParams(); const router = useRouter();
-  const tab = (q.get("tab") ?? "design") as "design" | "listings" | "bookings";
+  const tab = (q.get("tab") ?? "design") as "design" | "listings" | "bookings" | "payments";
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -37,7 +37,7 @@ function Website() {
   if (!d) return err ? <p className="callout">{err}</p> : <p className="muted">Loading…</p>;
   const on = d.listings.filter((l) => l.onSite).length;
   const waiting = d.requests.filter((r) => r.status === "request" || r.status === "inquiry").length;
-  const tabs: [typeof tab, string][] = [["design", "Design"], ["listings", `Listings (${on})`], ["bookings", waiting ? `Bookings (${waiting} new)` : "Bookings"]];
+  const tabs: [typeof tab, string][] = [["design", "Design"], ["listings", `Listings (${on})`], ["bookings", waiting ? `Bookings (${waiting} new)` : "Bookings"], ["payments", "Payments & agreement"]];
   return (<>
     <div className="cl-head">
       <div className="grow"><span className="label">Direct bookings</span><h1>Booking website</h1>
@@ -65,6 +65,7 @@ function Website() {
     {tab === "design" && <Design d={d} put={put} reload={load} setMsg={setMsg} setErr={setErr} />}
     {tab === "listings" && <Listings d={d} put={put} />}
     {tab === "bookings" && <Bookings d={d} reload={load} setErr={setErr} />}
+    {tab === "payments" && <Payments d={d} put={put} setMsg={setMsg} setErr={setErr} />}
   </>);
 }
 
@@ -204,6 +205,9 @@ function Bookings({ d, reload, setErr }: { d: Data; reload: () => void; setErr: 
           <span className="muted small">{nice(r.check_in)} – {nice(r.check_out)} · {r.guests} {r.guests === 1 ? "guest" : "guests"}{r.total ? ` · ${fmt(Number(r.total), r.currency)}` : ""} · ref {r.ref}</span>
           <span className="small"><a href={`mailto:${r.email}?subject=Your booking ${r.ref}`}>{r.email}</a>{r.phone && <> · <a href={`tel:${r.phone.replace(/[^+0-9]/g, "")}`}>{r.phone}</a></>}</span>
           {r.message && <span className="small ws-msg">“{r.message}”</span>}
+          {r.details?.address && <span className="small muted">{[r.details.address, r.details.city, r.details.postcode, r.details.country].filter(Boolean).join(", ")}{r.details.arrival ? ` · arriving ${r.details.arrival}` : ""}{r.details.reason ? ` · ${r.details.reason}` : ""}</span>}
+          {r.details?.others && <span className="small muted">Other guests: {r.details.others.replace(/\n+/g, ", ")}</span>}
+          {r.status === "confirmed" && r.total && <span className="small">{Number(r.paid ?? 0) >= Number(r.total) ? <b style={{ color: "var(--green)" }}>Paid in full</b> : Number(r.paid ?? 0) > 0 ? <b style={{ color: "var(--amber)" }}>Paid {fmt(Number(r.paid), r.currency)} of {fmt(Number(r.total), r.currency)}</b> : <b style={{ color: "var(--red)" }}>Not paid yet</b>}</span>}
         </span>
         <span className="ws-req-side">
           <span className={`ios-pill inv-pill ${label[r.status]?.[1] ?? ""}`}>{label[r.status]?.[0] ?? r.status}</span>
@@ -213,8 +217,63 @@ function Bookings({ d, reload, setErr }: { d: Data; reload: () => void; setErr: 
           </span>}
           {r.status === "confirmed" && <button className="ios-btn ghost" disabled={busy === r.id} onClick={() => act(r.id, "cancel")}>Cancel</button>}
           <a className="small" href={`${d.url}/booking/${r.token}`} target="_blank" rel="noopener">Guest&apos;s page</a>
+          {r.signed_at && <a className="small" href={`${d.url}/booking/${r.token}/agreement`} target="_blank" rel="noopener">Signed agreement</a>}
+          {(r.status === "confirmed" || r.status === "cancelled") && <a className="small" href={`${d.url}/booking/${r.token}/invoice`} target="_blank" rel="noopener">Invoice</a>}
+          {r.status === "confirmed" && r.total && Number(r.paid ?? 0) < Number(r.total) && <button className="ios-btn ghost" disabled={busy === r.id} onClick={async () => {
+            const left = Number(r.total) - Number(r.paid ?? 0);
+            const v = window.prompt(`Record a bank transfer or cash payment from ${r.name}. Amount received:`, left.toFixed(2));
+            if (!v) return;
+            setBusy(r.id); setErr("");
+            try { await api(`/api/staff/website/requests/${r.id}`, { method: "PATCH", body: { action: "record-payment", amount: Number(v.replace(/[^0-9.]/g, "")) } }); reload(); } catch (e) { setErr((e as Error).message); }
+            setBusy("");
+          }}>Record payment</button>}
         </span>
       </div>
     ))}
   </div>);
+}
+
+type PayInfo = { stripe: { available: boolean; connected: boolean; ready: boolean }; standard: string; fields: [string, string][] };
+
+/** Card payments through the host's own Stripe account, and the rental agreement guests sign. */
+function Payments({ d, put, setMsg, setErr }: { d: Data; put: (b: unknown, done?: string) => Promise<boolean>; setMsg: (m: string) => void; setErr: (m: string) => void }) {
+  const [info, setInfo] = useState<PayInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState(d.site.settings.agreement || "");
+  const q = useSearchParams();
+  useEffect(() => { api<PayInfo>("/api/staff/website/payments").then((i) => { setInfo(i); if (!d.site.settings.agreement) setText(i.standard); }).catch((e) => setErr(e.message)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (q.get("stripe") === "back") setMsg("Welcome back from Stripe. If anything's still needed, press Continue setting up."); }, [q, setMsg]);
+  const connect = async () => { setBusy(true); setErr(""); try { const r = await api<{ url: string }>("/api/staff/website/payments", { body: {} }); window.location.href = r.url; } catch (e) { setErr((e as Error).message); setBusy(false); } };
+  const st = info?.stripe, set = d.site.settings;
+  return (<>
+    <section className="ios-card" style={{ padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
+      <h3 style={{ margin: 0 }}>Card payments</h3>
+      <p className="muted small" style={{ margin: 0 }}>Guests pay by card when they book, straight into your own Stripe account. Stripe emails them a receipt and invoice, and your website keeps an invoice on their booking page. The money goes to your bank, and Stripe&apos;s card fee comes out of each payment. TrustiHost never holds your money.</p>
+      {!info ? <p className="muted small">Checking Stripe…</p> : !st?.available ? <p className="callout">Card payments aren&apos;t available yet.</p>
+        : st.ready ? <>
+          <p style={{ margin: 0 }}><b style={{ color: "var(--green)" }}>Stripe connected</b> · ready to take payments</p>
+          <label className="pd-switch"><input type="checkbox" role="switch" checked={set.card === "on"} onChange={(e) => put({ settings: { card: e.target.checked ? "on" : "" } }, e.target.checked ? "Guests can now pay by card." : "Card payments switched off. Guests see your bank details instead.")} /><span aria-hidden="true" /><b>Take card payments on my website</b></label>
+          <p className="muted small" style={{ margin: 0 }}>With a deposit set in a listing&apos;s Payments settings, guests can pay the deposit now and the rest later, or pay in full.</p>
+          <button className="ios-btn ghost" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={connect}>Update Stripe details</button>
+        </> : <>
+          {st.connected && <p className="callout">Stripe needs a few more details before you can take payments.</p>}
+          <button className="ios-btn" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={connect}>{busy ? "Opening Stripe…" : st.connected ? "Continue setting up" : "Connect Stripe"}</button>
+          <p className="muted small" style={{ margin: 0 }}>You&apos;ll add your business and bank details on Stripe&apos;s secure page, then come back here.</p>
+        </>}
+    </section>
+
+    <section className="ios-card" style={{ padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
+      <h3 style={{ margin: 0 }}>Rental agreement</h3>
+      <label className="pd-switch"><input type="checkbox" role="switch" checked={set.sign === "on"} onChange={(e) => put({ settings: { sign: e.target.checked ? "on" : "" } }, e.target.checked ? "Guests now sign the rental agreement when they book." : "Guests no longer sign a rental agreement.")} /><span aria-hidden="true" /><b>Guests sign a rental agreement when they book</b></label>
+      <p className="muted small" style={{ margin: 0 }}>Guests also give their home address, arrival time, reason for stay and other guests&apos; names. They read the agreement, type their name and draw their signature. You and the guest can view and print the signed copy from the booking.</p>
+      <textarea rows={16} value={text} onChange={(e) => setText(e.target.value)} style={{ font: "inherit", fontSize: ".9rem", padding: 12, borderRadius: 12, border: "1px solid var(--line)" }} aria-label="Rental agreement text" />
+      {info && <details><summary className="small" style={{ cursor: "pointer" }}>Words filled in for each booking</summary>
+        <p className="small muted">{info.fields.map(([k, l]) => <span key={k} style={{ display: "inline-block", marginRight: 12 }}><code>{`{${k}}`}</code> {l}</span>)}</p></details>}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className="ios-btn" onClick={() => put({ settings: { agreement: text === info?.standard ? "" : text } }, "Rental agreement saved.")}>Save agreement</button>
+        {info && <button className="ios-btn ghost" onClick={() => setText(info.standard)}>Use the standard agreement</button>}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>The standard agreement is a general template, not legal advice. Have a solicitor check it if you&apos;re unsure.</p>
+    </section>
+  </>);
 }

@@ -263,3 +263,27 @@
 .st-bank dd { margin: 0; font-weight: 700; font-family: "JetBrains Mono", monospace; font-size: 15px; }
 .st-pin span { display: block; width: 44px; height: 44px; border-radius: 999px; background: var(--brand, #392a6d); border: 4px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35); position: relative; }
 .st-pin span::after { content: ""; position: absolute; inset: 12px; border-radius: 999px; background: #fff; }
+
+/* Guest details, rental agreement and signature */
+.st-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.st-agreement { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; background: #fbfaf8 }
+.st-sig { position: relative; border: 1.5px dashed var(--line); border-radius: 12px; background: #fff; height: 140px; touch-action: none }
+.st-sig canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none }
+.st-sig-hint { position: absolute; inset: 0; display: grid; place-items: center; color: #b4afc0; font-weight: 400; pointer-events: none }
+.st-sig-clear { position: absolute; right: 10px; top: 8px }
+.st-paybox { display: flex; flex-direction: column; gap: 10px }
+.st-paid { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #e3f5ec; color: #1f7a4d }
+.st-paid.part { background: #fdf0e1; color: #a85f00 }
+.st-docs { display: flex; gap: 10px; flex-wrap: wrap }
+.st-sigimg { max-width: 260px; height: auto; border-bottom: 1px solid var(--line) }
+@media (max-width: 480px) { .st-field-row { grid-template-columns: 1fr } }
+/* Printable invoice and agreement */
+.st-doc { max-width: 780px; margin: 0 auto; padding: 32px 24px; background: #fff; color: #1a1630 }
+.st-doc h1 { margin: 0 0 4px } .st-doc table { width: 100%; border-collapse: collapse; margin: 16px 0 }
+.st-doc td, .st-doc th { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e6e3ee; font-size: 14px } .st-doc td.r, .st-doc th.r { text-align: right }
+.st-doc .st-doc-head { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 20px }
+.st-doc .st-doc-tot td { font-weight: 800; border-bottom: 0 }
+.st-doc .st-stamp { display: inline-block; border: 2px solid #1f7a4d; color: #1f7a4d; font-weight: 900; padding: 4px 12px; border-radius: 8px; letter-spacing: .08em }
+.st-doc .st-stamp.due { border-color: #a85f00; color: #a85f00 }
+.st-doc pre { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.6 }
+@media print { .st-noprint { display: none !important } .st-doc { padding: 0 } }
