@@ -1054,7 +1054,7 @@ export async function compareCalendar(accountId: string, propertyId: string) {
     }
   } catch (e) { airErr = (e as Error).message.slice(0, 200); }
   const t = await channelDb(accountId);
-  const rows = await t<{ ci: string; co: string; kind: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to}`;
+  const rows = await t<{ ci: string; co: string; kind: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to} and kind <> 'echo'`;
   const ours = new Map<string, string>();
   for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking") ours.set(d, r.kind === "booking" ? "booking" : "blocked");
   const days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] = [];
@@ -1137,7 +1137,7 @@ export async function pullCalendar(accountId: string, key: Cred, onlyProperty?: 
     const days: Day[] = [...new Set([...closedRepull.keys(), ...airShut])].map((d) => ({ date: d, available: !(repShut.has(d) || airShut.has(d)) }));
     const covered = new Set<string>();
     const stays = await t<{ check_in: string; check_out: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out
-      from bookings where property_id = ${p.id} and check_out > ${today} and not (source = 'repull' and external_id like ${CAL + "%"})`;
+      from bookings where property_id = ${p.id} and check_out > ${today} and kind <> 'echo' and not (source = 'repull' and external_id like ${CAL + "%"})`;
     for (const b of stays) for (let d = b.check_in < today ? today : b.check_in; d < b.check_out && d <= to; d = addDays(d, 1)) covered.add(d);
     // Nights TrustiHost itself closed on the site without a stay on this listing (e.g. Best Bookings closing a duplicate
     // listing because its twin is booked) are still shown, so the Calendar matches Airbnb; they just say why.
