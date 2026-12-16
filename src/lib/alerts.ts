@@ -42,28 +42,24 @@ async function record(accountId: string, issueId: string, techId: string | null,
   await s`insert into alerts (issue_id, tech_id, channel, status, detail) values (${issueId}, ${techId}, ${channel}, ${status}, ${detail ?? null})`;
 }
 
-async function send(accountId: string, issueId: string, people: Recipient[], sms: string | null, speech: string | null) {
-  for (const p of people) {
-    for (const [channel, content] of [["sms", sms], ["call", speech]] as const) {
-      if (!content) continue;
-      if (!twilioReady()) { await record(accountId, issueId, p.id, channel, "skipped", "Twilio is not set up"); continue; }
-      try {
-        // Job links carry ?as=<this person's login>, so someone who works for several hosts lands on the right one.
-        if (channel === "sms") await twilio("Messages", { To: p.phone, Body: content.replaceAll(AS, p.id) });
-        else await twilio("Calls", { To: p.phone, Twiml: `<Response><Say voice="Polly.Amy">${xml(content)}</Say><Pause length="1"/><Say voice="Polly.Amy">${xml(content)}</Say></Response>` });
-        await record(accountId, issueId, p.id, channel, "sent");
-      } catch (e) {
-        console.error("alert failed", e);
-        await record(accountId, issueId, p.id, channel, "failed", String((e as Error).message).slice(0, 500));
-      }
-    }
-  }
+/**
+ * Maintenance alerts go to the TrustiHost app and browser notifications only (no Twilio texts or calls).
+ * `sms` is the alert text; `speech` is ignored and kept so callers don't change.
+ */
+async function send(accountId: string, issueId: string, people: Recipient[], sms: string | null, _speech: string | null) {
+  if (!sms || !people.length) return;
+  const { send: notify } = await import("./notifications");
+  const ref = sms.match(/MX-\d+/)?.[0] ?? "Maintenance";
+  const body = sms.replace(/^TrustiHost:?\s*/, "").replace(/\s*(Open it in TrustiHost: )?https?:\/\/\S+\s*$/, "").trim();
+  const title = /EMERGENCY/.test(sms) ? `Emergency: ${ref}` : /assigned/.test(sms) ? `Job for you: ${ref}` : /needs a technician/.test(sms) ? `Needs a technician: ${ref}` : `New maintenance report: ${ref}`;
+  await notify(accountId, people.map((p) => p.id), { kind: "maintenance_job", title, body, url: `/staff?issue=${issueId}`, dedupe: `mx:${issueId}:${title}` });
+  for (const p of people) await record(accountId, issueId, p.id, "sms", "sent", "App notification").catch(() => {});
 }
 
 /** The host's team members who get alerts, and whether that host gets phone calls (TrustiHost's own account) or texts only. */
 async function alertTeam(accountId: string) {
   const s = await db();
-  const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and not cleaning_only and not own_jobs_only and phone <> ''`;
+  const people = await s<Recipient[]>`select id, name, phone from technicians where account_id = ${accountId} and active and receive_alerts and not cleaning_only and not own_jobs_only`;
   const [a] = await s<{ alert_calls: boolean; alert_mode: string; subdomain: string | null }[]>`select alert_calls, alert_mode, subdomain from accounts where id = ${accountId}`;
   return { people, calls: !!a?.alert_calls, newReports: a?.alert_mode !== "escalated", subdomain: a?.subdomain ?? null };
 }
@@ -89,7 +85,6 @@ export async function alertEscalated(i: { id: string; ref: number; property: str
 
 /** A job was assigned to someone: text and call that person. */
 export async function alertAssigned(i: { id: string; ref: number; property: string; title: string; accountId: string }, tech: Recipient) {
-  if (!tech.phone) return;
   const team = await alertTeam(i.accountId);
   const sms = `TrustiHost: you've been assigned MX-${i.ref} at ${i.property}: ${i.title}. ${portalUrl(jobPath(i.id), team.subdomain)}`;
   const speech = `Hello ${tech.name}, this is the TrustiHost maintenance bot. You have been assigned a job at ${i.property}: ${i.title}. Please check TrustiHost.`;

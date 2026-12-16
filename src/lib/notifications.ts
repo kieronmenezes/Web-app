@@ -22,6 +22,7 @@ export const KINDS = {
   channel_booking: { label: "A booking comes in or is cancelled on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   guest_message: { label: "A guest messages you on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   va_ticket: { label: "A VA Desk ticket is given to you", side: "host", text: false },
+  maintenance_job: { label: "A maintenance job comes in, needs a technician or is given to you", side: "host", text: false },
   guest_review: { label: "A guest leaves a review on Airbnb, Booking.com, Vrbo or Expedia", side: "host", text: false },
   bill_due: { label: "A bill is past its due date and not marked as paid", side: "host", text: false },
   bank_reconnect: { label: "Your bank connection for bills needs reconnecting", side: "host", text: false },
@@ -40,6 +41,8 @@ export type Channel = "app" | "browser" | "text" | "always";
 /** `text`: text me if the app/browser alert didn't reach me. `always` (with text): text me every time, even when it did. */
 export type Prefs = Record<Kind, Record<Channel, boolean>>;
 /** Messages only get one text until the person catches up, so a chatty conversation doesn't flood their phone. */
+/** Never sent as a text message: maintenance alerts go to the app and browser only. */
+const NEVER_TEXT: Kind[] = ["maintenance_job"];
 const ONE_TEXT_UNTIL_READ: Kind[] = ["crew_message", "host_message", "whatsapp_message", "guest_message"];
 
 const SCHEMA = `
@@ -176,7 +179,7 @@ export async function send(accountId: string, staffIds: string[], n: Note, opts:
       if (prefs.app) reached += await pushToApp([p.id], { title: n.title, body: n.body, url: n.url, badge }).catch(() => 0);
       if (prefs.browser) reached += await pushToBrowsers([p.id], { title: n.title, body: n.body.slice(0, 180), url: n.url, tag: n.dedupe ?? row.id, badge }).catch(() => 0);
       // Texts are a backup when nothing else reached them, or every time if they chose "Always".
-      if (!prefs.text || !twilioReady() || (reached && !prefs.always)) continue;
+      if (!prefs.text || NEVER_TEXT.includes(n.kind) || !twilioReady() || (reached && !prefs.always)) continue;
       const phone = e164(p.phone);
       if (!phone) continue;
       if (ONE_TEXT_UNTIL_READ.includes(n.kind)) {
