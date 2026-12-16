@@ -111,7 +111,7 @@ async function store(t: Sql, r: Raw, byListing: Map<string, string>): Promise<{ 
       guest_name = coalesce(excluded.guest_name, reviews.guest_name), guest_avatar = coalesce(excluded.guest_avatar, reviews.guest_avatar),
       rating = excluded.rating, categories = excluded.categories, public_review = excluded.public_review, private_feedback = excluded.private_feedback,
       recommended = excluded.recommended,
-      hidden = case when reviews.removed_at is not null then false else reviews.hidden end, removed_at = null, translated_at = case when reviews.public_review is distinct from excluded.public_review then null else reviews.translated_at end,
+      removed_at = null, translated_at = case when reviews.public_review is distinct from excluded.public_review then null else reviews.translated_at end,
       -- A reply we just posted may not be on the site's copy yet (Expedia queues it): keep ours until theirs arrives.
       response = coalesce(excluded.response, reviews.response), response_at = coalesce(excluded.response_at, reviews.response_at),
       submitted_at = excluded.submitted_at, expires_at = excluded.expires_at, hidden = excluded.hidden, synced_at = now()
