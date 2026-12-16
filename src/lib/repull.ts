@@ -1063,6 +1063,19 @@ export async function compareCalendar(accountId: string, propertyId: string) {
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };
+/**
+ * Airbnb's booking window ("guests can book up to 3, 6, 9 or 12 months ahead") closes every night after a date that is
+ * a whole number of months from today. A long closed run that starts anywhere else is the host's own block (e.g.
+ * "closed from March onwards"), so it's brought in.
+ */
+function windowEdge(today: string, start: string) {
+  const t = new Date(today + "T12:00:00Z"), s0 = Date.parse(start + "T12:00:00Z");
+  for (let m = 1; m <= 24; m++) {
+    const e = new Date(t); e.setUTCMonth(e.getUTCMonth() + m);
+    if (Math.abs(s0 - e.getTime()) <= 3 * 86400_000) return true;
+  }
+  return false;
+}
 export type BlockedWhere = { propertyId: string; name: string; nights: number; first: string };
 const CAL = "cal:";
 
@@ -1095,7 +1108,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
     } catch (e) { console.error("airbnb calendar read failed", p.id, (e as Error).message); }
     if (!readOk) continue;
     // Airbnb closes everything past the host's booking window; that isn't a block, so a closed run that reaches the
-    // end of what Airbnb sent and is longer than 60 nights is left out.
+    // end of what Airbnb sent, is longer than 60 nights and starts a whole number of months from today is left out.
     const airShut = new Set<string>();
     if (closedAir?.size) {
       const dates = [...closedAir.keys()].sort();
@@ -1103,7 +1116,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
       let tail = lastDate;
       while (closedAir.get(tail) === true && closedAir.has(addDays(tail, -1)) && closedAir.get(addDays(tail, -1)) === true) tail = addDays(tail, -1);
       const tailLen = closedAir.get(lastDate) === true ? Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1 : 0;
-      for (const [d, c] of closedAir) if (c && !(tailLen > 60 && d >= tail)) airShut.add(d);
+      for (const [d, c] of closedAir) if (c && !(tailLen > 60 && windowEdge(today, tail) && d >= tail)) airShut.add(d);
     }
     // Repull's calendar can be closed past the booking window too: the same rule applies to it.
     const repShut = new Set<string>();
@@ -1113,7 +1126,7 @@ export async function pullCalendar(accountId: string, key: Cred) {
       let tail = lastDate;
       while (closedRepull.get(tail) === true && closedRepull.get(addDays(tail, -1)) === true) tail = addDays(tail, -1);
       const tailLen = closedRepull.get(lastDate) === true ? Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1 : 0;
-      for (const [d, c] of closedRepull) if (c && !(tailLen > 60 && d >= tail)) repShut.add(d);
+      for (const [d, c] of closedRepull) if (c && !(tailLen > 60 && windowEdge(today, tail) && d >= tail)) repShut.add(d);
     }
     const days: Day[] = [...new Set([...closedRepull.keys(), ...airShut])].map((d) => ({ date: d, available: !(repShut.has(d) || airShut.has(d)) }));
     const covered = new Set<string>();
