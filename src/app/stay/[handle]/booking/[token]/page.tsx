@@ -14,10 +14,11 @@ const nice = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ handle: string; token: string }>; searchParams: Promise<{ paid?: string }> }) {
   const { handle, token } = await params;
   const site = await liveSite(handle);
-  let r = await requestByToken(token);
-  if (!site || !r || r.account_id !== site.account_id) notFound();
+  const first = await requestByToken(token);
+  if (!site || !first || first.account_id !== site.account_id) notFound();
   // Back from Stripe: record the payment (Stripe is asked directly; the link alone proves nothing).
-  if ((await searchParams).paid) { await confirmBookingPayment(r.id, r.account_id).catch(() => false); r = (await requestByToken(token))!; }
+  const back = !!(await searchParams).paid && await confirmBookingPayment(first.id, first.account_id).catch(() => false);
+  const r = back ? (await requestByToken(token)) ?? first : first;
   const a = r.status === "confirmed" ? await amounts(r) : null;
   const card = r.status === "confirmed" && await cardOpen(r.account_id, site.settings, r);
   const s = await sdb();
