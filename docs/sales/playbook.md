@@ -6,6 +6,20 @@ Prices and package contents always come from `src/lib/plans.ts`. Never quote a p
 
 ## Who we go after
 
+### The Samuel Leeds community (most of our audience)
+
+Most of TrustiHost's audience comes from the Samuel Leeds property training community: people running serviced accommodation (SA), often rent-to-SA, who have done his courses or go to his events. What that means for us:
+
+- They are usually new operators growing from 1 to 20 units, and often trade through a new limited company. That makes many of them segment A (cold email allowed once the Ltd is confirmed on Companies House), even with few listings.
+- They care about margins per unit, deposit-free guests, cleaners and maintenance, and getting direct bookings. Our pitch: one price per listing with no setup fee, a direct booking site, and cleaning and maintenance in one tool.
+- **Tag them.** Set `source` to `Samuel Leeds community` or `Samuel Leeds event` for every lead from there. The demo form's "How did you hear about us?" question does this automatically, and the Owner Portal shows how many leads and wins come from the community.
+- **Ways in, best first:**
+  1. A partnership with Samuel Leeds' team: recommended-supplier listing, a student discount code, or a stand or talk at his events. This needs a person to approach them, and the agents only draft the pitch.
+  2. Being genuinely helpful in the community's groups and comment sections: answer SA operations questions, say you work at TrustiHost, and follow each group's rules on promotion.
+  3. Content made for SA operators: "running rent-to-SA with 5 units: the tool stack", switching guides from Hostaway, Smoobu and Lodgify.
+  4. Referrals from current customers who came from the community.
+- **Never:** copy members' details out of groups or event lists, add people from a group to email lists, or say or suggest that Samuel Leeds or his company endorses TrustiHost unless there is a written agreement. Mention a shared community in outreach only when the business itself says so publicly (for example "trained with Samuel Leeds" on its own website).
+
 ### Segment A: UK property managers (primary)
 
 - Run 10 to 200 short-let listings for owners (holiday lets, serviced apartments, city short-lets).
@@ -48,15 +62,25 @@ Tiers: **A** 70 and over (personal outreach this week), **B** 45–69 (sequence)
 
 ## Where leads are stored
 
-`sales/leads/leads.csv` (ignored by git, because it holds personal data). Columns, in this order:
+The home for leads is the **Owner Portal → Leads** tab on trustihost.com (pipeline board, follow-ups, drafts and timeline). The agents work in `sales/leads/leads.csv` (ignored by git, because it holds personal data) and hand over to the portal at the end of each run:
 
-`id,found_on,segment,business_name,company_number,legal_form,website,town,listings_estimate,competitor,competitor_confidence,competitor_evidence,contact_name,contact_role,contact_email,contact_source,score,tier,pains,status,next_step,notes`
+- If `LEADS_API_URL` (for example `https://trustihost.com/api/owner/leads/import`) and `LEADS_API_TOKEN` are set in the session, the agents POST `{ "leads": [...] }` there, each lead with its `drafts` (see below).
+- Otherwise they write `sales/leads/import.json`, and a person uploads it (or `leads.csv`) with **Import** on the Leads tab.
 
+The portal merges leads by website domain, and never re-adds a business marked do-not-contact.
+
+CSV columns, in this order:
+
+`id,found_on,segment,source,business_name,company_number,legal_form,website,town,listings_estimate,competitor,competitor_confidence,competitor_evidence,contact_name,contact_role,contact_email,contact_phone,contact_source,linkedin,score,tier,pains,status,next_step,follow_up_on,notes`
+
+A lead in `import.json` is the same fields as a JSON object, plus `drafts: [{ "kind": "email1" | "email2" | "email3" | "linkedin" | "call" | "post", "subject", "body", "compliance" }]`.
+
+- `source`: `Samuel Leeds community`, `Samuel Leeds event`, `Web search`, `Competitor directory`, `Companies House`, `LinkedIn`, `Referral`, `Partner` or `Other`.
 - `legal_form`: `ltd`, `llp`, `plc`, `sole_trader`, `partnership`, `unknown`. Check it on Companies House.
-- `status`: `new`, `qualified`, `drafted`, `approved`, `contacted`, `replied`, `demo`, `won`, `lost`, `do_not_contact`.
+- `status`: `new`, `qualified`, `drafted`, `approved`, `contacted`, `replied`, `demo`, `trial`, `won`, `lost`, `do_not_contact`.
 - Remove duplicates by website domain before adding a row. Never re-add a `do_not_contact` business.
 
-Cloud sessions are deleted after a while. Download `sales/leads/leads.csv` or copy it into your CRM after each run.
+Cloud sessions are deleted after a while, so always finish a run by handing over to the portal.
 
 ## Compliance (UK)
 
@@ -80,6 +104,7 @@ This is not legal advice. Check unclear cases with a solicitor or the ICO's guid
 | Partnerships: cleaning firms, letting agents, accountants, STR trainers | Yes | Yes |
 | Referral offer for current customers | Yes | Yes |
 | Events (for example short-let association meetups) | Yes | Some |
+| Samuel Leeds community: partnership, events, helpful posts (see above) | Yes | Yes |
 
 ## Our main pitch when someone switches
 

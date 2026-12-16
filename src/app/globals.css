@@ -5349,3 +5349,65 @@ details.ig-owner .rk { margin-top: 10px }
 .st-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; background: var(--surface) }
 .st-choice label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft) }
 .st-choice input { margin-top: 3px; accent-color: var(--accent) } .st-choice b { display: block } .st-choice span span { color: var(--muted); font-size: .84rem }
+
+/* Owner Portal → Leads */
+.ld-bar { gap: 10px; padding: 12px 14px }
+.ld-bar input[type="search"] { min-width: 180px }
+.ld-filters select { width: auto; padding: 7px 10px; font-size: .88rem }
+.ld-kpi { text-align: left; cursor: pointer; font: inherit; color: inherit }
+.ld-kpi:hover { border-color: var(--accent) }
+.ld-sl { background: var(--accent-soft); border-color: var(--accent) }
+.ld-bars { display: flex; flex-direction: column; gap: 8px }
+.ld-bars > div { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; font-size: .88rem }
+.ld-bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ld-bar-v { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 2ch; text-align: right } .ld-bar-v small { color: var(--green); font-weight: 600 }
+.ld-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity }
+.ld-col { background: var(--sunk); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 160px; scroll-snap-align: start; border: 2px dashed transparent }
+.ld-col.over { border-color: var(--accent) }
+.ld-col h4 { margin: 2px 4px 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between }
+.ld-col h4 em { font-style: normal; background: var(--surface); padding: 0 8px; border-radius: 999px; color: var(--ink) }
+.ld-none { text-align: center; padding: 18px 0 }
+.ld-card { display: flex; flex-direction: column; gap: 5px; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: grab; font: inherit; color: inherit }
+.ld-card:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgb(54 39 104 / .1) }
+.ld-card.due { box-shadow: inset 3px 0 0 var(--amber) }
+.ld-card-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start }
+.ld-tags { display: flex; gap: 4px; flex-wrap: wrap }
+.ld-tag { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--muted) }
+.ld-tag.sl { background: var(--accent-soft); color: var(--brand-text, #5a35c8) }
+.ld-tag.ok { background: var(--green-soft); color: var(--green) }
+.ld-tier { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: .74rem; font-weight: 800; margin-left: 6px; flex: none }
+.ld-tier.tA { background: var(--green-soft); color: var(--green) } .ld-tier.tB { background: var(--amber-soft); color: var(--amber) } .ld-tier.tC { background: var(--sunk); color: var(--muted) }
+.ld-due { color: var(--amber); font-weight: 700 }
+.ld-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px }
+.ld-list .ld-card { cursor: pointer }
+.ld-table .ld-row { cursor: pointer } .ld-table .ld-row:hover td { background: var(--accent-soft) }
+.ld-sort { border: 0; background: none; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; padding: 0 }
+.ld-empty { display: flex; flex-direction: column; gap: 10px; align-items: center }
+.ld-scrim { position: fixed; inset: 0; z-index: 40; background: rgb(17 13 31 / .45); display: flex; justify-content: flex-end }
+.ld-drawer { width: min(640px, 100%); height: 100%; overflow-y: auto; background: var(--bg); padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: -8px 0 30px rgb(0 0 0 / .2); outline: none; animation: ld-in .18s ease-out }
+@keyframes ld-in { from { transform: translateX(30px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .ld-drawer { animation: none } }
+.ld-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px }
+.ld-drawer-head h2 { margin: 2px 0 0 }
+.ld-stage { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px }
+.ld-stage select { width: auto; font-weight: 700 }
+.ld-score { display: inline-flex; align-items: center; gap: 4px; font-size: .9rem }
+.ld-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px }
+.ld-sec h3 { margin: 0 }
+.ld-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.ld-form .field { gap: 4px; min-width: 0 }
+.ld-wide { grid-column: 1 / -1 }
+@media (max-width: 560px) { .ld-form { grid-template-columns: 1fr } .ld-drawer { padding: 14px } }
+.ld-draft { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px }
+.ld-draft summary { cursor: pointer; display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.ld-draft summary .pill { margin-left: auto }
+.ld-draft[open] { display: flex }
+.ld-body { white-space: pre-wrap; font: .9rem/1.55 var(--body); background: var(--bg); border-radius: 10px; padding: 12px; margin: 0; max-height: 340px; overflow-y: auto }
+.ld-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.ld-events li { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; border-left: 3px solid var(--line) }
+.ld-events li.status { border-left-color: var(--accent) } .ld-events li.sent { border-left-color: var(--green) }
+.ld-danger { justify-content: space-between; padding-top: 4px }
+.ld-bar input, .ld-drawer input:not([type]), .ld-drawer input[type=date], .ld-drawer input[type=search] {
+  width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 12px; font: inherit; color: inherit }
+.ld-bar input { width: auto; padding: 8px 12px }
+.ld-drawer input[type=file] { font-size: .9rem }

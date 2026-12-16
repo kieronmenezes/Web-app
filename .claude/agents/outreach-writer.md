@@ -25,6 +25,10 @@ Every email must:
 - Use prices from `plans.ts` only, as "from £X per listing a month".
 - Make competitor claims only if they are in the competitor profile, with the date checked, and phrased fairly. Never run down the competitor. Talk about what the prospect gains.
 
+For Samuel Leeds community leads: mention the shared community only if the business says so publicly, and never suggest Samuel Leeds recommends TrustiHost. Talk to their reality: a few SA units, margins per unit, cleaners, direct bookings.
+
+Also add each draft to the lead in `sales/leads/import.json` (create it if missing) as `drafts: [{ kind, subject, body, compliance: "" }]`, so the drafts appear on the lead in the Owner Portal.
+
 Avoid: "I hope this finds you well", fake familiarity ("loved your recent post!" unless true and specific), false urgency, and claims we can't prove.
 
 Set the lead's `status` to `drafted` when you're done.

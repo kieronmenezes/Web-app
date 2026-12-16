@@ -162,7 +162,7 @@ export async function ownerMetrics() {
   const repull = await repullOverview().catch((e) => { console.error("repull overview failed", e); return null; });
   const [money, demosRows, waitlist, calendly] = await Promise.all([
     collected(),
-    s`select id, name, email, phone, company, listings, best_time, message, created_at from demo_requests order by created_at desc limit 500`,
+    s`select id, name, email, phone, company, listings, best_time, message, heard_from, created_at from demo_requests order by created_at desc limit 500`,
     s`select plan, name, email, company, listings, created_at from waitlist order by created_at desc limit 500`,
     calendlyDemos(),
   ]);

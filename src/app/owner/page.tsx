@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
+import Leads from "./Leads";
 
 type Usage = { reports30: number; aiSolved30: number; fixed30: number; cleansDone30: number; cleansUpcoming: number; calendars: number; bookings30: number; upcomingBookings: number; lastActivity: string | null };
 type Host = {
@@ -11,7 +12,7 @@ type Host = {
   cancel_at: string | null; created_at: string; listings: number; all_properties: number; team: number; cleaners: number; admin_email: string | null; admin_name: string | null;
   admin_phone: string | null; subdomain: string | null; db_name: string | null; interest: string[]; perListing: number; billed: number; monthly: number; usage: Usage;
 };
-type Demo = { id: string; name: string; email: string; phone: string; company: string; listings: number | null; best_time: string; message: string; created_at: string };
+type Demo = { id: string; name: string; email: string; phone: string; company: string; listings: number | null; best_time: string; message: string; heard_from?: string; created_at: string };
 type CalDemo = { start: string; end: string; name: string; email: string; status: string; joinUrl: string | null; answers: { q: string; a: string }[] };
 type Metrics = {
   totals: { mrr: number; arr: number; pipeline: number; customers: number; paying: number; trials: number; ended: number; noCard: number; listingsAll: number; listingsPaying: number; arpa: number; conversion: number | null; newLast30: number; yearly: number };
@@ -48,7 +49,7 @@ export default function OwnerPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide">{me.is_owner && me.is_admin ? <Owner /> : <p className="callout">This page is only for TrustiHost.</p>}</div></main>}</StaffGate>;
 }
 
-type Tab = "overview" | "customers" | "demos" | "waitlist" | "errors";
+type Tab = "overview" | "leads" | "customers" | "demos" | "waitlist" | "errors";
 
 function Owner() {
   const [m, setM] = useState<Metrics | null>(null);
@@ -58,12 +59,12 @@ function Owner() {
   const [errCount, setErrCount] = useState<number | null>(null);
   useEffect(() => { api<{ errors: unknown[] }>("/api/owner/errors").then((r) => setErrCount(r.errors.length)).catch(() => {}); }, []);
   const load = () => api<Metrics>("/api/owner/metrics").then(setM).catch((e) => setErr(e.message));
-  useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "customers", "demos", "waitlist", "errors"].includes(h)) setTab(h); }, []);
+  useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "leads", "customers", "demos", "waitlist", "errors"].includes(h)) setTab(h); }, []);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
   if (err) return <p className="callout">{err}</p>;
   if (!m) return <p className="muted">Loading your figures…</p>;
   const upcoming = m.calendly.demos.filter((d) => new Date(d.start).getTime() > Date.now() && d.status === "active").length;
-  const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length], ["errors", "Errors", errCount]];
+  const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["leads", "Leads", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length], ["errors", "Errors", errCount]];
   return (<>
     <div className="own-head">
       <div className="field" style={{ gap: 4 }}><span className="label">TrustiHost owner</span><h1>Owner Portal</h1></div>
@@ -73,6 +74,7 @@ function Owner() {
       {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)}>{label}{n !== null && <em>{n}</em>}</button>)}
     </div>
     {tab === "overview" && <Overview m={m} go={go} upcoming={upcoming} />}
+    {tab === "leads" && <Leads />}
     {tab === "customers" && <><Charging hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /><ListingReviews reload={load} /><Customers hosts={m.hosts.filter((h) => !h.is_owner)} reload={load} /></>}
     {tab === "demos" && <Demos m={m} />}
     {tab === "waitlist" && <Waitlist rows={m.waitlist} />}
@@ -337,8 +339,8 @@ function Demos({ m }: { m: Metrics }) {
     <section className="panel">
       <h3>Call-back requests · {m.demos.length}</h3>
       {m.demos.length === 0 ? <p className="muted small">Nobody yet. People who choose &quot;Ask us to call you&quot; on the website appear here, and your admins with alerts on get a text.</p> : (
-        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Contact</th><th>Business</th><th>Listings</th><th>Best time</th><th>Message</th><th>Asked</th></tr></thead>
-          <tbody>{m.demos.map((d) => <tr key={d.id}><td>{d.name}</td><td><a href={`mailto:${d.email}`}>{d.email}</a>{d.phone && <><br /><a href={`tel:${d.phone}`}>{d.phone}</a></>}</td><td>{d.company || "–"}</td><td>{d.listings ?? "–"}</td><td>{d.best_time || "–"}</td><td style={{ maxWidth: 260 }}>{d.message || "–"}</td><td>{day(d.created_at)}</td></tr>)}</tbody></table></div>
+        <div className="scroll-x"><table className="table"><thead><tr><th>Name</th><th>Contact</th><th>Business</th><th>Listings</th><th>Best time</th><th>Heard from</th><th>Message</th><th>Asked</th></tr></thead>
+          <tbody>{m.demos.map((d) => <tr key={d.id}><td>{d.name}</td><td><a href={`mailto:${d.email}`}>{d.email}</a>{d.phone && <><br /><a href={`tel:${d.phone}`}>{d.phone}</a></>}</td><td>{d.company || "–"}</td><td>{d.listings ?? "–"}</td><td>{d.best_time || "–"}</td><td>{d.heard_from || "–"}</td><td style={{ maxWidth: 260 }}>{d.message || "–"}</td><td>{day(d.created_at)}</td></tr>)}</tbody></table></div>
       )}
     </section>
     <DemoBooking />

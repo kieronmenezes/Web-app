@@ -394,6 +394,65 @@ do $$ begin
 exception when others then raise notice 'technicians maintenance email index: %', sqlerrm;
 end $$;
 create index if not exists technicians_email_idx on technicians (lower(email));
+
+-- Owner Portal → Leads: businesses TrustiHost wants to win (found by the lead-gen agents, added by hand, or from demo requests).
+create table if not exists leads (
+  id uuid primary key default gen_random_uuid(),
+  segment text not null default 'A',            -- A property manager | B individual host
+  source text not null default '',              -- e.g. Samuel Leeds community, Web search, Website demo request
+  business_name text not null,
+  company_number text not null default '',
+  legal_form text not null default 'unknown',   -- ltd | llp | plc | sole_trader | partnership | unknown
+  website text not null default '',
+  domain text not null default '',
+  town text not null default '',
+  listings int,
+  competitor text not null default '',
+  competitor_confidence text not null default 'unknown',
+  competitor_evidence text not null default '',
+  contact_name text not null default '',
+  contact_role text not null default '',
+  contact_email text not null default '',
+  contact_phone text not null default '',
+  contact_source text not null default '',
+  linkedin text not null default '',
+  score int,
+  tier text not null default '',
+  pains text not null default '',
+  status text not null default 'new',
+  next_step text not null default '',
+  follow_up_on date,
+  owner_name text not null default '',
+  notes text not null default '',
+  last_contacted_at timestamptz,
+  demo_request_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists leads_domain_idx on leads (domain) where domain <> '';
+create index if not exists leads_status_idx on leads (status, updated_at desc);
+create table if not exists lead_drafts (
+  id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references leads(id) on delete cascade,
+  kind text not null default 'email',           -- email1 | email2 | email3 | linkedin | call | post
+  subject text not null default '',
+  body text not null default '',
+  compliance text not null default '',          -- PASS | PASS with edits … | BLOCKED: …
+  sent_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists lead_drafts_lead_idx on lead_drafts (lead_id, created_at);
+create table if not exists lead_events (
+  id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references leads(id) on delete cascade,
+  kind text not null default 'note',            -- note | status | sent | import | edit
+  text text not null default '',
+  by_name text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists lead_events_lead_idx on lead_events (lead_id, created_at desc);
+-- "How did you hear about us?" on the website's demo form.
+alter table demo_requests add column if not exists heard_from text not null default '';
 `;
 
 /** The database address or password is wrong (not a passing hiccup). */

@@ -16,7 +16,8 @@ Read `docs/sales/playbook.md` (Compliance section), `src/lib/plans.ts`, the rele
 4. **Comparisons.** Each claim about a competitor is in its profile with a source, compares like with like, and doesn't run the competitor down. Remove anything else.
 5. **Product claims.** Each feature claimed exists. Grep the code or the README if unsure, and mark "coming soon" features as such.
 6. **Honesty.** No fake personal details, false urgency, made-up social proof or misleading subject lines.
-7. **Community posts** (from community-scout): they disclose that the poster works for TrustiHost, follow the group's rules, and are helpful first.
+7. **Samuel Leeds.** No claim or hint that Samuel Leeds or his company endorses or recommends TrustiHost, unless the playbook records a written agreement. A shared community is mentioned only when the business says so publicly.
+8. **Community posts** (from community-scout): they disclose that the poster works for TrustiHost, follow the group's rules, and are helpful first.
 
 ## Output
 
@@ -24,6 +25,6 @@ Edit each draft in place to fix small problems. At the top of each file add:
 
 `Compliance: PASS` / `PASS with edits (list)` / `BLOCKED: reason`
 
-Set the lead's `status` to `approved` (PASS) or leave it as `drafted` with the reason in `notes` (BLOCKED).
+Copy the result into the matching draft's `compliance` field in `sales/leads/import.json`, so the Owner Portal only offers "Mark sent" for drafts that passed. Set the lead's `status` to `approved` (PASS) or leave it as `drafted` with the reason in `notes` (BLOCKED).
 
 Report counts of passed, edited and blocked drafts, with one line per blocked draft. Add: "This is a checklist review, not legal advice."

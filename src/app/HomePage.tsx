@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { HEARD_FROM } from "@/lib/heard-from";
 import Header from "@/components/Header";
 import SiteFooter from "@/components/SiteFooter";
 import { api } from "@/components/client";
@@ -316,7 +317,7 @@ function DemoBooking({ listings }: { listings: number }) {
 }
 
 function DemoForm({ listings }: { listings: number }) {
-  const [f, setF] = useState({ name: "", email: "", phone: "", company: "", bestTime: "Any time", message: "", website: "" });
+  const [f, setF] = useState({ name: "", email: "", phone: "", company: "", bestTime: "Any time", heardFrom: "", heardFromOther: "", message: "", website: "" });
   const [count, setCount] = useState<number | null>(null);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState("");
@@ -343,6 +344,9 @@ function DemoForm({ listings }: { listings: number }) {
         <div className="field"><label htmlFor="dm-l">Number of listings</label><input id="dm-l" type="number" inputMode="numeric" min={1} max={99999} value={count ?? listings} onChange={(e) => setCount(Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></div>
         <div className="field"><label htmlFor="dm-t">Best time to call</label>
           <select id="dm-t" value={f.bestTime} onChange={set("bestTime")}>{["Any time", "Morning", "Afternoon", "Evening"].map((t) => <option key={t}>{t}</option>)}</select></div>
+        <div className="field"><label htmlFor="dm-h">How did you hear about us? <span className="muted">(optional)</span></label>
+          <select id="dm-h" value={f.heardFrom} onChange={set("heardFrom")}><option value="">Choose one</option>{HEARD_FROM.map((t) => <option key={t}>{t}</option>)}<option value="other">Somewhere else</option></select></div>
+        {f.heardFrom === "other" && <div className="field"><label htmlFor="dm-ho">Where?</label><input id="dm-ho" type="text" maxLength={80} value={f.heardFromOther} onChange={set("heardFromOther")} /></div>}
       </div>
       <div className="field"><label htmlFor="dm-m">Anything you&apos;d like us to cover? <span className="muted">(optional)</span></label><textarea id="dm-m" rows={3} value={f.message} onChange={set("message")} /></div>
       <input type="text" name="website" value={f.website} onChange={set("website")} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }} />
