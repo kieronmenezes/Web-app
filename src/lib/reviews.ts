@@ -47,6 +47,9 @@ alter table reviews add column if not exists lang text;
 alter table reviews add column if not exists public_en text;
 alter table reviews add column if not exists private_en text;
 alter table reviews add column if not exists translated_at timestamptz;
+-- Taken down on the booking site (no longer returned by a full sync): hidden here too; back if it reappears.
+alter table reviews add column if not exists removed_at timestamptz;
+alter table reviews_sync add column if not exists full_at timestamptz;
 create table if not exists review_templates (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -108,6 +111,7 @@ async function store(t: Sql, r: Raw, byListing: Map<string, string>): Promise<{ 
       guest_name = coalesce(excluded.guest_name, reviews.guest_name), guest_avatar = coalesce(excluded.guest_avatar, reviews.guest_avatar),
       rating = excluded.rating, categories = excluded.categories, public_review = excluded.public_review, private_feedback = excluded.private_feedback,
       recommended = excluded.recommended,
+      hidden = case when reviews.removed_at is not null then false else reviews.hidden end, removed_at = null, translated_at = case when reviews.public_review is distinct from excluded.public_review then null else reviews.translated_at end,
       -- A reply we just posted may not be on the site's copy yet (Expedia queues it): keep ours until theirs arrives.
       response = coalesce(excluded.response, reviews.response), response_at = coalesce(excluded.response_at, reviews.response_at),
       submitted_at = excluded.submitted_at, expires_at = excluded.expires_at, hidden = excluded.hidden, synced_at = now()
@@ -120,24 +124,34 @@ export async function syncReviews(accountId: string, pages = 2): Promise<{ revie
   const a = await requireInbox(accountId);
   const key = (await repullCred(a))!;
   const t = await reviewsDb(accountId);
-  const [prev] = await t<{ synced_at: Date | null }[]>`select synced_at from reviews_sync where id = 1`;
+  const [prev] = await t<{ synced_at: Date | null; full_at: Date | null }[]>`select synced_at, full_at from reviews_sync where id = 1`;
   const first = !prev?.synced_at;
+  // Every 6 hours read every review, so ones the booking site has taken down disappear here too.
+  const full = first || !prev?.full_at || Date.now() - prev.full_at.getTime() > 6 * 3600_000;
+  const seen = new Set<string>();
+  let complete = false;
   const props = await accountProperties(accountId);
   const byListing = new Map(props.filter((p) => p.repull_id).map((p) => [String(p.repull_id), p.id]));
   let n = 0, added = 0;
   const fresh: { id: string; r: Raw }[] = [];
   try {
     let cursor: string | undefined;
-    for (let i = 0; i < (first ? Math.max(pages, 10) : pages); i++) {
+    for (let i = 0; i < (full ? 60 : pages); i++) {
       const res = await repull<Page>(key, "GET", "/v1/reviews", { query: { reviewerRole: "all", status: "all", limit: 100, cursor } });
       for (const r of res?.data ?? []) {
+        if (r?.id != null) seen.add(String(r.id));
         const x = await store(t, r, byListing);
         if (!x) continue;
         n++;
         if (x.isNew) { added++; if (r.reviewerRole !== "host" && !first) fresh.push({ id: x.id, r }); }
       }
       cursor = res?.pagination?.nextCursor ?? undefined;
-      if (!res?.pagination?.hasMore || !cursor) break;
+      if (!res?.pagination?.hasMore || !cursor) { complete = true; break; }
+    }
+    // Only after reading every page (and getting some back): anything we have that the site no longer lists was taken down.
+    if (full && complete && seen.size) {
+      await t`update reviews set hidden = true, removed_at = now() where removed_at is null and not hidden and submitted_at is not null and not (external_id = any(${[...seen]}))`;
+      await t`insert into reviews_sync (id, full_at) values (1, now()) on conflict (id) do update set full_at = now()`;
     }
     await t`insert into reviews_sync (id, synced_at, error) values (1, now(), null) on conflict (id) do update set synced_at = now(), error = null`;
   } catch (e) {

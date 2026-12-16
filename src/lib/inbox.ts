@@ -225,11 +225,11 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     }
     // Enquiries from the last 60 days that still have no dates: look once more (a few each time).
     const noDates = await t<{ id: string; external_id: string; reservation_ref: string | null }[]>`
-      select id, external_id, reservation_ref from inbox_threads where source = ${SRC} and check_in is null and stay_checked_at is null
+      select id, external_id, reservation_ref from inbox_threads where source = ${SRC} and check_in is null and (stay_checked_at is null or stay_checked_at < '2026-12-16 20:30+00')
         and last_message_at > now() - interval '60 days' and coalesce(reservation_status, 'inquiry') in ('inquiry', 'request', 'preapproved', 'offered')
       order by last_message_at desc limit 15`;
     for (const n of noDates) {
-      try { await enquiryStay(t, key, n.id, n, await repull<unknown>(key, "GET", `/v1/conversations/${encodeURIComponent(n.external_id)}`)); } catch { /* try again later */ }
+      try { await enquiryStay(t, key, n.id, n, await repull<unknown>(key, "GET", `/v1/conversations/${encodeURIComponent(n.external_id)}`), accountId); } catch { /* try again later */ }
       await t`update inbox_threads set stay_checked_at = now() where id = ${n.id}`;
     }
     // Fetch messages a few at a time, newest conversations first.
@@ -285,9 +285,41 @@ function stayIn(o: unknown, depth = 0): { checkIn?: string; checkOut?: string; g
 }
 
 const loggedShape = new Set<string>();
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+/** Stay dates written in text: "20–23 Dec 2026", "Dec 20 - 23, 2026", "20 Dec – 2 Jan", "2026-12-20 to 2026-12-23". */
+function datesInText(text: string): [string, string] | null {
+  const iso = text.match(/(\d{4}-\d{2}-\d{2})\D{1,12}(\d{4}-\d{2}-\d{2})/);
+  if (iso && iso[2] > iso[1]) return [iso[1], iso[2]];
+  const m = "(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?";
+  const pats: [RegExp, (g: string[]) => [number, number, number, number, number | null]][] = [
+    // 20 Dec – 2 Jan 2027 / 20–23 Dec 2026
+    [new RegExp(`(\\d{1,2})(?:\\s+${m})?\\s*[–—-]\\s*(\\d{1,2})\\s+${m}(?:,?\\s+(\\d{4}))?`, "i"), (g) => [+g[1], MONTHS[(g[2] ?? g[4]).slice(0, 3).toLowerCase()], +g[3], MONTHS[g[4].slice(0, 3).toLowerCase()], g[5] ? +g[5] : null]],
+    // Dec 20 – Jan 2, 2027 / Dec 20 - 23, 2026
+    [new RegExp(`${m}\\s+(\\d{1,2})\\s*[–—-]\\s*(?:${m}\\s+)?(\\d{1,2})(?:,?\\s+(\\d{4}))?`, "i"), (g) => [+g[2], MONTHS[g[1].slice(0, 3).toLowerCase()], +g[4], MONTHS[(g[3] ?? g[1]).slice(0, 3).toLowerCase()], g[5] ? +g[5] : null]],
+  ];
+  for (const [re, pick] of pats) {
+    const g = text.match(re);
+    if (!g) continue;
+    const [d1, m1, d2, m2, y] = pick(g as unknown as string[]);
+    if (!m1 || !m2 || d1 > 31 || d2 > 31) continue;
+    const now = new Date();
+    let y2 = y ?? now.getUTCFullYear();
+    let y1 = m1 > m2 ? y2 - 1 : y2;
+    if (!y) { const test = Date.UTC(y1, m1 - 1, d1); if (test < Date.now() - 60 * 86400_000) { y1++; y2++; } }
+    const a = new Date(Date.UTC(y1, m1 - 1, d1)).toISOString().slice(0, 10), b = new Date(Date.UTC(y2, m2 - 1, d2)).toISOString().slice(0, 10);
+    if (b > a) return [a, b];
+  }
+  return null;
+}
 /** An enquiry's dates: from Repull's conversation record, or the enquiry's reservation if it has one. */
-async function enquiryStay(t: Sql, key: Cred, threadId: string, th: { reservation_ref: string | null }, d: unknown) {
+async function enquiryStay(t: Sql, key: Cred, threadId: string, th: { reservation_ref: string | null }, d: unknown, accountId?: string) {
   const x = stayIn(d);
+  // Airbnb enquiries often only carry the dates in the conversation's subject ("Enquiry for 20–23 Dec 2026").
+  if (!x.checkIn) {
+    const o = (d ?? {}) as Record<string, unknown>;
+    const r = datesInText([o.subject, (o.capabilities as Record<string, unknown> | undefined)?.specialOffer, o.lastMessagePreview].map((v) => (typeof v === "string" ? v : v ? JSON.stringify(v) : "")).join(" \n "));
+    if (r) { x.checkIn = r[0]; x.checkOut = r[1]; }
+  }
   if (x.checkIn && x.checkOut && x.checkOut > x.checkIn) {
     await t`update inbox_threads set check_in = coalesce(check_in, ${x.checkIn}::date), check_out = coalesce(check_out, ${x.checkOut}::date), guests = coalesce(guests, ${x.guests ?? null}),
       reservation_ref = coalesce(reservation_ref, ${x.resv ?? null}) where id = ${threadId}`;
@@ -300,10 +332,13 @@ async function enquiryStay(t: Sql, key: Cred, threadId: string, th: { reservatio
     return;
   }
   // Not found: note what Repull sent (field names only, no guest details) so the owner can see why.
-  const shape = d && typeof d === "object" ? Object.keys(d as object).sort().join(", ") : typeof d;
+  const o = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+  const sub = (k: string) => (o[k] && typeof o[k] === "object" ? `${k}{${Object.keys(o[k] as object).join(",")}}` : null);
+  const shape = [`status=${String(o.status ?? "")}`, `reservationId=${o.reservationId == null ? "none" : "set"}`, sub("capabilities"), sub("guest"), sub("airbnbAccess")].filter(Boolean).join("; ");
   if (!loggedShape.has(shape)) {
     loggedShape.add(shape);
-    void import("./errlog").then(({ logError }) => logError({ source: "server", page: "Inbox: enquiry without dates", message: `Repull's conversation record has no stay dates. Fields: ${shape.slice(0, 400)}` })).catch(() => {});
+    const subject = typeof o.subject === "string" ? o.subject.slice(0, 120) : "(none)";
+    void import("./errlog").then(({ logError }) => logError({ accountId, source: "server", page: "Inbox: enquiry without dates", message: `No stay dates in Repull's conversation record. ${shape}. Subject: ${subject}` })).catch(() => {});
   }
 }
 
@@ -332,7 +367,7 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   if (!th.guest_name || !th.guest_picture || !th.check_in) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
-      if (!th.check_in) await enquiryStay(t, key, threadId, th, d);
+      if (!th.check_in) await enquiryStay(t, key, threadId, th, d, accountId);
       const g = d?.guest as (NonNullable<Detail["guest"]> & { avatar?: string | null }) | null | undefined;
       const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
       const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
