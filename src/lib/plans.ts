@@ -21,12 +21,12 @@ export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: numb
   },
   {
     key: "pro", name: "Pro", pence: 3000, roomPence: 3000, tagline: "Run turnovers, maintenance and pricing.",
-    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills"],
+    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "va"],
     extras: ["Everything in Starter", "Guest issue reports straight to your team", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
   },
   {
     key: "complete", name: "Complete", pence: 5500, roomPence: 3500, tagline: "Everything, with AI working on every listing.",
-    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "best", "connect", "agent", "finance", "inbox"],
+    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "va", "best", "connect", "agent", "finance", "inbox"],
     extras: ["Everything in Pro", "AI troubleshooting for guests in 27 languages", "AI-drafted guest replies", "AI photo agent for your Airbnb listings", "Landlord statements and finance", "Priority support"], buyable: true,
   },
 ];

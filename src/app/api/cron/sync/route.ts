@@ -2,6 +2,7 @@ import { logError } from "@/lib/errlog";
 import { timingSafeEqual } from "crypto";
 import { pruneNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
+import { requireVa, syncVa } from "@/lib/va";
 import { handle, json, bad } from "@/lib/http";
 import { syncAccountFeeds } from "@/lib/channels";
 import { USABLE, syncQuantity } from "@/lib/billing";
@@ -69,6 +70,12 @@ export const GET = handle(async (req: Request) => {
     // Check-in day: send each arriving guest the link to report a problem to the maintenance team.
     try { await checkinMessages(id); } catch (e) { bg("check-in messages", id, e); }
     try { await syncReviews(id, 1); } catch (e) { bg("reviews sync", id, e); }
+  }
+  // VA Desk: open and close the automatic tickets (guests waiting for a reply, empty nights to fill).
+  for (const a of accounts) {
+    if (Date.now() - started > 295_000) break;
+    try { await requireVa(a.id); } catch { continue; }
+    try { await syncVa(a.id, true); } catch (e) { bg("VA Desk tickets", a.id, e); }
   }
   await pruneNotifications().catch((e) => console.error("notification clean-up failed", e));
   return json({ accounts: accounts.length, synced, repull, inbox, cleaning });

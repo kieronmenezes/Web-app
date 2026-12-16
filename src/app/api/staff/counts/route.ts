@@ -10,6 +10,7 @@ import { unreadCount } from "@/lib/notifications";
 import { unreadWhatsApp } from "@/lib/whatsapp";
 import { unpaidFor } from "@/lib/invoices";
 import { overdueCount } from "@/lib/bills";
+import { requireVa, vaDb } from "@/lib/va";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,14 @@ export const GET = handle(async () => {
       const sites = await siteCounts(me.account_id);
       for (const [k, v] of Object.entries(sites)) if (v.unread) out[`inbox_${k}`] = v.unread;
       if (sites.other.total) out.inbox_has_other = sites.other.total;
+      return r.n;
+    }),
+    // VA Desk: open tickets that are mine or nobody's.
+    safe("va", async () => {
+      if (me.cleaning_only || me.maintenance_only) return 0;
+      await requireVa(me.account_id);
+      const t = await vaDb(me.account_id);
+      const [r] = await t<{ n: number }[]>`select count(*)::int as n from va_tickets where account_id = ${me.account_id} and status <> 'done' and (assignee is null or assignee = ${me.id})`;
       return r.n;
     }),
     safe("bills", async () => (me.is_admin && !me.cleaning_only && !me.maintenance_only ? overdueCount(me.account_id) : 0)),

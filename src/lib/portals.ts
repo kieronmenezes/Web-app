@@ -1,7 +1,7 @@
 /** The TrustiHost portals shown in the switcher, in order. Ones that aren't live open a "coming soon" page. */
 export type PortalKey =
   | "inbox" | "maintenance" | "cleaning" | "connect" | "channels"
-  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding" | "bills" | "best" | "agent";
+  | "crm" | "pricing" | "trustiai" | "finance" | "contractors" | "onboarding" | "bills" | "best" | "agent" | "va";
 
 export const PORTALS: { key: PortalKey; name: string; short: string; href: string; live: boolean; blurb: string; features: string[] }[] = [
   {
@@ -128,6 +128,16 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
       "The best mix of stays picked for every home, with the reason for each",
       "A pass-on queue of every overlapping booking, sent to Host Connect in one tap",
       "A live timeline of each home's stays across all its listings",
+    ],
+  },
+  {
+    key: "va", name: "VA Desk", short: "VA Desk", href: "/va", live: true,
+    blurb: "A ticket desk for your virtual assistants: guest messages to answer, empty dates to fill and tasks to do.",
+    features: [
+      "Every guest waiting for a reply becomes a ticket with a reply timer, and closes itself once answered",
+      "Empty nights coming up become tickets to fill them",
+      "Tasks and to-do lists with checklists, given to anyone on your team",
+      "Take a ticket, set priority and due time, and keep notes on each one",
     ],
   },
   {

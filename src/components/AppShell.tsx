@@ -37,6 +37,7 @@ const X: Record<string, React.ReactNode> = {
   send: <path d="M4 12 20 4l-6 16-3-7z" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   queue: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  va: <><path d="M4.5 13v-1a7.5 7.5 0 0 1 15 0v1" /><rect x="3.5" y="13" width="4" height="6" rx="1.5" /><rect x="16.5" y="13" width="4" height="6" rx="1.5" /><path d="M18.5 19c0 1.5-2 2.5-5 2.5" /></>,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   whatsapp: <><path d="M4.2 19.8 5.3 16A8.5 8.5 0 1 1 8.4 19z" /><path d="M9.2 8.6c0 3.3 2.9 6.2 6.2 6.2l.9-1.6-1.9-.9-.8.9a4.4 4.4 0 0 1-2.8-2.8l.9-.8-.9-1.9z" /></>,
   chat: <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H10l-4.5 3.5V17H4.5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z" />,
@@ -109,6 +110,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
+    p("va", { badge: "va" }),
     // Airbnb, Booking.com and Vrbo (through Repull) and WhatsApp: keys, linked accounts and what's syncing.
     ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
     p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
@@ -126,7 +128,7 @@ function mainItems(me: Me, services: Services): { items: Item[]; soon: Item[] } 
     // Trusti Agent changes listings on Airbnb, so only admins see it.
     ...(me.is_admin ? [p("agent")] : []),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "maintenance", "cleaning", "connect", "best", "finance", "onboarding", "bills", "pricing", "agent"];
+  const order: PortalKey[] = ["inbox", "channels", "va", "maintenance", "cleaning", "connect", "best", "finance", "onboarding", "bills", "pricing", "agent"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
