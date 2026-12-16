@@ -150,11 +150,13 @@ function Setup({ needsCode, done }: { needsCode: boolean; done: () => void }) {
   );
 }
 
-export function ServiceWarnings({ services }: { services: Services }) {
+/** Set-up gaps on the server. Only the owner sees these: hosts can't fix them and shouldn't see the back end. */
+export function ServiceWarnings({ services, owner }: { services: Services; owner?: boolean }) {
+  if (!owner) return null;
   const missing = [
-    !services.ai && "AI troubleshooting and translation are off (add ANTHROPIC_API_KEY).",
-    !services.alerts && "Text and call alerts are off (add the TWILIO_ settings).",
-    services.videos === false && "Guests can only send photos, not videos (connect a Vercel Blob store).",
+    !services.ai && "AI troubleshooting and translation are off: add ANTHROPIC_API_KEY in Vercel → Settings → Environment Variables, then redeploy.",
+    !services.alerts && "Text and call alerts to the maintenance team are off: in Vercel → Settings → Environment Variables, add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER from your Twilio console, then redeploy.",
+    services.videos === false && "Guests can only send photos, not videos: connect a Vercel Blob store.",
   ].filter(Boolean) as string[];
   if (!missing.length) return null;
   return <div className="banner">{missing.join(" ")}</div>;

@@ -55,7 +55,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} /></>}<PushPrompt text="Know the moment a cleaner or guest messages you, even when TrustiHost isn't open." /><Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} owner={!!me.is_owner} /></>}<PushPrompt text="Know the moment a cleaner or guest messages you, even when TrustiHost isn't open." /><Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 
