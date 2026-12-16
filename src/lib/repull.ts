@@ -779,7 +779,13 @@ type Synced = { data?: { synced?: { attempted?: number; succeeded?: number; fail
  *  "skip" = the listing isn't on Airbnb. Returns an error message when Airbnb refused. */
 async function airbnbWrite(key: Cred, rid: string, dates: string[], available: boolean): Promise<"ok" | "skip" | string> {
   try {
-    for (let i = 0; i < dates.length; i += 365) await repull(key, "PUT", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}/availability`, { body: airbnbNights(dates.slice(i, i + 365), available) });
+    for (let i = 0; i < dates.length; i += 365) {
+      const r = await repull<Record<string, unknown> & { data?: Record<string, unknown> }>(key, "PUT", `/v1/channels/airbnb/listings/${encodeURIComponent(rid)}/availability`, { body: airbnbNights(dates.slice(i, i + 365), available) });
+      // Repull can answer OK while Airbnb quietly refuses: a failed job status carries Airbnb's reason.
+      const x = (r?.data ?? r ?? {}) as Record<string, unknown>;
+      const status = String(x.status ?? x.jobStatus ?? "");
+      if (/fail|error|reject/i.test(status)) return `Airbnb refused it: ${String(x.message ?? x.error ?? status).slice(0, 200)}`;
+    }
     return "ok";
   } catch (e) {
     const msg = (e as Error).message;
@@ -1062,7 +1068,7 @@ export async function compareCalendar(accountId: string, propertyId: string) {
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) opened.add(r.night);
   } catch { /* tables not made yet */ }
   // Which Airbnb listing this is linked to (title and id), so the host can check it's the one they're looking at.
-  let airbnbTitle: string | null = null, airbnbListing: string | null = null;
+  let airbnbTitle: string | null = null, airbnbListing: string | null = null, syncCategory: string | null = null, writable: boolean | null = null, airbnbStatus: string | null = null;
   try {
     const id = airIds.get(p.repull_id)?.id;
     if (id) {
@@ -1071,9 +1077,13 @@ export async function compareCalendar(accountId: string, propertyId: string) {
       const ext = [x.airbnbListingId, x.externalId, x.airbnbId, x.listingId].find((v) => v != null);
       airbnbListing = ext != null ? String(ext) : id;
       airbnbTitle = [x.name, x.title, x.nickname, x.publicName].find((v) => typeof v === "string" && v) as string | undefined ?? null;
+      const pick = (o: Record<string, unknown>, k: string): unknown => o[k] ?? (o.sync as Record<string, unknown> | undefined)?.[k] ?? (o.settings as Record<string, unknown> | undefined)?.[k];
+      const sc = pick(x, "syncCategory") ?? pick(x, "sync_category"); syncCategory = sc != null ? String(sc) : null;
+      const w = pick(x, "writable"); writable = typeof w === "boolean" ? w : null;
+      const st = pick(x, "status") ?? pick(x, "connectionStatus"); airbnbStatus = st != null && typeof st !== "object" ? String(st) : null;
     }
   } catch { /* optional */ }
-  return { airbnbTitle, airbnbListing, held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
+  return { airbnbTitle, airbnbListing, syncCategory, writable, airbnbStatus, held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };

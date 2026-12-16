@@ -607,7 +607,7 @@ function AirbnbControl() {
   );
 }
 
-type Compare = { airbnbTitle?: string | null; airbnbListing?: string | null; openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+type Compare = { syncCategory?: string | null; writable?: boolean | null; airbnbStatus?: string | null; airbnbTitle?: string | null; airbnbListing?: string | null; openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
@@ -687,6 +687,8 @@ function CompareAirbnb({ id }: { id: string }) {
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
         <ForceOpen days={r.days} busy={busy} onOpen={openNights} />
         <p className="small"><b>Linked Airbnb listing:</b> {r.airbnbTitle ?? "name not available"}{r.airbnbListing ? ` (Airbnb id ${r.airbnbListing})` : ""}. Check this is the listing you&apos;re looking at in the Airbnb app.</p>
+        {(r.writable === false || (r.syncCategory && !/all|rates|availability/i.test(r.syncCategory))) && <p className="bad">Airbnb won&apos;t let software change this listing&apos;s calendar (sync setting: {r.syncCategory ?? "unknown"}{r.writable === false ? ", not writable" : ""}). On the Airbnb website, open this listing&apos;s connected software settings and set it to sync everything (pricing and availability), then try again.</p>}
+        {(r.syncCategory || r.writable !== null && r.writable !== undefined) && r.writable !== false && <p className="small muted">Airbnb sync setting: {r.syncCategory ?? "not given"}{r.writable === true ? " · writable" : ""}{r.airbnbStatus ? ` · ${r.airbnbStatus}` : ""}</p>}
         <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>
       </div>}
     </div>
