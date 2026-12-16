@@ -5327,3 +5327,25 @@ details.ig-owner .rk { margin-top: 10px }
   .va-detail { position: static; max-height: none; overflow: visible; padding: 16px }
   .va-back { display: inline-block }
 }
+
+/* WhatsApp connection card (Integrations) */
+.wa-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px }
+.wa-top { display: flex; align-items: center; gap: 12px } .wa-top .grow { display: flex; flex-direction: column; gap: 2px }
+.wa-num { font-size: 1.15rem; letter-spacing: .01em }
+.wa-pill { font-size: .76rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; white-space: nowrap }
+.wa-pill.ok { background: #e3f5ec; color: #1f7a4d } .wa-pill.warn { background: #fdf0e1; color: #a85f00 } .wa-pill.bad { background: #fde4e8; color: #b3243a }
+.wa-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--sunk) }
+.wa-note p { margin: 0; font-size: .92rem; line-height: 1.45 }
+.wa-note.warn { background: #fdf6ea } .wa-note.bad { background: #fdf0f2 }
+.wa-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 900; color: #fff; background: #1f7a4d; flex: none; margin-top: 1px }
+.wa-note.warn .wa-ic { background: #d98a1c } .wa-note.bad .wa-ic { background: #d6334a }
+.wa-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.wa-danger { color: var(--red) }
+.wa-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 560px) { .wa-two { grid-template-columns: 1fr } }
+.wa-card .wa-hook { border-top: 1px solid var(--line); padding-top: 10px; background: none; border-radius: 0 }
+.wa-card .wa-hook summary { cursor: pointer; color: var(--muted); font-size: .86rem; font-weight: 700 }
+/* Settings: maintenance alert choice */
+.st-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px } @media (max-width: 560px) { .st-choice { grid-template-columns: 1fr } }
+.st-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; background: var(--surface) }
+.st-choice label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft) }
+.st-choice input { margin-top: 3px; accent-color: var(--accent) } .st-choice b { display: block } .st-choice span span { color: var(--muted); font-size: .84rem }

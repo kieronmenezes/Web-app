@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { api } from "@/components/client";
-import WhatsAppConnect from "@/components/WhatsAppConnect";
 
 type Settings = {
   name: string; subdomain: string | null; contactPhone: string; emergencyPhone: string; alertMode: "all" | "escalated";
@@ -10,7 +9,7 @@ type Settings = {
 };
 
 export default function SettingsPage() {
-  return <StaffGate>{(me, _s, _a, refresh) => <main className="wrap"><div className="col" style={{ gap: 18 }}><SettingsForm me={me} />{me.is_admin && <div id="whatsapp"><WhatsAppConnect onChange={refresh} /></div>}</div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="col" style={{ gap: 18 }}><SettingsForm me={me} /></div></main>}</StaffGate>;
 }
 
 function SettingsForm({ me }: { me: Me }) {
@@ -69,10 +68,13 @@ function SettingsForm({ me }: { me: Me }) {
       </section>
 
       <section className="panel">
-        <h3>Text alerts to your team</h3>
-        <label className="check"><input type="radio" name="am" disabled={!can} checked={f.alertMode === "all"} onChange={() => setF({ ...f, alertMode: "all" })} /> For every new report</label>
-        <label className="check"><input type="radio" name="am" disabled={!can} checked={f.alertMode === "escalated"} onChange={() => setF({ ...f, alertMode: "escalated" })} /> Only when the assistant can&apos;t fix it (emergencies always alert)</label>
-        <p className="muted small">Choose who receives alerts, and their numbers, on the Team page.</p>
+        <h3>Maintenance alerts</h3>
+        <p className="muted small" style={{ marginTop: 0 }}>Your team gets a TrustiHost notification on their phone and browser.</p>
+        <div className="st-choice" role="radiogroup" aria-label="When to alert your team">
+          <label><input type="radio" name="am" disabled={!can} checked={f.alertMode === "all"} onChange={() => setF({ ...f, alertMode: "all" })} /><span><b>Every new report</b><span>Know about every problem as soon as a guest reports it.</span></span></label>
+          <label><input type="radio" name="am" disabled={!can} checked={f.alertMode === "escalated"} onChange={() => setF({ ...f, alertMode: "escalated" })} /><span><b>Only when needed</b><span>When the assistant can&apos;t fix it. Emergencies always alert.</span></span></label>
+        </div>
+        <p className="muted small">Choose who gets alerts on the Team page.</p>
       </section>
 
       {err && <p className="callout">{err}</p>}
