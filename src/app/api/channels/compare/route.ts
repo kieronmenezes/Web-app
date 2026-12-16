@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { compareCalendar, pullCalendar, repullCred } from "@/lib/repull";
+import { addSiteBlocks, compareCalendar, pullCalendar, repullCred } from "@/lib/repull";
 import { getAccount } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
@@ -22,5 +22,9 @@ export const POST = handle(async (req: Request) => {
   const key = await repullCred(await getAccount(me.account_id));
   if (!key) bad("Connect your booking sites first.");
   const r = await pullCalendar(me.account_id, key!, id!);
-  return json({ ...(await compareCalendar(me.account_id, id!)), pulled: r.blocked });
+  let c = await compareCalendar(me.account_id, id!);
+  // Anything still closed on Airbnb or in Repull but open here is added directly as a block, so the Calendar matches.
+  const miss = c.days.filter((d) => (d.airbnb === true || d.repull === true) && !d.trustihost).map((d) => d.date).sort();
+  if (miss.length) { await addSiteBlocks(me.account_id, id!, miss, new Set(c.held ?? [])); c = await compareCalendar(me.account_id, id!); }
+  return json({ ...c, pulled: r.blocked + miss.length });
 });

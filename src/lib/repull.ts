@@ -1167,6 +1167,20 @@ export async function pullCalendar(accountId: string, key: Cred, onlyProperty?: 
   return { blocked, where };
 }
 
+/** Adds nights closed on the booking site to one listing's Calendar as blocks (consecutive nights become one block). */
+export async function addSiteBlocks(accountId: string, propertyId: string, nightsIn: string[], ours: Set<string>) {
+  const t = await channelDb(accountId);
+  const linked = (((await rawProfile(propertyId)).repull ?? {}) as Partial<RepullMeta>).channels ?? [];
+  const channel = repullChannel(linked[0] ?? "airbnb");
+  const ranges: { from: string; to: string; ours: boolean }[] = [];
+  for (const d of [...new Set(nightsIn)].sort()) { const last = ranges.at(-1), o = ours.has(d); if (last && last.to === d && last.ours === o) last.to = addDays(d, 1); else ranges.push({ from: d, to: addDays(d, 1), ours: o }); }
+  for (const r of ranges) {
+    await t`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, note)
+      values (${propertyId}, ${channel}, 'repull', ${CAL + r.from}, ${r.from}, ${r.to}, 'blocked', ${r.ours ? "Closed by TrustiHost (a linked listing is booked)" : "Closed on the booking site"})
+      on conflict (property_id, source, external_id) do update set check_in = excluded.check_in, check_out = greatest(bookings.check_out, excluded.check_out), kind = 'blocked', note = excluded.note, updated_at = now()`;
+  }
+}
+
 /**
  * The host unblocked nights that were closed on the booking site itself: open them in Repull (which passes it to
  * Airbnb, Booking.com and Vrbo) and on Airbnb's own calendar, so they can be booked again. Open/closed only.

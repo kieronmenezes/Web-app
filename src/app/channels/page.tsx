@@ -649,7 +649,7 @@ function CompareAirbnb({ id }: { id: string }) {
         {rep.length > 0 && <p className="bad">Closed in Repull but open in TrustiHost: <b>{nightRanges(rep)}</b>.</p>}
         {(air.length > 0 || rep.length > 0) && <>
           {(() => { const miss = [...new Set([...air, ...rep])].sort(); const h = miss.filter((d) => r.held?.includes(d)), o = miss.filter((d) => r.opened?.includes(d));
-            return <>{h.length > 0 && <p className="small">TrustiHost closed {nightRanges(h)} itself (for a linked listing&apos;s booking), so it didn&apos;t add them as a block.</p>}
+            return <>{h.length > 0 && <p className="small">TrustiHost closed {nightRanges(h)} itself (for a linked listing&apos;s booking), which is why they weren&apos;t showing. Press Bring them in now to show them.</p>}
               {o.length > 0 && <p className="small">{nightRanges(o)} were reopened in TrustiHost in the last 20 minutes; Airbnb may still be catching up.</p>}</>; })()}
           <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={pull}>{busy ? "Bringing them in…" : "Bring them in now"}</button>
         </>}
