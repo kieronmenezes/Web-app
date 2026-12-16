@@ -55,7 +55,7 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 
 export default function StaffPage() {
   return <StaffGate>{(me, services) => (
-    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} owner={!!me.is_owner} /></>}<PushPrompt text="Know the moment a cleaner or guest messages you, even when TrustiHost isn't open." /><Suspense><Queue me={me} /></Suspense></div></main>
+    <main className="wrap"><div className="wide ib-page ios">{!me.maintenance_only && <><MaintenanceTabs /><ServiceWarnings services={services} owner={!!me.is_owner} />{me.is_admin && services.alerts && <TestAlerts meId={me.id} />}</>}<PushPrompt text="Know the moment a cleaner or guest messages you, even when TrustiHost isn't open." /><Suspense><Queue me={me} /></Suspense></div></main>
   )}</StaffGate>;
 }
 
@@ -466,4 +466,34 @@ function FixForm({ busy, category, onCancel, onSubmit }: { busy: boolean; catego
       }}><Glyph d="M5 12.5l4.5 4.5L19 7.5" size={20} /> {busy ? "Saving…" : note.trim() ? "Confirm fixed" : "Tap what you did first"}</button>
     </section>
   );
+}
+
+/** Admins: send a test text and phone call to themselves or anyone on the team, to check alerts reach them. */
+function TestAlerts({ meId }: { meId: string }) {
+  const [open, setOpen] = useState(false);
+  const [team, setTeam] = useState<{ id: string; name: string; phone: string; receive_alerts: boolean; active: boolean; cleaning_only: boolean }[]>([]);
+  const [who, setWho] = useState(meId);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { if (open && !team.length) api<{ team: typeof team }>("/api/staff/team").then((t) => setTeam(t.team.filter((x) => x.active && !x.cleaning_only))).catch(() => {}); }, [open, team.length]);
+  const go = async () => {
+    setBusy(true); setRes(null);
+    try {
+      const r = await api<{ name: string; to: string; sms?: string; call?: string }>("/api/staff/alerts/test", { body: { techId: who } });
+      const bad = [r.sms !== "sent" && `Text failed: ${r.sms}`, r.call !== "sent" && `Call failed: ${r.call}`].filter(Boolean);
+      setRes(bad.length ? { ok: false, text: bad.join(" · ") } : { ok: true, text: `Text and call sent to ${r.name} (${r.to}). The phone should ring within a minute.` });
+    } catch (e) { setRes({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
+  };
+  const p = team.find((x) => x.id === who);
+  return <details className="ios-card" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} style={{ padding: "12px 16px" }}>
+    <summary style={{ cursor: "pointer", fontWeight: 700 }}>Test text and call alerts</summary>
+    <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
+      <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who to test">
+        {team.length ? team.map((x) => <option key={x.id} value={x.id}>{x.id === meId ? `Me (${x.name})` : x.name}{x.phone ? "" : " (no number)"}</option>) : <option value={meId}>Me</option>}
+      </select>
+      <button className="btn primary small" disabled={busy} onClick={go}>{busy ? "Sending…" : "Send test text & call"}</button>
+    </div>
+    {p && !p.receive_alerts && <p className="muted small">{p.name} has alerts switched off, so they won&apos;t get real job alerts. Tick &ldquo;receive alerts&rdquo; for them on the Team page.</p>}
+    {res && <p className={`callout${res.ok ? " ok" : ""}`} style={{ marginBottom: 0 }}>{res.text}</p>}
+  </details>;
 }
