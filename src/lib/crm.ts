@@ -128,6 +128,17 @@ export async function syncGuests(accountId: string) {
   return added;
 }
 
+/** A phone number written in a guest's message, if there is one (not dates, prices or booking codes). */
+function phoneIn(text: string): string {
+  for (const m of text.matchAll(/(?:\+|00)?\d[\d ().-]{8,17}\d/g)) {
+    const raw = m[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw) || /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(raw)) continue; // a date
+    const n = cleanPhone(raw);
+    if (n && (/^\+(44|353)/.test(n) ? n.length >= 12 : n.length >= 11)) return n;
+  }
+  return "";
+}
+
 /**
  * Saves a copy of every linked stay (where, when, how many, price) and fills in phone numbers and emails the booking
  * sites have shared since, so the guest record keeps them after Airbnb and others hide or delete the details.
@@ -161,6 +172,25 @@ async function keepHistory(accountId: string, t: Sql, c: Sql, props: string[], s
     const email = cleanEmail(w?.email ?? b.guest_email ?? i?.email), phone = cleanPhone(w?.phone ?? b.guest_phone ?? i?.phone);
     const f = found.get(l.guest_id) ?? { email: "", phone: "" };
     found.set(l.guest_id, { email: f.email || email, phone: f.phone || phone });
+  }
+  // Airbnb doesn't share guests' phone numbers with other software outside the US and Canada, but guests often send
+  // their number in a message ("my number is 07700 900123"). Take the latest one a guest wrote themselves.
+  const needPhone = links.filter((l) => missing.has(l.guest_id) && !found.get(l.guest_id)?.phone);
+  const refs = new Map<string, string>();
+  for (const l of needPhone) { const b = byBooking.get(l.booking_id); if (b && b.source === "repull") refs.set(b.external_id, l.guest_id); }
+  if (refs.size) {
+    try {
+      const ib = await inboxDb(accountId);
+      const msgs = await ib<{ reservation_ref: string; body: string }[]>`
+        select t.reservation_ref, m.body from inbox_messages m join inbox_threads t on t.id = m.thread_id
+        where t.reservation_ref = any(${[...refs.keys()]}) and m.incoming and m.body ~ '[0-9]{3}' order by m.sent_at desc limit 2000`;
+      for (const m of msgs) {
+        const gid = refs.get(m.reservation_ref);
+        if (!gid || found.get(gid)?.phone) continue;
+        const phone = phoneIn(m.body);
+        if (phone) found.set(gid, { email: found.get(gid)?.email ?? "", phone });
+      }
+    } catch { /* no inbox */ }
   }
   for (const [id, f] of found) {
     if (!f.email && !f.phone) continue;

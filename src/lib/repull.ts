@@ -672,7 +672,7 @@ async function importWaitingPhotos(accountId: string, list: { id: string }[], bu
 
 type Reservation = {
   id: string | number; listingId: string | number; checkIn: string; checkOut: string; status: string; source?: string | null; platform?: string | null; confirmationCode?: string;
-  guestName?: string | null; primaryGuest?: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null } | null;
+  guestName?: string | null; primaryGuest?: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null; phoneNumber?: string | null; phones?: (string | null)[] | null } | null;
   occupancy?: { total?: number | null; adults?: number | null; children?: number | null } | null;
   financials?: { totalPrice?: number | null; currency?: string | null } | null; totalPrice?: string; currency?: string;
 };
@@ -718,7 +718,7 @@ async function syncReservations(accountId: string, key: Cred, announce: boolean)
     const currency = (r.financials?.currency ?? r.currency ?? null)?.toUpperCase().slice(0, 3) ?? null;
     const [row] = await t<{ inserted: boolean }[]>`insert into bookings (property_id, channel, source, external_id, check_in, check_out, kind, guest_name, guests, total, currency, guest_email, guest_phone)
       values (${propertyId}, ${repullChannel(r.source || r.platform)}, 'repull', ${ext}, ${ci}, ${co}, ${owner ? "blocked" : "booking"}, ${name}, ${guests}, ${Number.isFinite(total) ? total : null}, ${currency},
-        ${txt(g.email, 160)}, ${txt(g.phone, 40)})
+        ${txt(g.email, 160)}, ${txt(g.phone ?? g.phoneNumber ?? g.phones?.find(Boolean) ?? null, 40)})
       on conflict (property_id, source, external_id) do update set channel = excluded.channel, check_in = excluded.check_in, check_out = excluded.check_out, kind = excluded.kind,
         guest_name = coalesce(excluded.guest_name, bookings.guest_name), guests = excluded.guests, total = excluded.total, currency = excluded.currency,
         guest_email = coalesce(excluded.guest_email, bookings.guest_email), guest_phone = coalesce(excluded.guest_phone, bookings.guest_phone), updated_at = now()
