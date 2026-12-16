@@ -607,7 +607,7 @@ function AirbnbControl() {
   );
 }
 
-type Compare = { held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+type Compare = { openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
@@ -629,6 +629,10 @@ function CompareAirbnb({ id }: { id: string }) {
   async function go() {
     setBusy(true); setErr("");
     try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  async function openNights(nights: string[]) {
+    setBusy(true); setErr("");
+    try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`, { method: "POST", body: { action: "open", nights } })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function pull() {
     setBusy(true); setErr("");
@@ -652,10 +656,15 @@ function CompareAirbnb({ id }: { id: string }) {
             return <>{h.length > 0 && <p className="small">TrustiHost closed {nightRanges(h)} itself (for a linked listing&apos;s booking), which is why they weren&apos;t showing.</p>}
               {o.length > 0 && <p className="small">{nightRanges(o)} were reopened in TrustiHost in the last 20 minutes; Airbnb may still be catching up.</p>}</>; })()}
           {(() => { const miss = [...new Set([...air, ...rep])]; const own = miss.filter((d) => !r.held?.includes(d));
-            return own.length > 0 && <p className="small">{nightRanges(own)} {own.length === 1 ? "was" : "were"} closed on the booking site by hand. TrustiHost doesn&apos;t block dates automatically: block them on the Calendar yourself if you want them closed here too.</p>; })()}
+            return <>{own.length > 0 && <p className="small">TrustiHost doesn&apos;t block dates automatically. To keep {nightRanges(own)} closed, block {own.length === 1 ? "it" : "them"} on the Calendar. To open {own.length === 1 ? "it" : "them"} on Airbnb and Repull, press the button.</p>}
+              <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => openNights(miss)}>{busy ? "Opening…" : `Open ${nightRanges(miss)} on Airbnb`}</button></>; })()}
           {[...air, ...rep].some((d) => r.held?.includes(d)) && <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={pull}>{busy ? "Bringing them in…" : "Show Best Bookings closures"}</button>}
         </>}
         {typeof r.pulled === "number" && !air.length && !rep.length && <p className="ok">✓ Brought in. These nights now show on the Calendar.</p>}
+        {r.openResult && (r.openResult.airbnb === "failed"
+          ? <p className="bad">Repull opened them, but Airbnb refused: {r.openResult.airbnbError}</p>
+          : r.openResult.stillClosed?.length ? <p className="bad">Sent, but Airbnb still shows {nightRanges(r.openResult.stillClosed)} closed. That usually means Airbnb won&apos;t let software change this listing&apos;s calendar (see Airbnb calendar control below), or a minimum-stay or advance-notice setting on Airbnb is hiding them.</p>
+          : <p className="ok">✓ Opened on Airbnb and Repull.</p>)}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
         <details><summary>Technical details</summary><p className="muted">Repull listing {r.repullId}{r.airbnbId ? ` · Airbnb calendar id ${r.airbnbId}` : ""}</p>{r.airRaw && <pre className="mc-cmp-raw">{r.airRaw}</pre>}</details>

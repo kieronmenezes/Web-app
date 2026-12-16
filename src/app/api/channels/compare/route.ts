@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addSiteBlocks, compareCalendar, pullCalendar, repullCred } from "@/lib/repull";
+import { addSiteBlocks, compareCalendar, openSiteNights, pullCalendar, repullCred } from "@/lib/repull";
 import { getAccount } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +19,14 @@ export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const id = new URL(req.url).searchParams.get("property");
   if (!id) bad("Which listing?");
+  const body = await req.json().catch(() => ({}));
+  // "Open these nights": reopen nights that are closed on Airbnb / in Repull but open in TrustiHost.
+  if (body.action === "open") {
+    const nights: string[] = Array.isArray(body.nights) ? body.nights.filter((d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 400) : [];
+    if (!nights.length) bad("No nights to open.");
+    const o = await openSiteNights(me.account_id, id!, nights);
+    return json({ ...(await compareCalendar(me.account_id, id!)), openResult: o });
+  }
   const key = await repullCred(await getAccount(me.account_id));
   if (!key) bad("Connect your booking sites first.");
   const r = await pullCalendar(me.account_id, key!, id!);
