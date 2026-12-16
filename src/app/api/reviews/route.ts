@@ -5,6 +5,7 @@ import { handle, json } from "@/lib/http";
 import { requireInbox } from "@/lib/inbox";
 import { accountProperties } from "@/lib/channels";
 import { autoSettings, autoSkip, reviewsDb, syncReviews } from "@/lib/reviews";
+import { translateReviews } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,13 +26,15 @@ export const GET = handle(async (req: Request) => {
   if (!sync?.synced_at) { try { await syncReviews(me.account_id); } catch (e) { console.error("reviews sync failed", e); } }
   else if (age > 5 * 60_000) after(() => syncReviews(me.account_id, 1).catch((e) => console.error("reviews sync failed", e)));
 
+  // Reviews in other languages are shown in English too.
+  await translateReviews(me.account_id).catch((e) => console.error("review translation failed", e));
   const where = tab === "yours"
     ? t`role = 'host' and not hidden and (submitted_at is not null or expires_at > now() or expires_at is null)`
     : filter === "reply" ? t`role = 'guest' and not hidden and response is null`
     : filter === "low" ? t`role = 'guest' and not hidden and rating is not null and rating <= 3`
     : t`role = 'guest' and not hidden`;
   const rows = await t<Record<string, unknown>[]>`
-    select id, platform, property_id, listing_ref, confirmation_code, guest_name, guest_avatar, rating::float as rating, categories, public_review, private_feedback,
+    select id, platform, property_id, listing_ref, confirmation_code, guest_name, guest_avatar, rating::float as rating, categories, public_review, private_feedback, lang, public_en, private_en,
       recommended, response, response_at, replied_by, submitted_at, expires_at, seen_at, hidden, auto_status, auto_error
     from reviews where ${where}
     order by ${tab === "yours" ? t`(submitted_at is null) desc, expires_at asc nulls last, submitted_at desc nulls last` : t`submitted_at desc nulls last`}

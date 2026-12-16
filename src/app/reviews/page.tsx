@@ -8,6 +8,7 @@ type Cat = { category: string; rating: number | null; comment: string | null };
 type Review = {
   id: string; platform: string | null; property: string | null; confirmation_code: string | null; guest_name: string | null; guest_avatar: string | null;
   rating: number | null; categories: Cat[]; public_review: string | null; private_feedback: string | null; recommended: boolean | null;
+  lang?: string | null; public_en?: string | null; private_en?: string | null;
   response: string | null; response_at: string | null; replied_by: string | null; submitted_at: string | null; expires_at: string | null;
   auto_status: string | null; auto_error: string | null; auto_due?: string;
 };
@@ -171,9 +172,9 @@ function GuestReview({ r, meName, focus, done, templates }: { r: Review; meName:
   return (
     <article id={`rv-${r.id}`} className={`ios-card rv-card${focus ? " focus" : ""}`}>
       <Head r={r}><Stars n={r.rating} />{r.submitted_at && <span className="muted small">{date(r.submitted_at)}</span>}</Head>
-      {r.public_review ? <p className="rv-text">{r.public_review}</p> : <p className="muted small">No written review, just a rating.</p>}
+      {r.public_review ? <Said text={r.public_review} en={r.public_en} lang={r.lang} /> : <p className="muted small">No written review, just a rating.</p>}
       <Cats cats={r.categories} />
-      {r.private_feedback && <div className="rv-private"><b>Private note to you</b> (only you can see this)<p>{r.private_feedback}</p></div>}
+      {r.private_feedback && <div className="rv-private"><b>Private note to you</b> (only you can see this)<Said text={r.private_feedback} en={r.private_en} lang={r.lang} plain /></div>}
       {r.response ? (
         <div className="rv-reply"><b>Your reply</b>{r.replied_by === "Auto-reply" ? <span className="ios-pill rv-auto">Auto-reply</span> : null}{r.response_at ? <span className="muted small"> · {date(r.response_at)}</span> : null}{r.replied_by && r.replied_by !== "Auto-reply" ? <span className="muted small"> · by {r.replied_by === meName ? "you" : r.replied_by}</span> : null}<p>{r.response}</p></div>
       ) : (
@@ -413,4 +414,16 @@ function TplForm({ edit, setEdit, save, busy, insert, area }: {
       <div className="row"><button className="ios-btn" disabled={busy || !edit.name.trim() || !edit.body.trim()} onClick={save}>{busy ? <span className="spin" /> : "Save template"}</button><button className="ios-btn ghost" disabled={busy} onClick={() => setEdit(null)}>Cancel</button></div>
     </div>
   );
+}
+
+const langName = (code: string) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code || "another language"; } };
+
+/** A review in English: the translation when it was written in another language, with the original a tap away. */
+function Said({ text, en, lang, plain }: { text: string; en?: string | null; lang?: string | null; plain?: boolean }) {
+  const [orig, setOrig] = useState(false);
+  if (!en) return <p className={plain ? undefined : "rv-text"}>{text}</p>;
+  return <>
+    <p className={plain ? undefined : "rv-text"}>{orig ? text : en}</p>
+    <p className="muted small rv-tr">{orig ? `Original (${langName(lang ?? "")})` : `Translated from ${langName(lang ?? "")}`} · <button type="button" className="linkish small" onClick={() => setOrig(!orig)}>{orig ? "Show English" : "Show original"}</button></p>
+  </>;
 }

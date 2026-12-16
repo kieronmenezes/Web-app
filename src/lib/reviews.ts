@@ -42,6 +42,11 @@ create index if not exists reviews_role_idx on reviews(role, submitted_at desc n
 create table if not exists reviews_sync (id int primary key default 1, synced_at timestamptz, error text);
 alter table reviews add column if not exists auto_status text;      -- sending | sent | failed | cancelled
 alter table reviews add column if not exists auto_error text;
+-- Reviews in other languages, translated to English once (lang = the review's language code).
+alter table reviews add column if not exists lang text;
+alter table reviews add column if not exists public_en text;
+alter table reviews add column if not exists private_en text;
+alter table reviews add column if not exists translated_at timestamptz;
 create table if not exists review_templates (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -388,4 +393,40 @@ export async function cancelAutoReply(accountId: string, id: string) {
   const r = await t`update reviews set auto_status = 'cancelled' where id = ${id} and role = 'guest' and response is null and auto_status is null`;
   if (!r.count) throw new HttpError(409, "This review has no automatic reply waiting.");
   return { ok: true };
+}
+
+/** Most English reviews are obvious; only the rest go to the AI. */
+const looksEnglish = (t: string) => {
+  const w = t.toLowerCase().match(/[a-zà-ÿ']+/g) ?? [];
+  if (!w.length) return true;
+  if (/[^\x00-\x7F‘’“”–—…£€é]/.test(t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ""))) return false;
+  const common = new Set(["the", "and", "was", "we", "a", "to", "is", "it", "great", "very", "place", "stay", "host", "would", "of", "in", "for", "with", "clean", "nice", "good", "i", "our", "you", "everything", "location", "lovely", "recommend"]);
+  return w.filter((x) => common.has(x)).length / w.length >= 0.12 || w.length < 3;
+};
+
+/** Translates reviews written in other languages to English (a few at a time), so hosts can read every review. */
+export async function translateReviews(accountId: string, limit = 12) {
+  const t = await reviewsDb(accountId);
+  const rows = await t<{ id: string; public_review: string | null; private_feedback: string | null }[]>`
+    select id, public_review, private_feedback from reviews where translated_at is null and (coalesce(public_review, '') <> '' or coalesce(private_feedback, '') <> '')
+    order by submitted_at desc nulls last limit ${limit}`;
+  const todo: { id: string; i: number; field: "public" | "private" }[] = [];
+  const texts: string[] = [];
+  for (const r of rows) {
+    const pub = r.public_review?.trim() ?? "", pri = r.private_feedback?.trim() ?? "";
+    if ((!pub || looksEnglish(pub)) && (!pri || looksEnglish(pri))) { await t`update reviews set lang = 'en', translated_at = now() where id = ${r.id}`; continue; }
+    if (pub) { todo.push({ id: r.id, i: texts.length, field: "public" }); texts.push(pub); }
+    if (pri) { todo.push({ id: r.id, i: texts.length, field: "private" }); texts.push(pri); }
+  }
+  if (!texts.length) return;
+  const { toEnglish } = await import("./ai");
+  const out = await toEnglish(texts);
+  if (!out) return;
+  for (const id of new Set(todo.map((x) => x.id))) {
+    const mine = todo.filter((x) => x.id === id);
+    const pub = mine.find((x) => x.field === "public"), pri = mine.find((x) => x.field === "private");
+    const lang = out[(pub ?? pri)!.i].lang || "en";
+    const en = (x?: { i: number }) => (x && out[x.i].lang !== "en" && out[x.i].english ? out[x.i].english.slice(0, 8000) : null);
+    await t`update reviews set lang = ${lang}, public_en = ${en(pub)}, private_en = ${en(pri)}, translated_at = now() where id = ${id}`;
+  }
 }
