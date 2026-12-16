@@ -8,10 +8,10 @@ import StaffGate from "@/components/StaffGate";
 import { api } from "@/components/client";
 import { COLOURS as COLOURS_PUBLIC, STYLES as STYLES_PUBLIC } from "@/lib/booking-site-options";
 
-type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string; slogan: string; slogan_photo: string; privacy: string; terms: string agreement: string; sign: string; card: string; };
+type Settings = { name: string; headline: string; intro: string; about: string; colour: string; style: string; hero: string; email: string; phone: string; whatsapp: string; instagram: string; slogan: string; slogan_photo: string; privacy: string; terms: string; agreement: string; sign: string; card: string; };
 type Site = { handle: string; enabled: boolean; settings: Settings; logo_v: number; has_logo: boolean };
 type Listing = { id: string; slug: string; name: string; city: string; title: string; nightly: number | null; currency: string; cover: string | null; instant: boolean; active: boolean; onSite: boolean; summary: string };
-type Req = { id: string; property_id: string; ref: string; token: string; status: string; check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string; total: string | null; currency: string | null; created_at: string details?: { address?: string; city?: string; postcode?: string; country?: string; arrival?: string; reason?: string; others?: string }; signed_at?: string | null; paid?: string; payments?: { at: string; amount: number; how: string }[]; };
+type Req = { id: string; property_id: string; ref: string; token: string; status: string; check_in: string; check_out: string; guests: number; name: string; email: string; phone: string; message: string; total: string | null; currency: string | null; created_at: string; details?: { address?: string; city?: string; postcode?: string; country?: string; arrival?: string; reason?: string; others?: string }; signed_at?: string | null; paid?: string; payments?: { at: string; amount: number; how: string }[]; };
 type Data = { site: Site; url: string; listings: Listing[]; requests: Req[]; photos: { key: string; url: string; name: string }[] };
 
 export default function WebsitePage() {
