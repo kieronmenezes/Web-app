@@ -20,7 +20,7 @@ export type Post = {
   description: string;
   /** The one-line summary on the blog index. */
   excerpt: string;
-  category: "Guides" | "Operations" | "Comparisons" | "Growth";
+  category: "Guides" | "Operations" | "Comparisons" | "Growth" | "Our story";
   published: string; // YYYY-MM-DD
   updated?: string;
   minutes: number;
@@ -30,6 +30,50 @@ export type Post = {
 };
 
 export const POSTS: Post[] = [
+  {
+    slug: "why-we-started-trustihost",
+    title: "Why We Started TrustiHost",
+    description: "Six channel managers, two unused contracts and £600+ a month for nothing. How a team of hosts with 30 Airbnbs built the channel manager they wanted.",
+    excerpt: "Six channel managers. Two contracts. £600+ a month for nothing. How a team running 30 Airbnbs built their own.",
+    category: "Our story",
+    published: "2026-12-16",
+    minutes: 4,
+    cta: { text: "Book a free 30-minute demo", href: "/#demo" },
+    body: [
+      { p: "This is the story of how our founders, running Airbnbs on the side, got so frustrated with the software built for them that they built their own." },
+      { h2: "By day, big tech. By night, 30 Airbnbs." },
+      { p: "Our CEO and his partners worked at one of the biggest tech companies in the world. They spent every working day surrounded by software that simply worked." },
+      { p: "Then they went home to their side hustle: a short-let portfolio of 30 Airbnbs." },
+      { p: "If you host, you already know the truth. Thirty properties is not a side hustle. It's thirty calendars to keep right, thirty sets of cleans to organise and a constant stream of guests to look after, across every site you list on." },
+      { p: "**The properties worked. The software didn't.** So they went looking for the right channel manager." },
+      { p: "They tried one. Then another. Then another. Six in total. Each one did part of the job. Not one of them did all of it. Every switch meant setting everything up again, and hoping this would be the one. It never was." },
+      { h2: "The trap" },
+      { p: "The search ended somewhere worse than it began. They ended up in contracts with two of the biggest names in the industry, at over £300 a month each." },
+      { p: "That's more than **£600 every single month**, and over £7,200 a year at that rate." },
+      { p: "And here's the part that still stings: they weren't even using them. The platforms looked powerful on paper, but they never saw the true value in practice. The contracts kept running, the invoices kept arriving, and the real work still got done the hard way." },
+      { tip: "Ever paid for software you don't use? So had we." },
+      { h2: "The question nobody could answer" },
+      { p: "So they asked around: other hosts, property managers, people who had worked in the industry for years. Every conversation came back to the same question." },
+      { p: "**Which channel manager has everything you need to run a short-let business?**" },
+      { p: "Nobody had an answer. Everyone knew a good tool for one piece of the puzzle. Nobody knew of a single platform that brought it all together." },
+      { h2: "They worked in tech. So why not build it?" },
+      { p: "If the right channel manager didn't exist, they had the skills to build it. So they did." },
+      { p: "At first it was just for themselves, for their own 30 properties: one platform that did everything they needed, with no lock-in contracts and no paying for features they would never touch." },
+      { p: "It worked. And that channel manager became TrustiHost." },
+      { h2: "One booking in. Everything else handled." },
+      { p: "A guest books on Airbnb. Within seconds it's on your TrustiHost calendar, and the same dates close on Booking.com, Vrbo and Expedia." },
+      { p: "The clean books itself for check-out day, with that home's checklist and a video walkthrough at the end. If something breaks, the guest scans a QR code and your team has the details straight away." },
+      { ul: [
+        "**One calendar.** Airbnb, Booking.com, Vrbo, Expedia, Plum Guide and direct bookings, all in [one place](/platform/channels).",
+        "**Cleans that book themselves.** A job from every check-out, with checklists and video walkthroughs. See [cleaning](/platform/cleaning).",
+        "**Guest support by QR code.** Step-by-step fixes in 27 languages, with alerts to your team. See [maintenance](/platform/maintenance).",
+        "**No lock-in.** Priced per listing in pounds, with no setup fee and no contract on monthly plans. See the [packages](/#pricing).",
+      ] },
+      { h2: "We're building a household name" },
+      { p: "We built TrustiHost for ourselves. Now we're building it for every host in the UK, from a single holiday cottage to hundreds of serviced apartments." },
+      { p: "Our ambition is big. We want TrustiHost to be the first platform every host thinks of, and the biggest in the industry. We're still hosts at heart, and if you're paying for software you don't use, we built this for you." },
+    ],
+  },
   {
     slug: "what-is-a-channel-manager",
     title: "What Is a Channel Manager? A Plain-English Guide for UK Short-Let Hosts",
