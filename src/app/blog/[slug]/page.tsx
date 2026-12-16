@@ -8,7 +8,9 @@ import { BlogBody } from "@/components/BlogText";
 import { POSTS, dateLabel, postBySlug } from "@/lib/blog";
 import { SITE_NAME, ldJson, siteUrl } from "@/lib/seo";
 
-export const generateStaticParams = () => POSTS.map((p) => ({ slug: p.slug }));
+/* Posts with a page of their own (e.g. the animated founder story) are skipped here. */
+const OWN_PAGE = new Set(["why-we-started-trustihost"]);
+export const generateStaticParams = () => POSTS.filter((p) => !OWN_PAGE.has(p.slug)).map((p) => ({ slug: p.slug }));
 export const dynamicParams = false;
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
