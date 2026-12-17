@@ -719,11 +719,11 @@
   .ed h1 { font-size: clamp(2.2rem, 10vw, 2.8rem) }
   .ed h2 { font-size: clamp(1.7rem, 7.4vw, 2.1rem) }
   .ed-hero { padding-top: 36px; background-size: 100% 40%, auto }
-  .ed-hero-copy { text-align: left; align-items: stretch; gap: 16px }
+  .ed-hero-copy { text-align: center; align-items: center; gap: 16px }
   .ed-hero-copy .ed-lede { font-size: 1.02rem }
-  .ed-hero-copy .ed-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+  .ed-hero-copy .ed-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100% }
   .ed-hero-copy .ed-actions .ed-btn { justify-content: center; padding: 0 10px }
-  .ed-terms { display: flex; flex-wrap: wrap; gap: 4px 14px } .ed-terms span + span::before { display: none }
+  .ed-terms { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px } .ed-terms span + span::before { display: none }
   .ed-shot { margin-top: 32px }
   .ed-shot-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none }
   .ed-shot-scroll::-webkit-scrollbar { display: none }
