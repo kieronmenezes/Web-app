@@ -17,15 +17,6 @@ const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
-/** Everything a host gets, in plain words (shown under the headline). */
-const TILES = [
-  { icon: "📅", title: "One calendar", text: "Airbnb, Booking.com and Vrbo in one place. Never get double-booked." },
-  { icon: "💬", title: "One inbox", text: "Every guest message from every site, answered from one screen." },
-  { icon: "🧹", title: "Cleaning", text: "Each check-out books the clean, with a checklist and video." },
-  { icon: "🔧", title: "Maintenance", text: "Guests report faults by QR code. Your team gets the job straight away." },
-  { icon: "🌐", title: "Direct bookings", text: "Your own booking website, with card payments and a rental agreement." },
-  { icon: "💷", title: "Money", text: "Income, costs and landlord statements for every property." },
-];
 
 export default function HomePage({ exchange = false }: { exchange?: boolean } = {}) {
   const [listings, setListings] = useState(10);
@@ -69,20 +60,9 @@ export default function HomePage({ exchange = false }: { exchange?: boolean } = 
           </div>
         </section>
 
-        <section className="ed-sec tight" id="solutions" aria-labelledby="get-h" style={{ scrollMarginTop: 72 }}>
-          <div className="ed-wrap">
-            <h2 id="get-h" className="ed-center">What you get</h2>
-            <ul className="ed-tiles" data-rv="stagger">
-              {TILES.map((x) => (
-                <li key={x.title}><span className="ed-tile-ico" aria-hidden="true">{x.icon}</span><b>{x.title}</b><span>{x.text}</span></li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
         {exchange && <BookingExchange />}
 
-        <section className="ed-sec ed-feature" aria-labelledby="f1">
+        <section className="ed-sec ed-feature" id="solutions" aria-labelledby="f1">
           <div className="ed-wrap">
             <div className="ed-grid ed-sechead" data-rv>
               <div className="c-1-7">
