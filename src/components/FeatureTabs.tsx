@@ -12,6 +12,8 @@ const TABS = [
   { key: "cleaning", label: "Cleaning", title: "Cleans book themselves", text: "Every check-out books the clean. Your cleaner gets the job, the checklist and the timings, and you see it done with photos." },
   { key: "best", label: "Best Bookings", title: "The right duplicate, every time", text: "List one home several times to get more bookings? Best Bookings looks at all the duplicates of the same property and places each booking in the best one, so stays fit together and nothing clashes." },
   { key: "exchange", label: "Host Connect", title: "Never turn a booking away", text: "Pass bookings you can't take to trusted TrustiHost hosts in the same area and earn a referral fee. Got free dates? Find bookings other hosts need to pass on." },
+  { key: "onboarding", label: "Onboarding", title: "Take on a property with nothing missed", text: "Taking on a rent-to-rent or managing for a landlord or agent? Send them one form for everything you need: keys, bins, parking, house rules and every safety certificate, with reminders before anything runs out." },
+  { key: "agent", label: "Trusti Agent", title: "Better listings, without the busywork", text: "Trusti Agent looks at your listing photos, suggests the best order and the strongest cover photo, and writes the captions. You approve before anything changes on your listing." },
   { key: "direct", label: "Direct bookings", title: "Your own booking website", text: "Guests book direct, sign your rental agreement and pay by card. No commission." },
 ] as const;
 type Key = (typeof TABS)[number]["key"];
@@ -37,6 +39,8 @@ export default function FeatureTabs() {
             {tab === "maintenance" && <MaintenanceMock />}
             {tab === "direct" && <DirectMock />}
             {tab === "best" && <BestMock />}
+            {tab === "onboarding" && <OnboardingMock />}
+            {tab === "agent" && <AgentMock />}
           </div>
           <div className="ft-cta"><a href="/signup" className="ed-btn">Get started</a><a href="#demo" className="ft-link">Book a demo →</a></div>
         </div>
@@ -180,6 +184,51 @@ function DirectMock() {
         <div className="ftm-check">✓ Rental agreement signed</div>
         <span className="ftm-pay">Pay £420 by card</span>
       </div>
+    </div>
+  );
+}
+
+function OnboardingMock() {
+  const items: [string, string, "done" | "warn" | "todo"][] = [
+    ["Where the keys are", "Key safe by the front door · code shared", "done"],
+    ["Bins", "Collected Tuesdays · bin store at the side", "done"],
+    ["Parking", "1 permit space · bay 14", "done"],
+    ["Gas safety certificate", "Uploaded · runs out 3 Mar 2027", "warn"],
+    ["Electrical safety (EICR)", "Uploaded · valid to 2030", "done"],
+    ["EPC", "Rating C · uploaded", "done"],
+    ["Smoke and CO alarms", "Waiting for the landlord", "todo"],
+  ];
+  return (
+    <div className="ftm ftm-direct">
+      <div className="ftm-book">
+        <small className="ftm-muted">Sent to the landlord · 14 Elm Road, Ealing</small>
+        <b>Property onboarding · rent-to-rent</b>
+        <span className="ftm-prog wide"><i style={{ width: "86%" }} /></span>
+        <small>6 of 7 done</small>
+      </div>
+      <ul className="ftm-list">{items.map(([t, d, st]) => (
+        <li key={t}><span className={`ftm-tick ${st}`} aria-hidden="true">{st === "done" ? "✓" : st === "warn" ? "!" : ""}</span><span className="grow"><b>{t}</b><small>{d}</small></span>{st === "warn" && <span className="ftm-pill amber">Reminder set</span>}</li>
+      ))}</ul>
+    </div>
+  );
+}
+
+function AgentMock() {
+  const photos = [
+    { label: "Living room", tone: "#c9b8a6", caption: "Bright living room with a corner sofa and smart TV" },
+    { label: "Bedroom", tone: "#b7c4cf", caption: "King-size bedroom with blackout blinds" },
+    { label: "Kitchen", tone: "#cfc7b2", caption: "Full kitchen with dishwasher and coffee machine" },
+    { label: "Bathroom", tone: "#bfd1cb", caption: "Walk-in rain shower" },
+  ];
+  return (
+    <div className="ftm">
+      <div className="ftm-best"><b>Trusti Agent · 4 suggestions for Brentford · 2 bed</b><span>Move the living room to the cover: it&apos;s the brightest, widest photo. Captions written for every photo.</span></div>
+      <div className="ftm-photogrid">
+        {photos.map((p, i) => (
+          <figure key={p.label}><span style={{ background: `linear-gradient(135deg, ${p.tone}, #f5f3ee)` }}>{i === 0 && <em>Cover</em>}<i>{i + 1}</i></span><figcaption>{p.caption}</figcaption></figure>
+        ))}
+      </div>
+      <div className="ftm-agent-actions"><span className="ftm-pay">Approve and update listing</span><span className="ftm-reply">Change something…</span></div>
     </div>
   );
 }
