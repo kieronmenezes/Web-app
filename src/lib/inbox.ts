@@ -45,6 +45,8 @@ create table if not exists inbox_threads (
 alter table inbox_threads add column if not exists detail_v int not null default 0;
 alter table inbox_threads add column if not exists offer jsonb;
 alter table inbox_threads add column if not exists keep_open boolean not null default false; -- host moved it back to the inbox, so auto-archive leaves it alone
+alter table inbox_threads add column if not exists support boolean not null default false;   -- looks like a chat with Airbnb's own team (no listing, no booking, not from a guest)
+alter table inbox_threads add column if not exists support_manual boolean;                    -- the host said: this is / isn't Airbnb support
 alter table inbox_threads add column if not exists reopened boolean not null default false;  -- the guest wrote again after it was archived (or declined / cancelled): back in the inbox until it's answered
 alter table inbox_threads add column if not exists stay_checked_at timestamptz;
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
@@ -201,10 +203,10 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
         const last = when(c.lastMessageAt);
         const [row] = await t<{ id: string; last_message_at: Date | null; messages_synced_at: Date | null; guest_name: string | null; detail_v: number; reservation_status: string | null }[]>`
           insert into inbox_threads (source, external_id, property_id, listing_ref, reservation_ref, guest_name, guest_email, guest_phone, channel,
-            check_in, check_out, reservation_status, guests, last_message_at, last_preview)
+            check_in, check_out, reservation_status, guests, last_message_at, last_preview, support)
           values (${SRC}, ${ext}, ${byListing.get(listing) ?? null}, ${listing || null}, ${resv}, ${clean(b?.guest_name, 120) || null},
             ${b?.guest_email ?? null}, ${b?.guest_phone ?? null}, ${b?.channel ?? repullChannel(c.platform)},
-            ${b?.check_in ?? null}, ${b?.check_out ?? null}, ${resv ? (b ? "confirmed" : null) : "inquiry"}, ${b?.guests ?? null}, ${last}, ${clean(c.lastMessagePreview, 300) || null})
+            ${b?.check_in ?? null}, ${b?.check_out ?? null}, ${resv ? (b ? "confirmed" : null) : "inquiry"}, ${b?.guests ?? null}, ${last}, ${clean(c.lastMessagePreview, 300) || null}, ${!listing && !resv})
           on conflict (source, external_id) do update set property_id = coalesce(excluded.property_id, inbox_threads.property_id), listing_ref = excluded.listing_ref,
             reservation_ref = coalesce(excluded.reservation_ref, inbox_threads.reservation_ref),
             guest_name = coalesce(excluded.guest_name, inbox_threads.guest_name), guest_email = coalesce(excluded.guest_email, inbox_threads.guest_email),
@@ -212,7 +214,8 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
             check_in = coalesce(excluded.check_in, inbox_threads.check_in), check_out = coalesce(excluded.check_out, inbox_threads.check_out),
             reservation_status = case when inbox_threads.reservation_status in ('preapproved', 'offered') and excluded.reservation_status = 'inquiry' then inbox_threads.reservation_status
               else coalesce(excluded.reservation_status, inbox_threads.reservation_status) end, guests = coalesce(excluded.guests, inbox_threads.guests),
-            last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
+            last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at),
+            support = (excluded.support and inbox_threads.reservation_ref is null) or (inbox_threads.support and excluded.reservation_ref is null)
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
         const fresh = (full && (!last || Date.now() - last.getTime() < 45 * 86400_000)) || !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
@@ -391,6 +394,10 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   // The guest's profile picture comes with their messages (Repull's conversation record has none).
   const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar);
   if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
+  // Airbnb's own team (support, safety, resolution centre) writing about the account rather than a guest: not a guest enquiry.
+  const inbound = all.filter((m) => m.direction === "inbound");
+  if (!th.reservation_ref && inbound.length && inbound.every((m) => /support|admin|staff|system|platform|airbnb/i.test(m.senderType ?? "") || SUPPORT_NAME.test(m.senderName ?? "")))
+    await t`update inbox_threads set support = true where id = ${threadId} and not support`;
   let added = 0;
   const fresh: string[] = [];
   for (const m of all) {
@@ -415,6 +422,7 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   }
   await refreshThread(t, threadId, started);
   // A guest who writes again brings an archived (or declined / cancelled) conversation straight back to the inbox.
+  if (announce && fresh.length) { const [sp] = await t<{ s: boolean }[]>`select ${t.unsafe(SUPPORT_SQL)} as s from inbox_threads where id = ${threadId}`; if (sp?.s) announce = false; }
   if (announce && fresh.length) await t`update inbox_threads set archived = false, reopened = true where id = ${threadId} and last_incoming`;
   // A guest's first enquiry gets an instant "thanks, we'll be with you shortly" (if the host switched it on)...
   if (announce && fresh.length) await autoFirstReply(accountId, threadId).catch((e) => console.error("auto reply failed", e));
@@ -672,13 +680,18 @@ export const ARCHIVED_SQL = (auto: boolean) => auto
   ? `(archived or (reservation_status in ('declined','cancelled','expired') and not reopened and not keep_open))`
   : `archived`;
 
+/** Names Airbnb (and the other sites) use for their own staff, not guests. */
+export const SUPPORT_NAME = /^\s*(airbnb|booking\.com|vrbo|expedia)\b|\b(community support|customer (support|service)|support team|safety team|resolution cent(er|re)|aircover)\b/i;
+/** SQL for "this is a conversation with Airbnb's own team" (the host's say wins over the guess). */
+export const SUPPORT_SQL = `coalesce(support_manual, support or coalesce(guest_name, '') ~* '^\\s*(airbnb|booking\\.com|vrbo|expedia)( |$)|community support|customer (support|service)|support team|safety team|resolution cent(er|re)|aircover')`;
+
 export async function siteCounts(accountId: string) {
   const t = await inboxDb(accountId);
   const arch = ARCHIVED_SQL(await autoArchiveOn(accountId));
   const rows = await t<{ site: Site; total: number; unread: number }[]>`
     select ${t.unsafe(SITE_SQL)} as site, count(*)::int as total,
       count(*) filter (where last_incoming and (seen_at is null or seen_at < last_message_at))::int as unread
-    from inbox_threads where source = 'repull' and not ${t.unsafe(arch)} and last_message_at is not null group by 1`;
+    from inbox_threads where source = 'repull' and not ${t.unsafe(arch)} and not ${t.unsafe(SUPPORT_SQL)} and last_message_at is not null group by 1`;
   const out = Object.fromEntries(SITES.map((k) => [k, { total: 0, unread: 0 }])) as Record<Site, { total: number; unread: number }>;
   for (const r of rows) out[r.site] = { total: r.total, unread: r.unread };
   return out;

@@ -11,12 +11,12 @@ import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; support?: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
 type Msg = { id: string; incoming: boolean; auto?: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
   thread: { id: string; guest_name: string; guest_email: string | null; guest_phone: string | null; guest_picture: string | null; channel: string | null; reservation_ref: string | null;
-    check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean; offer: Offer | null };
+    check_in: string | null; check_out: string | null; reservation_status: string | null; guests: number | null; archived: boolean; support?: boolean; offer: Offer | null };
   currency: string | null;
   messages: Msg[]; property: { name: string; city: string; slug: string; code: string | null } | null; issues: { id: string; ref: number; title: string; status: string }[];
   guestLang?: string | null;
@@ -30,7 +30,7 @@ function langEn(code: string | null | undefined) {
 }
 type Offer = { id: string; checkIn: string | null; checkOut: string | null; nights: number | null; guests: number | null; totalPrice: number | null; currency: string | null; expiresAt: string | null; sentAt: string; sentBy: string };
 const CLOSED = ["declined", "cancelled", "expired"];
-type Filter = "all" | "unread" | "drafts" | "stays" | "archived";
+type Filter = "all" | "unread" | "drafts" | "stays" | "archived" | "support";
 
 const CH: Record<string, [string, string]> = { airbnb: ["Airbnb", "#ff385c"], booking: ["Booking.com", "#1a5fd6"], vrbo: ["Vrbo", "#1c2f6b"], expedia: ["Expedia", "#e0a800"], google: ["Google", "#34a853"], direct: ["Direct", "#b8913f"], other: ["Other", "#7a6a9b"] };
 const chan = (k: string | null) => CH[k ?? "other"] ?? CH.other;
@@ -103,7 +103,7 @@ function Inbox({ meName }: { meName: string }) {
     try { await api("/api/inbox/sync", { body: {} }); await load(); } catch (e) { setErr((e as Error).message); } finally { setSyncing(false); }
   }
   const rows = data?.threads ?? null;
-  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"]];
+  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"], ...(data?.support || filter === "support" ? [["support", `Airbnb support${data?.support ? ` (${data.support})` : ""}`] as [Filter, string]] : [])];
   const [autoEdit, setAutoEdit] = useState<string | null>(null); // the instant-reply wording being edited
   async function autoSave(body: { on?: boolean; text?: string }) {
     try { await api("/api/inbox/auto-reply", { body }); await load(); setAutoEdit(null); } catch (e) { setErr((e as Error).message); }
@@ -445,7 +445,10 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {d.autoArchive && t.archived && ["declined", "cancelled", "expired"].includes(t.reservation_status ?? "")
               ? <div className="ios-cell muted small">Archived automatically because this booking was {t.reservation_status}.</div>
               : <button className="ios-cell link" onClick={() => patch({ archived: !t.archived })}>{t.archived ? "Move back to inbox" : "Archive"}</button>}
+            {!t.reservation_ref && <button className="ios-cell link" onClick={() => patch({ support: !t.support })}>
+              {t.support ? "This is a guest: move to the inbox" : "This is Airbnb support, not a guest"}</button>}
           </div>
+          {t.support && <p className="muted small">This looks like a conversation with {cn}&apos;s own team, so it&apos;s kept under Airbnb support: no alerts, no instant reply, and it isn&apos;t counted as a guest enquiry.</p>}
           <p className="muted small">Archiving only hides it in TrustiHost. Nothing changes on {cn}.</p>
         </aside>
       </div>

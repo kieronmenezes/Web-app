@@ -2,7 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { markRead } from "@/lib/notifications";
 import { handle, json, bad } from "@/lib/http";
 import { db } from "@/lib/db";
-import { currentDraft, draftsOn, guestLanguage, inboxDb, offerCurrency, requireInbox, syncThreadMessages, translateThread, autoArchiveOn, ARCHIVED_SQL } from "@/lib/inbox";
+import { currentDraft, draftsOn, guestLanguage, inboxDb, offerCurrency, requireInbox, syncThreadMessages, translateThread, autoArchiveOn, ARCHIVED_SQL, SUPPORT_SQL } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
@@ -28,7 +28,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   const autoArchive = await autoArchiveOn(me.account_id);
   const [thread] = await t<Record<string, unknown>[]>`
     select id, external_id, coalesce(nullif(trim(guest_name), ''), 'Guest') as guest_name, guest_email, guest_phone, guest_picture, channel, property_id, reservation_ref,
-      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, ${t.unsafe(ARCHIVED_SQL(autoArchive))} as archived, messages_synced_at, offer
+      to_char(check_in, 'YYYY-MM-DD') as check_in, to_char(check_out, 'YYYY-MM-DD') as check_out, reservation_status, guests, ${t.unsafe(ARCHIVED_SQL(autoArchive))} as archived, ${t.unsafe(SUPPORT_SQL)} as support, messages_synced_at, offer
     from inbox_threads where id = ${id}`;
   // Guest messages in another language get an English translation (waits a few seconds at most; the rest come on the next look).
   await Promise.race([translateThread(me.account_id, id).catch((e) => console.error("inbox translate failed", e)), new Promise((r) => setTimeout(r, 8000))]);
@@ -62,5 +62,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
   // Archiving by hand also clears "the guest wrote again"; moving back to the inbox sets it, so declined / cancelled ones can be kept there too.
   if (typeof body.archived === "boolean") await t`update inbox_threads set archived = ${body.archived}, reopened = ${!body.archived}, keep_open = ${!body.archived} where id = ${id}`;
   if (body.unread === true) await t`update inbox_threads set seen_at = null where id = ${id}`;
+  // The host's say on whether this is a chat with Airbnb's own team (moves it between the inbox and the Airbnb support list).
+  if (typeof body.support === "boolean") await t`update inbox_threads set support_manual = ${body.support} where id = ${id}`;
   return json({ ok: true });
 });
