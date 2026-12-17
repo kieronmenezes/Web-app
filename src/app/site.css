@@ -929,3 +929,31 @@
 .ed-calc-wrap .ed-calc { text-align: left }
 @media (max-width: 860px) { .ed-tiles { grid-template-columns: 1fr 1fr } }
 @media (max-width: 520px) { .ed-tiles { grid-template-columns: 1fr; gap: 10px } .ed-tiles li { padding: 16px 18px } }
+
+/* Booking Exchange (home page section) */
+.bx { background: linear-gradient(180deg, #f4f1ff 0%, #fff 100%) }
+.bx-head { text-align: center; max-width: 680px; margin: 0 auto 36px }
+.bx-head .ed-lede { margin: 12px auto 0 }
+.bx-new { display: inline-block; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--ink, #1c1830); border-radius: 999px; padding: 4px 12px; margin-bottom: 12px }
+.bx-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center }
+.bx-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px }
+.bx-steps li { display: flex; gap: 14px; align-items: flex-start }
+.bx-steps b { display: block; font-size: 1.05rem; margin-bottom: 2px }
+.bx-steps li span:not(.bx-n) { color: var(--ink-2); line-height: 1.5 }
+.bx-n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: #6d5bd0; color: #fff }
+.bx-card { margin: 0; background: #fff; border: 1px solid var(--rule); border-radius: 20px; padding: 20px; box-shadow: 0 18px 40px -24px rgba(40, 20, 90, .35); display: flex; flex-direction: column; gap: 6px }
+.bx-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; color: var(--ink-2) }
+.bx-pill { font-size: .75rem; font-weight: 700; border-radius: 999px; padding: 3px 10px }
+.bx-pill.amber { background: #fff1d6; color: #8a5a00 }
+.bx-stay { font-size: 1.1rem; margin-top: 6px }
+.bx-muted { color: var(--ink-2) }
+.bx-offers { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 8px }
+.bx-offers li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px }
+.bx-offers li span { display: flex; flex-direction: column }
+.bx-offers li small { color: var(--ink-2) }
+.bx-offers li em { font-style: normal; font-weight: 700 }
+.bx-offers li.best { border-color: #6d5bd0; background: #f6f3ff }
+.bx-offers li.best b::after { content: " · Chosen"; color: #6d5bd0; font-weight: 600 }
+.bx-earn { display: flex; justify-content: space-between; padding: 12px; border-radius: 12px; background: #e8f7ee; color: #145c33; margin-top: 4px }
+.bx-trust { list-style: none; margin: 32px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; color: var(--ink-2); font-size: .95rem }
+@media (max-width: 860px) { .bx-grid { grid-template-columns: 1fr } .bx-trust { flex-direction: column; align-items: flex-start } }

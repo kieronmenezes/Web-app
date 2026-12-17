@@ -10,6 +10,7 @@ import { HOME_FAQ } from "@/lib/seo";
 import { useTween } from "@/components/Motion";
 import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
 import { BookingFlow, ChannelStrip, HeroChips, LiveChat, useReveal } from "@/components/SiteMotion";
+import BookingExchange from "@/components/BookingExchange";
 import "./site.css";
 
 const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
@@ -26,7 +27,7 @@ const TILES = [
   { icon: "💷", title: "Money", text: "Income, costs and landlord statements for every property." },
 ];
 
-export default function HomePage() {
+export default function HomePage({ exchange = false }: { exchange?: boolean } = {}) {
   const [listings, setListings] = useState(10);
   const [dups, setDups] = useState(0);
   const [rooms, setRooms] = useState(0);
@@ -78,6 +79,8 @@ export default function HomePage() {
             </ul>
           </div>
         </section>
+
+        {exchange && <BookingExchange />}
 
         <section className="ed-sec ed-feature" aria-labelledby="f1">
           <div className="ed-wrap">
