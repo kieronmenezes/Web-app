@@ -2,7 +2,7 @@
 import SafeImg from "@/components/SafeImg";
 import BookingEdit, { PaymentFields, money, type Pay } from "@/components/BookingEdit";
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StaffGate, { type Me } from "@/components/StaffGate";
 import { Ic } from "@/components/AppShell";
@@ -16,7 +16,8 @@ type Overview = { from: string; days: number; properties: Prop[]; bookings: Book
 
 type Rates = { base: number | null; weekend: number | null; minStay: number | null; currency: string; days: Record<string, { price: number | null; min: number | null; noIn?: boolean; noOut?: boolean; note?: string | null }> };
 const SYM: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
-const DAYS = 42, STEP = 14;
+// The calendar loads LEAD days before the date it opens on, then more (MORE at a time) as you scroll either way, up to MAX.
+const LEAD = 14, SPAN = 70, MORE = 42, MAX = 280, STEP = 14;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const diff = (a: string, b: string) => Math.round((new Date(b + "T00:00:00Z").getTime() - new Date(a + "T00:00:00Z").getTime()) / 86400000);
@@ -65,7 +66,21 @@ function ChannelManager({ me }: { me: Me }) {
   const sp = useSearchParams();
   const view = sp.get("view") === "connections" ? "connections" : "calendar";
   const setView = (v: string) => router.replace(v === "calendar" ? "/channels" : `/channels?view=${v}`, { scroll: false });
-  const [from, setFrom] = useState(() => addDays(todayIso(), -1));
+  // `from` + `span` is the stretch of days loaded; `jump` is the day to show first (Today, a picked date, the arrows).
+  const [from, setFromRaw] = useState(() => addDays(todayIso(), -1 - LEAD));
+  const [span, setSpan] = useState(SPAN);
+  const [jump, setJump] = useState<{ day: string; n: number }>(() => ({ day: addDays(todayIso(), -1), n: 0 }));
+  const [seen, setSeen] = useState(() => addDays(todayIso(), -1));
+  const setFrom = (day: string) => { setFromRaw(addDays(day, -LEAD)); setSpan(SPAN); setJump((j) => ({ day, n: j.n + 1 })); setSeen(day); };
+  const extending = useRef(false);
+  const extend = useCallback((dir: "left" | "right") => {
+    if (extending.current) return;
+    extending.current = true;
+    if (dir === "right") {
+      // Past the most it keeps, drop days from the start as more are added at the end.
+      if (span + MORE > MAX) setFromRaw((f) => addDays(f, MORE)); else setSpan((n) => n + MORE);
+    } else { setFromRaw((f) => addDays(f, -MORE)); setSpan((n) => Math.min(MAX, n + MORE)); }
+  }, [span]);
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -73,9 +88,10 @@ function ChannelManager({ me }: { me: Me }) {
   const [adding, setAdding] = useState<{ propertyId?: string; checkIn?: string; checkOut?: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await api<Overview>(`/api/channels/overview?from=${from}&days=${DAYS}`)); setErr(""); }
+    try { setData(await api<Overview>(`/api/channels/overview?from=${from}&days=${span}`)); setErr(""); }
     catch (e) { setErr((e as Error).message); }
-  }, [from]);
+    finally { extending.current = false; }
+  }, [from, span]);
   useEffect(() => { load(); }, [load]);
 
   const [where, setWhere] = useState<Where[]>([]);
@@ -88,17 +104,17 @@ function ChannelManager({ me }: { me: Me }) {
   if (!data && !err) return <p className="muted">Loading your calendar…</p>;
   if (!data) return <p className="callout">{err}</p>;
   const s = data.stats;
-  const end = addDays(from, STEP);
-  const label = nice(from, { month: "long" }) === nice(end, { month: "long" }) ? nice(from, { month: "long", year: "numeric" })
-    : from.slice(0, 4) === end.slice(0, 4) ? `${nice(from, { month: "short" })} – ${nice(end, { month: "short", year: "numeric" })}` : `${nice(from, { month: "short", year: "numeric" })} – ${nice(end, { month: "short", year: "numeric" })}`;
+  const end = addDays(seen, STEP);
+  const label = nice(seen, { month: "long" }) === nice(end, { month: "long" }) ? nice(seen, { month: "long", year: "numeric" })
+    : seen.slice(0, 4) === end.slice(0, 4) ? `${nice(seen, { month: "short" })} – ${nice(end, { month: "short", year: "numeric" })}` : `${nice(seen, { month: "short", year: "numeric" })} – ${nice(end, { month: "short", year: "numeric" })}`;
   const alerts = s.conflicts + s.failing;
 
   return (<div className="mc">
     <div className="mc-top">
       <div className="mc-nav">
-        <button className="mc-ib" aria-label="Earlier" onClick={() => setFrom(addDays(from, -STEP))}><Ic n="chev" s={18} /></button>
+        <button className="mc-ib" aria-label="Earlier" onClick={() => setFrom(addDays(seen, -STEP))}><Ic n="chev" s={18} /></button>
         <h1>{label}</h1>
-        <button className="mc-ib" aria-label="Later" onClick={() => setFrom(addDays(from, STEP))}><Ic n="chev" s={18} /></button>
+        <button className="mc-ib" aria-label="Later" onClick={() => setFrom(addDays(seen, STEP))}><Ic n="chev" s={18} /></button>
       </div>
       <button className="mc-btn" onClick={() => setFrom(addDays(todayIso(), -1))}>Today</button>
       <label className="mc-jump" title="Jump to a date"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
@@ -120,7 +136,7 @@ function ChannelManager({ me }: { me: Me }) {
     {data.properties.length === 0 ? (
       <><div className="empty">No listings yet. Connect your booking sites in <Link href="/staff/integrations">Integrations</Link>, or add listings on the <Link href="/staff/properties">Listings page</Link>.</div></>
     ) : view === "calendar" || !me.is_owner ? (
-      <Timeline data={data} from={from} onAdd={setAdding} reload={load} admin={!!me.is_admin} />
+      <Timeline data={data} jump={jump} onSeen={setSeen} onExtend={extend} onAdd={setAdding} reload={load} admin={!!me.is_admin} />
     ) : (
       <Connections data={data} me={me} reload={load} />
     )}
@@ -142,7 +158,31 @@ function Sheet({ title, onClose, children, side }: { title: string; onClose: () 
 
 /* ---------------- calendar ---------------- */
 
-function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: string; onAdd: (a: { propertyId: string; checkIn: string; checkOut?: string }) => void; reload: () => void; admin?: boolean }) {
+function Timeline({ data, jump, onSeen, onExtend, onAdd, reload, admin }: { data: Overview; jump: { day: string; n: number }; onSeen: (d: string) => void; onExtend: (dir: "left" | "right") => void;
+  onAdd: (a: { propertyId: string; checkIn: string; checkOut?: string }) => void; reload: () => void; admin?: boolean }) {
+  // The days drawn are the ones loaded, so bookings always line up with them while more load.
+  const from = data.from, DAYS = data.days;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const cellW = () => (gridRef.current?.querySelector(".mc-day") as HTMLElement | null)?.offsetWidth || 84;
+  // More days added at the start: keep the same days on screen (move the scroll along by the days added).
+  const prevFrom = useRef(from);
+  const doneJump = useRef(-1);
+  useLayoutEffect(() => {
+    const g = gridRef.current; if (!g) return;
+    if (doneJump.current !== jump.n) {
+      const i = diff(from, jump.day);
+      if (i >= 0 && i < DAYS) { g.scrollLeft = i * cellW(); doneJump.current = jump.n; }
+    } else if (prevFrom.current !== from) g.scrollLeft += diff(from, prevFrom.current) * cellW();
+    prevFrom.current = from;
+  }, [from, DAYS, jump]);
+  const onScroll = () => {
+    const g = gridRef.current; if (!g) return;
+    const w = cellW();
+    const i = Math.min(DAYS - 1, Math.max(0, Math.round(g.scrollLeft / w)));
+    onSeen(addDays(from, i));
+    if (g.scrollLeft + g.clientWidth > g.scrollWidth - 10 * w) onExtend("right");
+    else if (g.scrollLeft < 7 * w && doneJump.current === jump.n) onExtend("left");
+  };
   const [tag, setTagState] = useState("");
   const [tagEdit, setTagEdit] = useState<string | null>(null);
   useEffect(() => { try { setTagState(localStorage.getItem("mc:tag") || ""); } catch { /* ignore */ } }, []);
@@ -169,7 +209,7 @@ function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: 
   const pickZoom = (z: "comfy" | "compact") => { setZoom(z); try { localStorage.setItem("mc:zoom", z); } catch { /* ignore */ } };
   const today = todayIso();
   const tIdx = diff(from, today);
-  const dates = useMemo(() => Array.from({ length: DAYS }, (_, i) => addDays(from, i)), [from]);
+  const dates = useMemo(() => Array.from({ length: DAYS }, (_, i) => addDays(from, i)), [from, DAYS]);
   const used = new Set(data.bookings.map((b) => b.channel));
   const byProp = useMemo(() => {
     const m = new Map<string, Booking[]>();
@@ -188,8 +228,10 @@ function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: 
   const arriving = stays.filter((b) => b.check_in === today), leaving = stays.filter((b) => b.check_out === today);
   const staying = stays.filter((b) => b.check_in < today && today < b.check_out);
   const shown = new Set(props.map((p) => p.id));
-  const nightsBooked = dates.reduce((n, d) => n + stays.filter((b) => shown.has(b.property_id) && covers(b, d)).length, 0);
-  const occ = props.length ? Math.round((nightsBooked / (props.length * DAYS)) * 100) : 0;
+  // How full the next 6 weeks are (whatever stretch of days is loaded for scrolling).
+  const next6 = useMemo(() => Array.from({ length: 42 }, (_, i) => addDays(today, i)), [today]);
+  const nightsBooked = next6.reduce((n, d) => n + stays.filter((b) => shown.has(b.property_id) && covers(b, d)).length, 0);
+  const occ = props.length ? Math.round((nightsBooked / (props.length * 42)) * 100) : 0;
   const takenOn = (d: string) => new Set(data.bookings.filter((b) => shown.has(b.property_id) && covers(b, d)).map((b) => b.property_id)).size;
 
   return (<>
@@ -197,7 +239,7 @@ function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: 
       <div className="mc-g"><span className="mc-g-dot in" /><b>{arriving.length}</b><span>arriving today</span></div>
       <div className="mc-g"><span className="mc-g-dot out" /><b>{leaving.length}</b><span>leaving today</span></div>
       <div className="mc-g"><span className="mc-g-dot stay" /><b>{staying.length}</b><span>staying tonight</span></div>
-      <div className="mc-g wide"><b>{occ}%</b><span>booked over these {DAYS / 7} weeks</span><span className="mc-occ" aria-hidden="true"><i style={{ width: `${occ}%` }} /></span></div>
+      <div className="mc-g wide"><b>{occ}%</b><span>booked over the next 6 weeks</span><span className="mc-occ" aria-hidden="true"><i style={{ width: `${occ}%` }} /></span></div>
       <div className="mc-zoom" role="group" aria-label="Day size">
         <button aria-pressed={zoom === "comfy"} onClick={() => pickZoom("comfy")}>Detailed</button>
         <button aria-pressed={zoom === "compact"} onClick={() => pickZoom("compact")}>More days</button>
@@ -209,7 +251,7 @@ function Timeline({ data, from, onAdd, reload, admin }: { data: Overview; from: 
       {admin && <button className="mc-tag-edit" onClick={() => setTagEdit(activeTag || "")}>{allTags.length ? (activeTag ? "Edit tag" : "+ Tag") : "+ Add a tag"}</button>}
     </div>}
     {tagEdit !== null && <Sheet title={tagEdit ? `Tag: ${tagEdit}` : "New tag"} onClose={() => setTagEdit(null)}><TagEditor tag={tagEdit} props={data.properties} onDone={(t) => { setTagEdit(null); if (t !== undefined) setTag(t); reload(); }} /></Sheet>}
-    <div className={`mc-grid${narrow ? " narrow" : ""}${zoom === "compact" ? " compact" : ""}`} style={{ ["--days" as string]: DAYS }}>
+    <div ref={gridRef} onScroll={onScroll} className={`mc-grid${narrow ? " narrow" : ""}${zoom === "compact" ? " compact" : ""}`} style={{ ["--days" as string]: DAYS }}>
       <div className="mc-corner">
         <div className="mc-corner-top">
           <b>{data.properties.length} listing{data.properties.length === 1 ? "" : "s"}</b>

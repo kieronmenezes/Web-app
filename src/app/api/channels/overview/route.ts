@@ -20,7 +20,7 @@ export const GET = handle(async (req: Request) => {
   await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: "/channels" }).catch(() => {});
   const q = new URL(req.url).searchParams;
   const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "") ? q.get("from")! : new Date().toISOString().slice(0, 10);
-  const days = Math.min(93, Math.max(7, Number(q.get("days")) || 31));
+  const days = Math.min(300, Math.max(7, Number(q.get("days")) || 31)); // the calendar loads more as you scroll
   const to = addDays(from, days);
   // Listings switched off or removed in Repull don't show on the Calendar (their data is kept for if they come back).
   const props = (await accountProperties(me.account_id)).filter((p) => !p.repull_off);
