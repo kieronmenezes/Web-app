@@ -30,7 +30,7 @@ export async function setPayout(accountId: string, bookingId: string, v: unknown
   const t = await channelDb(accountId);
   const [b] = await t`select 1 from bookings where id::text = ${bookingId}`;
   if (!b) bad("Booking not found.", 404);
-  await plans(accountId); // makes sure booking_money has its payout column
+  await plans(accountId, { withOff: true }); // makes sure booking_money has its payout column
   if (v === null || v === "") { await t`update booking_money set payout = null, updated_at = now() where booking_id::text = ${bookingId}`; return; }
   const n = Number(String(v).replace(/[£,\s]/g, ""));
   if (!Number.isFinite(n) || n < 0 || n > 1_000_000) bad("Enter the payout as a number, like 512.40.");
@@ -130,7 +130,7 @@ function rentDayOf(costs: FinExpense[]) {
  * clean counts in the month of its last night. `from`/`to` are the first and last month (YYYY-MM). */
 export async function finance(accountId: string, from: string, to: string) {
   const today = ukToday();
-  const { plans: list } = await plans(accountId, { from: `${from}-01` });
+  const { plans: list } = await plans(accountId, { from: `${from}-01`, withOff: true });
   // A stay that starts in the range but runs past its end (29 Dec – 3 Jan in a range ending December) also shows in
   // the month(s) it runs into, so both halves of the split can be seen. At most 2 extra months.
   const rangeLast = dayIn(to, 31), capTo = nextMonth(nextMonth(to));
@@ -223,7 +223,7 @@ export async function finance(accountId: string, from: string, to: string) {
 
 /** Sets the day each month's profit is worked out from for a home (1-31; shorter months use their last day), or null to follow its rent. */
 export async function setRentDay(accountId: string, homeId: string, day: unknown) {
-  const { plans: list } = await plans(accountId);
+  const { plans: list } = await plans(accountId, { withOff: true });
   if (!list.some((p) => p.id === homeId)) bad("Home not found.", 404);
   const d = day === null || day === "" || day === "auto" ? null : Number(day);
   if (d !== null && (!Number.isInteger(d) || d < 1 || d > 31)) bad("Choose a day from 1 to 31.");
@@ -289,7 +289,7 @@ const dateOf = (v: unknown) => {
 
 /** Adds or changes one of the host's own expenses for a home. */
 export async function saveExpense(accountId: string, id: string | null, b: Record<string, unknown>) {
-  const { plans: list } = await plans(accountId);
+  const { plans: list } = await plans(accountId, { withOff: true });
   const homeId = String(b.homeId ?? "");
   if (!list.some((p) => p.id === homeId)) bad("Home not found.", 404);
   const category = str(b.category, 60, "Category"), note = str(b.note ?? "", 200, "Note", false);
@@ -320,7 +320,7 @@ export async function saveExpense(accountId: string, id: string | null, b: Recor
 
 export async function deleteExpense(accountId: string, id: string) {
   const t = await fdb(accountId);
-  const { plans: list } = await plans(accountId);
+  const { plans: list } = await plans(accountId, { withOff: true });
   const [r] = await t`delete from finance_expenses where id::text = ${id} and home_id::text = any(${list.map((p) => p.id)}) returning id`;
   if (!r) bad("Expense not found.", 404);
 }
@@ -339,7 +339,7 @@ export async function setExpenseMonth(accountId: string, id: string, b: Record<s
   const month = String(b.month ?? "");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) bad("Month not found.");
   const t = await fdb(accountId);
-  const { plans: list } = await plans(accountId);
+  const { plans: list } = await plans(accountId, { withOff: true });
   const [e] = await t`select id from finance_expenses where id::text = ${id} and repeat = 'monthly' and home_id::text = any(${list.map((p) => p.id)})`;
   if (!e) bad("Expense not found.", 404);
   if (b.reset) { await t`delete from finance_expense_months where expense_id::text = ${id} and month = ${month}`; return; }

@@ -86,10 +86,11 @@ type Row = { id: string; property_id: string; channel: string; source: string; c
 
 /** `from` (YYYY-MM-DD) also brings in finished stays since then, for Finance. Finished stays that overlapped
  * on duplicate listings are counted once: the one that earned the most. */
-export async function plans(accountId: string, opts: { from?: string } = {}) {
+export async function plans(accountId: string, opts: { from?: string; withOff?: boolean } = {}) {
   const s = await gdb();
+  // Listings switched off or removed in Repull are left out of Best Bookings (Finance keeps them, with withOff, so past money still adds up).
   const props = await s<{ id: string; name: string; city: string; home_group: string | null; active: boolean }[]>`
-    select id::text, name, city, home_group::text, active from properties where account_id = ${accountId} order by name`;
+    select id::text, name, city, home_group::text, active from properties where account_id = ${accountId} and (${!!opts.withOff} or not repull_off) order by name`;
   const groups = await s<{ id: string; name: string; changeover: string }[]>`select id::text, name, changeover from home_groups where account_id = ${accountId} order by name`;
   const today = ukToday();
   const t = await channelDb(accountId);
