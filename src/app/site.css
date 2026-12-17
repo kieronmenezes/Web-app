@@ -973,3 +973,39 @@
 .bx-guest small { color: #6d5bd0; font-weight: 600 }
 .bx-done { margin: 10px 0 4px; line-height: 1.5 }
 .bx-again { all: unset; cursor: pointer; color: #6d5bd0; font-weight: 600; margin-top: 6px; align-self: flex-start }
+/* Booking Exchange portal demo (a pretend copy of the app screen) */
+.bxp { margin: 0; border-radius: 22px; overflow: hidden; background: #f2f2f7; border: 1px solid var(--rule); box-shadow: 0 24px 50px -26px rgba(40, 20, 90, .4); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; color: #1c1c1e; text-align: left }
+.bxp-chrome { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #e5e5ea; font-size: .72rem; color: #6c6c70 }
+.bxp-chrome i { width: 9px; height: 9px; border-radius: 50%; background: #c7c7cc } .bxp-chrome span { margin-left: 8px; flex: 1; background: #fff; border-radius: 6px; padding: 2px 8px }
+.bxp-chrome em { font-style: normal; font-weight: 700; color: #6d5bd0 }
+.bxp-app { padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 360px }
+.bxp-head { display: flex; justify-content: space-between; align-items: center } .bxp-head b { font-size: 1.2rem }
+.bxp-me { font-size: .78rem; background: #fff; border-radius: 999px; padding: 3px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08) }
+.bxp-tabs { display: flex; gap: 4px; background: #e3e3e8; border-radius: 12px; padding: 3px; overflow-x: auto }
+.bxp-tabs button { all: unset; flex: 1; text-align: center; white-space: nowrap; font-size: .8rem; font-weight: 600; padding: 7px 8px; border-radius: 9px; cursor: pointer; color: #3a3a3c }
+.bxp-tabs button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12) }
+.bxp-body { display: flex; flex-direction: column; gap: 8px }
+.bxp-body small { display: block } .bxp-muted { color: #6c6c70 }
+.bxp-bar { display: flex; align-items: center; gap: 8px }
+.bxp-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 12px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06) }
+.bxp-row.static { cursor: default } .bxp-row small { color: #6c6c70 }
+.bxp-row:hover:not(.static) { box-shadow: 0 0 0 2px #6d5bd0 }
+.bxp-ref { font-style: normal; font-size: .7rem; color: #8e8e93; margin-left: 6px }
+.bxp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px } .bxp-side small { color: #6c6c70; font-size: .75rem }
+.bxp-pill { display: inline-block; align-self: flex-start; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: #e5e5ea }
+.bxp-pill.amber { background: #fff0d4; color: #9a5a00 } .bxp-pill.blue { background: #ece7fb; color: #553b9b } .bxp-pill.green { background: #e2f5ea; color: #1c6b3d }
+.bxp-hint { color: #6d5bd0; font-weight: 600; font-size: .82rem }
+.bxp-btn { all: unset; box-sizing: border-box; text-align: center; background: #6d5bd0; color: #fff; font-weight: 600; border-radius: 999px; padding: 10px 16px; cursor: pointer }
+.bxp-btn.small { padding: 6px 12px; font-size: .78rem } .bxp-btn:disabled { opacity: .45; cursor: not-allowed }
+.bxp-back { all: unset; cursor: pointer; color: #6d5bd0; font-weight: 600; font-size: .85rem; align-self: flex-start }
+.bxp-offers { display: flex; flex-direction: column; gap: 6px }
+.bxp-offer { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 10px 12px; cursor: pointer; border: 2px solid transparent }
+.bxp-offer small { color: #6c6c70; font-size: .76rem } .bxp-offer em { font-style: normal; font-weight: 700 }
+.bxp-offer.on { border-color: #6d5bd0; background: #f6f3ff }
+.bxp-fee { display: flex; flex-direction: column; gap: 2px; font-size: .85rem } .bxp-fee input { accent-color: #6d5bd0 }
+.bxp-guest { background: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; border: 1px dashed #c9bff0 }
+.bxp-guest small { color: #6d5bd0; font-weight: 600 }
+.bxp-ok { margin: 0; background: #fff; border-radius: 12px; padding: 10px 12px }
+.bxp-earn { display: flex; justify-content: space-between; gap: 10px; background: #e2f5ea; color: #1c6b3d; border-radius: 12px; padding: 10px 12px; font-size: .9rem }
+.bxp-empty { background: #fff; border-radius: 14px; padding: 18px; text-align: center } .bxp-empty small { color: #6c6c70 }
+.bxp .grow { flex: 1; min-width: 0 }

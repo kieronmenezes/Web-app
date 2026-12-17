@@ -40,56 +40,99 @@ export default function BookingExchange() {
 }
 
 const OFFERS = [
-  { home: "2-bed apartment, Shoreditch", meta: "★ 4.9 host · 0.8 miles", price: 360 },
-  { home: "3-bed house, Islington", meta: "★ 4.8 host · 1.2 miles · Parking", price: 395 },
-  { home: "2-bed flat, Hackney", meta: "★ 4.7 host · 2.1 miles", price: 340 },
+  { host: "Shoreditch Stays", rating: "4.9", home: "2-bed apartment, Shoreditch", meta: "0.8 miles · Self check-in", price: 360 },
+  { host: "Angel Homes", rating: "4.8", home: "3-bed house, Islington", meta: "1.2 miles · Parking", price: 395 },
+  { host: "East End Lets", rating: "4.7", home: "2-bed flat, Hackney", meta: "2.1 miles · Workspace", price: 340 },
 ];
+type Tab = "find" | "pass" | "offers" | "profile";
 
-/** A small, clickable walk-through of passing a booking on. Nothing is sent anywhere. */
+/** A pretend copy of the Booking Exchange screen in the TrustiHost portal. Tap through it; nothing is sent anywhere. */
 function ExchangeDemo() {
-  const [stage, setStage] = useState<"offers" | "guest" | "done">("offers");
+  const [tab, setTab] = useState<Tab>("pass");
+  const [view, setView] = useState<"list" | "sheet" | "guest" | "done">("list");
   const [pick, setPick] = useState<number | null>(null);
   const [fee, setFee] = useState(10);
   const chosen = pick == null ? null : OFFERS[pick];
-  const earn = chosen ? Math.round(chosen.price * fee) / 100 : 0;
-  const pill = stage === "offers" ? ["amber", "Taking offers"] : stage === "guest" ? ["blue", "Waiting for the guest"] : ["green", "Guest confirmed"];
+  const status = view === "done" ? ["green", "Guest confirmed"] : view === "guest" ? ["blue", "Waiting for the guest"] : ["amber", "3 offers"];
+  const reset = () => { setView("list"); setPick(null); };
   return (
-    <figure className="bx-card" aria-label="Try it: pass a booking to another host">
-      <div className="bx-card-top"><span className={`bx-pill ${pill[0]}`}>{pill[1]}</span><small>Try it · demo</small></div>
-      <b className="bx-stay">Fri 13 – Sun 15 Feb · 2 nights</b>
-      <small className="bx-muted">4 guests · Central London · Needs parking</small>
-
-      {stage === "offers" && (<>
-        <small className="bx-hint">Tap an offer to choose it</small>
-        <ul className="bx-offers">
-          {OFFERS.map((o, i) => (
-            <li key={o.home} className={pick === i ? "best" : ""}>
-              <button type="button" onClick={() => setPick(i)} aria-pressed={pick === i}>
-                <span><b>{o.home}</b><small>{o.meta}</small></span><em>£{o.price}</em>
-              </button>
-            </li>
+    <figure className="bxp" aria-label="Demo of the Booking Exchange screen in the TrustiHost portal">
+      <div className="bxp-chrome"><i /><i /><i /><span>app.trustihost.com/exchange</span><em>Demo</em></div>
+      <div className="bxp-app">
+        <div className="bxp-head"><b>Booking Exchange</b><span className="bxp-me">★ 4.9 · You</span></div>
+        <nav className="bxp-tabs">
+          {([["find", "Find bookings"], ["pass", "Pass on"], ["offers", "My offers"], ["profile", "Profile"]] as [Tab, string][]).map(([k, l]) => (
+            <button key={k} type="button" aria-selected={tab === k} onClick={() => { setTab(k); }}>{l}</button>
           ))}
-        </ul>
-        <label className="bx-fee"><span>Your referral fee: <b>{fee}%</b></span>
-          <input type="range" min={0} max={20} step={5} value={fee} onChange={(e) => setFee(Number(e.target.value))} />
-        </label>
-        <button type="button" className="ed-btn bx-go" disabled={!chosen} onClick={() => setStage("guest")}>{chosen ? "Send to my guest" : "Choose an offer first"}</button>
-      </>)}
+        </nav>
 
-      {stage === "guest" && chosen && (<>
-        <div className="bx-guest">
-          <small>What your guest sees</small>
-          <b>Your stay has a new home</b>
-          <span>{chosen.home}, same dates, £{chosen.price} in total.</span>
-          <button type="button" className="ed-btn bx-go" onClick={() => setStage("done")}>Confirm my stay</button>
-        </div>
-      </>)}
+        {tab === "find" && (
+          <div className="bxp-body">
+            <small className="bxp-muted">Bookings other hosts near you can&apos;t take</small>
+            <div className="bxp-row static"><span className="grow"><b>Camden · NW1</b><small>Sat 21 – Mon 23 Mar · 3 guests · 2 bed</small></span><span className="bxp-pill amber">15% fee</span></div>
+            <div className="bxp-row static"><span className="grow"><b>Greenwich · SE10</b><small>Fri 3 – Sun 5 Apr · 2 guests · 1 bed</small></span><span className="bxp-pill amber">10% fee</span></div>
+            <small className="bxp-muted">Have a free home? Send an offer and the guest could land in your calendar.</small>
+          </div>
+        )}
+        {tab === "offers" && <div className="bxp-body"><div className="bxp-empty"><b>No offers yet</b><small>Find a booking your homes are free for and send an offer.</small></div></div>}
+        {tab === "profile" && (
+          <div className="bxp-body">
+            <div className="bxp-row static"><span className="grow"><b>Your Host Ltd</b><small>Central London · Serviced accommodation</small></span><span className="bxp-pill green">★ 4.9</span></div>
+            <small className="bxp-muted">Other hosts only see your trading name, areas and rating. Never your phone, email or address.</small>
+          </div>
+        )}
 
-      {stage === "done" && chosen && (<>
-        <p className="bx-done">✓ Your guest is booked into <b>{chosen.home}</b>. Their details now go to that host only.</p>
-        <div className="bx-earn"><span>You earn ({fee}% referral fee)</span><b>£{earn.toFixed(2)}</b></div>
-        <button type="button" className="bx-again" onClick={() => { setStage("offers"); setPick(null); }}>Try again</button>
-      </>)}
+        {tab === "pass" && view === "list" && (
+          <div className="bxp-body">
+            <div className="bxp-bar"><small className="bxp-muted grow">Bookings you&apos;ve passed on</small><span className="bxp-btn small">+ Pass on a booking</span></div>
+            <button type="button" className="bxp-row" onClick={() => setView("sheet")}>
+              <span className="grow"><b>Central London · W1 <i className="bxp-ref">BX-2041</i></b><small>Fri 13 – Sun 15 Feb · 2 nights</small><small>4 guests · 2 bed · needs parking</small></span>
+              <span className="bxp-side"><span className={`bxp-pill ${status[0]}`}>{status[1]}</span><small>from £340</small></span><span aria-hidden="true">›</span>
+            </button>
+            <small className="bxp-hint">Tap the booking to see the offers</small>
+          </div>
+        )}
+
+        {tab === "pass" && view === "sheet" && (
+          <div className="bxp-body">
+            <button type="button" className="bxp-back" onClick={() => setView("list")}>‹ Back</button>
+            <b>Central London · W1</b><small className="bxp-muted">Fri 13 – Sun 15 Feb · Double booked across listings</small>
+            <small className="bxp-hint">Choose a home for your guest</small>
+            <div className="bxp-offers">
+              {OFFERS.map((o, i) => (
+                <button type="button" key={o.host} className={`bxp-offer${pick === i ? " on" : ""}`} onClick={() => setPick(i)} aria-pressed={pick === i}>
+                  <span className="grow"><b>{o.home}</b><small>{o.host} · ★ {o.rating} · {o.meta}</small></span><em>£{o.price}</em>
+                </button>
+              ))}
+            </div>
+            <label className="bxp-fee"><span>Referral fee <b>{fee}%</b>{chosen ? ` · £${(chosen.price * fee / 100).toFixed(2)}` : ""}</span>
+              <input type="range" min={0} max={20} step={5} value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
+            <button type="button" className="bxp-btn" disabled={!chosen} onClick={() => setView("guest")}>{chosen ? "Accept and ask the guest" : "Choose a home first"}</button>
+          </div>
+        )}
+
+        {tab === "pass" && view === "guest" && chosen && (
+          <div className="bxp-body">
+            <span className="bxp-pill blue">Waiting for the guest</span>
+            <small className="bxp-muted">We&apos;ve made your guest a private link. Here&apos;s what they see:</small>
+            <div className="bxp-guest">
+              <small>TrustiHost · for your guest</small>
+              <b>Your stay has a new home</b>
+              <span>{chosen.home} · Fri 13 – Sun 15 Feb · £{chosen.price} in total</span>
+              <button type="button" className="bxp-btn" onClick={() => setView("done")}>Confirm my stay</button>
+            </div>
+          </div>
+        )}
+
+        {tab === "pass" && view === "done" && chosen && (
+          <div className="bxp-body">
+            <span className="bxp-pill green">Guest confirmed</span>
+            <p className="bxp-ok">✓ The stay is in {chosen.host}&apos;s calendar. Your guest&apos;s details went to them only.</p>
+            <div className="bxp-earn"><span>Referral fee due after check-out ({fee}%)</span><b>£{(chosen.price * fee / 100).toFixed(2)}</b></div>
+            <button type="button" className="bxp-back" onClick={reset}>↺ Try it again</button>
+          </div>
+        )}
+      </div>
     </figure>
   );
 }
