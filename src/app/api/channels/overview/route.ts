@@ -22,7 +22,8 @@ export const GET = handle(async (req: Request) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "") ? q.get("from")! : new Date().toISOString().slice(0, 10);
   const days = Math.min(93, Math.max(7, Number(q.get("days")) || 31));
   const to = addDays(from, days);
-  const props = await accountProperties(me.account_id);
+  // Listings switched off or removed in Repull don't show on the Calendar (their data is kept for if they come back).
+  const props = (await accountProperties(me.account_id)).filter((p) => !p.repull_off);
   const ids = props.map((p) => p.id);
   const t = await channelDb(me.account_id);
   const feeds = ids.length ? await t<{ id: string; property_id: string; channel: string; url: string; last_synced_at: Date | null; last_status: string | null; last_error: string | null; event_count: number }[]>`

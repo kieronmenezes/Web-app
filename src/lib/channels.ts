@@ -76,8 +76,8 @@ export async function channelDb(accountId: string): Promise<Sql> {
 
 export async function accountProperties(accountId: string) {
   const s = await db();
-  return s<{ id: string; name: string; city: string; active: boolean; hostaway_id: string | null; repull_id: string | null; feed_token: string | null }[]>`
-    select id, name, city, active, hostaway_id, repull_id, feed_token from properties where account_id = ${accountId} order by name`;
+  return s<{ id: string; name: string; city: string; active: boolean; hostaway_id: string | null; repull_id: string | null; feed_token: string | null; repull_off: boolean }[]>`
+    select id, name, city, active, hostaway_id, repull_id, feed_token, repull_off from properties where account_id = ${accountId} order by name`;
 }
 
 /** The secret token in a property's export links, created on first use. */

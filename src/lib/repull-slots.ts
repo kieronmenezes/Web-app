@@ -62,6 +62,17 @@ export async function repullSlots(a: Account): Promise<number | null> {
 
 type Row = { id?: string | number; name?: string | null; status?: string | null; inactiveReason?: string | null };
 type Page = { data?: Row[]; pagination?: { nextCursor?: string | null; hasMore?: boolean } };
+/**
+ * Listings switched off or removed in Repull are left off the Calendar (kept, not deleted: they come back if switched on).
+ * Only when Repull returned some live listings, so a failed read never hides everything.
+ */
+async function markOff(accountId: string, live: Set<string>) {
+  if (!live.size) return;
+  const s = await db();
+  await s`update properties set repull_off = not (repull_id = any(${[...live]})) where account_id = ${accountId} and repull_id is not null
+    and repull_off is distinct from not (repull_id = any(${[...live]}))`;
+}
+
 async function list(cred: Cred, status?: "inactive") {
   const out: Row[] = [];
   let cursor: string | undefined;
@@ -109,6 +120,7 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   if (!managed) {
     const active = await list(key);
     const n = active.filter((r) => r.id !== undefined && r.status !== "archived").length;
+    await markOff(accountId, new Set(active.filter((r) => r.id !== undefined && r.status !== "archived").map((r) => String(r.id))));
     await s`update accounts set repull_on = ${n}, repull_slots = ${a.is_owner ? null : slots}, repull_paused = 0, repull_cap_error = null, repull_slots_at = now() where id = ${accountId}`;
     return { slots: null, on: n, switchedOn: 0, switchedOff: 0, paused: 0, capError: null };
   }
@@ -161,6 +173,7 @@ export async function balanceRepull(accountId: string, cred?: Cred): Promise<Slo
   const nowOn = new Set([...[...on].filter((id) => !toOff.includes(id)), ...toOn]);
   const pause = props.filter((p) => p.active && !nowOn.has(p.repull_id) && (toOff.includes(p.repull_id) || off.includes(p.repull_id))).map((p) => p.id);
   const resume = props.filter((p) => p.repull_held && nowOn.has(p.repull_id)).map((p) => p.id);
+  await markOff(accountId, nowOn);
   if (pause.length) await s`update properties set active = false, repull_held = true where id = any(${pause})`;
   if (resume.length) await s`update properties set active = true, repull_held = false where id = any(${resume})`;
   const paused = [...off, ...toOff].filter((id) => !nowOn.has(id) && !hostOff.has(id)).length;

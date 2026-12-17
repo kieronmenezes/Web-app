@@ -342,6 +342,8 @@ alter table properties add column if not exists kind text not null default 'prop
 alter table properties add column if not exists building text not null default '';
 -- Tags for grouping listings on the Calendar (e.g. a street or building).
 alter table properties add column if not exists tags text[] not null default '{}';
+-- Switched off (or removed) in Repull: kept, but left off the Calendar until it's switched back on.
+alter table properties add column if not exists repull_off boolean not null default false;
 -- One QR code and stay code per building, for hosts who let rooms: guests scan it, then tap their room.
 create table if not exists buildings (
   id uuid primary key default gen_random_uuid(),
