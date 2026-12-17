@@ -1034,7 +1034,7 @@ export async function airbnbCalendar(key: Cred, rid: string, from: string, to: s
   return null;
 }
 
-/** One listing's next 60 nights as Repull, Airbnb and TrustiHost each see them, for "Compare with Airbnb". */
+/** One listing's next 12 months of nights as Repull, Airbnb and TrustiHost each see them, for "Compare with Airbnb". */
 export async function compareCalendar(accountId: string, propertyId: string) {
   const acct = await getAccount(accountId);
   const key = await repullCred(acct);
@@ -1042,7 +1042,7 @@ export async function compareCalendar(accountId: string, propertyId: string) {
   const p = (await accountProperties(accountId)).find((x) => x.id === propertyId);
   if (!p) throw new HttpError(404, "Listing not found.");
   if (!p.repull_id) throw new HttpError(400, "This listing isn't connected through your booking sites.");
-  const today = new Date().toISOString().slice(0, 10), to = addDays(today, 59);
+  const today = new Date().toISOString().slice(0, 10), to = addDays(today, 364);
   let rep: Map<string, boolean> | null = null, repErr: string | null = null, air: Map<string, boolean> | null = null, airErr: string | null = null, airRaw: string | null = null;
   try { rep = calendarDays(await repull<unknown>(key, "GET", `/v1/availability/${encodeURIComponent(p.repull_id)}`, { query: { startDate: today, endDate: to } })); }
   catch (e) { repErr = (e as Error).message.slice(0, 200); }
@@ -1059,6 +1059,18 @@ export async function compareCalendar(accountId: string, propertyId: string) {
   const rows = await t<{ ci: string; co: string; kind: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to} and kind <> 'echo'`;
   const ours = new Map<string, string>();
   for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking") ours.set(d, r.kind === "booking" ? "booking" : "blocked");
+  // Airbnb (and Repull) close every night past the host's booking window ("guests can book up to 6 months ahead"):
+  // that closed run at the end isn't a block and can't be opened from here, so it's reported apart.
+  const windowStart = (m: Map<string, boolean> | null) => {
+    if (!m?.size) return null;
+    const dates = [...m.keys()].sort(), lastDate = dates[dates.length - 1];
+    if (m.get(lastDate) !== true) return null;
+    let tail = lastDate;
+    while (m.get(addDays(tail, -1)) === true) tail = addDays(tail, -1);
+    const len = Math.round((Date.parse(lastDate) - Date.parse(tail)) / 86400_000) + 1;
+    return len > 60 && windowEdge(today, tail) ? tail : null;
+  };
+  const windowFrom = [windowStart(air), windowStart(rep)].filter((x): x is string => !!x).sort()[0] ?? null;
   const days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] = [];
   for (let d = today; d <= to; d = addDays(d, 1)) days.push({ date: d, repull: rep?.get(d) ?? null, airbnb: air?.get(d) ?? null, trustihost: ours.get(d) ?? null });
   // Why closed nights might be missing: TrustiHost thinks it closed them itself, or they were reopened in the last 20 minutes.
@@ -1083,7 +1095,7 @@ export async function compareCalendar(accountId: string, propertyId: string) {
       const st = pick(x, "status") ?? pick(x, "connectionStatus"); airbnbStatus = st != null && typeof st !== "object" ? String(st) : null;
     }
   } catch { /* optional */ }
-  return { airbnbTitle, airbnbListing, syncCategory, writable, airbnbStatus, held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
+  return { windowFrom, airbnbTitle, airbnbListing, syncCategory, writable, airbnbStatus, held: [...held].sort(), opened: [...opened].sort(), name: p.name, repullId: p.repull_id, airbnbId: airIds.get(p.repull_id)?.id || null, repErr, airErr, airRaw, repullDays: rep?.size ?? 0, airbnbDays: air?.size ?? 0, days };
 }
 
 type Day = { date?: string; available?: boolean; availableUnits?: number | null };

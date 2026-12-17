@@ -6,7 +6,7 @@ import { getAccount } from "@/lib/billing";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** "Compare with Airbnb": one listing's next 60 nights as Repull, Airbnb and TrustiHost each see them. */
+/** "Compare with Airbnb": one listing's next 12 months of nights as Repull, Airbnb and TrustiHost each see them. */
 export const GET = handle(async (req: Request) => {
   const me = await requireStaff();
   const id = new URL(req.url).searchParams.get("property");

@@ -607,7 +607,7 @@ function AirbnbControl() {
   );
 }
 
-type Compare = { syncCategory?: string | null; writable?: boolean | null; airbnbStatus?: string | null; airbnbTitle?: string | null; airbnbListing?: string | null; openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
+type Compare = { windowFrom?: string | null; syncCategory?: string | null; writable?: boolean | null; airbnbStatus?: string | null; airbnbTitle?: string | null; airbnbListing?: string | null; openResult?: { opened: number; airbnb: string; airbnbError: string | null; stillClosed: string[] | null }; held?: string[]; opened?: string[]; pulled?: number; name: string; repullId: string; airbnbId: string | null; repErr: string | null; airErr: string | null; airRaw: string | null; repullDays: number; airbnbDays: number;
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
@@ -656,8 +656,10 @@ function CompareAirbnb({ id }: { id: string }) {
     setBusy(true); setErr("");
     try { setR(await api<Compare>(`/api/channels/compare?property=${encodeURIComponent(id)}`, { method: "POST", body: {} })); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
-  const air = r ? r.days.filter((d) => d.airbnb === true && !d.trustihost).map((d) => d.date) : [];
-  const rep = r ? r.days.filter((d) => d.repull === true && !d.trustihost).map((d) => d.date) : [];
+  // Nights past the booking window are closed by Airbnb itself, not blocks: left out of what can be opened.
+  const inWin = (d: string) => !r?.windowFrom || d < r.windowFrom;
+  const air = r ? r.days.filter((d) => d.airbnb === true && !d.trustihost && inWin(d.date)).map((d) => d.date) : [];
+  const rep = r ? r.days.filter((d) => d.repull === true && !d.trustihost && inWin(d.date)).map((d) => d.date) : [];
   const lag = r ? r.days.filter((d) => d.airbnb === true && d.repull === false).map((d) => d.date) : [];
   const shutAir = r ? r.days.filter((d) => d.airbnb === true).length : 0;
   return (
@@ -665,7 +667,8 @@ function CompareAirbnb({ id }: { id: string }) {
       <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={go}>{busy ? "Comparing…" : r ? "Compare again" : "Compare with Airbnb"}</button>
       {err && <p className="callout small">{err}</p>}
       {r && <div className="mc-cmp-out small">
-        <p><b>Next 60 nights.</b> Repull sent {r.repullDays} days{r.repErr ? <> (error: {r.repErr})</> : null}. Airbnb&apos;s calendar: {r.airbnbDays ? <>{r.airbnbDays} days, {shutAir} closed</> : <>couldn&apos;t be read{r.airErr ? `: ${r.airErr}` : ""}</>}.</p>
+        <p><b>Next 12 months.</b> Repull sent {r.repullDays} days{r.repErr ? <> (error: {r.repErr})</> : null}. Airbnb&apos;s calendar: {r.airbnbDays ? <>{r.airbnbDays} days, {shutAir} closed</> : <>couldn&apos;t be read{r.airErr ? `: ${r.airErr}` : ""}</>}.</p>
+        {r.windowFrom && <p className="small">Airbnb takes no bookings from <b>{nightRanges([r.windowFrom])}</b> on, because of this listing&apos;s booking window (how far ahead guests can book, set in the Airbnb app under Availability). Those nights aren&apos;t blocks and can&apos;t be opened from here: lengthen the booking window on Airbnb to open them.</p>}
         {!air.length && !rep.length && r.airbnbDays > 0 && <p className="ok">✓ Every night closed on Airbnb and in Repull shows as booked or blocked in TrustiHost.</p>}
         {air.length > 0 && <p className="bad">Closed on Airbnb but open in TrustiHost: <b>{nightRanges(air)}</b>.</p>}
         {rep.length > 0 && <p className="bad">Closed in Repull but open in TrustiHost: <b>{nightRanges(rep)}</b>.</p>}
@@ -685,7 +688,7 @@ function CompareAirbnb({ id }: { id: string }) {
           : <p className="ok">✓ Opened on Airbnb and Repull.</p>)}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
         {r.airbnbDays === 0 && <p className="warn">TrustiHost couldn&apos;t read this listing&apos;s Airbnb calendar through Repull, so nights closed straight on Airbnb can&apos;t come through. Send this to Repull support with the technical details below.</p>}
-        <ForceOpen days={r.days} busy={busy} onOpen={openNights} />
+        <ForceOpen days={r.days.filter((d) => inWin(d.date))} busy={busy} onOpen={openNights} />
         <p className="small"><b>Linked Airbnb listing:</b> {r.airbnbTitle ?? "name not available"}{r.airbnbListing ? ` (Airbnb id ${r.airbnbListing})` : ""}. Check this is the listing you&apos;re looking at in the Airbnb app.</p>
         {(r.writable === false || (r.syncCategory && !/all|rates|availability/i.test(r.syncCategory))) && <p className="bad">Airbnb won&apos;t let software change this listing&apos;s calendar (sync setting: {r.syncCategory ?? "unknown"}{r.writable === false ? ", not writable" : ""}). On the Airbnb website, open this listing&apos;s connected software settings and set it to sync everything (pricing and availability), then try again.</p>}
         {(r.syncCategory || r.writable !== null && r.writable !== undefined) && r.writable !== false && <p className="small muted">Airbnb sync setting: {r.syncCategory ?? "not given"}{r.writable === true ? " · writable" : ""}{r.airbnbStatus ? ` · ${r.airbnbStatus}` : ""}</p>}
