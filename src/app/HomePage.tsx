@@ -45,7 +45,7 @@ export default function HomePage() {
             <div className="ed-hero-copy">
               <p className="ed-label">Short-let software for hosts and property managers</p>
               <h1>Run every short let from <em>one calendar</em></h1>
-              <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and texts your maintenance team when a guest reports a fault.</p>
+              <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and alerts your maintenance team when a guest reports a fault.</p>
               <div className="ed-actions">
                 <a className="ed-btn" href="/signup">Get started</a>
                 <a className="ed-btn ghost" href="#demo">Book a demo</a>
