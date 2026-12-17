@@ -368,7 +368,7 @@ function NightsEditor({ p, range, setRange, rates, dyn, bookings, onAddBooking, 
         };
         for (const d of nightsList) { if (on(d).length) await flush(d); else runStart ??= d; }
         await flush(addDays(range.b, 1));
-        if (problems.length) setErr(`Blocked in TrustiHost, but the booking sites didn't take it: ${problems[0]}`);
+        if (problems.length) setErr(`Blocked in TrustiHost, but the booking sites didn't take it: ${siteError(problems[0])}`);
         else if (airOpen) notes.push(`Blocked and sent. Airbnb still shows ${airOpen} night${airOpen === 1 ? "" : "s"} open; it can take a few minutes. If it stays open, tell us and we'll fix it.`);
         else notes.push(checked ? "Blocked, and confirmed closed on Airbnb." : "Blocked on every linked booking site.");
       }
@@ -488,7 +488,7 @@ function Unblock({ b, siteName, onDone }: { b: Booking; siteName: string; onDone
     try {
       const r = await api<{ opened: number; site: boolean; airbnb: "opened" | "not_on_airbnb" | "failed" | null; airbnbError: string | null; stillClosed: string[] | null }>(`/api/channels/bookings/${b.id}/unblock`, { method: "POST", body: part ? { from, to } : {} });
       const ns = `${r.opened} night${r.opened === 1 ? "" : "s"}`;
-      if (!r.site && r.airbnbError) { setErr(`Unblocked in TrustiHost, but the booking sites didn't take it: ${r.airbnbError}`); setDone("!"); return; }
+      if (!r.site && r.airbnbError) { setErr(`Unblocked in TrustiHost, but the booking sites didn't take it: ${siteError(r.airbnbError)}`); setDone("!"); return; }
       else if (!r.site && !r.stillClosed?.length) setDone(`${ns} unblocked and opened on your booking sites${r.stillClosed ? ", confirmed on Airbnb" : ""}.`);
       else if (r.airbnb === "failed") { setErr(`Opened in Repull, but Airbnb didn't accept it: ${r.airbnbError}`); return; }
       else if (r.stillClosed?.length) { setErr(`Sent to Airbnb, but Airbnb still shows ${r.stillClosed.length} of these nights closed (${r.stillClosed.slice(0, 5).map((d) => nice(d, { day: "numeric", month: "short" })).join(", ")}${r.stillClosed.length > 5 ? "…" : ""}). Airbnb can take a few minutes; check again shortly. If it stays closed, the night may be held by Airbnb (e.g. a reservation or a booking-window setting).`); setDone("!"); return; }
@@ -611,6 +611,13 @@ type Compare = { windowFrom?: string | null; syncCategory?: string | null; writa
   days: { date: string; repull: boolean | null; airbnb: boolean | null; trustihost: string | null }[] };
 const shortDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** Turns a list of nights into "16 Dec – 18 Dec, 24 Dec". */
+/** Repull's "Listing 50019 is inactive…" in plain English: the listing is switched off in Repull, so nothing can be changed on Airbnb. */
+function siteError(msg: string | null | undefined) {
+  if (msg && /listing \S+ is inactive/i.test(msg))
+    return "this listing is switched off in Repull (one of the listings over your Repull plan), so TrustiHost can't change its calendar on Airbnb. Switch it on in Integrations → Booking sites → Live listings (swap it with one you don't use), then try again.";
+  return msg ?? "";
+}
+
 function nightRanges(ds: string[]) {
   const out: string[] = [];
   let a = "", b = "";
@@ -684,7 +691,7 @@ function CompareAirbnb({ id }: { id: string }) {
         </>}
         {typeof r.pulled === "number" && !air.length && !rep.length && <p className="ok">✓ Brought in. These nights now show on the Calendar.</p>}
         {r.openResult && (r.openResult.airbnb === "failed"
-          ? <p className="bad">Repull opened them, but Airbnb refused: {r.openResult.airbnbError}</p>
+          ? <p className="bad">Repull opened them, but Airbnb refused: {siteError(r.openResult.airbnbError)}</p>
           : r.openResult.stillClosed?.length ? <p className="bad">Sent, but Airbnb still shows {nightRanges(r.openResult.stillClosed)} closed. That usually means Airbnb won&apos;t let software change this listing&apos;s calendar (see Airbnb calendar control below), or a minimum-stay or advance-notice setting on Airbnb is hiding them.</p>
           : <p className="ok">✓ Opened on Airbnb and Repull.</p>)}
         {lag.length > 0 && <p className="warn">Closed on Airbnb but still open in Repull&apos;s own calendar: <b>{nightRanges(lag)}</b>. Repull hasn&apos;t caught up with Airbnb for these nights.</p>}
