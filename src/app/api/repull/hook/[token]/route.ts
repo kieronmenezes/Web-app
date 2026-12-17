@@ -28,8 +28,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ token: 
   if (ws) {
     // Only the main link (TrustiHost's own account) can speak for other hosts' workspaces.
     const [host] = via.is_owner ? await s<{ id: string }[]>`select id from accounts where repull_workspace_id = ${ws}` : [];
-    if (!host) return json({ ok: true, ignored: true });
-    id = host.id;
+    // No other host has this workspace: it's the link owner's own workspace (its events are tagged too), so update them.
+    if (host) id = host.id;
   }
   await s`update accounts set repull_hook_at = now(), repull_hook_event = ${event.slice(0, 60) || null} where id = ${id}`.catch(() => {});
   const messages = /message|inquiry|conversation/.test(event);
