@@ -677,9 +677,9 @@ function CompareAirbnb({ id }: { id: string }) {
             return <>{h.length > 0 && <p className="small">TrustiHost closed {nightRanges(h)} itself (for a linked listing&apos;s booking), which is why they weren&apos;t showing.</p>}
               {o.length > 0 && <p className="small">{nightRanges(o)} were reopened in TrustiHost in the last 20 minutes; Airbnb may still be catching up.</p>}</>; })()}
           {(() => { const miss = [...new Set([...air, ...rep])]; const own = miss.filter((d) => !r.held?.includes(d));
-            return <>{own.length > 0 && <p className="small">TrustiHost doesn&apos;t block dates automatically. To keep {nightRanges(own)} closed, block {own.length === 1 ? "it" : "them"} on the Calendar. To open {own.length === 1 ? "it" : "them"} on Airbnb and Repull, press the button.</p>}
+            return <>{own.length > 0 && <p className="small">TrustiHost copies nights closed on Airbnb onto the Calendar at each sync (every few minutes). To show {nightRanges(own)} as blocked now, press <b>Copy to Calendar now</b>. To open {own.length === 1 ? "it" : "them"} on Airbnb instead, press the other button.</p>}
+              <button className="btn small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={pull}>{busy ? "Copying…" : "Copy to Calendar now"}</button>
               <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => openNights(miss)}>{busy ? "Opening…" : `Open ${nightRanges(miss)} on Airbnb`}</button></>; })()}
-          {[...air, ...rep].some((d) => r.held?.includes(d)) && <button className="btn small primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={pull}>{busy ? "Bringing them in…" : "Show Best Bookings closures"}</button>}
         </>}
         {typeof r.pulled === "number" && !air.length && !rep.length && <p className="ok">✓ Brought in. These nights now show on the Calendar.</p>}
         {r.openResult && (r.openResult.airbnb === "failed"

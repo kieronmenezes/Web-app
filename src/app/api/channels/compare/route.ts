@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { addSiteBlocks, compareCalendar, openSiteNights, pullCalendar, repullCred } from "@/lib/repull";
+import { IMPORT_SITE_BLOCKS, addSiteBlocks, compareCalendar, openSiteNights, pullCalendar, repullCred } from "@/lib/repull";
 import { getAccount } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +32,8 @@ export const POST = handle(async (req: Request) => {
   const r = await pullCalendar(me.account_id, key!, id!);
   let c = await compareCalendar(me.account_id, id!);
   // Anything still closed on Airbnb or in Repull but open here is added directly as a block, so the Calendar matches.
-  // Only nights TrustiHost closed itself for Best Bookings are added; other blocks are made by hand.
-  const miss = c.days.filter((d) => (d.airbnb === true || d.repull === true) && !d.trustihost && (c.held ?? []).includes(d.date)).map((d) => d.date).sort();
+  const miss = c.days.filter((d) => (d.airbnb === true || d.repull === true) && !d.trustihost && (!c.windowFrom || d.date < c.windowFrom)
+    && (IMPORT_SITE_BLOCKS || (c.held ?? []).includes(d.date)) && !(c.opened ?? []).includes(d.date)).map((d) => d.date).sort();
   if (miss.length) { await addSiteBlocks(me.account_id, id!, miss, new Set(c.held ?? [])); c = await compareCalendar(me.account_id, id!); }
   return json({ ...c, pulled: r.blocked + miss.length });
 });

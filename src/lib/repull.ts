@@ -1114,8 +1114,9 @@ function windowEdge(today: string, start: string) {
 }
 export type BlockedWhere = { propertyId: string; name: string; nights: number; first: string };
 const CAL = "cal:";
-/** Copy nights closed by hand on Airbnb / Booking.com / Vrbo into TrustiHost as blocks. Off: blocking is manual for now. */
-const IMPORT_SITE_BLOCKS = false;
+/** Copy nights closed on Airbnb / Booking.com / Vrbo into TrustiHost as blocks, so the Calendar matches the booking sites.
+ * They're removed again when the night opens on the site. (Past the booking window is left out.) */
+export const IMPORT_SITE_BLOCKS = true;
 /** Close a duplicate listing's nights on the booking sites when its twin is booked (Best Bookings). Off: manual for now. */
 const AUTO_BLOCK = false;
 
@@ -1178,8 +1179,7 @@ export async function pullCalendar(accountId: string, key: Cred, onlyProperty?: 
     const ours = new Set((await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_blocks where property_id = ${p.id} and night >= ${today}`).map((r) => r.night));
     // Nights the host reopened in TrustiHost in the last 20 minutes: the booking sites can take a moment to catch up.
     for (const r of await t<{ night: string }[]>`select to_char(night, 'YYYY-MM-DD') as night from repull_opened where property_id = ${p.id} and at > now() - interval '20 minutes'`) covered.add(r.night);
-    // No automatic blocking for now (owner's choice): only nights TrustiHost closed itself for Best Bookings come in;
-    // nights closed by hand on the booking site stay off the Calendar until the host blocks them in TrustiHost.
+    // Nights closed on the booking site come in as blocks (IMPORT_SITE_BLOCKS), as do nights TrustiHost closed itself for Best Bookings.
     const shut = days.filter((d) => d.date && (d.available === false || d.availableUnits === 0)).map((d) => d.date!.slice(0, 10))
       .filter((d) => !covered.has(d) && (IMPORT_SITE_BLOCKS || ours.has(d))).sort();
     // Consecutive closed nights become one block.
