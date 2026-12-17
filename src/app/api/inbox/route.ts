@@ -46,7 +46,7 @@ export const GET = handle(async (req: Request) => {
       reservation_status, guests, last_message_at, last_preview, last_incoming, ${arch} as archived,
       (last_incoming and (seen_at is null or seen_at < last_message_at)) as unread
     from inbox_threads
-    where source = 'repull' and ${filter === "support" ? t`${sup}` : filter === "archived" ? t`${arch} and not ${sup}` : t`not ${arch} and not ${sup}`}
+    where source = 'repull' and ${filter === "support" ? t`${sup}` : filter === "archived" ? t`${arch} and not ${sup}` : term ? t`true` : t`not ${arch} and not ${sup}`}
       and ${filter === "unread" ? t`last_incoming and (seen_at is null or seen_at < last_message_at)` : t`true`}
       and ${filter === "drafts" ? t`id = any(${[...drafts]}::uuid[])` : t`true`}
       and ${filter === "stays" ? t`check_out >= current_date and check_in <= current_date + 7` : t`true`}
