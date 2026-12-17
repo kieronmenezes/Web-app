@@ -273,6 +273,8 @@ create unique index if not exists accounts_wa_number_idx on accounts(wa_number) 
 -- Each host's own Repull connection (Airbnb, Booking.com, Vrbo and more). The API key is stored encrypted.
 alter table accounts add column if not exists repull_api_key_enc text;
 alter table accounts add column if not exists repull_hook_token text;     -- secret part of the host's private update link
+alter table accounts add column if not exists repull_hook_at timestamptz;   -- last instant update from Repull (to show whether they're arriving)
+alter table accounts add column if not exists repull_hook_event text;
 alter table accounts add column if not exists repull_webhook_id text;
 alter table accounts add column if not exists repull_synced_at timestamptz;
 alter table accounts add column if not exists repull_error text;

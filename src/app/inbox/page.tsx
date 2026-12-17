@@ -11,7 +11,7 @@ import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
 type SiteKey = "airbnb" | "booking" | "vrbo" | "direct" | "other";
-type List = { threads: Thread[]; unread: number; support?: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean } };
+type List = { threads: Thread[]; unread: number; support?: number; drafts?: number; aiDrafts?: boolean; autoArchive?: boolean; autoReply?: { on: boolean; text: string; standard: string }; checkin?: { on: boolean; text: string; at: string; standard: string; times: string[] }; sites?: Record<SiteKey, { total: number; unread: number }>; sync: { at: string | null; error: string | null; running: boolean; hookAt?: string | null } };
 type Msg = { id: string; incoming: boolean; auto?: boolean; body: string; sent_at: string; comm_type: string | null; status: string | null; sender: string | null; attachments: { url: string; name?: string; type?: string }[];
   body_en?: string | null; lang?: string | null };
 type Detail = {
@@ -92,6 +92,8 @@ function Inbox({ meName }: { meName: string }) {
   useEffect(() => { const t = setTimeout(load, q ? 200 : 0); return () => clearTimeout(t); }, [load, q]);
   useEffect(() => poll(load, 15000), [load]);
   // The first visit pulls from Repull in the background: check back shortly so conversations appear.
+  // Keep the list fresh while it's open: new guest messages appear without pressing refresh.
+  useEffect(() => { const h = setInterval(() => { if (document.visibilityState === "visible") load(); }, 30_000); return () => clearInterval(h); }, [load]);
   useEffect(() => { if (data?.sync.running) { const t = setTimeout(load, 4000); return () => clearTimeout(t); } }, [data, load]);
   useEffect(() => { const id = new URLSearchParams(window.location.search).get("c"); if (id) setSelected(id); }, []);
   const select = useCallback((id: string | null) => {
@@ -144,7 +146,7 @@ function Inbox({ meName }: { meName: string }) {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
             </button>
           </div>
-          <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}</p>
+          <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}{data ? ` · Last instant update: ${data.sync.hookAt ? ago(data.sync.hookAt) : "none yet"}` : null}</p>
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="Shows the ✨ AI reply button in each conversation. A reply is only written when you tap it, and nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply button {data.aiDrafts ? "on" : "off"}</button>}

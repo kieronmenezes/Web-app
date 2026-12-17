@@ -31,6 +31,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ token: 
     if (!host) return json({ ok: true, ignored: true });
     id = host.id;
   }
+  await s`update accounts set repull_hook_at = now(), repull_hook_event = ${event.slice(0, 60) || null} where id = ${id}`.catch(() => {});
   const messages = /message|inquiry|conversation/.test(event);
   const reviews = /review/.test(event);
   const bookings = (!messages && !reviews) || /inquiry/.test(event) || !event;

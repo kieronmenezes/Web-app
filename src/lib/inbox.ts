@@ -163,9 +163,17 @@ export type SyncResult = { threads: number; updated: number; messages: number; f
  * Pulls the most recently active conversations (pages of 100) and the messages of any conversation with new activity.
  * Runs once at a time per account.
  */
+const again = new Map<string, Promise<SyncResult>>();
 export function syncInbox(accountId: string, pages = 1, full = false): Promise<SyncResult> {
   const running = syncing.get(accountId);
-  if (running && !full) return running;
+  // A new message can arrive while a check is part-way through (and past its conversation): run once more straight after.
+  if (running && !full) {
+    const queued = again.get(accountId);
+    if (queued) return queued;
+    const next = running.catch(() => null).then(() => { again.delete(accountId); return syncInbox(accountId, pages); });
+    again.set(accountId, next);
+    return next;
+  }
   const p = (running ? running.catch(() => null) : Promise.resolve()).then(() => doSync(accountId, pages, full)).finally(() => syncing.delete(accountId));
   syncing.set(accountId, p);
   return p;

@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
@@ -18,6 +19,7 @@ export const GET = handle(async (req: Request) => {
   await requireInbox(me.account_id);
   const t = await inboxDb(me.account_id);
   const [sync] = await t<{ synced_at: Date | null; error: string | null }[]>`select synced_at, error from inbox_sync where source = 'repull'`;
+  const [hook] = await (await db())<{ at: Date | null }[]>`select repull_hook_at as at from accounts where id = ${me.account_id}`.catch(() => [] as { at: Date | null }[]);
   const age = sync?.synced_at ? Date.now() - new Date(sync.synced_at).getTime() : Infinity;
   if (age > 60_000) after(() => syncInbox(me.account_id, sync?.synced_at ? 1 : 3).catch((e) => console.error("inbox sync failed", e)));
 
@@ -55,6 +57,6 @@ export const GET = handle(async (req: Request) => {
     unread, sites, support, drafts: drafts.size, aiDrafts: await draftsOn(me.account_id), autoArchive,
     autoReply: await autoSettings(me.account_id).then((a) => ({ on: a.on, text: a.text, standard: AUTO_DEFAULT })),
     checkin: await checkinSettings(me.account_id).then((c) => ({ on: c.on, text: c.text, at: c.at, standard: CHECKIN_DEFAULT, times: CHECKIN_TIMES })),
-    sync: { at: sync?.synced_at ?? null, error: sync?.error ?? null, running: age > 60_000 },
+    sync: { hookAt: hook?.at ?? null, at: sync?.synced_at ?? null, error: sync?.error ?? null, running: age > 60_000 },
   });
 });
