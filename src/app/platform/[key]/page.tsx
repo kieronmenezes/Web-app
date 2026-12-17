@@ -4,12 +4,11 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import SiteFooter from "@/components/SiteFooter";
 import "../../site.css";
-import { SOLUTIONS } from "@/lib/solutions";
 import { AUDIENCES, PLATFORM_GROUPS, SOLUTION_PLAN, SOLUTION_POINTS, solutionByKey } from "@/lib/site-menu";
 import { PLANS, gbp } from "@/lib/plans";
 import { PLATFORM_SEO, breadcrumbLd, ldJson } from "@/lib/seo";
 
-export const generateStaticParams = () => SOLUTIONS.map((s) => ({ key: s.key }));
+export const generateStaticParams = () => PLATFORM_GROUPS.flatMap((g) => g.keys).map((key) => ({ key }));
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
   const s = solutionByKey((await params).key);
   if (!s) return {};
@@ -26,7 +25,8 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
   const { key } = await params;
   const s = solutionByKey(key);
   if (!s) notFound();
-  const group = PLATFORM_GROUPS.find((g) => g.keys.includes(key))!;
+  const group = PLATFORM_GROUPS.find((g) => g.keys.includes(key));
+  if (!group) notFound(); // tools not on the menu (not built yet) have no page
   const plan = PLANS.find((p) => p.key === SOLUTION_PLAN[key]);
   const related = group.keys.filter((k) => k !== key).map((k) => solutionByKey(k)!);
   const forWho = AUDIENCES.filter((a) => a.helps.some((h) => h.key === key)).slice(0, 4);

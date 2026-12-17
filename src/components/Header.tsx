@@ -18,10 +18,10 @@ function MegaPanel({ menu, close }: { menu: Menu; close: () => void }) {
         {menu === "platform" ? PLATFORM_GROUPS.map((g) => (
           <div className="mega-col" key={g.title}>
             <span className="mega-head">{g.title}</span>
-            {g.keys.map((k) => { const x = solutionByKey(k)!; return (
+            {g.keys.map((k) => { const x = solutionByKey(k)!; if (!x.live) return null; return (
               <Link key={k} href={`/platform/${k}`} className="mega-item" onClick={close}>
                 <Ico>{x.icon}</Ico>
-                <span><b>{x.name}{!x.live && <em className="mega-soon">Soon</em>}</b><small>{x.text}</small></span>
+                <span><b>{x.name}</b><small>{x.text}</small></span>
               </Link>); })}
             {g.keys.length < 5 && (
               <div className="mega-promo">

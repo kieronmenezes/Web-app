@@ -6,9 +6,9 @@ import { SOLUTIONS, type Solution } from "./solutions";
 import type { PlanKey } from "./plans";
 
 export const PLATFORM_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Guests and reservations", keys: ["inbox", "guest-portal", "whatsapp", "telephone", "crm", "connect"] },
-  { title: "Distribution and operations", keys: ["channels", "direct", "maintenance", "cleaning", "inspections", "contractors", "onboarding"] },
-  { title: "Business and AI", keys: ["pricing", "finance", "trustiai", "agents"] },
+  { title: "Guests and reservations", keys: ["inbox", "guest-portal", "whatsapp", "crm", "connect"] },
+  { title: "Distribution and operations", keys: ["channels", "direct", "maintenance", "cleaning", "inspections", "onboarding"] },
+  { title: "Business", keys: ["pricing", "finance"] },
 ];
 
 export const solutionByKey = (k: string): Solution | undefined => SOLUTIONS.find((s) => s.key === k);
