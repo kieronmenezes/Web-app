@@ -627,10 +627,11 @@ function nightRanges(ds: string[]) {
 function ForceOpen({ days, busy, onOpen }: { days: { date: string; trustihost: string | null }[]; busy: boolean; onOpen: (n: string[]) => void }) {
   const [from, setFrom] = useState(days[0]?.date ?? "");
   const [to, setTo] = useState(days[0]?.date ?? "");
-  const free = days.filter((d) => d.date >= from && d.date <= to && !d.trustihost).map((d) => d.date);
+  // Nights only blocked because they were copied from Airbnb ("site") can be opened too.
+  const free = days.filter((d) => d.date >= from && d.date <= to && (!d.trustihost || d.trustihost === "site")).map((d) => d.date);
   return (
     <details className="mc-force"><summary>Airbnb app still shows dates closed?</summary>
-      <p className="small">Pick the nights (check-in to last night). TrustiHost sends them to Airbnb as open again, even if Airbnb says they already are. Nights booked or blocked in TrustiHost are left alone.</p>
+      <p className="small">Pick the nights (check-in to last night). TrustiHost sends them to Airbnb as open again, even if Airbnb says they already are. Nights booked, or blocked by you, in TrustiHost are left alone. Blocks copied from Airbnb are opened too.</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <label className="small">From <input type="date" value={from} min={days[0]?.date} max={days[days.length - 1]?.date} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="small">To <input type="date" value={to} min={from} max={days[days.length - 1]?.date} onChange={(e) => setTo(e.target.value)} /></label>

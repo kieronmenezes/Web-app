@@ -1056,9 +1056,9 @@ export async function compareCalendar(accountId: string, propertyId: string) {
     }
   } catch (e) { airErr = (e as Error).message.slice(0, 200); }
   const t = await channelDb(accountId);
-  const rows = await t<{ ci: string; co: string; kind: string }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to} and kind <> 'echo'`;
+  const rows = await t<{ ci: string; co: string; kind: string; site: boolean }[]>`select to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co, kind, (source = 'repull' and external_id like 'cal:%' and note = 'Closed on the booking site') as site from bookings where property_id = ${p.id} and check_out > ${today} and check_in <= ${to} and kind <> 'echo'`;
   const ours = new Map<string, string>();
-  for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking") ours.set(d, r.kind === "booking" ? "booking" : "blocked");
+  for (const r of rows) for (let d = r.ci < today ? today : r.ci; d < r.co && d <= to; d = addDays(d, 1)) if (ours.get(d) !== "booking" && !(r.site && ours.get(d) === "blocked")) ours.set(d, r.kind === "booking" ? "booking" : r.site ? "site" : "blocked");
   // Airbnb (and Repull) close every night past the host's booking window ("guests can book up to 6 months ahead"):
   // that closed run at the end isn't a block and can't be opened from here, so it's reported apart.
   const windowStart = (m: Map<string, boolean> | null) => {
@@ -1292,6 +1292,16 @@ export async function openSiteNights(accountId: string, propertyId: string, date
   else if (air !== "ok") { airbnb = "failed"; airbnbError = air; }
   await t`insert into repull_opened ${t(sorted.map((night) => ({ property_id: propertyId, night })))} on conflict (property_id, night) do update set at = now()`;
   await t`delete from repull_blocks where property_id = ${propertyId} and night = any(${sorted})`;
+  // Take these nights off the blocks TrustiHost copied from the booking site, keeping the rest of each block.
+  const copied = await t<{ id: string; ci: string; co: string }[]>`select id, to_char(check_in, 'YYYY-MM-DD') as ci, to_char(check_out, 'YYYY-MM-DD') as co from bookings
+    where property_id = ${propertyId} and source = 'repull' and external_id like ${CAL + "%"} and note = 'Closed on the booking site'
+      and check_in <= ${sorted[sorted.length - 1]} and check_out > ${sorted[0]}`;
+  if (copied.length) {
+    const drop = new Set(sorted), keep: string[] = [];
+    for (const c of copied) for (let d = c.ci; d < c.co; d = addDays(d, 1)) if (!drop.has(d)) keep.push(d);
+    await t`delete from bookings where id = any(${copied.map((c) => c.id)})`;
+    if (keep.length) await addSiteBlocks(accountId, propertyId, keep, new Set());
+  }
   // 3. Read Airbnb back: which of these nights does it still show closed?
   let stillClosed: string[] | null = null;
   if (airbnb !== "not_on_airbnb") {
