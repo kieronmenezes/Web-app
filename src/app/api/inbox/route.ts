@@ -19,7 +19,12 @@ export const GET = handle(async (req: Request) => {
   await requireInbox(me.account_id);
   const t = await inboxDb(me.account_id);
   const [sync] = await t<{ synced_at: Date | null; error: string | null }[]>`select synced_at, error from inbox_sync where source = 'repull'`;
-  const [hook] = await (await db())<{ at: Date | null }[]>`select repull_hook_at as at from accounts where id = ${me.account_id}`.catch(() => [] as { at: Date | null }[]);
+  let hook: { at: Date | null } | undefined;
+  try {
+    const main = await db();
+    const r = await main<{ at: Date | null }[]>`select repull_hook_at as at from accounts where id = ${me.account_id}`;
+    hook = r[0];
+  } catch { /* optional */ }
   const age = sync?.synced_at ? Date.now() - new Date(sync.synced_at).getTime() : Infinity;
   if (age > 60_000) after(() => syncInbox(me.account_id, sync?.synced_at ? 1 : 3).catch((e) => console.error("inbox sync failed", e)));
 
