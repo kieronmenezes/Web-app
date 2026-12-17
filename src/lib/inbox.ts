@@ -240,7 +240,10 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
     // the booking site's "last message" time on a conversation can lag, which hid new messages (e.g. a guest mid-stay).
     if (!full) {
       const hot = await t<{ id: string }[]>`select id from inbox_threads where source = ${SRC} and (
-          (check_in <= current_date + 7 and check_out >= current_date - 1) or last_message_at > now() - interval '2 days')
+          (check_in <= current_date + 7 and check_out >= current_date - 1) or last_message_at > now() - interval '2 days'
+          -- the same guest's other conversation at that listing (an expired request before the booking): messages can land there
+          or exists (select 1 from inbox_threads b where b.source = ${SRC} and b.id <> inbox_threads.id and b.property_id = inbox_threads.property_id
+            and lower(trim(b.guest_name)) = nullif(lower(trim(inbox_threads.guest_name)), '') and b.check_in <= current_date + 7 and b.check_out >= current_date - 1))
         order by last_message_at desc nulls last limit 40`;
       for (const h of hot) if (!stale.includes(h.id)) stale.push(h.id);
     }

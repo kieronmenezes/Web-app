@@ -22,6 +22,15 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   if (fresh || !th.messages_synced_at || Date.now() - new Date(th.messages_synced_at).getTime() > 20_000) {
     try { await syncThreadMessages(me.account_id, id); } catch (e) { console.error("thread sync failed", e); }
   }
+  // The same guest at the same listing can have two conversations (a request that expired, then a booking): Airbnb may keep
+  // sending their messages to either. Both are read and shown together.
+  const siblings = await t<{ id: string; messages_synced_at: Date | null }[]>`
+    select b.id, b.messages_synced_at from inbox_threads a join inbox_threads b on b.id <> a.id and b.source = 'repull' and b.property_id = a.property_id
+      and nullif(lower(trim(b.guest_name)), '') = lower(trim(a.guest_name)) and b.last_message_at > now() - interval '120 days'
+    where a.id = ${id} and a.property_id is not null limit 3`;
+  for (const sb of siblings) if (fresh || !sb.messages_synced_at || Date.now() - new Date(sb.messages_synced_at).getTime() > 20_000) {
+    try { await syncThreadMessages(me.account_id, sb.id); } catch (e) { console.error("linked thread sync failed", e); }
+  }
   await t`update inbox_threads set seen_at = now() where id = ${id}`;
   // Opening the conversation clears its notifications.
   await markRead(me.links?.length ? me.links : [me.id], { urlPrefix: `/inbox?c=${id}` }).catch(() => {});
@@ -35,7 +44,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
   // `auto`: TrustiHost's automatic reply (instant first reply / check-in message), so the page knows the guest is still waiting for a person.
   const messages = await t`select m.id, m.incoming, m.body, m.sent_at, m.comm_type, m.status, m.sender, m.attachments, m.body_en, m.lang,
     exists (select 1 from inbox_auto x where x.thread_id = m.thread_id and x.ext = m.external_id) as auto
-    from inbox_messages m where m.thread_id = ${id} order by m.sent_at, m.external_id`;
+    from inbox_messages m where m.thread_id = any(${[id, ...siblings.map((x) => x.id)]}::uuid[]) order by m.sent_at, m.external_id`;
   const guestLang = await guestLanguage(me.account_id, id);
   const s = await db();
   const [prop] = thread.property_id ? await s<{ name: string; city: string; slug: string; code: string | null }[]>`select name, city, slug, code from properties where id = ${thread.property_id as string}` : [];
