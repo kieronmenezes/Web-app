@@ -6,17 +6,25 @@ import SiteFooter from "@/components/SiteFooter";
 import { api } from "@/components/client";
 import { PORTALS } from "@/lib/portals";
 import { ANNUAL_MONTHS_PAID, ANNUAL_SAVING_PCT, PLANS, gbp as gbpFull, periodPence, type Interval, type PlanKey, DUPLICATE_PENCE, billTotal, extrasText } from "@/lib/plans";
-import { SOLUTIONS } from "@/lib/solutions";
 import { HOME_FAQ } from "@/lib/seo";
 import { useTween } from "@/components/Motion";
 import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
-import { AUDIENCES, AUDIENCE_GROUPS } from "@/lib/site-menu";
 import { BookingFlow, ChannelStrip, HeroChips, LiveChat, useReveal } from "@/components/SiteMotion";
 import "./site.css";
 
 const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
 const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
+
+/** Everything a host gets, in plain words (shown under the headline). */
+const TILES = [
+  { icon: "📅", title: "One calendar", text: "Airbnb, Booking.com and Vrbo in one place. Never get double-booked." },
+  { icon: "💬", title: "One inbox", text: "Every guest message from every site, answered from one screen." },
+  { icon: "🧹", title: "Cleaning", text: "Each check-out books the clean, with a checklist and video." },
+  { icon: "🔧", title: "Maintenance", text: "Guests report faults by QR code. Your team gets the job straight away." },
+  { icon: "🌐", title: "Direct bookings", text: "Your own booking website, with card payments and a rental agreement." },
+  { icon: "💷", title: "Money", text: "Income, costs and landlord statements for every property." },
+];
 
 export default function HomePage() {
   const [listings, setListings] = useState(10);
@@ -27,7 +35,6 @@ export default function HomePage() {
   const [billing, setBilling] = useState<Interval>("month");
   const SLIDER_MAX = 100;
   const [waitlist, setWaitlist] = useState(false);
-  const [allTools, setAllTools] = useState(false); // phones: tools in development are folded away
   const n = Math.max(1, listings || 1);
   const chosen = PLANS.find((x) => x.key === pick)!;
   const total = billTotal(chosen.pence, billing, n, dups, rooms, chosen.roomPence);
@@ -45,7 +52,7 @@ export default function HomePage() {
             <div className="ed-hero-copy">
               <p className="ed-label">Short-let software for hosts and property managers</p>
               <h1>Run every short let from <em>one calendar</em></h1>
-              <p className="ed-lede">TrustiHost brings in your Airbnb, Booking.com and Vrbo bookings and closes the dates on every other site. It books the clean for check-out day, and alerts your maintenance team when a guest reports a fault.</p>
+              <p className="ed-lede">Your Airbnb, Booking.com and Vrbo bookings, guest messages, cleaning and maintenance, all in one place.</p>
               <div className="ed-actions">
                 <a className="ed-btn" href="/signup">Get started</a>
                 <a className="ed-btn ghost" href="#demo">Book a demo</a>
@@ -55,9 +62,20 @@ export default function HomePage() {
             <figure className="ed-shot">
               <div className="ed-shot-frame"><div className="ed-shot-scroll"><ChannelBoard /></div></div><HeroChips />
               <p className="ed-swipe" aria-hidden="true">Swipe to see the whole fortnight →</p>
-              <figcaption><span className="ed-label">The calendar</span><span>A sample fortnight for five homes. Each bar is a stay, coloured by the site it came from. A booking on any site closes the same dates everywhere else.</span></figcaption>
+              <figcaption><span>A booking on any site closes the same dates everywhere else.</span></figcaption>
             </figure>
             <ChannelStrip />
+          </div>
+        </section>
+
+        <section className="ed-sec tight" id="solutions" aria-labelledby="get-h" style={{ scrollMarginTop: 72 }}>
+          <div className="ed-wrap">
+            <h2 id="get-h" className="ed-center">What you get</h2>
+            <ul className="ed-tiles" data-rv="stagger">
+              {TILES.map((x) => (
+                <li key={x.title}><span className="ed-tile-ico" aria-hidden="true">{x.icon}</span><b>{x.title}</b><span>{x.text}</span></li>
+              ))}
+            </ul>
           </div>
         </section>
 
@@ -83,7 +101,7 @@ export default function HomePage() {
               <ul className="ed-points">
                 <li><b>Emergencies</b><span>Clear steps for gas, leaks and alarms come first</span></li>
                 <li><b>Languages</b><span>27, translated in both directions</span></li>
-                <li><b>Your team</b><span>One job queue, with a text or call for every new report</span></li>
+                <li><b>Your team</b><span>One job queue, with an alert for every new report</span></li>
               </ul>
             </div>
             <div className="c-7-13">
@@ -113,37 +131,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="ed-sec tight alt" aria-labelledby="also">
-          <div className="ed-wrap ed-grid">
-            <div className="c-1-4"><h2 id="also" style={{ fontSize: "clamp(1.7rem, 3vw, 2.4rem)" }}>Also in every package</h2></div>
-            <dl className="ed-dl c-5-13" data-rv="stagger">
-              <div><i className="ed-ico c1" aria-hidden="true">K7</i><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
-              <div><i className="ed-ico c2" aria-hidden="true">@</i><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
-              <div><i className="ed-ico c3" aria-hidden="true">⇄</i><dt>Messages both ways</dt><dd>Guests keep a private link to their report and reply there like any other message.</dd></div>
-              <div><i className="ed-ico c4" aria-hidden="true">∞</i><dt>Unlimited team members</dt><dd>Add cleaners, engineers and office staff without paying per seat.</dd></div>
-            </dl>
-          </div>
-        </section>
-
-        <section className="ed-sec" id="who" aria-labelledby="who-h">
-          <div className="ed-wrap">
-            <div className="ed-grid ed-sechead" data-rv>
-              <div className="c-1-7"><h2 id="who-h">One flat or two hundred, the same tools.</h2></div>
-              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pick the closest match to see which parts of TrustiHost matter most for how you let.</p>
-            </div>
-            <div className="ed-index" data-rv="stagger">
-              {AUDIENCE_GROUPS.map((g) => (
-                <div key={g.key}>
-                  <h3>{g.title}</h3>
-                  <ul>{AUDIENCES.filter((a) => a.group === g.key).map((a) => (
-                    <li key={a.slug}><Link href={`/solutions/${a.slug}`}><b>{a.name}</b><span>{a.short}</span><i aria-hidden="true">→</i></Link></li>
-                  ))}</ul>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
         <section className="ed-sec alt" id="pricing" aria-labelledby="price-h" style={{ scrollMarginTop: 72 }}>
           <div className="ed-wrap">
             <div className="ed-grid ed-sechead" data-rv>
@@ -151,10 +138,16 @@ export default function HomePage() {
                 <div className="ed-meta" style={{ display: "flex", gap: 14, marginBottom: 18 }}><span className="ed-label">Pricing</span></div>
                 <h2 id="price-h">Priced per listing. No setup fee.</h2>
               </div>
-              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free. Rooms are £35 each on Complete, and extra listings of the same home cost less.</p>
+              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>Pay monthly and cancel when you like, or pay yearly and get {FREE_MONTHS} months free.</p>
             </div>
 
-            <div className="ed-calc" data-rv>
+            <div className="ed-toggle ed-center-row" role="radiogroup" aria-label="Billing">
+              <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
+              <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Yearly, save {ANNUAL_SAVING_PCT}%</button>
+            </div>
+            <details className="ed-calc-wrap">
+            <summary className="ed-btn ghost">Work out my price</summary>
+            <div className="ed-calc">
               <div>
                 <div className="ed-field" style={{ borderBottom: 0, paddingBottom: 0 }}>
                   <label htmlFor="n">Properties</label>
@@ -176,11 +169,6 @@ export default function HomePage() {
                 </div>
               </div>
               <div className="ed-calc-side">
-                <span id="billing-label" className="ed-label">Billing</span>
-                <div className="ed-toggle" role="radiogroup" aria-labelledby="billing-label" style={{ alignSelf: "flex-start" }}>
-                  <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
-                  <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Yearly, save {ANNUAL_SAVING_PCT}%</button>
-                </div>
                 <div className="ed-total" aria-live="polite">
                   <span className="ed-label">{chosen.name}, {billing === "year" ? "per year" : "per month"}</span>
                   <b><Money pence={total} /></b>
@@ -188,6 +176,7 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
+            </details>
 
             <div className="ed-plan-tabs" role="group" aria-label="Show package">
               {PLANS.map((p) => <button key={p.key} type="button" aria-pressed={pick === p.key} onClick={() => setPick(p.key)}>{p.name}<small><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /></small></button>)}
@@ -205,7 +194,6 @@ export default function HomePage() {
                       <p className="price"><Money pence={billing === "year" ? Math.round(periodPence(p.pence, "year") / 12) : p.pence} /><small>a listing per month</small></p>
                     </div>
                     <p className="meta">{billing === "year" ? `Billed ${gbp(periodPence(p.pence, "year"))} a listing yearly.` : "Billed monthly, no commitment."} {p.roomPence < p.pence ? `Rooms ${gbp(periodPence(p.roomPence, billing))} each.` : "Rooms cost the same as a property."}</p>
-                    <p className="for">{n} propert{n === 1 ? "y" : "ies"}{extras ? ` + ${extras} more` : ""}: <Money pence={billTotal(p.pence, billing, n, dups, rooms, p.roomPence)} /> {billing === "year" ? "a year" : "a month"}</p>
                     <ul>
                       {p.portals.map((k) => { const x = portalName(k); return <li key={k}>{x.name}{!x.live && <em>Coming</em>}</li>; })}
                       {p.extras.map((e) => <li key={e}>{e}</li>)}
@@ -219,28 +207,6 @@ export default function HomePage() {
             </div>
             {waitlist && <Waitlist listings={n} onClose={() => setWaitlist(false)} />}
             <p className="ed-fine" style={{ marginTop: 28 }}>Tools marked &quot;Coming&quot; are added to your package at no extra cost when they launch. You keep the price you signed up at. VAT may apply.</p>
-          </div>
-        </section>
-
-        <section className="ed-sec" id="solutions" aria-labelledby="tools-h">
-          <div className="ed-wrap">
-            <div className="ed-grid ed-sechead" data-rv>
-              <div className="c-1-7"><h2 id="tools-h">Everything in the subscription</h2></div>
-              <p className="ed-body c-8-13" style={{ alignSelf: "end" }}>What&apos;s available today, and what&apos;s being built. Nothing on this list is sold as an add-on.</p>
-            </div>
-            <table className={`ed-table${allTools ? " all" : ""}`} data-rv>
-              <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
-              <tbody>
-                {[...SOLUTIONS].sort((a, b) => Number(b.live) - Number(a.live)).map((x) => (
-                  <tr key={x.key} className={x.live ? "" : "soon"}>
-                    <th scope="row"><Link href={`/platform/${x.key}`}>{x.name}</Link></th>
-                    <td>{x.text}</td>
-                    <td className={`st${x.live ? " live" : ""}`}>{x.live ? "Available" : "In development"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!allTools && <button type="button" className="ed-btn ghost ed-more" onClick={() => setAllTools(true)}>Show the {SOLUTIONS.filter((x) => !x.live).length} tools in development</button>}
           </div>
         </section>
 

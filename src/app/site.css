@@ -913,3 +913,19 @@
 .site.ed:has(.ed-hero.mesh) .top:not(.solid) { background: transparent !important }
 /* The phone menu is drawn onto the page itself: its wrapper takes no space. */
 .ed.pm-root { min-height: 0 !important; height: 0; background: none !important; display: contents }
+
+/* Home: "What you get" tiles, and a calmer pricing block */
+.ed-center { text-align: center; margin: 0 auto 28px }
+.ed-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px }
+.ed-tiles li { display: flex; flex-direction: column; gap: 6px; padding: 22px; border: 1px solid var(--rule); border-radius: 18px; background: #fff }
+.ed-tiles b { font-size: 1.12rem }
+.ed-tiles li > span:last-child { color: var(--ink-2); line-height: 1.5 }
+.ed-tile-ico { font-size: 1.6rem; line-height: 1 }
+.ed-center-row { display: flex; justify-content: center; margin: 0 auto 20px; width: max-content }
+.ed-calc-wrap { margin: 0 0 24px; text-align: center }
+.ed-calc-wrap > summary { list-style: none; display: inline-flex; cursor: pointer }
+.ed-calc-wrap > summary::-webkit-details-marker { display: none }
+.ed-calc-wrap[open] > summary { margin-bottom: 18px }
+.ed-calc-wrap .ed-calc { text-align: left }
+@media (max-width: 860px) { .ed-tiles { grid-template-columns: 1fr 1fr } }
+@media (max-width: 520px) { .ed-tiles { grid-template-columns: 1fr; gap: 10px } .ed-tiles li { padding: 16px 18px } }
