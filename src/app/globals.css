@@ -5424,3 +5424,9 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 .bk-check-list li b { font-weight: 800 }
 .bk-check-list li.off { background: #f3f2f7; border-left-color: #b9b6c6 } .bk-check-list li.off span { color: #6b6680 }
 .bk-check-list .y { color: #1f6b3f !important } .bk-check-list .n { color: #b3261e !important }
+
+/* Inbox: Check all messages */
+.ib-check { display: inline-flex; align-items: center; gap: 8px; margin: 6px 8px 0 0; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line, #d9d6ef); background: #fff; color: var(--ink, #1c1b33); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer }
+.ib-check:disabled { opacity: .75; cursor: default }
+.ib-check:focus-visible { outline: 2px solid #3d3fa8; outline-offset: 2px }
+.ib-checknote { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: #f1f0fd; color: #1c1b33; font-size: .86rem; line-height: 1.45 }

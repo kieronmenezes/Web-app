@@ -76,6 +76,8 @@ function Inbox({ meName }: { meName: string }) {
   const [err, setErr] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
   // Which booking site to show comes from the address (?site=airbnb), so the menu on the left and these tabs agree.
   const params = useSearchParams();
   const router = useRouter();
@@ -117,10 +119,14 @@ function Inbox({ meName }: { meName: string }) {
     try { await api(`/api/inbox/${id}`, { method: "PATCH", body: { archived } }); } catch (e) { setErr((e as Error).message); }
     load();
   }
-  async function archiveSwitch() {
-    const on = !data?.autoArchive;
-    if (!on && !(await confirmBox("Turn off auto-archive? Declined, cancelled and expired conversations will stay in the inbox until you archive them yourself.", { ok: "Turn off" }))) return;
-    try { await api("/api/inbox/auto-archive", { body: { on } }); await load(); } catch (e) { setErr((e as Error).message); }
+  async function checkAll() {
+    setChecking(true); setCheckNote(null);
+    try {
+      const r = await api<{ threads: number; updated: number; messages: number; failed?: number; inbox: number; archived: number }>("/api/inbox/sync?full=1", { body: {} });
+      await load();
+      setCheckNote(`Checked ${r.threads} conversations from the booking sites and refreshed ${r.updated}${r.messages ? `, bringing in ${r.messages} new message${r.messages === 1 ? "" : "s"}` : ""}. `
+        + `${r.inbox} are in your inbox and ${r.archived} in Archived.${r.failed ? ` ${r.failed} couldn't be read just now; press Check all messages again in a few minutes.` : ""}`);
+    } catch (e) { setErr((e as Error).message); } finally { setChecking(false); }
   }
   async function aiSwitch() {
     const on = !data?.aiDrafts;
@@ -142,9 +148,10 @@ function Inbox({ meName }: { meName: string }) {
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="Shows the ✨ AI reply button in each conversation. A reply is only written when you tap it, and nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply button {data.aiDrafts ? "on" : "off"}</button>}
-          {data && <button type="button" className={`ib-aiswitch${data.autoArchive ? " on" : ""}`} aria-pressed={!!data.autoArchive} onClick={archiveSwitch}
-            title="Declined, cancelled and expired conversations go straight to Archived and never show in your inbox lists.">
-            <span className="sw" aria-hidden="true" /> Auto-archive declined &amp; cancelled {data.autoArchive ? "on" : "off"}</button>}
+          {data && <button type="button" className="ib-check" onClick={checkAll} disabled={checking}
+            title="Re-reads every conversation from Airbnb, Booking.com and Vrbo (last 45 days) so the inbox matches.">
+            {checking ? <><span className="spin" aria-hidden="true" /> Checking every conversation…</> : "Check all messages"}</button>}
+          {checkNote && <p className="ib-checknote" role="status">{checkNote}</p>}
           {data?.autoReply && <div className="ib-autorow">
             <button type="button" className={`ib-aiswitch${data.autoReply.on ? " on" : ""}`} aria-pressed={data.autoReply.on}
               onClick={async () => { if (data.autoReply!.on || (await confirmBox(`Turn on instant replies?\n\nEvery guest's first enquiry or booking request gets this straight away.\n\n“${data.autoReply!.text}”`, { ok: "Turn on" }))) autoSave({ on: !data.autoReply!.on }); }}

@@ -155,21 +155,22 @@ function when(v?: string | null): Date | null {
 const clean = (s: string | null | undefined, n = 20000) => (s ?? "").replace(/\r\n/g, "\n").trim().slice(0, n);
 
 const syncing = new Map<string, Promise<SyncResult>>();
-export type SyncResult = { threads: number; updated: number; messages: number };
+export type SyncResult = { threads: number; updated: number; messages: number; failed?: number };
 
 /**
  * Pulls the most recently active conversations (pages of 100) and the messages of any conversation with new activity.
  * Runs once at a time per account.
  */
-export function syncInbox(accountId: string, pages = 1): Promise<SyncResult> {
+export function syncInbox(accountId: string, pages = 1, full = false): Promise<SyncResult> {
   const running = syncing.get(accountId);
-  if (running) return running;
-  const p = doSync(accountId, pages).finally(() => syncing.delete(accountId));
+  if (running && !full) return running;
+  const p = (running ? running.catch(() => null) : Promise.resolve()).then(() => doSync(accountId, pages, full)).finally(() => syncing.delete(accountId));
   syncing.set(accountId, p);
   return p;
 }
 
-async function doSync(accountId: string, pages: number): Promise<SyncResult> {
+/** full: "Check all messages" - re-read every conversation with activity in the last 45 days, not just the ones that look new. */
+async function doSync(accountId: string, pages: number, full = false): Promise<SyncResult> {
   const a = await requireInbox(accountId);
   const key = (await repullCred(a))!;
   const t = await inboxDb(accountId);
@@ -214,7 +215,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
             last_message_at = greatest(excluded.last_message_at, inbox_threads.last_message_at)
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
-        const fresh = !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
+        const fresh = (full && (!last || Date.now() - last.getTime() < 45 * 86400_000)) || !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
         // A conversation seen for the first time is read in quietly only if its latest message is old (a backlog);
         // a brand-new enquiry still alerts the host, gets the instant reply and reopens from the archive.
         if (fresh) { stale.push(row.id); updated++; if (!row.messages_synced_at && (!last || Date.now() - last.getTime() > 2 * 3600_000)) found.add(row.id); }
@@ -226,10 +227,10 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
     }
     // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
-    const queue = order.map((x) => x.id).slice(0, 250);
-    let failed: Error | null = null, ok = 0;
+    const queue = order.map((x) => x.id).slice(0, full ? 600 : 250);
+    let failed: Error | null = null, ok = 0, bad = 0;
     const workers = Array.from({ length: 3 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) {
-      try { messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); ok++; } catch (e) { failed ??= e as Error; console.warn("inbox: one conversation failed", id, (e as Error).message); }
+      try { messages += await syncThreadMessages(accountId, id, a, t, !first && !found.has(id)); ok++; } catch (e) { failed ??= e as Error; bad++; console.warn("inbox: one conversation failed", id, (e as Error).message); }
     } });
     await Promise.all(workers);
     if (failed && !ok) throw failed;
@@ -244,7 +245,7 @@ async function doSync(accountId: string, pages: number): Promise<SyncResult> {
       await t`update inbox_threads set stay_checked_at = now() where id = ${n.id}`;
     }
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
-    return { threads, updated, messages };
+    return { threads, updated, messages, failed: bad };
   } catch (e) {
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), ${String((e as Error).message).slice(0, 300)})
       on conflict (source) do update set synced_at = now(), error = excluded.error`.catch(() => {});
@@ -653,10 +654,10 @@ export const isSite = (v: unknown): v is Site => typeof v === "string" && (SITES
 export const SITE_SQL = `case when channel in ('airbnb', 'booking', 'vrbo', 'direct') then channel else 'other' end`;
 
 /** How many conversations each site has, and how many are unread (archived ones left out). */
-/** Whether declined, cancelled and expired conversations go straight to Archived (on unless an admin turned it off). */
-export async function autoArchiveOn(accountId: string) {
-  const a = await getAccount(accountId);
-  return (a as (Account & { auto_archive?: boolean }) | null)?.auto_archive !== false;
+/** Auto-archiving is switched off: conversations only go to Archived when the host taps Archive.
+ * (Declined, cancelled and expired ones stay in the inbox until then, so nothing goes missing.) */
+export async function autoArchiveOn(_accountId: string) {
+  return false;
 }
 
 /** Booking statuses that are over: with auto-archive on, these conversations always live in Archived. */
