@@ -383,9 +383,12 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   for (let i = 0; i < 10; i++) {
     const page = await repull<Page<Message>>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}/messages`, { query: { limit: 100, order: "desc", cursor } });
     all.push(...(page.data ?? []));
-    // Stop as soon as a page holds messages already saved: the rest are already here.
+    // Stop once a page holds messages already saved, but only if Repull really sent newest first: if a page comes
+    // oldest first, the saved ones are the old ones and the new messages are still ahead (long stays were missing their latest).
     const ids = (page.data ?? []).map((m) => String(m.id));
-    if (ids.length) { const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from inbox_messages where thread_id = ${threadId} and external_id = any(${ids})`; if (n > 0) break; }
+    const times = (page.data ?? []).map((m) => when(m.sentAt)?.getTime() ?? 0);
+    const newestFirst = times.length < 2 || times[0] >= times[times.length - 1];
+    if (ids.length && newestFirst) { const [{ n }] = await t<{ n: number }[]>`select count(*)::int as n from inbox_messages where thread_id = ${threadId} and external_id = any(${ids})`; if (n > 0) break; }
     cursor = page.pagination?.nextCursor ?? undefined;
     if (!page.pagination?.hasMore || !cursor) break;
   }
@@ -457,9 +460,9 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
 /** Recomputes a thread's preview from its stored messages. */
 async function refreshThread(t: Sql, threadId: string, syncedAt?: Date) {
   await t`update inbox_threads th set
-      last_preview = m.body, last_incoming = m.incoming, last_message_at = greatest(th.last_message_at, m.sent_at),
+      last_preview = m.body, last_incoming = m.incoming, last_message_at = case when th.last_message_at > now() + interval '10 minutes' then m.sent_at else greatest(th.last_message_at, m.sent_at) end,
       messages_synced_at = coalesce(${syncedAt ?? null}::timestamptz, th.messages_synced_at)
-    from (select case when body = '' then 'Photo' else body end as body, incoming, sent_at from inbox_messages where thread_id = ${threadId} order by sent_at desc limit 1) m
+    from (select case when body = '' then 'Photo' else body end as body, incoming, sent_at from inbox_messages where thread_id = ${threadId} and sent_at <= now() + interval '10 minutes' order by sent_at desc limit 1) m
     where th.id = ${threadId}`;
   if (syncedAt) await t`update inbox_threads set messages_synced_at = ${syncedAt}, detail_v = ${DETAIL_V} where id = ${threadId} and (messages_synced_at is distinct from ${syncedAt} or detail_v < ${DETAIL_V})`;
 }
