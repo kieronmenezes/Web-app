@@ -157,7 +157,7 @@ function when(v?: string | null): Date | null {
 const clean = (s: string | null | undefined, n = 20000) => (s ?? "").replace(/\r\n/g, "\n").trim().slice(0, n);
 
 const syncing = new Map<string, Promise<SyncResult>>();
-export type SyncResult = { threads: number; updated: number; messages: number; failed?: number };
+export type SyncResult = { threads: number; updated: number; messages: number; failed?: number; failReason?: string };
 
 /**
  * Pulls the most recently active conversations (pages of 100) and the messages of any conversation with new activity.
@@ -236,6 +236,14 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
       cursor = res.pagination?.nextCursor ?? undefined;
       if (!res.pagination?.hasMore || !cursor) break;
     }
+    // Guests staying now or arriving this week, and conversations active in the last 2 days, are always re-read:
+    // the booking site's "last message" time on a conversation can lag, which hid new messages (e.g. a guest mid-stay).
+    if (!full) {
+      const hot = await t<{ id: string }[]>`select id from inbox_threads where source = ${SRC} and (
+          (check_in <= current_date + 7 and check_out >= current_date - 1) or last_message_at > now() - interval '2 days')
+        order by last_message_at desc nulls last limit 40`;
+      for (const h of hot) if (!stale.includes(h.id)) stale.push(h.id);
+    }
     // Fetch messages a few at a time, newest conversations first.
     const order = await t<{ id: string }[]>`select id from inbox_threads where id = any(${stale}) order by last_message_at desc nulls last`;
     const queue = order.map((x) => x.id).slice(0, full ? 600 : 250);
@@ -256,7 +264,7 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
       await t`update inbox_threads set stay_checked_at = now() where id = ${n.id}`;
     }
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), null) on conflict (source) do update set synced_at = now(), error = null`;
-    return { threads, updated, messages, failed: bad };
+    return { threads, updated, messages, failed: bad, failReason: failed ? String((failed as Error).message).slice(0, 160) : undefined };
   } catch (e) {
     await t`insert into inbox_sync (source, synced_at, error) values (${SRC}, now(), ${String((e as Error).message).slice(0, 300)})
       on conflict (source) do update set synced_at = now(), error = excluded.error`.catch(() => {});

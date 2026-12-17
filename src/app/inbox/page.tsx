@@ -124,10 +124,10 @@ function Inbox({ meName }: { meName: string }) {
   async function checkAll() {
     setChecking(true); setCheckNote(null);
     try {
-      const r = await api<{ threads: number; updated: number; messages: number; failed?: number; inbox: number; archived: number }>("/api/inbox/sync?full=1", { body: {} });
+      const r = await api<{ threads: number; updated: number; messages: number; failed?: number; failReason?: string; inbox: number; archived: number }>("/api/inbox/sync?full=1", { body: {} });
       await load();
       setCheckNote(`Checked ${r.threads} conversations from the booking sites and refreshed ${r.updated}${r.messages ? `, bringing in ${r.messages} new message${r.messages === 1 ? "" : "s"}` : ""}. `
-        + `${r.inbox} are in your inbox and ${r.archived} in Archived.${r.failed ? ` ${r.failed} couldn't be read just now; press Check all messages again in a few minutes.` : ""}`);
+        + `${r.inbox} are in your inbox and ${r.archived} in Archived.${r.failed ? ` ${r.failed} couldn't be read just now${r.failReason ? ` (${r.failReason})` : ""}; press Check all messages again in a few minutes.` : ""}`);
     } catch (e) { setErr((e as Error).message); } finally { setChecking(false); }
   }
   async function aiSwitch() {
