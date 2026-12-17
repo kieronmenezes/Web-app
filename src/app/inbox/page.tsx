@@ -105,7 +105,7 @@ function Inbox({ meName }: { meName: string }) {
     try { await api("/api/inbox/sync", { body: {} }); await load(); } catch (e) { setErr((e as Error).message); } finally { setSyncing(false); }
   }
   const rows = data?.threads ?? null;
-  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ...(data?.drafts ? [["drafts", "AI drafts to approve"] as [Filter, string]] : []), ["stays", "Staying & arriving"], ["archived", "Archived"], ...(data?.support || filter === "support" ? [["support", `Airbnb support${data?.support ? ` (${data.support})` : ""}`] as [Filter, string]] : [])];
+  const FILTERS: [Filter, string][] = [["all", "All"], ["unread", "Unread"], ["stays", "Staying & arriving"], ["archived", "Archived"], ...(data?.support || filter === "support" ? [["support", `Airbnb support${data?.support ? ` (${data.support})` : ""}`] as [Filter, string]] : [])];
   const [autoEdit, setAutoEdit] = useState<string | null>(null); // the instant-reply wording being edited
   async function autoSave(body: { on?: boolean; text?: string }) {
     try { await api("/api/inbox/auto-reply", { body }); await load(); setAutoEdit(null); } catch (e) { setErr((e as Error).message); }
