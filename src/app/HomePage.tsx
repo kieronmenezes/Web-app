@@ -79,7 +79,7 @@ export default function HomePage() {
             <div className="c-1-6" data-rv>
               <div className="ed-meta" style={{ display: "flex", gap: 14 }}><span className="ed-num">02</span><span className="ed-label">Guest support and maintenance</span></div>
               <h2 id="f2">A guest reports the boiler at 9pm. Your engineer has the details a minute later.</h2>
-              <p className="ed-body">Guests scan the QR code in the hallway, or type the four-letter code on the welcome card, and tap what&apos;s wrong. Simple faults get step-by-step fixes in their own language. Anything else goes to your team by text, with photos, and the guest can keep talking to you by text after they close the page.</p>
+              <p className="ed-body">Guests scan the QR code in the hallway, or type the four-letter code on the welcome card, and tap what&apos;s wrong. Simple faults get step-by-step fixes in their own language. Anything else goes straight to your team in the TrustiHost app, with photos, and the guest can keep talking to you from the same page.</p>
               <ul className="ed-points">
                 <li><b>Emergencies</b><span>Clear steps for gas, leaks and alarms come first</span></li>
                 <li><b>Languages</b><span>27, translated in both directions</span></li>
@@ -119,7 +119,7 @@ export default function HomePage() {
             <dl className="ed-dl c-5-13" data-rv="stagger">
               <div><i className="ed-ico c1" aria-hidden="true">K7</i><dt>Stay codes</dt><dd>Each property has a four-letter code, like <code>K7PM</code>, for guests who can&apos;t scan a QR code.</dd></div>
               <div><i className="ed-ico c2" aria-hidden="true">@</i><dt>Your own web address</dt><dd>Guests and staff use <code>yourname.trustihost.com</code>, not ours.</dd></div>
-              <div><i className="ed-ico c3" aria-hidden="true">⇄</i><dt>Texting both ways</dt><dd>Guests get a private link by text and reply to it like any other message.</dd></div>
+              <div><i className="ed-ico c3" aria-hidden="true">⇄</i><dt>Messages both ways</dt><dd>Guests keep a private link to their report and reply there like any other message.</dd></div>
               <div><i className="ed-ico c4" aria-hidden="true">∞</i><dt>Unlimited team members</dt><dd>Add cleaners, engineers and office staff without paying per seat.</dd></div>
             </dl>
           </div>
