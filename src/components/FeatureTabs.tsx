@@ -8,9 +8,10 @@ const TABS = [
   { key: "calendar", label: "Channel manager", title: "Connected to every booking site", text: "TrustiHost links to Airbnb, Booking.com, Vrbo, Expedia and more. Bookings, prices and availability stay in sync, so a booking on one site closes the dates everywhere else." },
   { key: "inbox", label: "Inbox", title: "Every guest message, one inbox", text: "Reply to guests from every booking site in one place, and see their stay right next to the chat." },
   { key: "whatsapp", label: "WhatsApp", title: "WhatsApp, built in", text: "Connect your WhatsApp number and chat with guests and your team from the same inbox as your booking sites." },
-  { key: "exchange", label: "Host Connect", title: "Never turn a booking away", text: "Pass on bookings you can't take to trusted hosts nearby and earn a referral fee. Or fill your empty nights with theirs." },
-  { key: "cleaning", label: "Cleaning", title: "Cleans book themselves", text: "Every check-out books the clean. Your cleaner gets the job, the checklist and the timings." },
-  { key: "maintenance", label: "Maintenance", title: "Faults fixed, not forgotten", text: "Guests scan a QR code to report a problem. Your team gets the job with photos straight away." },
+  { key: "maintenance", label: "Maintenance", title: "Guests report faults in seconds", text: "Every listing gets its own QR code and host code. A guest scans the code or types it in, describes the problem with photos, and your team gets the job straight away." },
+  { key: "cleaning", label: "Cleaning", title: "Cleans book themselves", text: "Every check-out books the clean. Your cleaner gets the job, the checklist and the timings, and you see it done with photos." },
+  { key: "best", label: "Best Bookings", title: "The right duplicate, every time", text: "List one home several times to get more bookings? Best Bookings looks at all the duplicates of the same property and places each booking in the best one, so stays fit together and nothing clashes." },
+  { key: "exchange", label: "Host Connect", title: "Never turn a booking away", text: "Pass bookings you can't take to trusted TrustiHost hosts in the same area and earn a referral fee. Got free dates? Find bookings other hosts need to pass on." },
   { key: "direct", label: "Direct bookings", title: "Your own booking website", text: "Guests book direct, sign your rental agreement and pay by card. No commission." },
 ] as const;
 type Key = (typeof TABS)[number]["key"];
@@ -35,6 +36,7 @@ export default function FeatureTabs() {
             {tab === "cleaning" && <CleaningMock />}
             {tab === "maintenance" && <MaintenanceMock />}
             {tab === "direct" && <DirectMock />}
+            {tab === "best" && <BestMock />}
           </div>
           <div className="ft-cta"><a href="/signup" className="ed-btn">Get started</a><a href="#demo" className="ft-link">Book a demo →</a></div>
         </div>
@@ -117,19 +119,51 @@ function CleaningMock() {
 
 function MaintenanceMock() {
   return (
-    <div className="ftm">
-      <div className="ftm-job">
-        <div className="ftm-job-top"><span className="ftm-pill amber">New report</span><small>Ealing · 1 bed · 9:42</small></div>
-        <b>Shower isn&apos;t draining</b>
-        <small className="ftm-muted">Reported by the guest by QR code, with 2 photos</small>
+    <div className="ftm ftm-direct">
+      <div className="ftm-book">
+        <small className="ftm-muted">What the guest sees</small>
+        <b>Report a problem</b>
+        <div className="ftm-code"><span className="ftm-qr" aria-hidden="true" /><span><small>Scan the QR code in the home, or enter the host code</small><b>EAL-1042</b></span></div>
+        <div className="ftm-input">The shower isn&apos;t draining</div>
         <div className="ftm-photos"><span /><span /></div>
+        <span className="ftm-pay">Send to the host</span>
       </div>
-      <ol className="ftm-steps">
-        <li className="done">Guest reports it</li>
-        <li className="done">Kevin is assigned</li>
-        <li className="now">On the way · 10:15</li>
-        <li>Fixed, guest told</li>
-      </ol>
+      <div className="ftm-job">
+        <div className="ftm-job-top"><span className="ftm-pill amber">New job</span><small>Ealing · 1 bed · 9:42</small></div>
+        <b>Shower isn&apos;t draining</b>
+        <small className="ftm-muted">From the guest, with 2 photos</small>
+        <ol className="ftm-steps v">
+          <li className="done">Guest reports it</li>
+          <li className="done">Kevin is assigned</li>
+          <li className="now">On the way · 10:15</li>
+          <li>Fixed, guest told</li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function BestMock() {
+  const dup = [
+    { name: "London Bridge · Airbnb A", stays: [{ from: 0, len: 2 }, { from: 2, len: 3 }], new: { from: 5, len: 2 } },
+    { name: "London Bridge · Airbnb B", stays: [{ from: 1, len: 4 }], new: null },
+    { name: "London Bridge · Booking.com", stays: [{ from: 3, len: 2 }], new: null },
+    { name: "London Bridge · Vrbo", stays: [], new: null },
+  ];
+  return (
+    <div className="ftm">
+      <small className="ftm-muted">London Bridge · 2 bed · one home, listed 4 times</small>
+      <div className="ftm-cal" style={{ gridTemplateColumns: `150px repeat(${DAYS.length}, 1fr)` }}>
+        <span />{DAYS.map((d) => <small key={d}>{d}</small>)}
+        {dup.map((h) => (
+          <div key={h.name} className="ftm-cal-row" style={{ gridColumn: "1 / -1", gridTemplateColumns: `150px repeat(${DAYS.length}, 1fr)` }}>
+            <b>{h.name}</b>
+            {h.stays.map((st, i) => <span key={i} className="ftm-stay direct" style={{ gridColumn: `${st.from + 2} / span ${st.len}`, opacity: .55 }}>Booked</span>)}
+            {h.new && <span className="ftm-stay best" style={{ gridColumn: `${h.new.from + 2} / span ${h.new.len}` }}>New · best fit</span>}
+          </div>
+        ))}
+      </div>
+      <div className="ftm-best"><b>New booking: Sat 14 – Mon 16</b><span>Placed on <b>Airbnb A</b>: it follows straight on from the last stay, so there&apos;s no empty night and one clean covers it.</span></div>
     </div>
   );
 }

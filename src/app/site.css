@@ -1088,3 +1088,10 @@
   .ftm-prog { display: none }
   .ft-tabs button { padding: 9px 15px; font-size: .92rem }
 }
+.ftm-code { display: flex; gap: 12px; align-items: center; border: 1px solid #d1d1d6; border-radius: 12px; padding: 10px }
+.ftm-code small { display: block } .ftm-code b { letter-spacing: .08em }
+.ftm-qr { flex: none; width: 44px; height: 44px; border-radius: 6px; background: repeating-conic-gradient(#1c1830 0 25%, #fff 0 50%) 0 0 / 11px 11px; border: 3px solid #1c1830 }
+.ftm-input { border: 1px solid #d1d1d6; border-radius: 10px; padding: 9px 12px; font-size: .9rem }
+.ftm-steps.v { grid-template-columns: 1fr; margin-top: 8px }
+.ftm-stay.best { background: #1c6b3d; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1c6b3d }
+.ftm-best { background: #e2f5ea; color: #1c6b3d; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: .9rem }
