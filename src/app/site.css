@@ -957,3 +957,19 @@
 .bx-earn { display: flex; justify-content: space-between; padding: 12px; border-radius: 12px; background: #e8f7ee; color: #145c33; margin-top: 4px }
 .bx-trust { list-style: none; margin: 32px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; color: var(--ink-2); font-size: .95rem }
 @media (max-width: 860px) { .bx-grid { grid-template-columns: 1fr } .bx-trust { flex-direction: column; align-items: flex-start } }
+.bx-hint { color: #6d5bd0; font-weight: 600; margin-top: 8px }
+.bx-offers li { padding: 0 }
+.bx-offers li button { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; border-radius: 12px }
+.bx-offers li button:focus-visible { outline: 2px solid #6d5bd0 }
+.bx-offers li.best b::after { content: " · Chosen" }
+.bx-offers li:not(.best) b::after { content: "" }
+.bx-fee { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; margin-top: 4px }
+.bx-fee input { accent-color: #6d5bd0; width: 100% }
+.bx-go { width: 100%; justify-content: center; margin-top: 8px }
+.bx-go:disabled { opacity: .5; cursor: not-allowed }
+.bx-pill.blue { background: #e3eeff; color: #1d4fa8 }
+.bx-pill.green { background: #e8f7ee; color: #145c33 }
+.bx-guest { margin-top: 10px; padding: 14px; border-radius: 14px; background: #f6f3ff; display: flex; flex-direction: column; gap: 4px }
+.bx-guest small { color: #6d5bd0; font-weight: 600 }
+.bx-done { margin: 10px 0 4px; line-height: 1.5 }
+.bx-again { all: unset; cursor: pointer; color: #6d5bd0; font-weight: 600; margin-top: 6px; align-self: flex-start }
