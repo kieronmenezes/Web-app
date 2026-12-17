@@ -1024,3 +1024,67 @@
 .bxp-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .bxp-stats span { background: #fff; border-radius: 12px; padding: 10px; text-align: center } .bxp-stats b { display: block; font-size: 1.1rem }
 .bxp-stats small { color: #6c6c70; font-size: .72rem }
+
+/* Home: tabbed feature showcase */
+.ft-card { background: #fbfaf7; border: 1px solid var(--rule); border-radius: 28px; padding: clamp(18px, 4vw, 40px); box-shadow: 0 20px 50px -34px rgba(30, 20, 60, .35) }
+.ft-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 22px; padding: 2px 4px }
+.ft-tabs::-webkit-scrollbar { display: none }
+.ft-tabs button { all: unset; flex: none; cursor: pointer; white-space: nowrap; font-weight: 600; font-size: 1rem; padding: 11px 20px; border-radius: 999px; color: var(--ink-2) }
+.ft-tabs button:hover { color: var(--ink) }
+.ft-tabs button[aria-selected="true"] { background: #1c1830; color: #fff }
+.ft-card h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); margin: 0 0 12px }
+.ft-text { color: var(--ink-2); font-size: 1.08rem; line-height: 1.55; max-width: 62ch; margin: 0 0 24px }
+.ft-screen { border: 3px solid #1c1830; border-radius: 22px; background: #f5f3ee; padding: clamp(14px, 3vw, 26px); min-height: 300px; overflow: hidden }
+.ft-screen.bare { border: 0; padding: 0; background: none }
+.ft-cta { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 24px }
+.ft-link { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; color: var(--ink) }
+.ftm { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1c1c1e; display: flex; flex-direction: column; gap: 10px }
+.ftm small { color: #6c6c70 } .ftm .grow { flex: 1; min-width: 0 } .ftm-muted { color: #6c6c70 }
+.ftm-cal { display: grid; gap: 6px 4px; align-items: center; overflow-x: auto; font-size: .8rem }
+.ftm-cal > small { text-align: center }
+.ftm-cal-row { display: grid; gap: 4px; align-items: center; background: #fff; border-radius: 12px; padding: 8px 6px }
+.ftm-cal-row b { font-size: .8rem; grid-column: 1 }
+.ftm-stay { grid-row: 1; border-radius: 8px; padding: 6px 8px; font-size: .75rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ftm-stay.air, .ftm-legend .air::before, .ftm-dot.air { background: #ff5a5f } .ftm-stay.bdc, .ftm-legend .bdc::before, .ftm-dot.bdc { background: #1a4fb4 }
+.ftm-stay.vrbo, .ftm-legend .vrbo::before, .ftm-dot.vrbo { background: #2a7fe0 } .ftm-stay.direct, .ftm-legend .direct::before { background: #6d5bd0 } .ftm-legend .exp::before { background: #f2b400 }
+.ftm-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .8rem; color: #3a3a3c; align-items: center }
+.ftm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+.ftm-legend .ftm-sync { margin-left: auto; color: #1c6b3d; font-weight: 600 } .ftm-legend .ftm-sync::before { display: none }
+.ftm-inbox { display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px }
+.ftm-inbox ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px }
+.ftm-inbox li { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 10px 12px }
+.ftm-inbox li small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ftm-inbox li.on { box-shadow: 0 0 0 2px #6d5bd0 }
+.ftm-dot { flex: none; width: 10px; height: 10px; border-radius: 50% } .ftm-dot.wa { background: #25d366 }
+.ftm-thread, .ftm-wa { background: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px }
+.ftm p.in, .ftm p.out { margin: 0; padding: 9px 12px; border-radius: 14px; max-width: 85%; font-size: .9rem }
+.ftm p.in { background: #efeff4; align-self: flex-start } .ftm p.out { background: #6d5bd0; color: #fff; align-self: flex-end }
+.ftm-wa { background: #ece5dd } .ftm-wa p.in { background: #fff } .ftm-wa p.out { background: #dcf8c6; color: #1c1c1e }
+.ftm-wa-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ftm-reply { border: 1px solid #d1d1d6; background: #fff; border-radius: 999px; padding: 8px 14px; color: #8e8e93; font-size: .85rem; margin-top: 4px }
+.ftm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px }
+.ftm-list li { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 12px }
+.ftm-list li small { display: block }
+.ftm-prog { width: 90px; height: 6px; border-radius: 3px; background: #e5e5ea; overflow: hidden } .ftm-prog i { display: block; height: 100%; background: #6d5bd0 }
+.ftm-pill { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 3px 10px; background: #e5e5ea; white-space: nowrap }
+.ftm-pill.amber { background: #fff0d4; color: #9a5a00 } .ftm-pill.green { background: #e2f5ea; color: #1c6b3d }
+.ftm-job { background: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px }
+.ftm-job-top { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.ftm-photos { display: flex; gap: 8px; margin-top: 6px } .ftm-photos span { width: 64px; height: 48px; border-radius: 8px; background: linear-gradient(135deg, #cfd8dc, #90a4ae) }
+.ftm-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: .8rem }
+.ftm-steps li { background: #fff; border-radius: 10px; padding: 10px; color: #8e8e93; border-top: 3px solid #e5e5ea }
+.ftm-steps li.done { color: #1c1c1e; border-top-color: #6d5bd0 } .ftm-steps li.now { color: #9a5a00; border-top-color: #f2b400; font-weight: 600 }
+.ftm-direct { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.ftm-site { background: linear-gradient(160deg, #e9e4ff, #fff); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-height: 160px; justify-content: flex-end }
+.ftm-site b { font-size: 1.15rem }
+.ftm-book { background: #fff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px }
+.ftm-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px } .ftm-dates span { border: 1px solid #d1d1d6; border-radius: 10px; padding: 6px 10px } .ftm-dates small { display: block }
+.ftm-line { display: flex; justify-content: space-between; font-size: .9rem } .ftm-line.total { font-weight: 700; border-top: 1px solid #e5e5ea; padding-top: 6px }
+.ftm-check { color: #1c6b3d; font-size: .85rem; font-weight: 600 }
+.ftm-pay { text-align: center; background: #1c1830; color: #fff; font-weight: 600; border-radius: 999px; padding: 10px }
+@media (max-width: 640px) {
+  .ftm-inbox, .ftm-direct { grid-template-columns: 1fr }
+  .ftm-steps { grid-template-columns: 1fr 1fr }
+  .ftm-prog { display: none }
+  .ft-tabs button { padding: 9px 15px; font-size: .92rem }
+}

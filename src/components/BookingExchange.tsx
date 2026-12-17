@@ -61,7 +61,7 @@ type Pass = "list" | "form" | "waiting" | "sheet" | "guest" | "done";
 type Take = { i: number; step: "detail" | "sent" | "won" } | null;
 
 /** A pretend copy of the Host Connect screen in the TrustiHost portal, with made-up London hosts. Nothing is sent anywhere. */
-function ExchangeDemo() {
+export function ExchangeDemo() {
   const [tab, setTab] = useState<Tab>("find");
   const [area, setArea] = useState("All London");
   const [take, setTake] = useState<Take>(null);

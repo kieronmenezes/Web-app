@@ -11,6 +11,7 @@ import { useTween } from "@/components/Motion";
 import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/components/Showcase";
 import { BookingFlow, ChannelStrip, HeroChips, LiveChat, useReveal } from "@/components/SiteMotion";
 import BookingExchange from "@/components/BookingExchange";
+import FeatureTabs from "@/components/FeatureTabs";
 import "./site.css";
 
 const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
@@ -18,7 +19,7 @@ const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
 
-export default function HomePage({ exchange = false }: { exchange?: boolean } = {}) {
+export default function HomePage({ exchange = false, tabs = false }: { exchange?: boolean; tabs?: boolean } = {}) {
   const [listings, setListings] = useState(10);
   const [dups, setDups] = useState(0);
   const [rooms, setRooms] = useState(0);
@@ -60,9 +61,10 @@ export default function HomePage({ exchange = false }: { exchange?: boolean } = 
           </div>
         </section>
 
+        {tabs && <FeatureTabs />}
         {exchange && <BookingExchange />}
 
-        <section className="ed-sec ed-feature" id="solutions" aria-labelledby="f1">
+        <section className="ed-sec ed-feature" id={tabs ? undefined : "solutions"} aria-labelledby="f1">
           <div className="ed-wrap">
             <div className="ed-grid ed-sechead" data-rv>
               <div className="c-1-7">
