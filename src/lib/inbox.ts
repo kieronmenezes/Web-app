@@ -411,9 +411,9 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   // A guest's name and picture for conversations without a booking (enquiries), and an enquiry's dates.
   // (Dates are looked for once per conversation here, so a conversation without any doesn't cost extra calls every sync.)
   const lookStay = !th.check_in && !th.stay_checked;
-  // A missing photo is looked for once only: many guests have none, and asking every sync used up the booking sites' rate limit.
-  const lookPic = !th.guest_picture && !th.pic_checked;
-  if (!th.guest_name || lookPic || lookStay) {
+  // No separate calls for guest photos: the booking sites don't send them, and asking used up the rate limit.
+  // A photo is still kept if one ever arrives with data we fetch anyway (messages, conversation details).
+  if (!th.guest_name || lookStay) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
       if (lookStay) {
@@ -432,17 +432,6 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar)
     ?? all.filter((m) => m.direction === "inbound").map((m) => findPic(m)).find(Boolean) ?? null;
   if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
-  // Booked guests: the booking itself often carries the guest's profile photo.
-  if (!pic && th.reservation_ref && lookPic) {
-    const [now] = await t<{ p: string | null }[]>`select guest_picture as p from inbox_threads where id = ${threadId}`;
-    if (!now?.p) try {
-      const r = await repull<Record<string, unknown>>(key, "GET", `/v1/reservations/${encodeURIComponent(th.reservation_ref)}`);
-      const x = ((r?.data as Record<string, unknown>) ?? r ?? {}) as Record<string, unknown>;
-      const rp = findPic(x.primaryGuest ?? null) ?? findPic(x.guest ?? null) ?? findPic(Array.isArray(x.guests) ? x.guests[0] : null);
-      if (rp) await t`update inbox_threads set guest_picture = ${rp} where id = ${threadId}`;
-    } catch (e) { console.warn("booking photo unavailable", th.reservation_ref, (e as Error).message); }
-  }
-  if (lookPic) await t`update inbox_threads set pic_checked_at = now() where id = ${threadId}`;
   // Airbnb's own team (support, safety, resolution centre) writing about the account rather than a guest: not a guest enquiry.
   const inbound = all.filter((m) => m.direction === "inbound");
   if (!th.reservation_ref && inbound.length && inbound.every((m) => /support|admin|staff|system|platform|airbnb/i.test(m.senderType ?? "") || SUPPORT_NAME.test(m.senderName ?? "")))
