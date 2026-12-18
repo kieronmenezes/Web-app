@@ -2,25 +2,25 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { DirectMock } from "./FeatureTabs";
+import { AgentDemo, CleaningDemo, DirectSiteDemo, MaintenanceDemo, OnboardingDemo, WhatsAppDemo } from "./HomeDemos";
 import PassDemo from "./PassDemo";
 
 /** Home page: a grid of big tiles, one per thing TrustiHost does, each with a real screen from the app. */
 /** `video`: a screen recording in /public/videos. Tapping the tile plays it; tiles without one open the tool's page. */
-type Tile = { key: string; title: string; text: string; href: string; img?: string; alt?: string; dark?: boolean; big?: boolean; narrow?: boolean; visual?: React.ReactNode; video?: string };
+type Tile = { key: string; title: string; text: string; href: string; img?: string; alt?: string; dark?: boolean; big?: boolean; narrow?: boolean; tint?: string; visual?: React.ReactNode; video?: string };
 
 const TILES: Tile[] = [
   { key: "connect", title: "Host Connect", text: "Never turn a booking away. Pass it on, get paid.", href: "/platform/connect", dark: true, big: true, visual: <PassDemo /> },
   { key: "best", title: "Best Bookings", text: "Listed a home more than once? Every booking lands in the best one, so nothing clashes.", href: "/#demo", img: "/showcase/best.webp", alt: "Best Bookings timeline placing each booking in the best duplicate listing", big: true },
   { key: "channels", title: "Channel manager", text: "Every booking site. One calendar.", href: "/platform/channels", img: "/showcase/calendar.webp", alt: "TrustiHost calendar showing every listing and booking side by side" },
   { key: "inbox", title: "Inbox", text: "Every guest message, from every site, in one place.", href: "/platform/inbox", img: "/showcase/inbox-sites.webp", alt: "TrustiHost inbox with Airbnb, Booking.com, Vrbo and direct conversations together" },
-  { key: "whatsapp", title: "WhatsApp", text: "Chat with guests and your team on WhatsApp, right next to your bookings.", href: "/platform/whatsapp", img: "/showcase/whatsapp.webp", alt: "WhatsApp messages inside TrustiHost" },
-  { key: "cleaning", title: "Cleaning", text: "Every check-out books the clean, with a room-by-room checklist and video.", href: "/platform/cleaning", img: "/showcase/checklist.webp", alt: "Cleaner's checklist in TrustiHost with a video walkthrough step" },
-  { key: "maintenance", title: "Maintenance", text: "Guests report faults in seconds. Your team knows straight away.", href: "/platform/maintenance", img: "/showcase/guest-report.webp", alt: "Guest screen asking what's not working, with tiles for Wi-Fi, heating, leaks and more", narrow: true },
-  { key: "onboarding", title: "Onboarding", text: "Take on a property with every certificate and detail in one place.", href: "/platform/onboarding", img: "/showcase/onboarding.webp", alt: "Property onboarding with safety and compliance checklist" },
-  { key: "agent", title: "Trusti Agent", text: "Better listing photos and captions. You approve before anything changes.", href: "/#demo", img: "/showcase/agent.webp", alt: "Trusti Agent suggesting the cover photo, order and captions for a listing", narrow: true },
+  { key: "whatsapp", title: "WhatsApp", text: "Guests and your team on WhatsApp, right next to every booking.", href: "/platform/whatsapp", tint: "green", visual: <WhatsAppDemo /> },
+  { key: "cleaning", title: "Cleaning", text: "Every check-out books the clean. Watch it go from dirty to guest ready, room by room.", href: "/platform/cleaning", tint: "sky", visual: <CleaningDemo /> },
+  { key: "maintenance", title: "Maintenance", text: "Guests report it in seconds. Simple fixes first, your engineer next.", href: "/platform/maintenance", tint: "peach", visual: <MaintenanceDemo /> },
+  { key: "onboarding", title: "Onboarding", text: "Taking on a rent-to-rent? The landlord sends every certificate through one link.", href: "/platform/onboarding", tint: "mint", visual: <OnboardingDemo /> },
+  { key: "agent", title: "Trusti Agent", text: "Reorders your photos and writes the captions. Every 2 weeks, so your listing stays fresh.", href: "/#demo", tint: "lilac", visual: <AgentDemo /> },
   { key: "today", title: "Your day, sorted", text: "Check-ins, check-outs, cleans and enquiries at a glance.", href: "/#demo", img: "/showcase/home.webp", alt: "TrustiHost home screen with today's check-ins, check-outs and cleans", dark: true },
-  { key: "direct", title: "Direct bookings", text: "Your own booking website. No commission.", href: "/platform/direct", visual: <div className="ft-screen ht-mock"><DirectMock /></div> },
+  { key: "direct", title: "Direct bookings", text: "Your own booking website, with your name on it. Guests pay you direct, no commission.", href: "/platform/direct", tint: "sunset", visual: <DirectSiteDemo /> },
 ];
 
 export default function HomeTiles() {
@@ -34,7 +34,7 @@ export default function HomeTiles() {
             ? <img src={t.img} alt={t.alt} loading="lazy" width={1365} height={1043} />
             : t.visual;
           return (
-            <article key={t.key} className={`ht-tile${t.dark ? " dark" : ""}${t.big ? " big" : ""}${t.narrow ? " narrow" : ""}`}>
+            <article key={t.key} className={`ht-tile${t.dark ? " dark" : ""}${t.big ? " big" : ""}${t.narrow ? " narrow" : ""}${t.tint ? ` tint-${t.tint}` : ""}${t.visual ? " has-demo" : ""}`}>
               <h2>{t.title}</h2>
               <p>{t.text}</p>
               <div className="ht-btns">
