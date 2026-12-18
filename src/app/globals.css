@@ -2382,6 +2382,15 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 .as-tab-ic { position: relative; display: grid }
 .as-tab-ic em { position: absolute; top: -5px; left: 15px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e5484d; color: #fff; font: 700 .66rem/18px system-ui; font-style: normal; text-align: center }
 .as.as-app { --top-h: 0px }
+/* Hosts in the iPhone app: keep the top bar and menu, add tabs along the bottom on phone-width screens. */
+@media (max-width: 899px) {
+  .as.as-hostapp { --tabs-h: calc(60px + env(safe-area-inset-bottom)) }
+  .as.as-hostapp .as-main { padding-bottom: var(--tabs-h) }
+  .as.as-hostapp .as-htabs { display: flex; position: fixed; z-index: 28; left: 0; right: 0; bottom: 0; height: var(--tabs-h); padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left)); background: #fff; border-top: 1px solid #ebe6fa; box-shadow: 0 -6px 20px rgb(45 29 99 / .06) }
+  .as-htabs a, .as-htabs button { color: #8a80a8 }
+  .as-htabs a.on { color: #6a3fd2 }
+  .as-htabs button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; font: 600 .68rem var(--ios-font, system-ui); -webkit-tap-highlight-color: transparent; cursor: pointer }
+}
 
 /* ===== The app's sign-in screen ===== */
 .ap { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: calc(48px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
@@ -5431,3 +5440,20 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 .ib-check:disabled { opacity: .75; cursor: default }
 .ib-check:focus-visible { outline: 2px solid #3d3fa8; outline-offset: 2px }
 .ib-checknote { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: #f1f0fd; color: #1c1b33; font-size: .86rem; line-height: 1.45 }
+
+/* iPhone app inbox: settings tucked away, swipe to archive, quick replies, bigger send button */
+.ib-appsettings { margin: 4px 0 10px; border: 1px solid #ebe6fa; border-radius: 14px; background: #fff; padding: 0 12px }
+.ib-appsettings > summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: #5a35c8; list-style: none }
+.ib-appsettings > summary::-webkit-details-marker { display: none }
+.ib-appsettings > summary::after { content: " ›"; }
+.ib-appsettings[open] { padding-bottom: 12px }
+.ib-swipe { position: relative; overflow: hidden; border-radius: 14px; background: #8a80a8 }
+.ib-swipe::after { content: attr(data-label); position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: #fff; font-weight: 700; pointer-events: none; z-index: 0 }
+.ib-swipe.go { background: #6a3fd2 }
+.ib-swipe > .ib-row { position: relative; z-index: 1; background: var(--ib-row-bg, #fff); will-change: transform; touch-action: pan-y }
+.ib-canned { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; scrollbar-width: none }
+.ib-canned::-webkit-scrollbar { display: none }
+.ib-canned button { flex: none; border: 1px solid #ddd4f7; background: #f6f3fe; color: #3b178f; border-radius: 999px; padding: 10px 14px; font: 600 .95rem system-ui; white-space: nowrap }
+.as-native .ib-input textarea { font-size: 17px; min-height: 44px }
+.as-native .ib-send { width: 48px; height: 48px; min-width: 48px }
+.as-native .ib-quick button { min-height: 40px }

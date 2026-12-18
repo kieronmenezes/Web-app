@@ -7,6 +7,7 @@ import StaffGate from "@/components/StaffGate";
 import ComingSoon from "@/components/ComingSoon";
 import { api, ago, poll } from "@/components/client";
 import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
+import { useNativeApp } from "@/components/app-mode";
 
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
@@ -70,6 +71,7 @@ export default function InboxPage() {
 }
 
 function Inbox({ meName }: { meName: string }) {
+  const native = useNativeApp();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [data, setData] = useState<List | null>(null);
@@ -147,6 +149,7 @@ function Inbox({ meName }: { meName: string }) {
             </button>
           </div>
           <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}{data ? ` · Last instant update: ${data.sync.hookAt ? ago(data.sync.hookAt) : "none yet"}` : null}</p>
+          {(() => { const settings = (<>
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="Shows the ✨ AI reply button in each conversation. A reply is only written when you tap it, and nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply button {data.aiDrafts ? "on" : "off"}</button>}
@@ -189,6 +192,7 @@ function Inbox({ meName }: { meName: string }) {
               <button type="button" className="btn small" onClick={() => setCiEdit({ ...ciEdit, text: data.checkin!.standard })}>Use the standard message</button>
             </div>
           </div>}
+          </>); return native ? <details className="ib-appsettings"><summary>Inbox settings</summary>{settings}</details> : settings; })()}
           <div className="ios-search">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20" /></svg>
             <input type="search" aria-label="Search conversations" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guests, listings, messages" />
@@ -221,6 +225,7 @@ function Inbox({ meName }: { meName: string }) {
               const [cn, cc] = chan(r.channel); const st = stay(r);
               return (
                 <div key={r.id} role="listitem" className="ib-rowwrap ib-arch-wrap">
+                <Swipe on={native && !(r.archived && data?.autoArchive && CLOSED.includes(r.reservation_status ?? ""))} label={r.archived ? "Unarchive" : "Archive"} onSwipe={() => archiveRow(r.id, !r.archived)}>
                 <button className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
                   <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /></span>
                   <span className="ib-main">
@@ -230,7 +235,7 @@ function Inbox({ meName }: { meName: string }) {
                     <span className="ib-l4">{r.has_draft && <span className="ios-pill ib-draftpill">✨ AI draft</span>}<span className="ios-pill" style={{ background: cc + "1f", color: `color-mix(in srgb, ${cc} 58%, #000)` }}>{cn}</span>{(() => { const k = status(r.reservation_status); return st?.now && r.reservation_status === "confirmed" ? <span className="ios-pill st-fixed">{st.label}</span> : k && <span className="ios-pill" style={{ background: k[1] + "1f", color: `color-mix(in srgb, ${k[1]} 58%, #000)` }}>{k[0]}</span>; })()}</span>
                   </span>
                   {r.unread && <span className="ib-dot" aria-label="Unread" />}
-                </button>
+                </button></Swipe>
                 {!(r.archived && data?.autoArchive && CLOSED.includes(r.reservation_status ?? "")) &&
                   <button type="button" className="ib-qarch" onClick={() => archiveRow(r.id, !r.archived)}
                     aria-label={r.archived ? `Move ${r.guest_name} back to the inbox` : `Archive ${r.guest_name}`} title={r.archived ? "Move back to inbox" : "Archive"}>
@@ -263,6 +268,7 @@ function Avatar({ name, pic, big, small }: { name: string | null; pic: string | 
 }
 
 function Conversation({ id, meName, onClose, onChange }: { id: string; meName: string; onClose: () => void; onChange: () => void }) {
+  const native = useNativeApp();
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
   const [text, setText] = useState("");
@@ -391,6 +397,10 @@ function Conversation({ id, meName, onClose, onChange }: { id: string; meName: s
             {err && <p className="callout small">{err}</p>}
             {d.draft && <DraftCard key={d.draft.id || "new"} id={id} draft={d.draft} lang={d.guestLang && !trOff ? d.guestLang : null} first={t.guest_name.split(" ")[0]}
               onDone={async (msg) => { await load(); onChange(); if (msg) setErr(msg); }} onError={setErr} />}
+            {native && !text.trim() && <div className="ib-canned" role="group" aria-label="Quick replies">
+              {[`Thanks, ${t.guest_name.split(" ")[0]}! 😊`, "I'll check and get back to you shortly.", "Sorry about that, we're sorting it now.", "You're welcome, enjoy your stay!"].map((x) =>
+                <button key={x} type="button" onClick={() => { setText(x); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".ib-input textarea")?.focus()); }}>{x}</button>)}
+            </div>}
             <div className="ib-quick" role="group" aria-label="Reply tools">
               {text.trim()
                 ? <button type="button" className="ib-ai" disabled={polishing} onClick={improve} title="Rewrites what you've typed so it reads well and fits the conversation. You check it before sending.">{polishing ? "Improving…" : "✨ Make it sound better"}</button>
@@ -680,6 +690,34 @@ function DraftCard({ id, draft, lang, first, onDone, onError }: { id: string; dr
         <button type="button" className="btn small" disabled={!!busy} onClick={() => act("again")}>{busy === "again" ? "Writing…" : "Write again"}</button>
         <button type="button" className="btn small ghost" disabled={!!busy} onClick={() => act("discard")}>{busy === "discard" ? "…" : "Discard"}</button>
       </div>
+    </div>
+  );
+}
+
+/** iPhone app: swipe a conversation left to archive it (or move it back). */
+function Swipe({ on, label, onSwipe, children }: { on: boolean; label: string; onSwipe: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const st = useRef<{ x: number; y: number; dx: number; lock: boolean } | null>(null);
+  const swallow = useRef(false);
+  if (!on) return <>{children}</>;
+  const row = () => box.current?.firstElementChild as HTMLElement | null;
+  const reset = () => { const r = row(); if (r) { r.style.transition = "transform .2s"; r.style.transform = ""; } box.current?.classList.remove("go"); };
+  return (
+    <div ref={box} className="ib-swipe" data-label={label}
+      onClickCapture={(e) => { if (swallow.current) { e.stopPropagation(); e.preventDefault(); swallow.current = false; } }}
+      onTouchStart={(e) => { const t = e.touches[0]; st.current = { x: t.clientX, y: t.clientY, dx: 0, lock: false }; const r = row(); if (r) r.style.transition = ""; }}
+      onTouchMove={(e) => {
+        const s = st.current; if (!s) return; const t = e.touches[0]; const dx = t.clientX - s.x, dy = t.clientY - s.y;
+        if (!s.lock) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) s.lock = true; else if (Math.abs(dy) > 10) { st.current = null; return; } else return; }
+        s.dx = Math.min(0, dx); const r = row(); if (r) r.style.transform = `translateX(${s.dx}px)`;
+        box.current?.classList.toggle("go", s.dx < -90);
+      }}
+      onTouchEnd={() => {
+        const s = st.current; st.current = null; if (!s?.lock) return; swallow.current = true; setTimeout(() => { swallow.current = false; }, 400);
+        if (s.dx < -90) { const r = row(); if (r) { r.style.transition = "transform .18s"; r.style.transform = "translateX(-100%)"; } setTimeout(() => { onSwipe(); reset(); }, 180); }
+        else reset();
+      }}>
+      {children}
     </div>
   );
 }

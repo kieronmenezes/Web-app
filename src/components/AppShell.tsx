@@ -302,6 +302,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   const [app, setApp] = useState(false);
   const [native, setNative] = useState(false);
   useEffect(() => { setNative(isNativeApp()); }, []);
+  const hostApp = native && me.is_admin && !me.cleaning_only && !me.maintenance_only;
   // Hosts get the full portal (top bar + menu) in the iPhone app; cleaners and maintenance get the simple tabs.
   useEffect(() => { setApp(isAppMode() && !(me.is_admin && !me.cleaning_only && !me.maintenance_only)); }, [me.is_admin, me.cleaning_only, me.maintenance_only]);
   useEffect(() => { if (isNativeApp()) startPush((u) => router.push(u)); }, [router]);
@@ -339,7 +340,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   }, [items, soon, me]);
 
   return (
-    <div className={`as${collapsed ? " collapsed" : ""}${sub && !app ? " has-sub" : ""}${drawer ? " drawer" : ""}${app ? " as-app" : ""}${native ? " as-native" : ""}`}>
+    <div className={`as${collapsed ? " collapsed" : ""}${sub && !app ? " has-sub" : ""}${drawer ? " drawer" : ""}${app ? " as-app" : ""}${native ? " as-native" : ""}${hostApp ? " as-hostapp" : ""}`}>
       <header className="as-mtop">
         <button className="as-ibtn" onClick={() => setDrawer(true)} aria-label="Open menu"><Ic n="menu" s={22} /></button>
         <Link href={me.cleaning_only ? "/cleaning" : me.maintenance_only || (me.is_cleaner && !me.is_admin) ? "/staff" : "/home"} className="as-mlogo">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/logo-onbrand.png" alt="TrustiHost" width={133} height={24} /></Link>
@@ -369,8 +370,30 @@ export default function AppShell({ me, account, services, onSignOut, children }:
       {sub && !app && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
       <div className="as-main"><ExtraCtx.Provider value={setExtra}>{children}</ExtraCtx.Provider></div>
       {app && <AppTabs me={me} path={path} counts={counts} />}
+      {hostApp && <HostTabs path={path} counts={counts} openMenu={() => setDrawer(true)} />}
       {search && <Search items={all} close={() => setSearch(false)} />}
     </div>
+  );
+}
+
+/** Hosts in the iPhone app: the main places along the bottom, with the full menu one tap away. */
+function HostTabs({ path, counts, openMenu }: { path: string; counts: Record<string, number>; openMenu: () => void }) {
+  const tabs: Item[] = [
+    { href: "/home", label: "Home", icon: "home", match: (p) => p === "/home" },
+    { href: "/inbox", label: "Inbox", icon: "inbox", badge: "inbox", match: starts("/inbox", "/whatsapp") },
+    { href: "/channels", label: "Calendar", icon: "calendar", match: starts("/channels") },
+    { href: "/cleaning", label: "Cleaning", icon: "cleaning", match: starts("/cleaning") },
+  ];
+  return (
+    <nav className="as-tabs as-htabs" aria-label="App menu">
+      {tabs.map((t) => {
+        const on = t.match!(path, new URLSearchParams()); const n = t.badge ? counts[t.badge] : 0;
+        return <Link key={t.href} href={t.href} className={on ? "on" : ""} aria-current={on ? "page" : undefined}>
+          <span className="as-tab-ic"><Ic n={t.icon} s={24} />{n ? <em>{n > 99 ? "99+" : n}</em> : null}</span>{t.label}
+        </Link>;
+      })}
+      <button type="button" onClick={openMenu}><span className="as-tab-ic"><Ic n="menu" s={24} /></span>Menu</button>
+    </nav>
   );
 }
 
