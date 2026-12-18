@@ -5,12 +5,13 @@ set -euo pipefail
 PROJ=mobile/ios/App/App.xcodeproj/project.pbxproj
 DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
 echo "Signing identities on this machine:"; security find-identity -v -p codesigning || true
-PROFILE=""
+PROFILE=""; BUNDLE=""
 for f in "$DIR"/*.mobileprovision; do
   security cms -D -i "$f" > /tmp/p.plist 2>/dev/null || continue
   APP=$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' /tmp/p.plist)
   echo "Profile: $(/usr/libexec/PlistBuddy -c 'Print Name' /tmp/p.plist) for $APP"
-  case "$APP" in *.com.trustihost.com) PROFILE="$f";; esac
+  # Bundle IDs are case-sensitive; the App ID was registered as Com.trustihost.com.
+  case "$APP" in *.Com.trustihost.com|*.com.trustihost.com) PROFILE="$f"; BUNDLE="${APP#*.}";; esac
 done
 [ -n "$PROFILE" ] || { echo "No profile for com.trustihost.com was installed. Check Codemagic → Code signing identities."; exit 1; }
 security cms -D -i "$PROFILE" > /tmp/p.plist
@@ -41,7 +42,9 @@ cat > "$HOME/export_options.plist" <<PL
   <key>teamID</key><string>$TEAM</string>
   <key>signingStyle</key><string>manual</string>
   <key>signingCertificate</key><string>Apple Distribution</string>
-  <key>provisioningProfiles</key><dict><key>com.trustihost.com</key><string>$UUID</string></dict>
+  <key>provisioningProfiles</key><dict><key>$BUNDLE</key><string>$UUID</string></dict>
 </dict></plist>
 PL
-echo "Signing set for the App target."
+# The app's bundle ID must match the App ID exactly (capital letters included).
+sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = [^;]*;/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE;/" "$PROJ"
+echo "Signing set for the App target ($BUNDLE)."
