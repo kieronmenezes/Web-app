@@ -108,7 +108,7 @@ create table if not exists inbox_sync (
 
 type Sql = Awaited<ReturnType<typeof channelDb>>;
 const ready = new WeakMap<object, Promise<void>>();
-const DETAIL_V = 2;
+const DETAIL_V = 3; // 3: look harder for the guest's profile photo (only re-reads conversations active in the last 30 days)
 
 export async function inboxDb(accountId: string): Promise<Sql> {
   const t = await channelDb(accountId);
@@ -147,6 +147,17 @@ function resvStatus(r: Resv): string | null {
   return null;
 }
 const https = (v?: string | null) => (typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 1000) : null);
+/** A person's profile photo anywhere in a Repull record: Airbnb's field names vary (avatar, avatarUrl, pictureUrl, photo, profilePicture,
+ *  thumbnailUrl…, sometimes nested under guest / sender / user). Skips listing photos and message attachments. */
+const PIC_KEY = /(avatar|picture|photo|profile_?pic|thumbnail|image)(_?url)?$/i;
+const SKIP_KEY = /^(listing|property|properties|attachments?|media|files?|images|photos|room|unit|host|owner)$/i;
+function findPic(o: unknown, depth = 0): string | null {
+  if (!o || typeof o !== "object" || depth > 4) return null;
+  const rec = o as Record<string, unknown>;
+  for (const [k, v] of Object.entries(rec)) if (PIC_KEY.test(k)) { const u = typeof v === "string" ? https(v) : v && typeof v === "object" ? https((v as Record<string, string>).url ?? (v as Record<string, string>).large ?? (v as Record<string, string>).medium ?? null) : null; if (u) return u; }
+  for (const [k, v] of Object.entries(rec)) if (v && typeof v === "object" && !Array.isArray(v) && !SKIP_KEY.test(k)) { const u = findPic(v, depth + 1); if (u) return u; }
+  return null;
+}
 type Detail = { guest?: { displayName?: string | null; avatarUrl?: string | null; contacts?: { type?: string; value?: string; isPrimary?: boolean }[] } | null };
 
 function when(v?: string | null): Date | null {
@@ -226,7 +237,7 @@ async function doSync(accountId: string, pages: number, full = false): Promise<S
             support = (excluded.support and inbox_threads.reservation_ref is null) or (inbox_threads.support and excluded.reservation_ref is null)
           returning id, last_message_at, messages_synced_at, guest_name, detail_v, reservation_status`;
         // detail_v < DETAIL_V: synced before guest photos, picture messages and booking type were kept, so read it once more.
-        const fresh = (full && (!last || Date.now() - last.getTime() < 45 * 86400_000)) || !row.messages_synced_at || !row.guest_name || row.detail_v < DETAIL_V || (last && last > row.messages_synced_at);
+        const fresh = (full && (!last || Date.now() - last.getTime() < 45 * 86400_000)) || !row.messages_synced_at || !row.guest_name || row.detail_v < 2 || (row.detail_v < DETAIL_V && !!last && Date.now() - last.getTime() < 30 * 86400_000) || (last && last > row.messages_synced_at);
         // A conversation seen for the first time is read in quietly only if its latest message is old (a backlog);
         // a brand-new enquiry still alerts the host, gets the instant reply and reopens from the archive.
         if (fresh) { stale.push(row.id); updated++; if (!row.messages_synced_at && (!last || Date.now() - last.getTime() > 2 * 3600_000)) found.add(row.id); }
@@ -409,12 +420,13 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
       const contacts = Array.isArray(g?.contacts) ? g.contacts : [];
       const email = contacts.find((c) => c?.type === "email")?.value ?? null, phone = contacts.find((c) => c?.type === "phone")?.value ?? null;
       const guestName = clean(g?.displayName, 120) || all.find((m) => m.direction === "inbound" && m.senderName)?.senderName?.slice(0, 120) || null;
-      await t`update inbox_threads set guest_name = coalesce(guest_name, ${guestName}), guest_picture = coalesce(guest_picture, ${https(g?.avatarUrl) ?? https(g?.avatar)}),
+      await t`update inbox_threads set guest_name = coalesce(guest_name, ${guestName}), guest_picture = coalesce(guest_picture, ${https(g?.avatarUrl) ?? https(g?.avatar) ?? findPic(g) ?? findPic((d as Record<string, unknown> | null)?.guest ?? null)}),
         guest_email = coalesce(guest_email, ${email}), guest_phone = coalesce(guest_phone, ${phone}) where id = ${threadId}`;
     } catch (e) { console.warn("repull conversation details unavailable", th.external_id, (e as Error).message); }
   }
   // The guest's profile picture comes with their messages (Repull's conversation record has none).
-  const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar);
+  const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar)
+    ?? all.filter((m) => m.direction === "inbound").map((m) => findPic(m)).find(Boolean) ?? null;
   if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
   // Airbnb's own team (support, safety, resolution centre) writing about the account rather than a guest: not a guest enquiry.
   const inbound = all.filter((m) => m.direction === "inbound");
