@@ -57,7 +57,7 @@ Sign up as an **Organisation** if TrustiHost is a company. The App Store then sh
 
 1. Go to developer.apple.com → **Account** → **Certificates, IDs & Profiles** → **Identifiers** → **+**.
 2. Choose **App IDs** → **App**.
-3. Description: `TrustiHost`. Bundle ID (Explicit): `com.trustihost.cleaning`.
+3. Description: `TrustiHost`. Bundle ID (Explicit): `com.trustihost.com`.
 4. Under Capabilities, tick **Push Notifications**. Save.
 
 ## Step 2: Make the notification key (so the portal can buzz phones)
@@ -77,7 +77,7 @@ In Vercel → your project → **Settings** → **Environment Variables**, add t
 | `APNS_KEY` | Open the `.p8` file in TextEdit and paste **everything**, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines |
 | `APNS_KEY_ID` | The Key ID from step 2 |
 | `APNS_TEAM_ID` | Your Team ID |
-| `APNS_BUNDLE_ID` | `com.trustihost.cleaning` |
+| `APNS_BUNDLE_ID` | `com.trustihost.com` |
 | `APNS_ENV` | Leave this out for the App Store. Set it to `sandbox` only while testing a build you installed straight from Xcode |
 | `NEXT_PUBLIC_APP_STORE_URL` | Add this once the app is live, e.g. `https://apps.apple.com/app/id1234567890`. Until then, invites link to trustihost.com/app |
 
@@ -118,7 +118,7 @@ Xcode opens. Then:
 2. When the Organizer window opens, click **Distribute App** → **App Store Connect** → **Upload**.
 3. Go to **appstoreconnect.apple.com** → **Apps** → **+** → **New App**:
    - Name `TrustiHost`
-   - Bundle ID `com.trustihost.cleaning`
+   - Bundle ID `com.trustihost.com`
    - SKU `trustihost-cleaning`
 4. **TestFlight** tab: after about 15 minutes the build appears. Add yourself and a friendly cleaner as testers to try it on real phones first.
 5. **App Store** tab, fill in:

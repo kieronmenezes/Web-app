@@ -10,7 +10,7 @@ workflows:
     environment:
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.trustihost.cleaning
+        bundle_identifier: com.trustihost.com
       xcode: latest
       node: 20
     triggering:
