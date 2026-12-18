@@ -13,7 +13,7 @@ workflows:
         provisioning_profiles:
           - trustihost profile
         certificates:
-          - trustihost
+          - Trusti Host
       xcode: latest
       node: 20
     triggering:
