@@ -1337,3 +1337,4 @@ a.ht-visual, button.ht-visual { text-decoration: none; color: inherit; border: 0
   .hd-ds { padding-right: 0 } .hd-ds-book { position: relative; transform: none; top: auto; width: auto; margin: -30px 16px 0 }
   .hd-wa-team { position: static; margin-bottom: 8px }
 }
+.ht-tile.full { grid-column: 1 / -1 }

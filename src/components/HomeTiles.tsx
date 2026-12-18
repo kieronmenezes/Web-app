@@ -7,7 +7,7 @@ import PassDemo from "./PassDemo";
 
 /** Home page: a grid of big tiles, one per thing TrustiHost does, each with a real screen from the app. */
 /** `video`: a screen recording in /public/videos. Tapping the tile plays it; tiles without one open the tool's page. */
-type Tile = { key: string; title: string; text: string; href: string; img?: string; alt?: string; dark?: boolean; big?: boolean; narrow?: boolean; tint?: string; visual?: React.ReactNode; video?: string };
+type Tile = { key: string; title: string; text: string; href: string; img?: string; alt?: string; dark?: boolean; big?: boolean; narrow?: boolean; tint?: string; full?: boolean; visual?: React.ReactNode; video?: string };
 
 const TILES: Tile[] = [
   { key: "connect", title: "Host Connect", text: "Never turn a booking away. Pass it on, get paid.", href: "/platform/connect", dark: true, big: true, visual: <PassDemo /> },
@@ -19,8 +19,7 @@ const TILES: Tile[] = [
   { key: "maintenance", title: "Maintenance", text: "Guests report it in seconds. Simple fixes first, your engineer next.", href: "/platform/maintenance", tint: "peach", visual: <MaintenanceDemo /> },
   { key: "onboarding", title: "Onboarding", text: "Taking on a rent-to-rent? The landlord sends every certificate through one link.", href: "/platform/onboarding", tint: "mint", visual: <OnboardingDemo /> },
   { key: "agent", title: "Trusti Agent", text: "Reorders your photos and writes the captions. Every 2 weeks, so your listing stays fresh.", href: "/#demo", tint: "lilac", visual: <AgentDemo /> },
-  { key: "today", title: "Your day, sorted", text: "Check-ins, check-outs, cleans and enquiries at a glance.", href: "/#demo", img: "/showcase/home.webp", alt: "TrustiHost home screen with today's check-ins, check-outs and cleans", dark: true },
-  { key: "direct", title: "Direct bookings", text: "Your own booking website, with your name on it. Guests pay you direct, no commission.", href: "/platform/direct", tint: "sunset", visual: <DirectSiteDemo /> },
+  { key: "direct", title: "Direct bookings", text: "Your own booking website, with your name on it. Guests pay you direct, no commission.", href: "/platform/direct", tint: "sunset", full: true, visual: <DirectSiteDemo /> },
 ];
 
 export default function HomeTiles() {
@@ -34,7 +33,7 @@ export default function HomeTiles() {
             ? <img src={t.img} alt={t.alt} loading="lazy" width={1365} height={1043} />
             : t.visual;
           return (
-            <article key={t.key} className={`ht-tile${t.dark ? " dark" : ""}${t.big ? " big" : ""}${t.narrow ? " narrow" : ""}${t.tint ? ` tint-${t.tint}` : ""}${t.visual ? " has-demo" : ""}`}>
+            <article key={t.key} className={`ht-tile${t.dark ? " dark" : ""}${t.big ? " big" : ""}${t.narrow ? " narrow" : ""}${t.tint ? ` tint-${t.tint}` : ""}${t.visual ? " has-demo" : ""}${t.full ? " full" : ""}`}>
               <h2>{t.title}</h2>
               <p>{t.text}</p>
               <div className="ht-btns">

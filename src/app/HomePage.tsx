@@ -20,7 +20,7 @@ const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
 
-export default function HomePage({ exchange = true, tabs = false, tiles = true }: { exchange?: boolean; tabs?: boolean; tiles?: boolean } = {}) {
+export default function HomePage({ exchange = false, tabs = false, tiles = true }: { exchange?: boolean; tabs?: boolean; tiles?: boolean } = {}) {
   const [listings, setListings] = useState(10);
   const [dups, setDups] = useState(0);
   const [rooms, setRooms] = useState(0);
