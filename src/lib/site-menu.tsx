@@ -36,7 +36,7 @@ export const SOLUTION_POINTS: Record<string, string[]> = {
   finance: ["Income and costs for every property.", "Owner statements produced for you each month.", "Export to your accountant in one click."],
   trustiai: ["Ask questions about your bookings, properties and team in plain English.", "It drafts guest replies, reminders and review responses.", "It spots problems early, such as tight turnovers or repeat faults."],
   onboarding: ["A step-by-step checklist for every new property.", "Wi-Fi, access codes, house rules and appliance guides collected once.", "Cleaning checklists, QR signs and team access set up for you."],
-  connect: ["AI drafts replies to guest messages for you to approve.", "Check-in instructions sent automatically before arrival.", "Every message in the guest's own language."],
+  connect: ["Double booked or can't host? Post the dates, guests and what they need.", "Trusted hosts nearby offer a home. They see the area and dates, never the guest.", "Pick the best offer and the guest is placed.", "You earn a referral fee, and have free dates? Pick up bookings other hosts pass on."],
 };
 
 export type Audience = {
@@ -57,7 +57,7 @@ export const AUDIENCES: Audience[] = [
     icon: <><path d="M4 11 12 4l8 7" /><path d="M6 10v10h12V10" /><path d="M10 20v-5h4v5" /></> },
   { slug: "property-managers", group: "size", name: "Property managers", short: "Run 4 to 199 listings with a growing team.",
     title: "Grow your portfolio without growing your workload", intro: "Give your team one place for every booking, clean and repair. Jobs are assigned, tracked and proven, so nothing slips through as you add properties.", plan: "complete",
-    helps: [{ key: "channels", text: "One timeline for every listing across every booking site." }, { key: "maintenance", text: "A shared queue with texts and calls to your team for every report." }, { key: "cleaning", text: "Cleans created from check-outs, with video proof and stock counts." }, { key: "connect", text: "AI-drafted replies so guests get fast answers." }],
+    helps: [{ key: "channels", text: "One timeline for every listing across every booking site." }, { key: "maintenance", text: "A shared queue with texts and calls to your team for every report." }, { key: "cleaning", text: "Cleans created from check-outs, with video proof and stock counts." }, { key: "connect", text: "Pass on bookings you can't take and earn a referral fee." }],
     icon: <><rect x="3.5" y="9" width="7" height="11" rx="1" /><rect x="13.5" y="4" width="7" height="16" rx="1" /><path d="M6 12.5h2M6 16h2M16 7.5h2M16 11h2M16 14.5h2" /></> },
   { slug: "enterprise", group: "size", name: "Enterprise", short: "For operators with 200 or more listings.",
     title: "Built for operators at scale", intro: "Separate teams, their own web address and their own database. TrustiHost keeps large portfolios organised, with every job logged and every property's history in one place.", plan: "complete",
@@ -89,7 +89,7 @@ export const AUDIENCES: Audience[] = [
     icon: <><path d="M3 20 12 4l9 16z" /><path d="M12 4v16M9 20l3-6 3 6" /></> },
   { slug: "city-apartments", group: "type", name: "City apartments", short: "Busy turnovers in competitive markets.",
     title: "Quick turnovers for city apartments", intro: "Same-day changeovers, guests arriving late and one-night stays. TrustiHost flags tight turnovers and keeps your cleaners and technicians moving.", plan: "pro",
-    helps: [{ key: "cleaning", text: "Same-day turnovers highlighted for your cleaners." }, { key: "channels", text: "Short stays synced across every site within the hour." }, { key: "connect", text: "Check-in details sent automatically before arrival." }],
+    helps: [{ key: "cleaning", text: "Same-day turnovers highlighted for your cleaners." }, { key: "channels", text: "Short stays synced across every site within the hour." }, { key: "connect", text: "Full on a busy weekend? Pass the booking to a host nearby." }],
     icon: <><rect x="4" y="3.5" width="9" height="17" rx="1" /><path d="M13 9h6.5v11.5H13M7 7h3M7 10.5h3M7 14h3M16 12.5h1.5M16 16h1.5" /></> },
   { slug: "aparthotels", group: "type", name: "Serviced apartments and aparthotels", short: "Many units under one roof, managed together.",
     title: "Run every unit in the building as one", intro: "Manage dozens of units under one roof, with one queue for your on-site team and one timeline for every apartment.", plan: "complete",

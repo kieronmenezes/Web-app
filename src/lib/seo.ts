@@ -55,7 +55,7 @@ export const PLATFORM_SEO: Record<string, { h1: string; title: string }> = {
   direct: { h1: "A direct booking website with no platform fees", title: "Direct Booking Website for Holiday Lets" },
   contractors: { h1: "A contractor portal for holiday let repairs", title: "Contractor Portal for Holiday Let Repairs and Trades" },
   finance: { h1: "Holiday let accounting and owner statements", title: "Holiday Let Accounting & Owner Statements" },
-  connect: { h1: "AI guest replies and automatic check-in messages", title: "AI Guest Messaging & Automatic Check-in Messages" },
+  connect: { h1: "Pass the Booking: never turn a guest away", title: "Pass the Booking: Share Bookings With Trusted Local Hosts" },
   trustiai: { h1: "An AI assistant for short-let hosts", title: "AI Assistant for Short-Let Hosts" },
   onboarding: { h1: "Property onboarding for new holiday lets", title: "Property Onboarding for Holiday Lets and Short Lets" },
 };

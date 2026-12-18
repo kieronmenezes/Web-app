@@ -30,7 +30,7 @@ export const SOLUTIONS: Solution[] = [
     icon: <><path d="M4 18h16M5 18v-2a7 7 0 0 1 14 0v2" /><path d="M10 9.5V6.5h4v3" /></> },
   { key: "finance", name: "Finance", live: true, href: "/finance", text: "Income, costs and owner statements for every property.",
     icon: <><rect x="3.5" y="5.5" width="17" height="14" rx="2.5" /><path d="M3.5 9.5h17M15.5 14.5h2" /></> },
-  { key: "connect", name: "Host Connect", live: true, href: "/connect", text: "AI-drafted guest replies and automatic check-in messages.",
+  { key: "connect", name: "Pass the Booking", live: true, href: "/connect", text: "Pass bookings you can't take to trusted hosts nearby, and earn a referral fee.",
     icon: <><path d="m3 11 4-4 3 1 2-2 3 1 3-1 3 4-6 6-2-1-2 2-2-1-1 1z" /><path d="m10 8-2.5 3 2 1.5L12 10" /></> },
   { key: "trustiai", name: "TrustiAi", live: false, href: "/trustiai", text: "Your AI assistant for bookings, properties, team and routine admin.",
     icon: <><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.5l-1.8-5.9L4.5 10.8 10.2 9z" /><path d="M19 3v3M17.5 4.5h3M5 17v3M3.5 18.5h3" /></> },
