@@ -106,7 +106,6 @@ function mainItems(me: Me, services: Services, plan: string | null = null): { it
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), locked: lockOf(k), match: starts(portal(k).href), ...extra });
   const items: Item[] = [
     { href: "/home", label: "Home", icon: "home", match: (x) => x === "/home" },
-    { href: "/notifications", label: "Notifications", icon: "bell", badge: "alerts", match: starts("/notifications") },
     // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, Vrbo through Repull).
     { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp", "/reviews"), children: inboxItems(me, services) },
     // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
@@ -365,7 +364,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
           {items.map((i) => i.children ? <NavGroup key={i.href} i={i} path={path} counts={counts} /> : <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
           {soon.length > 0 && <SoonGroup items={soon} path={path} />}
         </nav>
-        <Foot me={me} account={account} path={path} mini={mini} onSignOut={signOut} />
+        <Foot me={me} account={account} path={path} mini={mini} onSignOut={signOut} alerts={counts.alerts ?? 0} />
       </aside>
       {sub && !app && <Suspense fallback={<aside className="as-sub" />}><SubPanel sub={sub} path={path} counts={counts} /></Suspense>}
       <div className="as-main"><ExtraCtx.Provider value={setExtra}>{children}</ExtraCtx.Provider></div>
@@ -500,7 +499,7 @@ function Highlight({ me, account, path }: { me: Me; account: Account; path: stri
   );
 }
 
-function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account; path: string; mini: Mini; onSignOut: () => void }) {
+function Foot({ me, account, path, mini, onSignOut, alerts }: { me: Me; account: Account; path: string; mini: Mini; onSignOut: () => void; alerts: number }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -521,6 +520,7 @@ function Foot({ me, account, path, mini, onSignOut }: { me: Me; account: Account
       ) : <button className="as-avatar" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account" title={account.name}>{initials}</button>}
       <span className="as-foot-icons">
       {!me.cleaning_only && !me.maintenance_only && <>
+        <Link href="/notifications" className="as-ibtn as-bell" aria-current={starts("/notifications")(path) ? "page" : undefined} title="Notifications" aria-label={`Notifications${alerts ? `, ${alerts} new` : ""}`}><Ic n="bell" />{alerts ? <em>{alerts > 99 ? "99+" : alerts}</em> : null}</Link>
         {icon("/staff/team", "team", "Team")}
         {me.is_admin && !me.is_owner && !nativeApp() && icon("/staff/billing", "billing", "Billing")}
         {icon("/staff/settings", "settings", "Settings")}

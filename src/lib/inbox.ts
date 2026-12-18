@@ -298,6 +298,7 @@ async function reservationInfo(t: Sql, key: Cred, threadId: string, resv: string
     const day = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
     await t`update inbox_threads set reservation_status = coalesce(${resvStatus(x)}, reservation_status), guest_name = coalesce(guest_name, ${name}),
       guest_email = coalesce(guest_email, ${clean(g.email, 160) || null}), guest_phone = coalesce(guest_phone, ${clean(g.phone, 40) || null}),
+      guest_picture = coalesce(guest_picture, ${findPic(g) ?? findPic((x as Record<string, unknown>).guest ?? null)}),
       check_in = coalesce(${day(x.checkIn)}::date, check_in), check_out = coalesce(${day(x.checkOut)}::date, check_out), guests = coalesce(${guests}, guests)
       where id = ${threadId}`;
   } catch (e) { console.warn("booking details for a conversation unavailable", resv, (e as Error).message); }
@@ -428,6 +429,16 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   const pic = https(all.find((m) => m.direction === "inbound" && m.senderAvatar)?.senderAvatar)
     ?? all.filter((m) => m.direction === "inbound").map((m) => findPic(m)).find(Boolean) ?? null;
   if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
+  // Booked guests: the booking itself often carries the guest's profile photo.
+  if (!pic && th.reservation_ref) {
+    const [now] = await t<{ p: string | null }[]>`select guest_picture as p from inbox_threads where id = ${threadId}`;
+    if (!now?.p) try {
+      const r = await repull<Record<string, unknown>>(key, "GET", `/v1/reservations/${encodeURIComponent(th.reservation_ref)}`);
+      const x = ((r?.data as Record<string, unknown>) ?? r ?? {}) as Record<string, unknown>;
+      const rp = findPic(x.primaryGuest ?? null) ?? findPic(x.guest ?? null) ?? findPic(Array.isArray(x.guests) ? x.guests[0] : null);
+      if (rp) await t`update inbox_threads set guest_picture = ${rp} where id = ${threadId}`;
+    } catch (e) { console.warn("booking photo unavailable", th.reservation_ref, (e as Error).message); }
+  }
   // Airbnb's own team (support, safety, resolution centre) writing about the account rather than a guest: not a guest enquiry.
   const inbound = all.filter((m) => m.direction === "inbound");
   if (!th.reservation_ref && inbound.length && inbound.every((m) => /support|admin|staff|system|platform|airbnb/i.test(m.senderType ?? "") || SUPPORT_NAME.test(m.senderName ?? "")))
