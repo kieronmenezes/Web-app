@@ -34,7 +34,13 @@ export default function BookingSites({ onChange, onStatus }: { onChange: () => v
   const [err, setErr] = useState("");
   const back = useRef(sp.get(RETURN) === "back" ? sp.get("status") || "connected" : "");
 
-  const load = useCallback(() => api<Status>("/api/channels/sites").then((s) => { setSt(s); onStatus?.(s); }).catch((e) => setErr(e.message)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Try twice: a phone waking up or switching networks can drop the first request ("Load failed").
+  const load = useCallback(() => {
+    const get = () => api<Status>("/api/channels/sites");
+    return get().catch(() => new Promise((r) => setTimeout(r, 1500)).then(get))
+      .then((s) => { setSt(s); setErr(""); onStatus?.(s); })
+      .catch((e) => setErr(/load failed|failed to fetch|network/i.test(e.message) ? "Couldn't reach your booking sites just now. Pull down to refresh, or try again in a minute." : e.message));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function act(label: string, body: Record<string, unknown>, done?: (r: never) => string) {
     setBusy(label); setErr(""); setMsg("");
     try { const r = await api<never>("/api/channels/sites", { body }); if (done) setMsg(done(r)); await load(); onChange(); return r; }

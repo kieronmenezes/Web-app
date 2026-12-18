@@ -24,10 +24,14 @@ export const GET = handle(async () => {
   const canConnect = paidForBookingSites(a) || !!decrypt(a?.repull_api_key_enc)?.trim();
   if (!repullConfigured(a)) return json({ configured: false, available: await repullAvailable(), owner, canConnect });
   let connections: Awaited<ReturnType<typeof repullConnections>> = [], problem: string | null = null;
-  try { connections = await repullConnections(me.account_id); } catch (e) { problem = (e as Error).message; }
+  // The booking-site service can be slow: never let it hold the page up (phones give up on slow requests).
+  const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("slow")), ms))]);
+  const [conn, st] = await Promise.allSettled([within(repullConnections(me.account_id), 12_000), within(stats(me.account_id), 12_000)]);
+  if (conn.status === "fulfilled") connections = conn.value;
+  else problem = (conn.reason as Error)?.message === "slow" ? null : (conn.reason as Error)?.message ?? null;
   return json({
     configured: true, available: true, owner, canConnect, connections, problem: problem ?? a!.repull_error,
-    syncedAt: a!.repull_synced_at, pushCalendar: a!.repull_push_calendar !== false, live: await live(a!), stats: await stats(me.account_id).catch(() => null),
+    syncedAt: a!.repull_synced_at, pushCalendar: a!.repull_push_calendar !== false, live: await live(a!), stats: st.status === "fulfilled" ? st.value : null,
   });
 });
 
