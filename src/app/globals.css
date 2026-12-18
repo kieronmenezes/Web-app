@@ -5479,3 +5479,13 @@ html.th-native .th-load-txt { color: rgb(255 255 255 / .75); font-weight: 600 }
 @keyframes th-breathe { 0%, 100% { opacity: .85; transform: scale(1) } 50% { opacity: 1; transform: scale(1.04) } }
 @keyframes th-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-5px) } }
 @media (prefers-reduced-motion: reduce) { html.th-native .th-load-logo, html.th-native .th-load-dots i { animation: none } }
+
+/* iPhone app: the greeting card is light, so the purple top bar is the only strong purple at the top */
+.as.as-native .hm-head.mesh { background: linear-gradient(180deg, #ffffff 0%, #f5f1ff 100%) !important; background-color: #fff !important; border: 1px solid #e7e0fa; box-shadow: 0 10px 30px -22px rgb(91 33 182 / .45) }
+.as.as-native .hm-head.mesh::before { display: none }
+.as.as-native .hm-head.mesh .hm-hi { color: #6a3fd2 }
+.as.as-native .hm-head.mesh h1 { color: #1f1248; text-shadow: none }
+.as.as-native .hm-head.mesh .hm-seg { background: #efeaff; border-color: #e2d9fb }
+.as.as-native .hm-head.mesh .hm-seg button { color: #5a4a8a }
+.as.as-native .hm-head.mesh .hm-seg button[aria-pressed="true"] { background: #6a3fd2; color: #fff }
+.as.as-native .hm-head.mesh .hm-arrow, .as.as-native .hm-head.mesh .hm-today { background: #fff; border-color: #ddd3f7; color: #3b2a8f }
