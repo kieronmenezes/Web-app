@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { db } from "@/lib/db";
-import { cdb, requireProfile, publicProfiles, stripProfile, publicListing, guestDetails, LISTING_COLS, type Listing, type Offer } from "@/lib/connect";
+import { cdb, requireProfile, publicProfiles, stripProfile, publicListing, guestDetails, LISTING_COLS, type Listing, type Offer, anonProfile, REVEALED } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export const GET = handle(async () => {
       const l = listings.find((x) => x.id === o.listing_id)!;
       const won = ["confirmed", "completed"].includes(o.status) && l.accepted_offer === o.id;
       return {
-        ...o, home: props.find((p) => p.id === o.property_id)?.name ?? "A home", listing: publicListing(l), host: stripProfile(profiles.get(l.account_id)),
+        ...o, home: props.find((p) => p.id === o.property_id)?.name ?? "A home", listing: publicListing(l), host: REVEALED.includes(o.status) ? stripProfile(profiles.get(l.account_id)) : anonProfile(profiles.get(l.account_id)),
         guest: won ? guestDetails(l) : null, reviewed: reviewed.some((r) => r.offer_id === o.id), messages: msgs.find((x) => x.offer_id === o.id)?.n ?? 0,
       };
     }),

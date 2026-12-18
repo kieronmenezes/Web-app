@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
-import { cdb, requireProfile, publicProfiles, stripProfile, publicListing, freeHomes, sameCity, LISTING_COLS, type Listing } from "@/lib/connect";
+import { cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, publicListing, freeHomes, sameCity, LISTING_COLS, type Listing } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,7 +37,7 @@ export const GET = handle(async (req: Request) => {
     const homes = out.get(l.id) ?? [];
     const nearby = homes.filter((h) => h.free && sameCity(h.city, l.city));
     return {
-      ...publicListing(l, byL.get(l.id)?.n ?? 0), host: stripProfile(profiles.get(l.account_id)), myOffer: byL.get(l.id)?.mine ?? null,
+      ...publicListing(l, byL.get(l.id)?.n ?? 0), host: REVEALED.includes(byL.get(l.id)?.mine ?? "") ? stripProfile(profiles.get(l.account_id)) : anonProfile(profiles.get(l.account_id)), myOffer: byL.get(l.id)?.mine ?? null,
       match: nearby.map((h) => ({ id: h.id, name: h.name })), freeElsewhere: homes.filter((h) => h.free).length - nearby.length,
     };
   });

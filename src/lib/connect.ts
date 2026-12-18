@@ -173,6 +173,27 @@ export const stripProfile = (p: PublicProfile | undefined) => p ? {
   homes: p.homes, verified: p.verified,
 } : null;
 
+/** Before a transfer is agreed, the other host is anonymous: their track record shows (rating, reviews, transfers,
+ *  level, verified), but not who they are. Name, photo, profile and bio appear once the offer is accepted. */
+export const anonProfile = (p: PublicProfile | undefined) => {
+  const x = stripProfile(p);
+  return x ? { ...x, id: null, name: "Verified host", tagline: "", bio: "", photo: null, cities: [], since: null } : null;
+};
+export const REVEALED = ["accepted", "confirmed", "completed"];
+
+/** Up to 6 photos of each offered home, straight from that host's own listing. */
+export async function homePhotos(propertyIds: string[]) {
+  const out = new Map<string, string[]>();
+  if (!propertyIds.length) return out;
+  const s = await cdb();
+  try {
+    const rows = await s<{ property_id: string; key: string }[]>`select property_id, key from (
+      select property_id, key, row_number() over (partition by property_id order by position, created_at) as n from property_photos where property_id = any(${propertyIds}) and not broken) x where n <= 6 order by n`;
+    for (const r of rows) out.set(r.property_id, [...(out.get(r.property_id) ?? []), `/api/property-photo/${r.key}`]);
+  } catch { /* no photos table yet */ }
+  return out;
+}
+
 /** Give a host points once per thing they did (the same listing or transfer never counts twice). */
 export async function award(s: Sql, accountId: string, reason: PointReason, ref: string, points: number = POINTS[reason].points) {
   await s`insert into connect_points (account_id, points, reason, ref) values (${accountId}, ${points}, ${reason}, ${ref}) on conflict do nothing`;
@@ -193,6 +214,10 @@ export async function requireProfile(accountId: string) {
   const p = await myProfile(accountId);
   if (!p || !p.agreed_at) throw new HttpError(403, "Join Host Connect first: set up your profile and agree to the rules.");
   if (p.suspended) throw new HttpError(403, "Your Host Connect access is paused. Contact TrustiHost.");
+  // Only verified hosts (an active TrustiHost plan) can see or swap bookings.
+  const s = await cdb();
+  const [a] = await s<{ ok: boolean }[]>`select (is_owner or plan_status = any(${USABLE})) as ok from accounts where id = ${accountId}`;
+  if (!a?.ok) throw new HttpError(403, "Host Connect is for verified hosts. Start or renew your TrustiHost plan to see and pass on bookings.");
   return p;
 }
 

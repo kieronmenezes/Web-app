@@ -5,7 +5,7 @@ import { Icon, Sheet } from "@/app/onboarding/kit";
 import { AMENITIES, FEES, NEEDS, REASONS, TYPES, HIDDEN, ASPECTS, LEVELS, POINTS, REVIEW_BLIND_DAYS, dayLabel, money, nights, reasonLabel, redact } from "@/lib/connect-shared";
 
 export type HostCard = {
-  id: string; name: string; tagline?: string; type?: string; bio: string; cities: string[]; since: string; photo?: string | null;
+  id: string | null; name: string; tagline?: string; type?: string; bio: string; cities: string[]; since: string; photo?: string | null;
   rating: number | null; reviews: number; transfers: number; passed?: number; received?: number; listed?: number; points?: number; level?: string; homes: number; verified: boolean;
 } | null;
 export type PubListing = {
@@ -40,10 +40,12 @@ export function Host({ h, compact, onOpen }: { h: HostCard; compact?: boolean; o
         <b>{h.name}{h.verified && <span className="hc-ver" title="Verified TrustiHost host"><Icon name="check" size={11} stroke={3.4} /></span>}{!compact && <LevelBadge level={h.level} />}</b>
         <small className="muted">{h.rating ? <><span className="hc-star"><Icon name="star" size={12} /></span>{h.rating.toFixed(1)} ({h.reviews}) · </> : "No reviews yet · "}{h.transfers} transfer{h.transfers === 1 ? "" : "s"}{!compact && ` · ${h.homes} home${h.homes === 1 ? "" : "s"}`}</small>
       </div>
-      {onOpen && <span className="hc-host-more">Profile<Icon name="chev" size={13} /></span>}
+      {onOpen && h.id && <span className="hc-host-more">Profile<Icon name="chev" size={13} /></span>}
+      {!h.id && <span className="hc-anon" title="You'll see who this host is once the transfer is agreed">🔒 Name shown once agreed</span>}
     </>
   );
-  return onOpen ? <button type="button" className={`hc-host link${compact ? " compact" : ""}`} onClick={() => onOpen(h.id)}>{body}</button> : <div className={`hc-host${compact ? " compact" : ""}`}>{body}</div>;
+  // Anonymous until the transfer is agreed (no id): show the track record but no profile link.
+  return onOpen && h.id ? <button type="button" className={`hc-host link${compact ? " compact" : ""}`} onClick={() => onOpen(h.id!)}>{body}</button> : <div className={`hc-host${compact ? " compact" : ""}`}>{body}</div>;
 }
 
 export function Guests({ l }: { l: Pick<PubListing, "adults" | "children" | "bedrooms" | "prop_type"> }) {

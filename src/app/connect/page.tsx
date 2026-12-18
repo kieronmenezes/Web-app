@@ -189,7 +189,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
 
 /* ---------------- pass on a booking ---------------- */
 
-type MyOffer = { id: string; listing_id: string; headline: string; location: string; description: string; prop_type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number; fee_pence: number | null; status: string; created_at: string; host: HostCard; messages: number; reviewed?: boolean };
+type MyOffer = { id: string; listing_id: string; headline: string; location: string; description: string; prop_type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number; fee_pence: number | null; status: string; created_at: string; host: HostCard; messages: number; reviewed?: boolean; photos?: string[] };
 type MyListing = PubListing & { offers: MyOffer[]; guestLink: string | null; guest: { name: string } | null; guest_first: string; accepted_offer: string | null; guest_invited_at: string | null };
 
 function Pass({ cities }: { cities: string[] }) {
@@ -294,6 +294,10 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
         {offers.map((o) => (
           <div key={o.id} className={`hc-oc${o.id === l.accepted_offer ? " chosen" : ""}${["declined", "guest_declined"].includes(o.status) ? " faded" : ""}`}>
             <div className="hc-oc-top"><Host h={o.host} onOpen={setHostId} /><div className="hc-oc-price"><b>{money(o.price_pence)}</b><small className="muted">{money(Math.round(o.price_pence / nights(l.check_in, l.check_out)))}/night</small></div></div>
+            {(o.photos?.length ?? 0) > 0 && <div className="hc-gal" aria-label="Photos of this home">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {o.photos!.slice(0, 5).map((src, i) => <img key={src} src={src} alt={i === 0 ? o.headline : ""} loading="lazy" className={i === 0 ? "big" : ""} />)}
+            </div>}
             <h4>{o.headline}</h4>
             <div className="hc-facts"><span><Icon name="home" size={14} />{o.prop_type || "Home"}</span><span><Icon name="bed" size={14} />{o.bedrooms} bed</span><span><Icon name="users" size={14} />Sleeps {o.sleeps}</span>{o.location && <span><Icon name="search" size={14} />{o.location}</span>}</div>
             {o.description && <p className="small">{o.description}</p>}

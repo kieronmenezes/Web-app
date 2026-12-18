@@ -1,7 +1,7 @@
 import { dayLabel } from "@/lib/connect-shared";
 import { requireStaff } from "@/lib/auth";
 import { handle, json, bad } from "@/lib/http";
-import { clawBack, cdb, requireProfile, publicProfiles, stripProfile, publicListing, freeHomes, sameCity, LISTING_COLS, removeFromCalendar, textHost, type Listing, type Offer } from "@/lib/connect";
+import { clawBack, cdb, requireProfile, publicProfiles, stripProfile, publicListing, freeHomes, sameCity, LISTING_COLS, removeFromCalendar, textHost, type Listing, type Offer, anonProfile, REVEALED } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -22,7 +22,8 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
   const [mine] = await s<Offer[]>`select * from connect_offers where listing_id = ${l.id} and account_id = ${me.account_id} order by created_at desc limit 1`;
   if (l.account_id !== me.account_id && l.status !== "open" && !mine) bad("This booking has been taken.", 404);
   const [{ n }] = await s<{ n: number }[]>`select count(*)::int as n from connect_offers where listing_id = ${l.id} and status in ('pending','accepted')`;
-  const host = stripProfile((await publicProfiles(s, [l.account_id])).get(l.account_id));
+  const prof = (await publicProfiles(s, [l.account_id])).get(l.account_id);
+  const host = l.account_id === me.account_id || REVEALED.includes(mine?.status ?? "") ? stripProfile(prof) : anonProfile(prof);
   const { out } = await freeHomes(me.account_id, [l]);
   const homes = (out.get(l.id) ?? []).map((h) => ({ ...h, near: sameCity(h.city, l.city) })).sort((a, b) => Number(b.free) - Number(a.free) || Number(b.near) - Number(a.near));
   return json({ listing: publicListing(l, n), host, myOffer: mine ?? null, homes, own: l.account_id === me.account_id });

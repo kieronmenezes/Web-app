@@ -5547,3 +5547,8 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 .uib .ib-l4 .ios-pill { font-weight: 700; border-radius: 999px }
 .uib .ib-dot { background: #e2466e; box-shadow: 0 0 0 3px rgb(226 70 110 / .18) }
 .uib .ib-head h1 { background: linear-gradient(90deg, #1f1248, #6a3fd2); -webkit-background-clip: text; background-clip: text; color: transparent }
+/* Host Connect: real listing photos on each offer, and the "anonymous until agreed" tag */
+.hc-gal { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-auto-rows: 84px; gap: 6px; margin: 10px 0 12px; border-radius: 14px; overflow: hidden }
+.hc-gal img { width: 100%; height: 100%; object-fit: cover; display: block }
+.hc-gal img.big { grid-row: span 2 }
+.hc-anon { font-size: .72rem; font-weight: 700; color: #6a3fd2; background: #f2eeff; border-radius: 999px; padding: 3px 9px; white-space: nowrap }

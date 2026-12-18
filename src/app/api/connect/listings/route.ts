@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, str, bad } from "@/lib/http";
-import { award, cdb, requireProfile, publicProfiles, stripProfile, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
+import { award, cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, homePhotos, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
 import { NEEDS, REASONS, TYPES, FEES, dayLabel, LISTING_POINTS_PER_WEEK } from "@/lib/connect-shared";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +22,10 @@ export const GET = handle(async () => {
   const msgs = offers.length ? await s<{ offer_id: string; n: number; last: Date }[]>`select offer_id, count(*)::int as n, max(created_at) as last from connect_messages where offer_id = any(${offers.map((o) => o.id)}) group by offer_id` : [];
   const profiles = await publicProfiles(s, [...new Set(offers.map((o) => o.account_id))]);
   const reviewed = offers.length ? await s<{ offer_id: string }[]>`select offer_id from connect_reviews where from_account = ${me.account_id} and offer_id = any(${offers.map((o) => o.id)})` : [];
+  const pics = await homePhotos([...new Set(offers.map((o) => o.property_id))]);
   const listings = await Promise.all(rows.map(async (l) => {
-    const mine = offers.filter((o) => o.listing_id === l.id).map(({ property_id: _p, booking_id: _b, account_id, ...o }) => ({
-      ...o, host: stripProfile(profiles.get(account_id)), messages: msgs.find((m) => m.offer_id === o.id)?.n ?? 0, reviewed: reviewed.some((r) => r.offer_id === o.id),
+    const mine = offers.filter((o) => o.listing_id === l.id).map(({ property_id, booking_id: _b, account_id, ...o }) => ({
+      ...o, photos: pics.get(property_id) ?? [], host: REVEALED.includes(o.status) ? stripProfile(profiles.get(account_id)) : anonProfile(profiles.get(account_id)), messages: msgs.find((m) => m.offer_id === o.id)?.n ?? 0, reviewed: reviewed.some((r) => r.offer_id === o.id),
     }));
     const { token_hash: _h, token_enc: _e, guest_phone_enc: _g, guest_name_enc: _n, guest_email_enc: _m, guest_contact_phone_enc: _c, ...safe } = l;
     return {
