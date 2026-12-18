@@ -36,14 +36,14 @@ export default function HomeTiles() {
                 <Link className="ht-btn" href={t.href}>Learn more</Link>
                 <Link className="ht-btn ghost" href="/signup">Get started</Link>
               </div>
-              {t.video
-                ? <button type="button" className="ht-visual ht-play" onClick={() => setPlaying(t)} aria-label={`Watch ${t.title}`}>{visual}<span className="ht-watch" aria-hidden="true">▶ Watch</span></button>
-                : <Link className="ht-visual" href={t.href} aria-label={`More about ${t.title}`}>{visual}</Link>}
+              <button type="button" className="ht-visual ht-play" onClick={() => setPlaying(t)} aria-label={t.video ? `Watch ${t.title}` : `${t.title}: video coming soon`}>
+                {visual}<span className={`ht-watch${t.video ? "" : " soon"}`} aria-hidden="true">{t.video ? "▶ Watch" : "▶ Video coming soon"}</span>
+              </button>
             </article>
           );
         })}
       </div>
-      {playing?.video && <VideoBox tile={playing} onClose={() => setPlaying(null)} />}
+      {playing && <VideoBox tile={playing} onClose={() => setPlaying(null)} />}
     </section>
   );
 }
@@ -55,7 +55,13 @@ function VideoBox({ tile, onClose }: { tile: Tile; onClose: () => void }) {
     <dialog ref={ref} className="ht-dlg" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }} aria-label={tile.title}>
       <div className="ht-dlg-in">
         <div className="ht-dlg-top"><b>{tile.title}</b><button type="button" onClick={() => ref.current?.close()} aria-label="Close">✕</button></div>
-        <video src={tile.video} poster={tile.img} controls autoPlay playsInline />
+        {tile.video
+          ? <video src={tile.video} poster={tile.img} controls autoPlay playsInline />
+          : <div className="ht-soon">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {tile.img ? <img src={tile.img} alt={tile.alt} /> : <div className="ht-soon-vis">{tile.visual}</div>}
+              <p><b>Video coming soon.</b> {tile.text}</p>
+            </div>}
         <div className="ht-btns"><Link className="ht-btn" href={tile.href}>Learn more</Link><Link className="ht-btn ghost" href="/signup">Get started</Link></div>
       </div>
     </dialog>

@@ -1153,3 +1153,10 @@ a.ht-visual, button.ht-visual { text-decoration: none; color: inherit; border: 0
 .ht-dlg video { width: 100%; border-radius: 12px; background: #000 }
 .ht-dlg .ht-btns { margin: 0; justify-content: center }
 .ht-dlg .ht-btn.ghost { color: #c9bbff; border-color: #c9bbff }
+.ht-watch.soon { background: rgb(106 63 210 / .9) }
+.ht-tile:hover .ht-watch { transform: translateX(-50%) scale(1.05) }
+.ht-watch { transition: transform .2s }
+.ht-soon img { display: block; width: 100%; border-radius: 12px }
+.ht-soon-vis { display: flex; justify-content: center; background: #f5f5f7; border-radius: 12px; padding: 24px; color: #1d1d1f; max-height: 60vh; overflow: hidden }
+.ht-soon p { margin: 14px 4px 0; color: #d6d2ea; text-align: center }
+.ht-soon p b { color: #fff }
