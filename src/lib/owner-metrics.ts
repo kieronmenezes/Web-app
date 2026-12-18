@@ -159,12 +159,14 @@ export async function ownerMetrics() {
   });
   const sum = (k: keyof HostUsage) => customers.reduce((t, h) => t + (h.usage[k] as number), 0);
   const ownUsage = hosts.find((h) => h.is_owner)?.usage;
-  const repull = await repullOverview().catch((e) => { console.error("repull overview failed", e); return null; });
-  const [money, demosRows, waitlist, calendly] = await Promise.all([
-    collected(),
+  // Outside services (Repull, Stripe, Calendly) can be slow or rate-limited: never let one hold the whole portal up.
+  const within = <T,>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, new Promise<T>((ok) => setTimeout(() => { console.warn("owner metrics: slow part skipped"); ok(fallback); }, ms))]);
+  const [repull, money, demosRows, waitlist, calendly] = await Promise.all([
+    within(repullOverview().catch((e) => { console.error("repull overview failed", e); return null; }), 12_000, null),
+    within(collected(), 15_000, null),
     s`select id, name, email, phone, company, listings, best_time, message, created_at from demo_requests order by created_at desc limit 500`,
     s`select plan, name, email, company, listings, created_at from waitlist order by created_at desc limit 500`,
-    calendlyDemos(),
+    within(calendlyDemos(), 10_000, { connected: true, error: "Calendly was slow to answer. Press Refresh.", demos: [] }),
   ]);
   const decided = paying.length + ended.length;
 

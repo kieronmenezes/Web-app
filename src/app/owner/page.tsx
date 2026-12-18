@@ -57,10 +57,12 @@ function Owner() {
   // How many errors need a look: shown on the Errors tab.
   const [errCount, setErrCount] = useState<number | null>(null);
   useEffect(() => { api<{ errors: unknown[] }>("/api/owner/errors").then((r) => setErrCount(r.errors.length)).catch(() => {}); }, []);
-  const load = () => api<Metrics>("/api/owner/metrics").then(setM).catch((e) => setErr(e.message));
+  // Try twice: a phone waking up or a slow outside service can drop the first request ("Load failed").
+  const load = () => { setErr(""); const get = () => api<Metrics>("/api/owner/metrics"); return get().catch(() => new Promise((r) => setTimeout(r, 1500)).then(get)).then(setM)
+    .catch((e) => setErr(/load failed|failed to fetch|network/i.test(e.message) ? "The Owner Portal took too long to load. Press Refresh to try again." : e.message)); };
   useEffect(() => { load(); const h = location.hash.slice(1) as Tab; if (["overview", "customers", "demos", "waitlist", "errors"].includes(h)) setTab(h); }, []);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, "", `#${t}`); };
-  if (err) return <p className="callout">{err}</p>;
+  if (err) return <div className="col" style={{ gap: 10 }}><p className="callout">{err}</p><button className="btn small" onClick={() => { setM(null); load(); }}>Refresh</button></div>;
   if (!m) return <p className="muted">Loading your figures…</p>;
   const upcoming = m.calendly.demos.filter((d) => new Date(d.start).getTime() > Date.now() && d.status === "active").length;
   const tabs: [Tab, string, number | null][] = [["overview", "Overview", null], ["customers", "Customers", m.totals.customers], ["demos", "Demos", m.demos.length + upcoming], ["waitlist", "Waitlist", m.waitlist.length], ["errors", "Errors", errCount]];
