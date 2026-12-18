@@ -37,3 +37,22 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  ios-crash-test:
+    name: TrustiHost iPhone crash test (simulator)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      node: 20
+    triggering:
+      events: []
+    scripts:
+      - name: Install
+        script: cd mobile && npm ci
+      - name: Prepare the iPhone project
+        script: cd mobile && npx cap sync ios && cat ios/App/CapApp-SPM/Package.swift
+      - name: Build, open it in the simulator and show the crash
+        script: bash mobile/scripts/ios-sim-test.sh
+    artifacts:
+      - /Users/builder/sim-screen.png
