@@ -24,13 +24,13 @@ workflows:
       - name: Prepare the iPhone project
         script: cd mobile && npx cap sync ios
       - name: Use the signing profiles
-        script: xcode-project use-profiles --project mobile/ios/App/App.xcodeproj
+        script: bash mobile/scripts/ios-signing.sh
       - name: Set the build number
         script: |
           cd mobile/ios/App
           agvtool new-version -all $((BUILD_NUMBER + 1))
       - name: Build the app
-        script: xcode-project build-ipa --project mobile/ios/App/App.xcodeproj --scheme App
+        script: xcode-project build-ipa --project mobile/ios/App/App.xcodeproj --scheme App --export-options-plist "$HOME/export_options.plist"
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
