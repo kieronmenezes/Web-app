@@ -64,7 +64,7 @@ function Portal() {
       : view === "pass" ? <PassQueue d={d} reload={load} />
       : view === "groups" ? <Groups d={d} onEdit={setEdit} onNew={() => go("view=groups&new=1")} />
       : <Overview d={d} loadedAt={loadedAt} onNew={() => go("view=groups&new=1")} open={(id) => go(`home=${id}`)} />}
-    {d && (creating || edit) && <GroupSheet plan={edit} loose={d.loose} onClose={() => { setEdit(null); if (creating) router.replace(`/best-bookings?view=groups`, { scroll: false }); }}
+    {d && (creating || edit) && <GroupSheet plan={edit} loose={d.loose} others={d.plans} onClose={() => { setEdit(null); if (creating) router.replace(`/best-bookings?view=groups`, { scroll: false }); }}
       onDone={(id) => { setEdit(null); load(); if (id) router.replace(`/best-bookings?home=${id}`, { scroll: false }); else if (creating) router.replace("/best-bookings?view=groups", { scroll: false }); }} />}
   </>);
 }
@@ -552,14 +552,16 @@ function Timeline({ p, days: fixed, compact, onBlock, onPick, picks }: { p: Plan
 
 /* ---------- create / edit a listing group ---------- */
 
-function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose: Loose[]; onClose: () => void; onDone: (id?: string) => void }) {
+function GroupSheet({ plan, loose, others, onClose, onDone }: { plan: Plan | null; loose: Loose[]; others: Plan[]; onClose: () => void; onDone: (id?: string) => void }) {
   const [name, setName] = useState(plan?.name ?? "");
   const [changeover, setChangeover] = useState(plan?.changeover ? String(plan.changeover) : "");
   const [sure, setSure] = useState(!!plan);
   const [picked, setPicked] = useState<Set<string>>(new Set(plan?.listings.map((l) => l.id) ?? []));
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const options = [...(plan?.listings.map((l) => ({ id: l.id, name: l.name, city: "", active: true })) ?? []), ...loose];
+  // Listings already in another group can be moved here (a listing can only be in one group).
+  const elsewhere = others.filter((g) => g.id !== plan?.id).flatMap((g) => g.listings.map((l) => ({ id: l.id, name: l.name, city: `in ${g.name}, ticking moves it here`, active: true })));
+  const options = [...(plan?.listings.map((l) => ({ id: l.id, name: l.name, city: "", active: true })) ?? []), ...loose, ...elsewhere];
   const shown = options.filter((o) => !q.trim() || `${o.name} ${o.city}`.toLowerCase().includes(q.trim().toLowerCase()));
   const allShown = shown.length > 0 && shown.every((o) => picked.has(o.id));
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
@@ -602,7 +604,7 @@ function GroupSheet({ plan, loose, onClose, onDone }: { plan: Plan | null; loose
               <span className="grow"><b>{o.name}</b>{o.city && <small> · {o.city}</small>}</span>
             </label>
           ))}
-          {shown.length === 0 && <p className="muted small">{q ? "No listings match." : "Every listing is already in a group. Each listing can only be in one."}</p>}
+          {shown.length === 0 && <p className="muted small">{q ? "No listings match." : "No other listings to add. Listings switched off in Integrations don't show here."}</p>}
         </div>
         {picked.size > 1 && <label className="bk-confirm">
           <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
