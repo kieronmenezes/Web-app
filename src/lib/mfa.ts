@@ -51,6 +51,11 @@ export const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, (_m, a, b) 
 /** Does this login need an email code? Only host logins (not cleaners or maintenance), and only once email is set up. */
 export const needsMfa = (t: { cleaning_only: boolean; maintenance_only: boolean }) => mfaOn() && !t.cleaning_only && !t.maintenance_only;
 
+/** Apple's App Store reviewers sign in with this demo login and can't receive our emailed codes, so it skips them.
+ * (Its password still has to be right.) Override the list with MFA_SKIP_EMAILS, comma-separated. */
+export const skipsMfa = (email: string) =>
+  (process.env.MFA_SKIP_EMAILS ?? "appreview@trustihost.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean).includes(email.toLowerCase());
+
 /** Emails a new code and returns a ticket the browser sends back with it. */
 export async function sendCode(techId: string): Promise<{ ticket: string; to: string }> {
   const s = await mfaDb();

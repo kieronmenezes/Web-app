@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { checkPassword, hashPrint, startSession } from "@/lib/auth";
 import { handle, json, bad, str } from "@/lib/http";
 import { accountForRequest } from "@/lib/domains";
-import { needsMfa, sendCode, trustedAt } from "@/lib/mfa";
+import { needsMfa, sendCode, skipsMfa, trustedAt } from "@/lib/mfa";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export const POST = handle(async (req: Request) => {
   const first = main ?? mine[0];
   const crew = main ? [] : mine.filter((r) => r.maintenance_only === first.maintenance_only).map((r) => r.id);
   // Hosts: the first sign-in confirms their email with a code, then a new code once a week (this browser is remembered between).
-  if (needsMfa(first)) {
+  if (needsMfa(first) && !skipsMfa(email)) {
     const at = await trustedAt(first.id, hashPrint(first.password_hash));
     if (!at) return json({ mfa: true, ...(await sendCode(first.id)) });
     await startSession(first.id, req, undefined, at);
