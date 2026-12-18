@@ -5595,3 +5595,39 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 .hc-party-card b { font-size: 1.9rem; font-weight: 900; background: linear-gradient(90deg, #ff5a7a, #b33fd8, #4b23b8); -webkit-background-clip: text; background-clip: text; color: transparent }
 @keyframes hcPop { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }
 .ig-logo.stripe { background: #635bff; color: #fff }
+/* Landlord Portal: TrustiHost colours */
+.ll-theme { background: radial-gradient(1200px 500px at 100% -10%, #efe7ff 0%, transparent 60%), radial-gradient(900px 400px at -10% 10%, #ffeaf1 0%, transparent 55%), #f7f5fc; min-height: 100vh }
+.ll-hero { position: relative; overflow: hidden; border-radius: 26px; padding: 24px 22px 20px; color: #fff; background: radial-gradient(130% 150% at 0% 0%, #8b5cf6 0%, #5a35c8 40%, #2a1470 80%, #1f0c4a 100%); box-shadow: 0 24px 50px -28px rgb(59 23 143 / .8); display: grid; gap: 6px }
+.ll-hero::before { content: ""; position: absolute; right: -60px; top: -70px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgb(255 105 160 / .55), transparent 70%) }
+.ll-hero::after { content: ""; position: absolute; left: 40%; bottom: -90px; width: 260px; height: 200px; border-radius: 50%; background: radial-gradient(circle, rgb(61 183 255 / .35), transparent 70%) }
+.ll-hero > * { position: relative; z-index: 1 }
+.ll-hero-homes { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .8 }
+.ll-hero h1 { color: #fff; margin: 0; font-size: clamp(1.7rem, 5vw, 2.3rem); letter-spacing: -.03em }
+.ll-hero p { margin: 0; opacity: .85 }
+.ll-hero-stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; margin-top: 12px }
+.ll-hs { background: rgb(255 255 255 / .14); backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / .18); border-radius: 16px; padding: 12px 14px; display: grid; gap: 2px; min-width: 0 }
+.ll-hs span { font-size: .74rem; opacity: .85; font-weight: 600 }
+.ll-hs b { font-size: 1.2rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em }
+.ll-hs.main { background: #fff; color: #2a1470 }
+.ll-hs.main b { font-size: 1.6rem; background: linear-gradient(90deg, #5a35c8, #d6336c); -webkit-background-clip: text; background-clip: text; color: transparent }
+@media (max-width: 560px) { .ll-hero-stats { grid-template-columns: 1fr 1fr } .ll-hs.main { grid-column: 1 / -1 } }
+.ll-theme .ios-card { border-radius: 22px; box-shadow: 0 1px 2px rgb(31 12 74 / .05), 0 14px 34px -22px rgb(31 12 74 / .35) }
+.ll-sec h3 { display: flex; align-items: center; gap: 10px }
+.ll-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 1.05rem; background: linear-gradient(135deg, #f1ebff, #ffe9f1) }
+.ll-sec-now .ll-ico { background: linear-gradient(135deg, #dcfce7, #bbf7d0) }
+.ll-sec-money .ll-ico { background: linear-gradient(135deg, #fff4d6, #ffe3b3) }
+.ll-theme .ll-stay { border-radius: 16px; transition: background .15s }
+.ll-theme .ll-stay:hover { background: #faf7ff }
+.ll-theme .ll-stay .cl-date { background: linear-gradient(160deg, #6d43db, #3b178f); color: #fff; box-shadow: 0 8px 16px -10px rgb(59 23 143 / .8) }
+.ll-theme .ll-stay .cl-date small { color: #ffd1e1 }
+.ll-theme .ll-amt b { color: #2a1470 }
+.ll-theme .ll-now { background: linear-gradient(90deg, #12c27a, #0ea56a); color: #fff; font-weight: 800; display: inline-flex; align-items: center; gap: 6px }
+.ll-theme .ll-now::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: hcPulse 1.6s infinite; box-shadow: 0 0 0 0 rgb(255 255 255 / .7) }
+.ll-theme .ios-card.ll-ins-card { background: linear-gradient(120deg, #fff 0%, #fff 55%, #f3ecff 100%); border: 1px solid #ece4ff }
+.ll-theme .ll-ins-card b.big { font-size: 1.8rem; font-weight: 900; background: linear-gradient(90deg, #5a35c8, #d6336c); -webkit-background-clip: text; background-clip: text; color: transparent }
+.ll-theme .ll-month { border-radius: 14px }
+.ll-theme .ll-month::before { content: "£"; width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; font-weight: 900; color: #fff; background: linear-gradient(135deg, #ffb84d, #ff7a59) }
+.ll-theme .ll-chart { --bar: #7c5ce0; --bar-hi: #d6336c }
+.ll-theme .ll-bar-fill { background: linear-gradient(180deg, #a78bfa, var(--bar)) }
+.ll-theme .ios-seg button[aria-pressed="true"] { background: #2a1470; color: #fff }
+.ll-theme .ll-login .panel { border-radius: 26px; box-shadow: 0 30px 60px -30px rgb(59 23 143 / .6); border: 0 }
