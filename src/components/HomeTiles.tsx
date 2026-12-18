@@ -36,14 +36,14 @@ export default function HomeTiles() {
                 <Link className="ht-btn" href={t.href}>Learn more</Link>
                 <Link className="ht-btn ghost" href="/signup">Get started</Link>
               </div>
-              <button type="button" className="ht-visual ht-play" onClick={() => setPlaying(t)} aria-label={t.video ? `Watch ${t.title}` : `${t.title}: video coming soon`}>
-                {visual}<span className={`ht-watch${t.video ? "" : " soon"}`} aria-hidden="true">{t.video ? "▶ Watch" : "▶ Video coming soon"}</span>
-              </button>
+              {t.video
+                ? <button type="button" className="ht-visual ht-play" onClick={() => setPlaying(t)} aria-label={`Watch ${t.title}`}>{visual}<span className="ht-watch" aria-hidden="true">▶ Watch</span></button>
+                : <Link className="ht-visual" href={t.href} aria-label={`Learn more about ${t.title}`} tabIndex={-1}>{visual}</Link>}
             </article>
           );
         })}
       </div>
-      {playing && <VideoBox tile={playing} onClose={() => setPlaying(null)} />}
+      {playing?.video && <VideoBox tile={playing} onClose={() => setPlaying(null)} />}
     </section>
   );
 }
