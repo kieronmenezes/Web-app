@@ -9,8 +9,11 @@ workflows:
       app_store_connect: TrustiHost
     environment:
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.trustihost.com
+        # The reference names given in Codemagic → Code signing identities
+        provisioning_profiles:
+          - trustihost profile
+        certificates:
+          - trustihost
       xcode: latest
       node: 20
     triggering:
