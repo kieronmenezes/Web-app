@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/components/client";
 import { isMfa, type MfaStart } from "@/components/EmailCode";
 import { markAppMode } from "@/components/app-mode";
@@ -16,12 +17,13 @@ function landing(me?: { cleaning_only?: boolean; maintenance_only?: boolean } | 
 /** Where the TrustiHost iPhone app opens. Signed-in people go straight to their cleans; everyone else signs in here. */
 export default function AppHome() {
   const [state, setState] = useState<"loading" | "signin">("loading");
+  const router = useRouter();
   useEffect(() => {
     markAppMode();
     // A landlord who opens the home-screen app lands in their own portal, not the team sign-in.
     const landlordOrSignIn = () => api<{ me: unknown }>("/api/landlord/me").then((l) => (l.me ? window.location.replace("/landlord") : setState("signin"))).catch(() => setState("signin"));
-    api<{ me: { cleaning_only?: boolean; maintenance_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : landlordOrSignIn())).catch(landlordOrSignIn);
-  }, []);
+    api<{ me: { cleaning_only?: boolean; maintenance_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? router.replace(landing(r.me)) : landlordOrSignIn())).catch(landlordOrSignIn);
+  }, [router]);
   return (
     <main className="ap">
       <div className="ap-top">

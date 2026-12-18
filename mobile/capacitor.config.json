@@ -14,7 +14,7 @@
   "ios": {
     "appendUserAgent": "TrustiHostApp",
     "contentInset": "never",
-    "backgroundColor": "#0e0a2b"
+    "backgroundColor": "#2a2163"
   },
   "plugins": {
     "PushNotifications": {
