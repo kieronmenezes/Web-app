@@ -1811,7 +1811,7 @@ button.ios-act, label.ios-act { border: 0; cursor: pointer; font-family: inherit
 /* phones and small tablets: a slim bar on top, the sidebar slides in */
 @media (max-width: 899px) {
   .as-main { margin-left: 0 }
-  .as-mtop { position: sticky; top: 0; z-index: 25; height: calc(58px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top) !important; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  .as-mtop { position: sticky; top: 0; z-index: 25; height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
     background: linear-gradient(125deg, #7a4dd8 0%, #5a35c8 40%, #3b178f 76%, #1f0c4a 100%); color: #fff; border-bottom: 1px solid rgb(106 63 210 / .3) }
   .as-mtop .as-ibtn { color: #fff }
   .as-mlogo img { height: 24px; width: auto; display: block }
@@ -2371,6 +2371,7 @@ img.mc-thumb, img.pp-thumb { object-fit: cover; background: var(--sunk) }
 
 /* ===== Inside the iPhone app: no side menu, tabs along the bottom ===== */
 .as-tabs { display: none }
+.as.as-native .as-mtop { height: calc(58px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top) }
 .as.as-app { --tabs-h: calc(60px + env(safe-area-inset-bottom)) }
 .as.as-app .as-side, .as.as-app .as-mtop, .as.as-app .as-scrim { display: none }
 .as.as-app .as-main { margin-left: 0; padding-top: env(safe-area-inset-top); padding-bottom: var(--tabs-h) }

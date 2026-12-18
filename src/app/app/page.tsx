@@ -5,9 +5,10 @@ import { isMfa, type MfaStart } from "@/components/EmailCode";
 import { markAppMode } from "@/components/app-mode";
 
 /** Where to go after opening: the page asked for, else cleaners to their cleans and hosts (Home Screen app) to their portal. */
-function landing(me?: { cleaning_only?: boolean } | null) {
+function landing(me?: { cleaning_only?: boolean; maintenance_only?: boolean } | null) {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  if (me?.maintenance_only) return "/staff";
   return me && !me.cleaning_only ? "/home" : "/cleaning";
 }
 
@@ -18,7 +19,7 @@ export default function AppHome() {
     markAppMode();
     // A landlord who opens the home-screen app lands in their own portal, not the team sign-in.
     const landlordOrSignIn = () => api<{ me: unknown }>("/api/landlord/me").then((l) => (l.me ? window.location.replace("/landlord") : setState("signin"))).catch(() => setState("signin"));
-    api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : landlordOrSignIn())).catch(landlordOrSignIn);
+    api<{ me: { cleaning_only?: boolean; maintenance_only?: boolean } | null }>("/api/staff/me").then((r) => (r.me ? window.location.replace(landing(r.me)) : landlordOrSignIn())).catch(landlordOrSignIn);
   }, []);
   return (
     <main className="ap">
@@ -39,7 +40,7 @@ function SignIn() {
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const codeBox = useRef<HTMLInputElement>(null);
   useEffect(() => { if (mode === "code" || mode === "mail") codeBox.current?.focus(); }, [mode]);
-  const done = async () => { const r = await api<{ me: { cleaning_only?: boolean } | null }>("/api/staff/me").catch(() => ({ me: null })); window.location.replace(landing(r.me)); };
+  const done = async () => { const r = await api<{ me: { cleaning_only?: boolean; maintenance_only?: boolean } | null }>("/api/staff/me").catch(() => ({ me: null })); window.location.replace(landing(r.me)); };
   const run = (f: () => Promise<void>) => async (e?: React.FormEvent) => {
     e?.preventDefault(); setBusy(true); setErr("");
     try { await f(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
