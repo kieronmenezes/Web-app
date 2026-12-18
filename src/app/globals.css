@@ -5613,3 +5613,13 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 .ll-theme .ll-ins-card b.big { color: #2a1470 }
 .ll-theme .ll-chart { --bar: #5a35c8; --bar-hi: #2a1470 }
 .ll-theme .ios-seg button[aria-pressed="true"] { background: #2a1470; color: #fff }
+.ll-bar { background: linear-gradient(125deg, #5a35c8 0%, #3b178f 60%, #1f0c4a 100%); color: #fff; border-radius: 18px; padding: 12px 16px; flex-wrap: nowrap }
+.ll-logo img { display: block; height: 22px; width: auto }
+.ll-bar-who { display: flex; flex-direction: column; margin-left: auto; text-align: right; line-height: 1.2; min-width: 0 }
+.ll-bar-who b { font-size: .85rem }
+.ll-bar-who small { font-size: .74rem; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ll-out { all: unset; cursor: pointer; font-size: .8rem; font-weight: 700; padding: 7px 12px; border-radius: 999px; background: rgb(255 255 255 / .15) }
+.ll-bar + .ll-hero, .ll-top.ll-bar ~ .ll-hero { background: #fff; color: #1d1b3a; border: 1px solid #ece6fb }
+.ll-bar ~ .ll-hero h1 { color: #1d1b3a }
+.ll-bar ~ .ll-hero .ll-hs { background: #f5f2fd }
+.ll-bar ~ .ll-hero .ll-hs.main { background: #2a1470; color: #fff }
