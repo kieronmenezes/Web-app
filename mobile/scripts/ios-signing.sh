@@ -38,7 +38,7 @@ cat > "$HOME/export_options.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>method</key><string>app-store-connect</string>
+  <key>method</key><string>app-store</string>
   <key>teamID</key><string>$TEAM</string>
   <key>signingStyle</key><string>manual</string>
   <key>signingCertificate</key><string>Apple Distribution</string>
@@ -47,4 +47,5 @@ cat > "$HOME/export_options.plist" <<PL
 PL
 # The app's bundle ID must match the App ID exactly (capital letters included).
 sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = [^;]*;/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE;/" "$PROJ"
+plutil -lint "$HOME/export_options.plist"; cat "$HOME/export_options.plist"
 echo "Signing set for the App target ($BUNDLE)."
