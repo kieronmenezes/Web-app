@@ -30,7 +30,7 @@ workflows:
           cd mobile/ios/App
           agvtool new-version -all $((BUILD_NUMBER + 1))
       - name: Build the app
-        script: xcode-project build-ipa --project mobile/ios/App/App.xcodeproj --scheme App --export-options-plist "$HOME/export_options.plist"
+        script: bash mobile/scripts/ios-build.sh
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
