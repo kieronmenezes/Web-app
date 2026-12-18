@@ -12,6 +12,7 @@ import { ChannelBoard, CleanMini, GuestTiles, InboxMini, Phone } from "@/compone
 import { BookingFlow, ChannelStrip, HeroChips, LiveChat, useReveal } from "@/components/SiteMotion";
 import BookingExchange from "@/components/BookingExchange";
 import FeatureTabs from "@/components/FeatureTabs";
+import HomeTiles from "@/components/HomeTiles";
 import "./site.css";
 
 const gbp = (p: number) => gbpFull(p).replace(/\.00$/, "");
@@ -19,7 +20,7 @@ const portalName = (k: string) => PORTALS.find((p) => p.key === k)!;
 const FREE_MONTHS = 12 - ANNUAL_MONTHS_PAID;
 
 
-export default function HomePage({ exchange = true, tabs = false }: { exchange?: boolean; tabs?: boolean } = {}) {
+export default function HomePage({ exchange = true, tabs = false, tiles = true }: { exchange?: boolean; tabs?: boolean; tiles?: boolean } = {}) {
   const [listings, setListings] = useState(10);
   const [dups, setDups] = useState(0);
   const [rooms, setRooms] = useState(0);
@@ -62,8 +63,10 @@ export default function HomePage({ exchange = true, tabs = false }: { exchange?:
         </section>
 
         {tabs && <FeatureTabs />}
+        {tiles && <HomeTiles />}
         {exchange && <BookingExchange />}
 
+        {!tiles && (<>
         <section className="ed-sec ed-feature" id={tabs ? undefined : "solutions"} aria-labelledby="f1">
           <div className="ed-wrap">
             <div className="ed-grid ed-sechead" data-rv>
@@ -115,6 +118,8 @@ export default function HomePage({ exchange = true, tabs = false }: { exchange?:
             </div>
           </div>
         </section>
+
+        </>)}
 
         <section className="ed-sec alt" id="pricing" aria-labelledby="price-h" style={{ scrollMarginTop: 72 }}>
           <div className="ed-wrap">
