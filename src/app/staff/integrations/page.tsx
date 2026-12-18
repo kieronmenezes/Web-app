@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import StaffGate from "@/components/StaffGate";
 import WhatsAppConnect from "@/components/WhatsAppConnect";
 import { ago } from "@/components/client";
@@ -58,9 +58,41 @@ function Integrations({ refresh }: { refresh: () => void }) {
         </details>
       )}
     </section>
+    <section className="ig-sec" id="stripe">
+      <div className="ig-sec-h"><span className="ig-logo stripe" aria-hidden="true">S</span><div><h2>Stripe payments</h2><p className="muted small">Get paid by card: Pass the Booking referral fees and direct bookings go straight to your bank.</p></div></div>
+      <StripeConnect />
+    </section>
     <section className="ig-sec" id="whatsapp">
       <div className="ig-sec-h"><span className="ig-logo wa" aria-hidden="true">W</span><div><h2>WhatsApp</h2><p className="muted small">Guest and team messages on WhatsApp, in the same inbox.</p></div></div>
       <WhatsAppConnect onChange={refresh} />
     </section>
   </>);
+}
+
+type StripeState = { available: boolean; connected: boolean; ready: boolean };
+function StripeConnect() {
+  const [st, setSt] = useState<StripeState | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  useEffect(() => { fetch("/api/staff/website/payments").then((r) => r.json()).then((d) => setSt(d.stripe ?? null)).catch(() => setErr("Couldn't check Stripe just now.")); }, []);
+  async function go() {
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch("/api/staff/website/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "integrations" }) });
+      const d = await r.json(); if (!r.ok || !d.url) throw new Error(d.error || "Stripe couldn't be reached.");
+      window.location.href = d.url;
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  if (!st) return err ? <p className="callout small">{err}</p> : <p className="muted small">Checking…</p>;
+  if (!st.available) return <p className="muted small">Card payments aren&apos;t switched on for TrustiHost yet.</p>;
+  return (
+    <div className="ig-row">
+      <span className={`ig-dot${st.ready ? " ok" : ""}`} aria-hidden="true" />
+      <div className="grow">
+        <b>{st.ready ? "Connected: payouts are on" : st.connected ? "Almost there: finish setting up on Stripe" : "Not connected"}</b>
+        <p className="muted small">{st.ready ? "Referral fees and guest card payments land in your bank. Stripe's fee comes out of each payment." : "Takes a few minutes on Stripe's page: your business and bank details. Needed to earn referral fees on Pass the Booking."}</p>
+        {err && <p className="callout small">{err}</p>}
+      </div>
+      {st.ready ? <a className="btn small" href="https://dashboard.stripe.com" target="_blank" rel="noreferrer">Open Stripe</a>
+        : <button className="btn small" disabled={busy} onClick={go}>{busy ? "Opening…" : st.connected ? "Continue" : "Connect Stripe"}</button>}
+    </div>
+  );
 }

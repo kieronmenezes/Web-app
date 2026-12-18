@@ -23,7 +23,7 @@ export const POST = handle(async (_req: Request, ctx: Ctx) => {
   const [l] = await s<Listing[]>`select ${LISTING_COLS(s)} from connect_listings l where l.id = ${o.listing_id}`;
   const acct = await payoutAccount(l.account_id);
   if (!acct) {
-    await textHost(l.account_id, `a host is ready to pay your ${l.ref} referral fee. Set up payouts in TrustiHost (Booking website, then Payments) so it can reach you.`);
+    await textHost(l.account_id, `a host is ready to pay your ${l.ref} referral fee. Connect Stripe in TrustiHost (Settings, then Integrations) so it can reach you.`);
     bad("The host who passed this booking hasn't set up payouts yet. We've reminded them, try again shortly.", 409);
   }
   const origin = mainOrigin();

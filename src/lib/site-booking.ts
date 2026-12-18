@@ -72,7 +72,7 @@ export async function hostStripe(accountId: string): Promise<HostStripe> {
 }
 
 /** Makes the host's Stripe account (once) and returns Stripe's page where they add their business and bank details. */
-export async function startHostStripe(accountId: string, who: { email: string; business: string }, origin: string): Promise<string> {
+export async function startHostStripe(accountId: string, who: { email: string; business: string }, origin: string, back = "/staff/website?tab=payments"): Promise<string> {
   if (!billingConfigured()) bad("Card payments aren't available yet.", 503);
   const s = await sdb();
   const [r] = await s<{ stripe_account: string | null }[]>`select stripe_account from booking_sites where account_id = ${accountId}`;
@@ -91,8 +91,8 @@ export async function startHostStripe(accountId: string, who: { email: string; b
     }
     const link = await stripe().accountLinks.create({
       account, type: "account_onboarding",
-      refresh_url: `${origin}/staff/website?tab=payments&stripe=retry`,
-      return_url: `${origin}/staff/website?tab=payments&stripe=back`,
+      refresh_url: `${origin}${back}${back.includes("?") ? "&" : "?"}stripe=retry`,
+      return_url: `${origin}${back}${back.includes("?") ? "&" : "?"}stripe=back`,
     });
     return link.url;
   } catch (e) { stripeTrouble(e); }

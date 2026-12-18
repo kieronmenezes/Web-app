@@ -55,7 +55,7 @@ export const POST = handle(async (req: Request) => {
   const fee = FEES.includes(Number(b.fee) as never) ? Number(b.fee) : 10;
   // Referral fees are paid by card inside TrustiHost, straight to your Stripe account, so payouts must be set up first.
   if (fee > 0 && billingConfigured() && !(await payoutAccount(me.account_id)))
-    bad("To earn a referral fee, set up payouts first: Booking website, then Payments (it takes a few minutes). Or choose 0% to pass this one on for free.");
+    bad("To earn a referral fee, connect Stripe first: Settings, then Integrations, then Stripe payments (it takes a few minutes). Or choose 0% to pass this one on for free.");
   // A short summary of the home the guest booked, so offers can match it like for like (no photos: they could identify the listing).
   const origBeds = b.origBeds === "" || b.origBeds == null ? null : int(b.origBeds, 1, 40, "Beds");
   const origNightly = b.origNightly === "" || b.origNightly == null ? null : Math.round(Number(b.origNightly) * 100);

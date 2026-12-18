@@ -127,7 +127,7 @@ export function NewListing({ cities, onClose, onDone, initial }: { cities: strin
         </div>
         <label className="ob-field wide"><span>Anything else hosts should know</span><textarea rows={2} value={f.notes} onChange={set("notes")} placeholder="Arriving late, travelling for a wedding, quiet couple…" /><HiddenHint text={f.notes} /></label>
         <p className="hc-privacy"><Icon name="shield" size={16} />Don&apos;t include the guest&apos;s name or contact details. You&apos;ll only share those with the guest&apos;s permission, once they confirm the new home.</p>
-        {err && <p className="callout small" role="alert">{err}</p>}
+        {err && <p className="callout small" role="alert">{err}{/stripe/i.test(err) && <> <a className="ios-btn" style={{ marginTop: 8, display: "inline-flex" }} href="/staff/integrations#stripe">Connect Stripe</a></>}</p>}
         <div className="ob-actions"><button className="ios-btn ghost" onClick={onClose}>Cancel</button><button className="ios-btn" disabled={busy || !f.city || !f.checkIn || !f.checkOut} onClick={go}>{busy && <span className="spin" />}Share with hosts</button></div>
       </div>
     </Sheet>

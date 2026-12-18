@@ -18,5 +18,7 @@ export const POST = handle(async (req: Request) => {
   const me = await requireStaff(true);
   const site = await siteFor(me.account_id, me.account_name);
   const origin = mainOrigin() || new URL(req.url).origin;
-  return json({ url: await startHostStripe(me.account_id, { email: site.settings.email || me.email, business: site.settings.name || me.account_name }, origin) });
+  const b = await req.json().catch(() => ({}));
+  const back = b?.from === "integrations" ? "/staff/integrations#stripe" : undefined;
+  return json({ url: await startHostStripe(me.account_id, { email: site.settings.email || me.email, business: site.settings.name || me.account_name }, origin, back) });
 });
