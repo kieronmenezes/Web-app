@@ -5526,7 +5526,12 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 /* Unified Inbox list: livelier conversation cards */
 .uib .ib-rows { gap: 10px; display: grid }
 .uib .ib-row { position: relative; background: #fff; border: 1px solid #eee9fa; border-radius: 18px; padding: 14px 16px 14px 18px; box-shadow: 0 4px 14px -10px rgb(45 29 99 / .25); transition: transform .15s, box-shadow .15s; overflow: hidden }
-.uib .ib-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--cc, #6a3fd2); opacity: .85 }
+.uib .ib-row::before, .uib .ib-rowwrap + .ib-rowwrap .ib-row::before { display: none !important; content: none !important }
+.uib .ib-row { box-shadow: inset 4px 0 0 var(--cc, #6a3fd2), 0 4px 14px -10px rgb(45 29 99 / .25) }
+.uib .ib-row:hover { box-shadow: inset 4px 0 0 var(--cc, #6a3fd2), 0 10px 24px -14px rgb(45 29 99 / .35) }
+.uib .ib-row[aria-current="true"] { background: #fff !important; color: inherit !important; box-shadow: inset 4px 0 0 var(--cc, #6a3fd2), 0 0 0 2px rgb(106 63 210 / .25) !important }
+.uib .ib-row .ib-av { align-self: center }
+.uib .ib-rowwrap { border: 0 !important; background: none !important }
 .uib .ib-row:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -14px rgb(45 29 99 / .35) }
 .uib .ib-row[aria-current="true"] { border-color: #c9b8f5; box-shadow: 0 0 0 2px rgb(106 63 210 / .18), 0 10px 24px -14px rgb(45 29 99 / .35) }
 .uib .ib-row.unread { background: linear-gradient(90deg, #f6f2ff 0%, #fff 70%) }
