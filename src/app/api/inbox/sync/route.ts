@@ -11,6 +11,7 @@ export const POST = handle(async (req: Request) => {
   const me = await requireStaff();
   const q = new URL(req.url).searchParams;
   if (q.get("full") === "1") {
+    if (!me.is_owner) return json({ error: "Only the TrustiHost team can run a full check." }, 403);
     const r = await syncInbox(me.account_id, 40, true);
     const t = await inboxDb(me.account_id);
     const [c] = await t<{ inbox: number; archived: number }[]>`

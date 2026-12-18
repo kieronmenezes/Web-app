@@ -68,10 +68,10 @@ export default function InboxPage() {
   useEffect(() => { api<{ services?: { inbox?: boolean } }>("/api/staff/me").then((d) => setMode(d.services?.inbox ? "inbox" : "soon")).catch(() => setMode("soon")); }, []);
   if (mode === "soon") return <ComingSoon portal="inbox" />;
   if (mode === "loading") return <main className="wrap"><div className="col"><Loader /></div></main>;
-  return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios"><Suspense fallback={<p className="muted">Loading…</p>}><Inbox meName={me.name} /></Suspense></div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios uib"><Suspense fallback={<p className="muted">Loading…</p>}><Inbox meName={me.name} owner={!!me.is_owner} /></Suspense></div></main>}</StaffGate>;
 }
 
-function Inbox({ meName }: { meName: string }) {
+function Inbox({ meName, owner }: { meName: string; owner: boolean }) {
   const native = useNativeApp();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -144,17 +144,17 @@ function Inbox({ meName }: { meName: string }) {
       <aside className="ib-list">
         <div className="ib-head">
           <div className="row" style={{ alignItems: "center" }}>
-            <h1>{siteInfo ? siteInfo[1] : "Channel Manager Inbox"}</h1>
+            <h1>{siteInfo ? siteInfo[1] : "Unified Inbox"}</h1>
             <button className="ux-refresh" onClick={refresh} disabled={syncing} aria-label="Get new messages" title="Get new messages">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? "spinning" : ""}><path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4" /></svg>
             </button>
           </div>
-          <p className="ux-src"><span className="ux-ha">{siteInfo ? `Channel Manager · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}{data ? ` · Last instant update: ${data.sync.hookAt ? ago(data.sync.hookAt) : "none yet"}` : null}</p>
+          <p className="ux-src"><span className="ux-ha">{siteInfo ? `Unified Inbox · ${siteInfo[1]}` : "Airbnb · Booking.com · Vrbo · Direct"}</span>{owner ? <>{data?.sync.at ? `Updated ${ago(data.sync.at)}` : "Connecting…"}{data?.sync.error ? <b> · {data.sync.error}</b> : null}{data ? ` · Last instant update: ${data.sync.hookAt ? ago(data.sync.hookAt) : "none yet"}` : null}</> : null}</p>
           {(() => { const settings = (<>
           {data && <button type="button" className={`ib-aiswitch${data.aiDrafts ? " on" : ""}`} aria-pressed={!!data.aiDrafts} onClick={aiSwitch}
             title="Shows the ✨ AI reply button in each conversation. A reply is only written when you tap it, and nothing is sent until you approve it.">
             <span className="sw" aria-hidden="true" /> AI reply button {data.aiDrafts ? "on" : "off"}</button>}
-          {data && <button type="button" className="ib-check" onClick={checkAll} disabled={checking}
+          {data && owner && <button type="button" className="ib-check" onClick={checkAll} disabled={checking}
             title="Re-reads every conversation from Airbnb, Booking.com and Vrbo (last 45 days) so the inbox matches.">
             {checking ? <><span className="spin" aria-hidden="true" /> Checking every conversation…</> : "Check all messages"}</button>}
           {checkNote && <p className="ib-checknote" role="status">{checkNote}</p>}

@@ -5490,3 +5490,17 @@ html.th-native .th-load-txt { color: rgb(255 255 255 / .75); font-weight: 600 }
 .as.as-native .hm-head.mesh .hm-seg button[aria-pressed="true"] { background: #6a3fd2; color: #fff }
 .as.as-native .hm-head.mesh .hm-arrow, .as.as-native .hm-head.mesh .hm-today { background: #fff; border-color: #ddd3f7; color: #3b2a8f }
 .as.as-hostapp .as-mtop .as-bell { display: none } /* iPhone app: alerts come as phone notifications; the history stays in Menu > Notifications */
+
+/* Unified Inbox: cleaner, calmer conversation view */
+.uib .ib-chat { background: linear-gradient(180deg, #faf8ff 0%, #f4f1fb 100%); padding: 18px clamp(12px, 2vw, 22px) 22px; gap: 6px }
+.uib .ib-day { align-self: center; margin: 14px 0 6px; padding: 4px 12px; background: #fff; border: 1px solid #ece7f8; border-radius: 999px; font-size: .74rem; color: #6b6487; font-weight: 700; letter-spacing: .01em }
+.uib .bub { font-size: 1rem; line-height: 1.45; padding: 11px 15px 8px; border-radius: 18px; max-width: min(80%, 580px) }
+.uib .bub.them { background: #fff; border: 1px solid #ece7f8; box-shadow: 0 2px 6px -3px rgb(45 29 99 / .12); color: #1d1b30; border-bottom-left-radius: 6px }
+.uib .bub.me { background: linear-gradient(135deg, #7a52e0 0%, #5a35c8 100%); box-shadow: 0 6px 16px -8px rgb(90 53 200 / .55); border-bottom-right-radius: 6px }
+.uib .bub.me .who { color: rgb(255 255 255 / .8) !important; font-weight: 700 }
+.uib .bub time { font-size: .7rem; opacity: .6; margin-top: 4px }
+.uib .bub.them time { color: #8a80a8; opacity: 1 }
+.uib .ib-tr { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 999px; background: #f2eeff; color: #5a35c8; font-size: .74rem; font-weight: 700; border: 0 }
+.uib .ib-tr.me { background: rgb(255 255 255 / .18); color: #fff }
+.uib .ib-row { gap: 8px; align-items: flex-end }
+.uib .ib-photos.in img { border-radius: 12px }

@@ -163,7 +163,7 @@ function siteItems(services: Services): Item[] {
 function inboxItems(me: Me, services: Services, nested = true): Item[] {
   return [
     ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp Messages", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
-    { href: "/inbox", label: "Channel Manager Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox"), ...(nested && services.inbox ? { children: siteItems(services) } : {}) },
+    { href: "/inbox", label: "Unified Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox"), ...(nested && services.inbox ? { children: siteItems(services) } : {}) },
     { href: "/reviews", label: "Reviews", icon: "star", badge: "reviews", soon: !services.inbox, match: starts("/reviews") },
   ];
 }
