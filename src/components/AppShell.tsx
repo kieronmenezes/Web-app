@@ -104,32 +104,29 @@ function mainItems(me: Me, services: Services, plan: string | null = null): { it
   // Features outside the host's package stay in the menu with the package that includes them.
   const lockOf = (k: PortalKey) => (!me.is_owner && GATED.has(k) && !allowed(plan, k) ? needs(k) : undefined);
   const p = (k: PortalKey, extra: Partial<Item> = {}): Item => ({ href: portal(k).href, label: portal(k).short, icon: k, soon: !live(k), locked: lockOf(k), match: starts(portal(k).href), ...extra });
+  // Folders, so the menu is a handful of headings instead of one long list.
+  const group = (href: string, label: string, icon: string, children: Item[]): Item[] => children.length
+    ? [{ href, label, icon, match: (x, q) => children.some((c) => c.match?.(x, q)), children }] : [];
+  const website: Item = { href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") };
   const items: Item[] = [
     { href: "/home", label: "Home", icon: "home", match: (x) => x === "/home" },
-    // Inbox opens into its message sources: WhatsApp and the Channel Manager (Airbnb, Booking.com, Vrbo through Repull).
-    { href: "/inbox", label: "Inbox", icon: "inbox", match: starts("/inbox", "/whatsapp", "/reviews"), children: inboxItems(me, services) },
-    // Listings opens into whole homes (Properties) and hotel-style Rooms. Both live on the same page, filtered by ?type=.
-    { href: "/staff/properties", label: "Listings", icon: "properties", match: starts("/staff/properties"), children: listingItems() },
-    ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
-    ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
-    p("channels"),
-    // Operations: the day-to-day running of the homes in one place.
-    { href: "/staff", label: "Operations", icon: "maintenance", match: (x) => [p("va"), p("maintenance"), p("cleaning")].some((c) => c.match?.(x, new URLSearchParams())) || x === "/staff" || starts("/staff/guest")(x),
-      children: [p("va", { badge: "va" }), p("cleaning", { badge: "crew" }), p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) })] },
-    // Airbnb, Booking.com and Vrbo (through Repull) and WhatsApp: keys, linked accounts and what's syncing.
-    ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
-    // Best Bookings: which overlapping stays to keep across duplicate listings. Money decisions, so admins only.
-    ...(me.is_admin ? [p("best")] : []),
+    // Guests: every conversation (WhatsApp, the Unified Inbox for Airbnb/Booking.com/Vrbo, reviews) and the guest list.
+    ...group("/inbox", "Guests", "inbox", [...inboxItems(me, services), p("crm")]),
+    // Bookings: the calendar, which duplicate listing keeps each stay, and the host's own booking site.
+    ...group("/channels", "Bookings", "calendar", [p("channels"), ...(me.is_admin ? [p("best"), website] : [])]),
+    // Operations: the day-to-day running of the homes.
+    ...group("/staff", "Operations", "maintenance", [p("va", { badge: "va" }), p("cleaning", { badge: "crew" }), p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) })]),
     // Money: Finance (revenue per home less cleaning) and Bills (amounts and supplier logins). Admins only.
-    ...(me.is_admin ? [{ href: portal("finance").href, label: "Money", icon: "pound", match: (x: string) => starts(portal("finance").href, portal("bills").href)(x),
-      children: [p("finance"), p("bills", { badge: "bills" })] }] : []),
-    p("onboarding"),
-    // Dynamic Pricing changes what guests pay, so only admins see it.
-    ...(me.is_admin ? [p("pricing")] : []),
-    // Trusti Agent changes listings on Airbnb, so only admins see it.
-    ...(me.is_admin ? [p("agent")] : []),
+    ...(me.is_admin ? group("/finance", "Money", "pound", [p("finance"), p("bills", { badge: "bills" })]) : []),
+    // AI & automation: Trusti Agent changes listings on Airbnb and Dynamic Pricing changes prices, so admins only.
+    ...(me.is_admin ? group("/agent", "AI & automation", "agent", [p("agent"), p("pricing")]) : []),
+    // Setup: the homes themselves, landlords, onboarding and the booking-site links.
+    ...group("/staff/properties", "Setup", "settings", [...listingItems(),
+      ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
+      p("onboarding"),
+      ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : [])]),
   ];
-  const order: PortalKey[] = ["inbox", "channels", "va", "maintenance", "cleaning", "connect", "best", "finance", "onboarding", "bills", "pricing", "agent"];
+  const order: PortalKey[] = ["inbox", "channels", "va", "maintenance", "cleaning", "connect", "best", "finance", "onboarding", "bills", "pricing", "agent", "crm"];
   // Other portals join the main list once they're live; until then they sit under "Coming soon".
   const rest = PORTALS.filter((x) => !order.includes(x.key)).map((x) => p(x.key, { label: x.name.replace(" Portal", "") }));
   return { items: [...items, ...rest.filter((i) => !i.soon)], soon: rest.filter((i) => i.soon) };
