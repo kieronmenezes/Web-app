@@ -15,22 +15,20 @@ const SHOTS: Record<string, { src: string; alt: string; caption: string }[]> = {
 };
 
 /** A pretend screen for tools we don't have a real screenshot of yet. */
-const MOCKS: Record<string, () => React.ReactNode> = {
-  whatsapp: () => <WhatsAppMock />,
-  maintenance: () => <MaintenanceMock />,
-  "guest-portal": () => <MaintenanceMock />,
-  connect: () => <ExchangeDemo />,
-  direct: () => <DirectMock />,
-  onboarding: () => <OnboardingMock />,
+const MOCKS: Record<string, React.ComponentType> = {
+  whatsapp: WhatsAppMock,
+  maintenance: MaintenanceMock,
+  "guest-portal": MaintenanceMock,
+  connect: ExchangeDemo,
+  direct: DirectMock,
+  onboarding: OnboardingMock,
+  cleaning: CleaningMock,
 };
-const MOCK_ONLY_CLEAN: Record<string, () => React.ReactNode> = { cleaning: () => <CleaningMock /> };
-
-export const hasShowcase = (key: string) => !!(SHOTS[key] || MOCKS[key]);
 
 export default function PlatformShowcase({ k, name }: { k: string; name: string }) {
   const shots = SHOTS[k];
-  const mock = MOCKS[k] ?? (!shots ? MOCK_ONLY_CLEAN[k] : undefined);
-  if (!shots && !mock) return null;
+  const Mock = shots ? undefined : MOCKS[k];
+  if (!shots && !Mock) return null;
   return (
     <section className="ed-sec pf-show" aria-labelledby="pf-show-h">
       <div className="ed-wrap">
@@ -46,8 +44,8 @@ export default function PlatformShowcase({ k, name }: { k: string; name: string 
             <figcaption>{s.caption}</figcaption>
           </figure>
         ))}
-        {!shots && mock && <div className={`pf-mock ft-screen${k === "connect" ? " bare" : ""}`}>{mock()}</div>}
-        {!shots && mock && <p className="pf-note">An example screen with sample data.</p>}
+        {Mock && <div className={`pf-mock ft-screen${k === "connect" ? " bare" : ""}`}><Mock /></div>}
+        {Mock && <p className="pf-note">An example screen with sample data.</p>}
       </div>
     </section>
   );
