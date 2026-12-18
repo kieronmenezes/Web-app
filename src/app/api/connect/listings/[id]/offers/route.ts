@@ -32,9 +32,9 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const sleeps = Number(b.sleeps), bedrooms = Number(b.bedrooms);
   if (!Number.isInteger(sleeps) || sleeps < 1 || sleeps > 40) bad("How many does it sleep?");
   if (sleeps < l.adults + l.children) bad(`This home needs to sleep at least ${l.adults + l.children}.`);
-  const [o] = await s<{ id: string }[]>`insert into connect_offers (listing_id, account_id, property_id, headline, location, description, prop_type, bedrooms, sleeps, amenities, price_pence)
+  const [o] = await s<{ id: string }[]>`insert into connect_offers (listing_id, account_id, property_id, headline, location, description, prop_type, bedrooms, bathrooms, sleeps, amenities, price_pence)
     values (${l.id}, ${me.account_id}, ${propertyId}, ${clean(headline)}, ${clean(str(b.location, 80, "Where it is", false))}, ${desc.text},
-      ${(TYPES as readonly string[]).includes(b.type) ? b.type : ""}, ${Number.isInteger(bedrooms) ? Math.max(0, Math.min(20, bedrooms)) : 1}, ${sleeps},
+      ${(TYPES as readonly string[]).includes(b.type) ? b.type : ""}, ${Number.isInteger(bedrooms) ? Math.max(0, Math.min(20, bedrooms)) : 1}, ${Number.isFinite(Number(b.bathrooms)) ? Math.max(0, Math.min(20, Math.round(Number(b.bathrooms) * 2) / 2)) : null}, ${sleeps},
       ${(Array.isArray(b.amenities) ? b.amenities : []).map(String).filter((a: string) => (AMENITIES as readonly string[]).includes(a))}, ${price})
     on conflict do nothing returning id`;
   if (!o) bad("You've already made an offer on this booking.", 409);

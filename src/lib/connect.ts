@@ -121,6 +121,8 @@ create unique index if not exists connect_profiles_handle on connect_profiles(ha
 create unique index if not exists connect_profiles_photo on connect_profiles(photo_key);
 alter table connect_offers add column if not exists fee_paid_at timestamptz;
 alter table connect_listings add column if not exists orig_beds int;
+alter table connect_listings add column if not exists orig_baths numeric(3,1);
+alter table connect_offers add column if not exists bathrooms numeric(3,1);
 alter table connect_listings add column if not exists orig_features text[] not null default '{}';
 alter table connect_listings add column if not exists orig_nightly_pence int;
 alter table connect_offers add column if not exists fee_session text;
@@ -314,7 +316,7 @@ export type Listing = {
   prop_type: string; needs: string[]; budget_pence: number | null; fee_pct: number; reason: string; notes: string; status: string; accepted_offer: string | null;
   guest_first: string; guest_phone_enc: string | null; token_hash: string | null; token_enc: string | null; guest_invited_at: Date | null; guest_answered_at: Date | null;
   guest_name_enc: string | null; guest_email_enc: string | null; guest_contact_phone_enc: string | null; created_at: Date; updated_at: Date;
-  orig_beds?: number | null; orig_features?: string[]; orig_nightly_pence?: number | null;
+  orig_beds?: number | null; orig_baths?: number | string | null; orig_features?: string[]; orig_nightly_pence?: number | null;
 };
 export type Offer = {
   id: string; listing_id: string; account_id: string; property_id: string; headline: string; description: string; prop_type: string; bedrooms: number; sleeps: number;
@@ -328,7 +330,7 @@ export function publicListing(l: Listing, offers = 0) {
   return {
     id: l.id, ref: l.ref, city: l.city, area: l.area, check_in: l.check_in, check_out: l.check_out, adults: l.adults, children: l.children, bedrooms: l.bedrooms,
     prop_type: l.prop_type, needs: l.needs, budget_pence: l.budget_pence,
-    orig: { beds: l.orig_beds ?? null, features: l.orig_features ?? [], nightly_pence: l.orig_nightly_pence ?? null }, fee_pct: l.fee_pct, reason: l.reason, notes: l.notes, status: l.status, created_at: l.created_at, offers,
+    orig: { beds: l.orig_beds ?? null, baths: l.orig_baths == null ? null : Number(l.orig_baths), features: l.orig_features ?? [], nightly_pence: l.orig_nightly_pence ?? null }, fee_pct: l.fee_pct, reason: l.reason, notes: l.notes, status: l.status, created_at: l.created_at, offers,
   };
 }
 /** The referral fee is paid (or there isn't one): only then does the receiving host get the guest's details. */

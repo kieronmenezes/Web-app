@@ -61,7 +61,7 @@ export const PORTALS: { key: PortalKey; name: string; short: string; href: strin
     ],
   },
   {
-    key: "pricing", name: "Dynamic Pricing", short: "Pricing", href: "/dynamic-pricing", live: true,
+    key: "pricing", name: "Dynamic Pricing", short: "Dynamic Pricing", href: "/dynamic-pricing", live: true,
     blurb: "Nightly prices that follow demand, seasons and local events.",
     features: [
       "Prices set each night from demand, seasons and local events",

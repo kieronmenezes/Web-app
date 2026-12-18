@@ -141,7 +141,7 @@ function Find({ cities }: { cities: string[] }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {l.cover ? <img src={l.cover} alt="" loading="lazy" /> : null}
                     <span className="hc-pic-shade" />
-                    <span className="hc-pic-title"><b>{l.area || l.city}</b><small>{l.area ? l.city : `${l.adults + l.children} guests · ${l.bedrooms} bed`}</small></span>
+                    <span className="hc-pic-title"><b>{l.area || l.city}</b><small>{l.area ? l.city : `${l.adults + l.children} guests · ${l.bedrooms} bedroom${l.bedrooms === 1 ? "" : "s"}${l.orig?.baths ? ` · ${l.orig.baths} bath` : ""}`}</small></span>
                     <span className="hc-pic-nights">{nights(l.check_in, l.check_out)} night{nights(l.check_in, l.check_out) === 1 ? "" : "s"}</span>
                     {l.budget_pence ? <span className="hc-pic-price">{money(l.budget_pence)}</span> : null}
                     {l.match.length > 0 && !l.myOffer && <span className="hc-pic-free">✓ {l.match.length === 1 ? `${l.match[0].name} is free` : `${l.match.length} of your homes are free`}</span>}
@@ -189,7 +189,7 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
           {l.needs.length > 0 && <div className="hc-needs">{l.needs.map((n) => <span key={n}>{n}</span>)}</div>}
           {l.orig && (l.orig.beds || l.orig.nightly_pence || l.orig.features.length > 0) && (
             <div className="hc-origbox"><b>Match this: the home they booked</b>
-              <small>{[l.bedrooms ? `${l.bedrooms} bedroom${l.bedrooms > 1 ? "s" : ""}` : "", l.orig.beds ? `${l.orig.beds} bed${l.orig.beds > 1 ? "s" : ""}` : "", l.prop_type, l.orig.nightly_pence ? `${money(l.orig.nightly_pence)} a night` : ""].filter(Boolean).join(" · ")}</small>
+              <small>{[l.bedrooms ? `${l.bedrooms} bedroom${l.bedrooms > 1 ? "s" : ""}` : "", l.orig.beds ? `${l.orig.beds} bed${l.orig.beds > 1 ? "s" : ""}` : "", l.orig.baths ? `${l.orig.baths} bathroom${l.orig.baths === 1 ? "" : "s"}` : "", l.prop_type, l.orig.nightly_pence ? `${money(l.orig.nightly_pence)} a night` : ""].filter(Boolean).join(" · ")}</small>
               {l.orig.features.length > 0 && <div className="hc-needs">{l.orig.features.map((n) => <span key={n}>{n}</span>)}</div>}
             </div>
           )}
@@ -328,7 +328,7 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
               {o.photos!.slice(0, 5).map((src, i) => <img key={src} src={src} alt={i === 0 ? o.headline : ""} loading="lazy" className={i === 0 ? "big" : ""} />)}
             </div>}
             <h4>{o.headline}</h4>
-            <div className="hc-facts"><span><Icon name="home" size={14} />{o.prop_type || "Home"}</span><span><Icon name="bed" size={14} />{o.bedrooms} bed</span><span><Icon name="users" size={14} />Sleeps {o.sleeps}</span>{o.location && <span><Icon name="search" size={14} />{o.location}</span>}</div>
+            <div className="hc-facts"><span><Icon name="home" size={14} />{o.prop_type || "Home"}</span><span><Icon name="bed" size={14} />{o.bedrooms} bed</span>{(o as { bathrooms?: number | string | null }).bathrooms ? <span>🛁 {Number((o as { bathrooms?: number | string | null }).bathrooms)} bath</span> : null}<span><Icon name="users" size={14} />Sleeps {o.sleeps}</span>{o.location && <span><Icon name="search" size={14} />{o.location}</span>}</div>
             {o.description && <p className="small">{o.description}</p>}
             {o.amenities.length > 0 && <div className="hc-needs">{o.amenities.map((a) => <span key={a}>{a}</span>)}</div>}
             <div className="hc-oc-foot">

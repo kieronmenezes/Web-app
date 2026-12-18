@@ -10,7 +10,7 @@ export type HostCard = {
 } | null;
 export type PubListing = {
   id: string; ref: string; city: string; area: string; check_in: string; check_out: string; adults: number; children: number; bedrooms: number; prop_type: string;
-  needs: string[]; budget_pence: number | null; fee_pct: number; orig?: { beds: number | null; features: string[]; nightly_pence: number | null }; reason: string; notes: string; status: string; created_at: string; offers: number;
+  needs: string[]; budget_pence: number | null; fee_pct: number; orig?: { beds: number | null; baths?: number | null; features: string[]; nightly_pence: number | null }; reason: string; notes: string; status: string; created_at: string; offers: number;
 };
 
 export function Dates({ a, b, big }: { a: string; b: string; big?: boolean }) {
@@ -83,12 +83,13 @@ export function NewListing({ cities, onClose, onDone, initial }: { cities: strin
   const [adults, setAdults] = useState(initial?.adults ?? 2), [children, setChildren] = useState(0), [bedrooms, setBedrooms] = useState(1);
   const [needs, setNeeds] = useState<string[]>([]);
   const [fee, setFee] = useState(10);
-  const [orig, setOrig] = useState({ beds: "", nightly: "" }), [origFeatures, setOrigFeatures] = useState<string[]>([]);
+  const [orig, setOrig] = useState({ nightly: "" }), [origFeatures, setOrigFeatures] = useState<string[]>([]);
+  const [origBeds, setOrigBeds] = useState(2), [origBaths, setOrigBaths] = useState(1);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function go() {
     setBusy(true); setErr("");
-    try { const r = await api<{ ref: string }>("/api/connect/listings", { body: { ...f, adults, children, bedrooms, needs, fee, origBeds: orig.beds, origNightly: orig.nightly, origFeatures } }); onDone(r.ref); }
+    try { const r = await api<{ ref: string }>("/api/connect/listings", { body: { ...f, adults, children, bedrooms, needs, fee, origBeds, origBaths, origNightly: orig.nightly, origFeatures } }); onDone(r.ref); }
     catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   const n = f.checkIn && f.checkOut ? nights(f.checkIn, f.checkOut) : 0;
@@ -106,14 +107,17 @@ export function NewListing({ cities, onClose, onDone, initial }: { cities: strin
         <div className="hc-steps">
           <Stepper label="Adults" value={adults} set={setAdults} min={1} max={30} />
           <Stepper label="Children" value={children} set={setChildren} />
-          <Stepper label="Bedrooms" value={bedrooms} set={setBedrooms} />
         </div>
         <label className="ob-field wide"><span>Type of home (optional)</span>
           <select value={f.type} onChange={set("type")}><option value="">Any</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
         <div className="hc-origbox">
           <b>The home they booked</b><small className="muted">So hosts can match it like for like. No photos, so nobody can find your listing.</small>
+          <div className="hc-steps">
+            <Stepper label="Bedrooms" value={bedrooms} set={setBedrooms} />
+            <Stepper label="Beds" value={origBeds} set={setOrigBeds} min={1} max={40} />
+            <Stepper label="Bathrooms" value={origBaths} set={setOrigBaths} min={1} max={20} />
+          </div>
           <div className="ob-fields">
-            <label className="ob-field"><span>Beds</span><input type="text" inputMode="numeric" value={orig.beds} onChange={(e) => setOrig({ ...orig, beds: e.target.value })} placeholder="e.g. 3" /></label>
             <label className="ob-field"><span>Price a night</span><input type="text" inputMode="decimal" value={orig.nightly} onChange={(e) => setOrig({ ...orig, nightly: e.target.value })} placeholder="£, e.g. 120" /></label>
           </div>
           <div className="ob-field wide"><span>Key features</span><Chips all={AMENITIES} value={origFeatures} onChange={setOrigFeatures} /></div>
@@ -141,7 +145,7 @@ export function OfferForm({ l, homes, onDone }: { l: PubListing; homes: Home[]; 
   const free = homes.filter((h) => h.free);
   const [home, setHome] = useState(free[0]?.id ?? "");
   const [f, setF] = useState({ headline: "", location: "", type: l.prop_type || "", description: "", price: l.budget_pence ? String(Math.round(l.budget_pence / 100)) : "" });
-  const [bedrooms, setBedrooms] = useState(Math.max(1, l.bedrooms)), [sleeps, setSleeps] = useState(Math.max(2, l.adults + l.children));
+  const [bedrooms, setBedrooms] = useState(Math.max(1, l.bedrooms)), [sleeps, setSleeps] = useState(Math.max(2, l.adults + l.children)), [baths, setBaths] = useState(Math.max(1, Math.round(l.orig?.baths ?? 1)));
   const [amen, setAmen] = useState<string[]>(["Wi-Fi", "Self check-in"]);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -150,7 +154,7 @@ export function OfferForm({ l, homes, onDone }: { l: PubListing; homes: Home[]; 
   if (!free.length) return <div className="ob-note"><Icon name="calendar" /><div><b>None of your homes are free</b><p>Every home has a booking or block on these dates.</p></div></div>;
   async function go() {
     setBusy(true); setErr("");
-    try { await api(`/api/connect/listings/${l.id}/offers`, { body: { propertyId: home, ...f, bedrooms, sleeps, amenities: amen } }); onDone(); }
+    try { await api(`/api/connect/listings/${l.id}/offers`, { body: { propertyId: home, ...f, bedrooms, bathrooms: baths, sleeps, amenities: amen } }); onDone(); }
     catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
@@ -166,7 +170,7 @@ export function OfferForm({ l, homes, onDone }: { l: PubListing; homes: Home[]; 
         <label className="ob-field"><span>Where it is</span><input type="text" value={f.location} onChange={set("location")} placeholder={`${l.city}, 1 mile from the original`} /></label>
         <label className="ob-field"><span>Type</span><select value={f.type} onChange={set("type")}><option value="">Choose…</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
       </div>
-      <div className="hc-steps"><Stepper label="Bedrooms" value={bedrooms} set={setBedrooms} /><Stepper label="Sleeps" value={sleeps} set={setSleeps} min={1} max={40} /></div>
+      <div className="hc-steps"><Stepper label="Bedrooms" value={bedrooms} set={setBedrooms} /><Stepper label="Bathrooms" value={baths} set={setBaths} min={1} max={20} /><Stepper label="Sleeps" value={sleeps} set={setSleeps} min={1} max={40} /></div>
       <div className="ob-field wide"><span>What it has</span><Chips all={AMENITIES} value={amen} onChange={setAmen} /></div>
       <label className="ob-field wide"><span>Describe it for the guest</span><textarea rows={3} value={f.description} onChange={set("description")} placeholder="What makes it a good swap: space, location, parking, how check-in works." /><HiddenHint text={f.description} /></label>
       <div className="hc-price">
