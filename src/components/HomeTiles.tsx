@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DirectMock } from "./FeatureTabs";
+import PassDemo from "./PassDemo";
 
 /** Home page: a grid of big tiles, one per thing TrustiHost does, each with a real screen from the app. */
 /** `video`: a screen recording in /public/videos. Tapping the tile plays it; tiles without one open the tool's page. */
 type Tile = { key: string; title: string; text: string; href: string; img?: string; alt?: string; dark?: boolean; big?: boolean; narrow?: boolean; visual?: React.ReactNode; video?: string };
 
 const TILES: Tile[] = [
-  { key: "connect", title: "Host Connect", text: "Can't take a booking? Pass it to a trusted local host and earn a referral fee.", href: "/platform/connect", img: "/showcase/pass-on.webp", alt: "Passing on a booking in TrustiHost: dates, guests, needs and your referral fee", dark: true, big: true, narrow: true },
+  { key: "connect", title: "Host Connect", text: "Never turn a booking away. Pass it on, get paid.", href: "/platform/connect", dark: true, big: true, visual: <PassDemo /> },
   { key: "best", title: "Best Bookings", text: "Listed a home more than once? Every booking lands in the best one, so nothing clashes.", href: "/#demo", img: "/showcase/best.webp", alt: "Best Bookings timeline placing each booking in the best duplicate listing", big: true },
   { key: "channels", title: "Channel manager", text: "Every booking site. One calendar.", href: "/platform/channels", img: "/showcase/calendar.webp", alt: "TrustiHost calendar showing every listing and booking side by side" },
   { key: "inbox", title: "Inbox", text: "Every guest message, from every site, in one place.", href: "/platform/inbox", img: "/showcase/inbox-sites.webp", alt: "TrustiHost inbox with Airbnb, Booking.com, Vrbo and direct conversations together" },
