@@ -56,7 +56,7 @@ function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: str
       {(d.me.see_cleaning || d.me.see_maintenance) && <LandlordNav me={d.me} at="/landlord" />}
       <div className="ll-hero">
         <span className="ll-hero-homes">{d.homes.map((h) => h.name).join(" · ") || "No homes linked yet"}</span>
-        <h1>Hello, {d.me.name.split(" ")[0]} 👋</h1>
+        <h1>Hello, {d.me.name.split(" ")[0]}</h1>
         <p>{now.length ? `${now.length} stay${now.length === 1 ? "" : "s"} in progress right now.` : "Here's how your home is doing."}</p>
         {sts && <div className="ll-hero-stats" role="group" aria-label={`${monthLabel(sts.current.month)} so far`}>
           <div className="ll-hs main"><span>Your share in {monthLabel(sts.current.month).split(" ")[0]}</span><b>{cash(sts.current.net, c)}</b></div>
@@ -73,19 +73,19 @@ function Home({ d }: { d: { me: Me; homes: { id: string; name: string; city: str
       </Link>}
 
       <section className="ios-card ll-sec ll-sec-now">
-        <h3><span className="ll-ico" aria-hidden="true">🏡</span>Staying now</h3>
+        <h3>Staying now</h3>
         {now.length === 0 ? <p className="muted small">Nobody is staying at the moment.</p> : <div className="ios-group">{now.map((s) => <StayRow key={s.id} s={s} c={c} pct={d.me.fee_percent} now />)}</div>}
       </section>
 
       <section className="ios-card ll-sec ll-sec-stays">
-        <div className="cl-topline"><h3><span className="ll-ico" aria-hidden="true">{tab === "upcoming" ? "📅" : "🧳"}</span>{tab === "upcoming" ? "Coming up" : "Recent stays"}</h3>
+        <div className="cl-topline"><h3>{tab === "upcoming" ? "Coming up" : "Recent stays"}</h3>
           <div className="ios-seg" role="group" aria-label="Show"><button aria-pressed={tab === "upcoming"} onClick={() => setTab("upcoming")}>Coming up</button><button aria-pressed={tab === "past"} onClick={() => setTab("past")}>Recent</button></div></div>
         {list.length === 0 ? <p className="muted small">{tab === "upcoming" ? "No bookings coming up yet." : "No stays in the last few months."}</p>
           : <div className="ios-group">{list.slice(0, 60).map((s) => <StayRow key={s.id} s={s} c={c} pct={d.me.fee_percent} />)}</div>}
       </section>
 
       <section className="ios-card ll-sec ll-sec-money">
-        <h3><span className="ll-ico" aria-hidden="true">📄</span>Monthly statements</h3>
+        <h3>Monthly statements</h3>
         <p className="muted small">Your statement arrives at the start of each month. It shows every guest, what they paid, our {d.me.fee_percent}% fee and your share.</p>
         <div className="ios-group">
           {sts && <Link href={`/landlord/statements/${sts.current.month}`} className="ios-cell ll-month"><span className="grow"><b>{monthLabel(sts.current.month)} so far</b><span className="muted small">{sts.current.stays} stay{sts.current.stays === 1 ? "" : "s"} · not final yet</span></span><b>{cash(sts.current.net, c)}</b><span aria-hidden="true">›</span></Link>}
