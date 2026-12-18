@@ -147,6 +147,7 @@ function listingItems(): Item[] {
 }
 
 /** The Channel Manager Inbox, split by booking site. Each opens /inbox?site=... */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function siteItems(services: Services): Item[] {
   const site = (k: string | null): Item["match"] => (p, q) => p === "/inbox" && (q.get("site") ?? null) === k;
   const off = !services.inbox;
@@ -163,7 +164,7 @@ function siteItems(services: Services): Item[] {
 function inboxItems(me: Me, services: Services, nested = true): Item[] {
   return [
     ...(services.whatsapp || me.is_admin ? [{ href: "/whatsapp", label: "WhatsApp Messages", icon: "whatsapp", badge: "whatsapp", match: starts("/whatsapp") }] : []),
-    { href: "/inbox", label: "Unified Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox"), ...(nested && services.inbox ? { children: siteItems(services) } : {}) },
+    { href: "/inbox", label: "Unified Inbox", icon: "channels", badge: "inbox", soon: !services.inbox, match: starts("/inbox") },
     { href: "/reviews", label: "Reviews", icon: "star", badge: "reviews", soon: !services.inbox, match: starts("/reviews") },
   ];
 }
@@ -205,7 +206,6 @@ function subPanel(path: string, me: Me, services: Services): Sub | null {
   }
   if (starts("/inbox", "/whatsapp", "/reviews")(path)) return { title: "Inbox", groups: [
     { items: inboxItems(me, services, false) },
-    ...(services.inbox ? [{ title: "Channel Manager", items: siteItems(services) }] : []),
   ] };
   if (starts("/cleaning")(path)) return {
     title: "Cleaning",
