@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { accountProperties } from "@/lib/channels";
-import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn, autoSettings, AUTO_DEFAULT, checkinSettings, CHECKIN_DEFAULT, CHECKIN_TIMES, autoArchiveOn, ARCHIVED_SQL, SUPPORT_SQL } from "@/lib/inbox";
+import { inboxDb, isSite, requireInbox, siteCounts, SITE_SQL, syncInbox, threadsWithDrafts, draftsOn, autoSettings, AUTO_DEFAULT, checkinSettings, CHECKIN_DEFAULT, CHECKIN_TIMES, autoArchiveOn, ARCHIVED_SQL, SUPPORT_SQL, NEEDS_REPLY_SQL } from "@/lib/inbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -47,7 +47,7 @@ export const GET = handle(async (req: Request) => {
       (last_incoming and (seen_at is null or seen_at < last_message_at)) as unread
     from inbox_threads
     where source = 'repull' and ${filter === "support" ? t`${sup}` : filter === "archived" ? t`${arch} and not ${sup}` : term ? t`true` : t`not ${arch} and not ${sup}`}
-      and ${filter === "unread" ? t`last_incoming and (seen_at is null or seen_at < last_message_at)` : t`true`}
+      and ${filter === "unread" ? t`${t.unsafe(NEEDS_REPLY_SQL)}` : t`true`}
       and ${filter === "drafts" ? t`id = any(${[...drafts]}::uuid[])` : t`true`}
       and ${filter === "stays" ? t`check_out >= current_date and check_in <= current_date + 7` : t`true`}
       and ${term ? t`(lower(guest_name) like ${like} or property_id = any(${matchingProps}) or exists (select 1 from inbox_messages m where m.thread_id = inbox_threads.id and lower(m.body) like ${like}))` : t`true`}

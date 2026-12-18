@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
 import { tenantDb } from "@/lib/tenant";
-import { requireInbox, inboxDb, siteCounts } from "@/lib/inbox";
+import { requireInbox, inboxDb, siteCounts, NEEDS_REPLY_SQL, SUPPORT_SQL } from "@/lib/inbox";
 import { reviewsToDo } from "@/lib/reviews";
 import { cdb } from "@/lib/connect";
 import { unreadFor } from "@/lib/crew-messages";
@@ -45,7 +45,7 @@ export const GET = handle(async () => {
       if (me.cleaning_only || me.maintenance_only) return 0;
       await requireInbox(me.account_id);
       const t = await inboxDb(me.account_id);
-      const [r] = await t<{ n: number }[]>`select count(*)::int as n from inbox_threads where not archived and last_incoming and (seen_at is null or seen_at < last_message_at)`;
+      const [r] = await t<{ n: number }[]>`select count(*)::int as n from inbox_threads where not archived and not ${t.unsafe(SUPPORT_SQL)} and ${t.unsafe(NEEDS_REPLY_SQL)}`;
       // Unread per booking site for the menu, and whether any conversations come from other sites (Expedia, Google...).
       const sites = await siteCounts(me.account_id);
       for (const [k, v] of Object.entries(sites)) if (v.unread) out[`inbox_${k}`] = v.unread;

@@ -707,12 +707,16 @@ export const SUPPORT_NAME = /^\s*(airbnb|booking\.com|vrbo|expedia)\b|\b(communi
 /** SQL for "this is a conversation with Airbnb's own team" (the host's say wins over the guess). */
 export const SUPPORT_SQL = `coalesce(support_manual, support or coalesce(guest_name, '') ~* '^\\s*(airbnb|booking\\.com|vrbo|expedia)( |$)|community support|customer (support|service)|support team|safety team|resolution cent(er|re)|aircover')`;
 
+/** "Waiting for a reply": the guest wrote last, nobody has opened it, and it was in the last 14 days.
+ *  Older ones aren't counted in the red badges (they're still in the list), so the number means "needs you now". */
+export const NEEDS_REPLY_SQL = `(last_incoming and (seen_at is null or seen_at < last_message_at) and last_message_at > now() - interval '14 days')`;
+
 export async function siteCounts(accountId: string) {
   const t = await inboxDb(accountId);
   const arch = ARCHIVED_SQL(await autoArchiveOn(accountId));
   const rows = await t<{ site: Site; total: number; unread: number }[]>`
     select ${t.unsafe(SITE_SQL)} as site, count(*)::int as total,
-      count(*) filter (where last_incoming and (seen_at is null or seen_at < last_message_at))::int as unread
+      count(*) filter (where ${t.unsafe(NEEDS_REPLY_SQL)})::int as unread
     from inbox_threads where source = 'repull' and not ${t.unsafe(arch)} and not ${t.unsafe(SUPPORT_SQL)} and last_message_at is not null group by 1`;
   const out = Object.fromEntries(SITES.map((k) => [k, { total: 0, unread: 0 }])) as Record<Site, { total: number; unread: number }>;
   for (const r of rows) out[r.site] = { total: r.total, unread: r.unread };
