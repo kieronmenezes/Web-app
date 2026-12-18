@@ -300,7 +300,8 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   // Inside the iPhone app: tabs along the bottom instead of the side menu, and phone notifications.
   const router = useRouter();
   const [app, setApp] = useState(false);
-  useEffect(() => { setApp(isAppMode()); }, []);
+  // Hosts get the full portal (top bar + menu) in the iPhone app; cleaners and maintenance get the simple tabs.
+  useEffect(() => { setApp(isAppMode() && !(me.is_admin && !me.cleaning_only && !me.maintenance_only)); }, [me.is_admin, me.cleaning_only, me.maintenance_only]);
   useEffect(() => { if (isNativeApp()) startPush((u) => router.push(u)); }, [router]);
   useEffect(() => { refreshBrowserPush(); }, []);
   const signOut = async () => { await stopPush(); await disableBrowserPush(); onSignOut(); };
@@ -314,7 +315,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   // There's no bar across the top on wide screens any more; tell sticky elements where the top is.
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 899px)");
-    const set = () => document.documentElement.style.setProperty("--top-h", mq.matches ? "58px" : "0px");
+    const set = () => document.documentElement.style.setProperty("--top-h", mq.matches ? "calc(58px + env(safe-area-inset-top))" : "0px");
     set(); mq.addEventListener("change", set);
     return () => { mq.removeEventListener("change", set); document.documentElement.style.removeProperty("--top-h"); };
   }, []);
