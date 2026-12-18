@@ -49,6 +49,7 @@ alter table inbox_threads add column if not exists support boolean not null defa
 alter table inbox_threads add column if not exists support_manual boolean;                    -- the host said: this is / isn't Airbnb support
 alter table inbox_threads add column if not exists reopened boolean not null default false;  -- the guest wrote again after it was archived (or declined / cancelled): back in the inbox until it's answered
 alter table inbox_threads add column if not exists stay_checked_at timestamptz;
+alter table inbox_threads add column if not exists pic_checked_at timestamptz;  -- looked once for the guest's photo: don't spend booking-site calls on it every sync
 alter table inbox_messages add column if not exists body_en text;            -- English translation (incoming), or the host's English (sent translated)
 alter table inbox_messages add column if not exists lang text;               -- the message's language, e.g. zh
 alter table inbox_messages add column if not exists tr_done boolean not null default false;
@@ -388,8 +389,8 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   a ??= await requireInbox(accountId);
   t ??= await inboxDb(accountId);
   const key = (await repullCred(a))!;
-  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null; check_in: string | null; reservation_ref: string | null; reservation_status: string | null; stay_checked: boolean }[]>`
-    select external_id, guest_name, guest_picture, property_id, check_in::text as check_in, reservation_ref, reservation_status, stay_checked_at is not null as stay_checked from inbox_threads where id = ${threadId} and source = ${SRC}`;
+  const [th] = await t<{ external_id: string; guest_name: string | null; guest_picture: string | null; property_id: string | null; check_in: string | null; reservation_ref: string | null; reservation_status: string | null; stay_checked: boolean; pic_checked: boolean }[]>`
+    select external_id, guest_name, guest_picture, property_id, check_in::text as check_in, reservation_ref, reservation_status, stay_checked_at is not null as stay_checked, pic_checked_at is not null as pic_checked from inbox_threads where id = ${threadId} and source = ${SRC}`;
   if (!th) return 0;
   const started = new Date();
   const all: Message[] = [];
@@ -410,7 +411,9 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
   // A guest's name and picture for conversations without a booking (enquiries), and an enquiry's dates.
   // (Dates are looked for once per conversation here, so a conversation without any doesn't cost extra calls every sync.)
   const lookStay = !th.check_in && !th.stay_checked;
-  if (!th.guest_name || !th.guest_picture || lookStay) {
+  // A missing photo is looked for once only: many guests have none, and asking every sync used up the booking sites' rate limit.
+  const lookPic = !th.guest_picture && !th.pic_checked;
+  if (!th.guest_name || lookPic || lookStay) {
     try {
       const d = await repull<Detail>(key, "GET", `/v1/conversations/${encodeURIComponent(th.external_id)}`);
       if (lookStay) {
@@ -430,7 +433,7 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
     ?? all.filter((m) => m.direction === "inbound").map((m) => findPic(m)).find(Boolean) ?? null;
   if (pic) await t`update inbox_threads set guest_picture = ${pic} where id = ${threadId} and guest_picture is distinct from ${pic}`;
   // Booked guests: the booking itself often carries the guest's profile photo.
-  if (!pic && th.reservation_ref) {
+  if (!pic && th.reservation_ref && lookPic) {
     const [now] = await t<{ p: string | null }[]>`select guest_picture as p from inbox_threads where id = ${threadId}`;
     if (!now?.p) try {
       const r = await repull<Record<string, unknown>>(key, "GET", `/v1/reservations/${encodeURIComponent(th.reservation_ref)}`);
@@ -439,6 +442,7 @@ export async function syncThreadMessages(accountId: string, threadId: string, a?
       if (rp) await t`update inbox_threads set guest_picture = ${rp} where id = ${threadId}`;
     } catch (e) { console.warn("booking photo unavailable", th.reservation_ref, (e as Error).message); }
   }
+  if (lookPic) await t`update inbox_threads set pic_checked_at = now() where id = ${threadId}`;
   // Airbnb's own team (support, safety, resolution centre) writing about the account rather than a guest: not a guest enquiry.
   const inbound = all.filter((m) => m.direction === "inbound");
   if (!th.reservation_ref && inbound.length && inbound.every((m) => /support|admin|staff|system|platform|airbnb/i.test(m.senderType ?? "") || SUPPORT_NAME.test(m.senderName ?? "")))
