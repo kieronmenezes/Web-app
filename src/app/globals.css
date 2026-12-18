@@ -5509,3 +5509,9 @@ html.th-native .th-load-txt { color: rgb(255 255 255 / .75); font-weight: 600 }
 html.th-native, html.th-native body { touch-action: manipulation; -webkit-text-size-adjust: 100% }
 html.th-native input, html.th-native textarea, html.th-native select, html.th-native [contenteditable] { font-size: max(16px, 1em) !important }
 .as-foot .as-bell { position: relative }
+/* iPhone app: slimmer purple top bar, so more of the screen is content */
+@media (max-width: 899px) {
+  .as.as-native .as-mtop { height: calc(44px + max(env(safe-area-inset-top) - 8px, 0px)); padding-top: max(env(safe-area-inset-top) - 8px, 0px) !important; padding-bottom: 0 !important }
+  .as.as-native .as-mlogo img { height: 22px }
+  .as.as-native .as-mtop .as-ibtn { width: 38px; height: 38px }
+}

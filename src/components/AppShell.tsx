@@ -317,7 +317,7 @@ export default function AppShell({ me, account, services, onSignOut, children }:
   // There's no bar across the top on wide screens any more; tell sticky elements where the top is.
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 899px)");
-    const set = () => document.documentElement.style.setProperty("--top-h", mq.matches ? (nativeApp() ? "calc(58px + env(safe-area-inset-top))" : "58px") : "0px");
+    const set = () => document.documentElement.style.setProperty("--top-h", mq.matches ? (nativeApp() ? "calc(44px + max(env(safe-area-inset-top) - 8px, 0px))" : "58px") : "0px");
     set(); mq.addEventListener("change", set);
     return () => { mq.removeEventListener("change", set); document.documentElement.style.removeProperty("--top-h"); };
   }, []);
