@@ -1198,3 +1198,22 @@ a.ht-visual, button.ht-visual { text-decoration: none; color: inherit; border: 0
 @keyframes pd-tap { 0% { opacity: 0; transform: scale(.4) } 40% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1.5) } }
 @media (max-width: 560px) { .pd { grid-template-columns: 1fr; grid-template-rows: auto 30px auto auto; padding-bottom: 50px } .pd-arrow { width: 3px; height: 30px; justify-self: center; background: linear-gradient(#6a3fd2, #c9bbff) } .pd-arrow::after { right: -5px; top: auto; bottom: -10px; border-left-color: transparent; border-top-color: #c9bbff } .pd-to { transform: translateY(10px) scale(.96) } .pd-earn { bottom: -40px } }
 .ht-tile .ht-visual:has(.pd) { height: auto; overflow: visible; padding-bottom: 40px; align-items: center }
+/* Host Connect demo v2: bigger, bolder, centred in the tile with no dead space */
+.ht-tile.big { min-height: 640px }
+.ht-tile .ht-visual:has(.pd) { margin: auto 0; padding: 34px 0 44px; height: auto }
+.pd { display: flex; flex-direction: column; align-items: center; max-width: 980px; width: 100%; padding: 0 8px; height: auto }
+.pd-row { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: center; gap: 10px; width: 100% }
+.pd-card { padding: 24px 24px 26px; border-radius: 22px; gap: 8px; box-shadow: 0 30px 70px -25px rgb(122 77 216 / .7) }
+.pd-card small { font-size: .85rem }
+.pd-card b { font-size: clamp(1.25rem, 2vw, 1.6rem); letter-spacing: -.01em }
+.pd-meta { font-size: 1rem }
+.pd-btn { font-size: 1rem; padding: 11px 20px; margin-top: 10px }
+.pd-arrow { height: 4px }
+.pd-to { opacity: .45; transform: translateX(18px) scale(.95); filter: saturate(.4) }
+.pd[data-step="1"] .pd-to, .pd[data-step="2"] .pd-to, .pd[data-step="3"] .pd-to { filter: none }
+.pd-earn { position: static; grid-column: auto; margin-top: 12px; font-size: 1.05rem; padding: 11px; opacity: 0; max-height: 0; overflow: hidden; padding-block: 0; transform: none }
+.pd[data-step="3"] .pd-earn { opacity: 1; max-height: 60px; padding-block: 11px }
+.pd-tap { width: 46px; height: 46px; left: 52px; bottom: 16px }
+.pd-cap { margin: 30px 0 0; font-size: clamp(1.3rem, 2.4vw, 1.8rem); font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 12px; justify-content: center }
+.pd-n { font-size: .8rem; font-weight: 700; color: #c9bbff; border: 1px solid rgb(201 187 255 / .4); border-radius: 999px; padding: 4px 10px }
+@media (max-width: 560px) { .pd-row { grid-template-columns: 1fr; grid-template-rows: auto 34px auto } .pd-to { transform: translateY(10px) scale(.95) } .pd-cap { font-size: 1.2rem } }

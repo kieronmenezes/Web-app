@@ -16,6 +16,7 @@ export default function PassDemo() {
   }, []);
   return (
     <div className="pd" data-step={step} aria-label="Example: a host passes on a booking, a nearby host accepts it, and the first host earns a referral fee">
+      <div className="pd-row">
       <div className="pd-card pd-from">
         <small>Your listing · Camden</small>
         <b>Double booked 😬</b>
@@ -31,7 +32,8 @@ export default function PassDemo() {
         <span className="pd-btn ok">{step >= 2 ? "Accepted ✓" : "Accept"}</span>
         <span className="pd-tap" aria-hidden="true" />
       </div>
-      <p className="pd-cap">{["Can't take it? Pass it on.", "A trusted host nearby gets the offer.", "They tap Accept.", "Guest placed. You get paid."][step]}</p>
+      </div>
+      <p className="pd-cap"><span className="pd-n">{step + 1}/4</span> {["Can't take it? Pass it on.", "A trusted host nearby gets the offer.", "They tap Accept.", "Guest placed. You get paid."][step]}</p>
     </div>
   );
 }
