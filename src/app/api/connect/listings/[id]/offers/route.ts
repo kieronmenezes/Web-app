@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, str, bad } from "@/lib/http";
 import { db } from "@/lib/db";
-import { cdb, requireProfile, freeHomes, clean, textHost, LISTING_COLS, type Listing } from "@/lib/connect";
+import { cdb, requireProfile, freeHomes, homePhotos, clean, textHost, LISTING_COLS, type Listing } from "@/lib/connect";
 import { AMENITIES, TYPES, redact, dayLabel } from "@/lib/connect-shared";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +21,8 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
   const m = await db();
   const [prop] = await m<{ id: string }[]>`select id from properties where id = ${propertyId} and account_id = ${me.account_id} and active`;
   if (!prop) bad("Choose one of your homes.");
+  // Guests only go to real listings on TrustiHost: the home must have its listing photos here.
+  if (!(await homePhotos([propertyId])).get(propertyId)?.length) bad("Only homes listed on your TrustiHost, with their listing photos, can take a guest. Add this home's photos under Properties first.");
   const { out } = await freeHomes(me.account_id, [l]);
   if (!out.get(l.id)?.find((h) => h.id === propertyId)?.free) bad("That home has a booking on these dates. Choose another, or free up the dates first.");
   const price = Math.round(Number(b.price) * 100);

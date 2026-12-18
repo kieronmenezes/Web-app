@@ -3,7 +3,7 @@ import { handle, json, str, bad } from "@/lib/http";
 import { billingConfigured } from "@/lib/billing";
 import { payoutAccount } from "@/lib/connect";
 import { award, cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, homePhotos, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
-import { NEEDS, REASONS, TYPES, FEES, dayLabel, LISTING_POINTS_PER_WEEK } from "@/lib/connect-shared";
+import { AMENITIES, NEEDS, REASONS, TYPES, FEES, dayLabel, LISTING_POINTS_PER_WEEK } from "@/lib/connect-shared";
 
 export const dynamic = "force-dynamic";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,13 +56,18 @@ export const POST = handle(async (req: Request) => {
   // Referral fees are paid by card inside TrustiHost, straight to your Stripe account, so payouts must be set up first.
   if (fee > 0 && billingConfigured() && !(await payoutAccount(me.account_id)))
     bad("To earn a referral fee, set up payouts first: Booking website, then Payments (it takes a few minutes). Or choose 0% to pass this one on for free.");
+  // A short summary of the home the guest booked, so offers can match it like for like (no photos: they could identify the listing).
+  const origBeds = b.origBeds === "" || b.origBeds == null ? null : int(b.origBeds, 1, 40, "Beds");
+  const origNightly = b.origNightly === "" || b.origNightly == null ? null : Math.round(Number(b.origNightly) * 100);
+  if (origNightly !== null && (!Number.isFinite(origNightly) || origNightly < 0 || origNightly > 1_000_000)) bad("The nightly price doesn't look right.");
+  const origFeatures = (Array.isArray(b.origFeatures) ? b.origFeatures : []).map(String).filter((a: string) => (AMENITIES as readonly string[]).includes(a));
   const needs = (Array.isArray(b.needs) ? b.needs : []).map(String).filter((n: string) => (NEEDS as readonly string[]).includes(n));
   const s = await cdb();
   const ref = await newRef(s);
-  const [l] = await s<{ id: string }[]>`insert into connect_listings (ref, account_id, city, area, check_in, check_out, adults, children, bedrooms, prop_type, needs, budget_pence, fee_pct, reason, notes)
+  const [l] = await s<{ id: string }[]>`insert into connect_listings (ref, account_id, city, area, check_in, check_out, adults, children, bedrooms, prop_type, needs, budget_pence, fee_pct, reason, notes, orig_beds, orig_features, orig_nightly_pence)
     values (${ref}, ${me.account_id}, ${city}, ${clean(str(b.area, 80, "Area", false))}, ${checkIn}, ${checkOut}, ${adults}, ${children}, ${bedrooms},
       ${(TYPES as readonly string[]).includes(b.type) ? b.type : ""}, ${needs}, ${budget}, ${fee}, ${REASONS.some((r) => r.key === b.reason) ? b.reason : "other"},
-      ${clean(str(b.notes, 1000, "Notes", false))}) returning id`;
+      ${clean(str(b.notes, 1000, "Notes", false))}, ${origBeds}, ${origFeatures}, ${origNightly}) returning id`;
   // Let hosts who cover that town know there's a booking going.
   const near = await s<{ account_id: string; cities: string[] }[]>`select account_id, cities from connect_profiles where not suspended and account_id <> ${me.account_id}`;
   for (const h of near.filter((h) => h.cities.some((c) => sameCity(c, city))).slice(0, 25)) {

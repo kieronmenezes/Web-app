@@ -175,6 +175,12 @@ function ListingSheet({ id, onClose, onChange }: { id: string; onClose: () => vo
           <Dates a={l.check_in} b={l.check_out} big />
           <Guests l={l} />
           {l.needs.length > 0 && <div className="hc-needs">{l.needs.map((n) => <span key={n}>{n}</span>)}</div>}
+          {l.orig && (l.orig.beds || l.orig.nightly_pence || l.orig.features.length > 0) && (
+            <div className="hc-origbox"><b>Match this: the home they booked</b>
+              <small>{[l.bedrooms ? `${l.bedrooms} bedroom${l.bedrooms > 1 ? "s" : ""}` : "", l.orig.beds ? `${l.orig.beds} bed${l.orig.beds > 1 ? "s" : ""}` : "", l.prop_type, l.orig.nightly_pence ? `${money(l.orig.nightly_pence)} a night` : ""].filter(Boolean).join(" · ")}</small>
+              {l.orig.features.length > 0 && <div className="hc-needs">{l.orig.features.map((n) => <span key={n}>{n}</span>)}</div>}
+            </div>
+          )}
           <div className="hc-money big">{l.budget_pence ? <span>Guest&apos;s budget <b>{money(l.budget_pence)}</b> ({money(Math.round(l.budget_pence / nights(l.check_in, l.check_out)))}/night)</span> : <span>No budget given</span>}<span>Referral fee <b>{l.fee_pct}%</b></span></div>
           <div className="row"><ReasonTag r={l.reason} />{l.offers > 0 && <span className="ios-pill plain">{l.offers} offer{l.offers === 1 ? "" : "s"} so far</span>}</div>
           {l.notes && <p className="ob-quote small"><span>From the host</span>{l.notes}</p>}

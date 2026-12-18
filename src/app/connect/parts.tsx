@@ -10,7 +10,7 @@ export type HostCard = {
 } | null;
 export type PubListing = {
   id: string; ref: string; city: string; area: string; check_in: string; check_out: string; adults: number; children: number; bedrooms: number; prop_type: string;
-  needs: string[]; budget_pence: number | null; fee_pct: number; reason: string; notes: string; status: string; created_at: string; offers: number;
+  needs: string[]; budget_pence: number | null; fee_pct: number; orig?: { beds: number | null; features: string[]; nightly_pence: number | null }; reason: string; notes: string; status: string; created_at: string; offers: number;
 };
 
 export function Dates({ a, b, big }: { a: string; b: string; big?: boolean }) {
@@ -83,11 +83,12 @@ export function NewListing({ cities, onClose, onDone, initial }: { cities: strin
   const [adults, setAdults] = useState(initial?.adults ?? 2), [children, setChildren] = useState(0), [bedrooms, setBedrooms] = useState(1);
   const [needs, setNeeds] = useState<string[]>([]);
   const [fee, setFee] = useState(10);
+  const [orig, setOrig] = useState({ beds: "", nightly: "" }), [origFeatures, setOrigFeatures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   async function go() {
     setBusy(true); setErr("");
-    try { const r = await api<{ ref: string }>("/api/connect/listings", { body: { ...f, adults, children, bedrooms, needs, fee } }); onDone(r.ref); }
+    try { const r = await api<{ ref: string }>("/api/connect/listings", { body: { ...f, adults, children, bedrooms, needs, fee, origBeds: orig.beds, origNightly: orig.nightly, origFeatures } }); onDone(r.ref); }
     catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   const n = f.checkIn && f.checkOut ? nights(f.checkIn, f.checkOut) : 0;
@@ -109,6 +110,14 @@ export function NewListing({ cities, onClose, onDone, initial }: { cities: strin
         </div>
         <label className="ob-field wide"><span>Type of home (optional)</span>
           <select value={f.type} onChange={set("type")}><option value="">Any</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+        <div className="hc-origbox">
+          <b>The home they booked</b><small className="muted">So hosts can match it like for like. No photos, so nobody can find your listing.</small>
+          <div className="ob-fields">
+            <label className="ob-field"><span>Beds</span><input type="text" inputMode="numeric" value={orig.beds} onChange={(e) => setOrig({ ...orig, beds: e.target.value })} placeholder="e.g. 3" /></label>
+            <label className="ob-field"><span>Price a night</span><input type="text" inputMode="decimal" value={orig.nightly} onChange={(e) => setOrig({ ...orig, nightly: e.target.value })} placeholder="£, e.g. 120" /></label>
+          </div>
+          <div className="ob-field wide"><span>Key features</span><Chips all={AMENITIES} value={origFeatures} onChange={setOrigFeatures} /></div>
+        </div>
         <div className="ob-field wide"><span>What the guest needs</span><Chips all={NEEDS} value={needs} onChange={setNeeds} /></div>
         <div className="ob-fields">
           <label className="ob-field"><span>Guest&apos;s budget for the stay (optional)</span><input type="text" inputMode="decimal" value={f.budget} onChange={set("budget")} placeholder="£ total, e.g. 450" /></label>
