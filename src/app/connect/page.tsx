@@ -293,7 +293,7 @@ function MyListingSheet({ l, onClose, onChange }: { l: MyListing; onClose: () =>
         <div className="hc-step-card good">
           <span className="ios-icon sm" style={{ background: "#30a46c" }}><Icon name="check" size={16} /></span>
           <div className="grow"><b>{l.guest?.name || "The guest"} confirmed {chosen.host?.name}&apos;s home</b>
-            <p className="small">{money(chosen.price_pence)} for the stay. Your referral fee: <b>{money(chosen.fee_pence ?? 0)}</b>, due from {chosen.host?.name} within 7 days of check-out.</p>
+            <p className="small">{money(chosen.price_pence)} for the stay. Your referral fee: <b>{money(chosen.fee_pence ?? 0)}</b>{chosen.fee_pence ? ((chosen as MyOffer & { fee_paid_at?: string | null }).fee_paid_at ? " · paid to you ✓" : `, paid to you by card when ${chosen.host?.name ?? "they"} unlock the guest's details`) : ""}.</p>
             <p className="muted small">Now cancel the original booking on the booking site, so the guest is refunded there.</p></div>
         </div>
       )}
@@ -363,7 +363,7 @@ function ReviewOrDone({ offerId, who, status, past, reviewed, asLister, onDone }
 
 /* ---------------- my offers ---------------- */
 
-type OfferRow = MyOffer & { home: string; listing: PubListing; guest: { name: string; email: string; phone: string } | null; reviewed: boolean };
+type OfferRow = MyOffer & { home: string; listing: PubListing; guest: { name: string; email: string; phone: string } | null; reviewed: boolean; feeDue: number | null; won: boolean };
 function Offers() {
   const [d, setD] = useState<OfferRow[] | null>(null), [err, setErr] = useState(""), [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => api<{ offers: OfferRow[] }>("/api/connect/offers").then((r) => { setD(r.offers); setErr(""); }).catch((e) => setErr(e.message)), []);
@@ -376,24 +376,32 @@ function Offers() {
     <div className="hc-list">
       {d.map((o) => {
         const won = o.guest;
+        const payFee = async () => { try { const r = await api<{ url?: string; paid?: boolean }>(`/api/connect/offers/${o.id}/fee`, { body: {} }); if (r.url) window.location.href = r.url; else load(); } catch (e) { setErr((e as Error).message); } };
         return (
-          <div key={o.id} className={`hc-row static${won ? " won" : ""}`}>
+          <div key={o.id} className={`hc-row static${o.won ? " won" : ""}`}>
             <div className="grow">
               <div className="row" style={{ gap: 8 }}><b>{o.home}</b><span className="muted small">for</span><b>{o.listing.city}</b><span className="hc-ref">{o.listing.ref}</span></div>
               <Dates a={o.listing.check_in} b={o.listing.check_out} />
               <small className="muted">{money(o.price_pence)} · {o.listing.fee_pct}% referral fee to {o.host?.name}</small>
+              {o.won && o.feeDue ? (
+                <div className="hc-guest hc-fee">
+                  <b>🎉 The guest confirmed your home</b>
+                  <small>Pay the {money(o.feeDue)} referral fee to {o.host?.name ?? "the host"} to see the guest&apos;s name and contact details. It&apos;s paid securely by card and goes straight to them.</small>
+                  <button className="ios-btn" onClick={payFee}>Pay {money(o.feeDue)} and see guest details</button>
+                </div>
+              ) : null}
               {won && (
                 <div className="hc-guest">
                   <b><Icon name="user" size={14} />{won.name}</b>
                   {won.phone && <a href={`tel:${won.phone}`}>{won.phone}</a>}{won.email && <a href={`mailto:${won.email}`}>{won.email}</a>}
-                  <small className="muted">In your calendar. Send check-in details and take payment. Referral fee due: {money(o.fee_pence ?? 0)} within 7 days of check-out.</small>
+                  <small className="muted">In your calendar. Send check-in details and take payment.{o.fee_pence ? ` Referral fee of ${money(o.fee_pence)} paid ✓` : ""}</small>
                 </div>
               )}
               {open === o.id && <Thread offerId={o.id} otherName={o.host?.name ?? "the host"} />}
-              {won && <ReviewOrDone offerId={o.id} who={o.host?.name ?? "the host"} status={o.status} past={o.listing.check_out <= today} reviewed={o.reviewed} onDone={load} />}
+              {o.won && <ReviewOrDone offerId={o.id} who={o.host?.name ?? "the host"} status={o.status} past={o.listing.check_out <= today} reviewed={o.reviewed} onDone={load} />}
             </div>
             <div className="hc-row-side">
-              <span className={`ios-pill ${won ? "st-fixed" : o.status === "accepted" ? "st-assigned" : o.status === "pending" ? "amber" : "plain"}`}>{OFFER_TEXT[o.status as OfferStatus]}</span>
+              <span className={`ios-pill ${o.won ? "st-fixed" : o.status === "accepted" ? "st-assigned" : o.status === "pending" ? "amber" : "plain"}`}>{OFFER_TEXT[o.status as OfferStatus]}</span>
               <button className="ob-linkbtn" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? "Hide messages" : o.messages ? `Messages (${o.messages})` : "Message host"}</button>
               {["pending", "accepted"].includes(o.status) && <button className="ob-linkbtn" onClick={async () => { if ((await confirmBox("Withdraw your offer?"))) { await api(`/api/connect/offers/${o.id}`, { body: { action: "withdraw" } }).catch((e) => setErr(e.message)); load(); } }}>Withdraw</button>}
             </div>

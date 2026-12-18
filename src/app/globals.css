@@ -5563,3 +5563,4 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 .hc-pic-nights { top: 10px; left: 10px; background: rgb(255 255 255 / .92); color: #1d1b3a }
 .hc-pic-price { top: 10px; right: 10px; background: #1d1b3a; color: #fff }
 .hc-pic-free { left: 10px; bottom: 10px; background: #1fae6b; color: #fff; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hc-fee { background: linear-gradient(135deg,#f3efff,#fff0f5); border: 1px solid #e4dbff; border-radius: 14px; padding: 12px; display: grid; gap: 8px } .hc-fee .ios-btn { justify-self: start }

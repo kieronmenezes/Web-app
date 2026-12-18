@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { USABLE } from "./billing";
+import { USABLE, stripe } from "./billing";
 import { HttpError } from "./errors";
 import { encrypt, decrypt } from "./crypto";
 import { newGuestToken, sha256, sameHash } from "./auth";
@@ -7,7 +7,7 @@ import { siteOrigin } from "./domains";
 import { channelDb } from "./channels";
 import { twilio, twilioReady, portalUrl } from "./alerts";
 import { e164 } from "./guest-sms";
-import { redact, levelFor, POINTS, REVIEW_BLIND_DAYS, type PointReason } from "./connect-shared";
+import { redact, levelFor, money, POINTS, REVIEW_BLIND_DAYS, type PointReason } from "./connect-shared";
 
 /**
  * Host Connect lives in the shared database (not each host's own), because it is between hosts.
@@ -118,6 +118,8 @@ alter table connect_profiles add column if not exists photo_key text;
 update connect_profiles set handle = substr(md5(random()::text || account_id::text), 1, 12) where handle is null;
 create unique index if not exists connect_profiles_handle on connect_profiles(handle);
 create unique index if not exists connect_profiles_photo on connect_profiles(photo_key);
+alter table connect_offers add column if not exists fee_paid_at timestamptz;
+alter table connect_offers add column if not exists fee_session text;
 alter table connect_reviews add column if not exists communication int;
 alter table connect_reviews add column if not exists accuracy int;
 alter table connect_reviews add column if not exists reliability int;
@@ -313,6 +315,8 @@ export function publicListing(l: Listing, offers = 0) {
     prop_type: l.prop_type, needs: l.needs, budget_pence: l.budget_pence, fee_pct: l.fee_pct, reason: l.reason, notes: l.notes, status: l.status, created_at: l.created_at, offers,
   };
 }
+/** The referral fee is paid (or there isn't one): only then does the receiving host get the guest's details. */
+export const feeSettled = (o: { fee_pence: number | null; fee_paid_at?: Date | string | null }) => !o.fee_pence || !!o.fee_paid_at;
 export const guestDetails = (l: Listing) => ({ name: decrypt(l.guest_name_enc) ?? "", email: decrypt(l.guest_email_enc) ?? "", phone: decrypt(l.guest_contact_phone_enc) ?? "" });
 
 /** Puts a confirmed transfer into the receiving host's calendar, so every booking site gets the dates blocked. */
@@ -357,4 +361,32 @@ export async function reviewsAbout(s: Sql, accountId: string, limit = 30) {
         from: f ? { name: f.display_name, photo: photoUrl(f.photo_key), id: f.handle } : { name: "A TrustiHost host", photo: null, id: null } };
     }),
   };
+}
+
+/* ---------- Referral fees, paid inside TrustiHost ---------- */
+
+/** The passing host's Stripe account for receiving referral fees (the same one used for direct-booking card payments). */
+export async function payoutAccount(accountId: string) {
+  const m = await db();
+  try {
+    const [r] = await m<{ stripe_account: string | null; stripe_ready: boolean }[]>`select stripe_account, stripe_ready from booking_sites where account_id = ${accountId}`;
+    return r?.stripe_account && r.stripe_ready ? r.stripe_account : null;
+  } catch { return null; }
+}
+
+/** Checks a referral-fee payment with Stripe and, once paid, unlocks the guest's details and puts their name in the calendar. */
+export async function settleFee(o: Offer & { fee_session?: string | null; fee_paid_at?: Date | null }, l: Listing): Promise<boolean> {
+  if (feeSettled(o)) return true;
+  if (!o.fee_session) return false;
+  const [sessionId, acct] = o.fee_session.split("|");
+  try {
+    const ses = await stripe().checkout.sessions.retrieve(sessionId, {}, acct ? { stripeAccount: acct } : undefined);
+    if (ses.payment_status !== "paid") return false;
+  } catch (e) { console.warn("referral fee check", (e as Error).message); return false; }
+  const s = await cdb();
+  await s`update connect_offers set fee_paid_at = now(), updated_at = now() where id = ${o.id} and fee_paid_at is null`;
+  const g = guestDetails(l);
+  if (g.name) { const t = await channelDb(o.account_id); await t`update bookings set guest_name = ${g.name.slice(0, 120)}, updated_at = now() where property_id = ${o.property_id} and source = 'manual' and external_id = ${"connect:" + l.ref}`; }
+  await textHost(l.account_id, `the referral fee for ${l.ref} (${money(o.fee_pence ?? 0)}) has been paid to you.`);
+  return true;
 }

@@ -59,7 +59,8 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     bad(`Sorry, this home has just been booked. ${fromName} will find you another option.`, 409);
   }
   const fee = Math.round((o.price_pence * l.fee_pct) / 100);
-  const bookingId = await addToCalendar(o, l, name);
+  // With a referral fee, the receiving host gets the guest's name once the fee is paid.
+  const bookingId = await addToCalendar(o, l, fee ? `Host Connect guest (${l.ref})` : name);
   await s`update connect_offers set status = 'confirmed', fee_pence = ${fee}, booking_id = ${bookingId}, updated_at = now() where id = ${o.id}`;
   await s`update connect_offers set status = 'declined', updated_at = now() where listing_id = ${l.id} and id <> ${o.id} and status = 'pending'`;
   await s`update connect_listings set status = 'confirmed', guest_name_enc = ${encrypt(name)}, guest_email_enc = ${encrypt(email)}, guest_contact_phone_enc = ${encrypt(phone)},
@@ -68,7 +69,9 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   await award(s, o.account_id, "took", o.id);
   const m = await db();
   const [prop] = await m<{ name: string }[]>`select name from properties where id = ${o.property_id}`;
-  await textHost(o.account_id, `confirmed! ${name} is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Send them check-in details and payment from Host Connect.`);
+  await textHost(o.account_id, fee
+    ? `confirmed! A guest is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Pay the referral fee in Host Connect to see their name and contact details.`
+    : `confirmed! ${name} is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Send them check-in details and payment from Host Connect.`);
   await textHost(l.account_id, `your guest for ${l.ref} confirmed ${toName}'s home. Cancel the original booking on the booking site.`);
   return json({ ok: true, status: "confirmed" });
 });

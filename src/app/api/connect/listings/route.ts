@@ -1,5 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json, str, bad } from "@/lib/http";
+import { billingConfigured } from "@/lib/billing";
+import { payoutAccount } from "@/lib/connect";
 import { award, cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, homePhotos, newRef, currentGuestUrl, guestDetails, LISTING_COLS, clean, textHost, sameCity, type Listing, type Offer } from "@/lib/connect";
 import { NEEDS, REASONS, TYPES, FEES, dayLabel, LISTING_POINTS_PER_WEEK } from "@/lib/connect-shared";
 
@@ -51,6 +53,9 @@ export const POST = handle(async (req: Request) => {
   const budget = b.budget === "" || b.budget == null ? null : Math.round(Number(b.budget) * 100);
   if (budget !== null && (!Number.isFinite(budget) || budget < 0 || budget > 10_000_000)) bad("The budget doesn't look right.");
   const fee = FEES.includes(Number(b.fee) as never) ? Number(b.fee) : 10;
+  // Referral fees are paid by card inside TrustiHost, straight to your Stripe account, so payouts must be set up first.
+  if (fee > 0 && billingConfigured() && !(await payoutAccount(me.account_id)))
+    bad("To earn a referral fee, set up payouts first: Booking website, then Payments (it takes a few minutes). Or choose 0% to pass this one on for free.");
   const needs = (Array.isArray(b.needs) ? b.needs : []).map(String).filter((n: string) => (NEEDS as readonly string[]).includes(n));
   const s = await cdb();
   const ref = await newRef(s);
