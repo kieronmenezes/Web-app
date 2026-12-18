@@ -21,8 +21,8 @@ export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: numb
   },
   {
     key: "pro", name: "Pro", pence: 3000, roomPence: 3000, tagline: "Run turnovers, maintenance and pricing.",
-    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "va"],
-    extras: ["Everything in Starter", "Guest issue reports straight to your team", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
+    portals: ["channels", "crm", "onboarding", "cleaning", "maintenance", "pricing", "bills", "va", "connect"],
+    extras: ["Everything in Starter", "Pass the Booking (Host Connect)", "Guest issue reports straight to your team", "Text alerts to your team", "Dynamic Pricing sent to Airbnb, Booking.com & Vrbo"], buyable: true,
   },
   {
     key: "complete", name: "Complete", pence: 5500, roomPence: 3500, tagline: "Everything, with AI working on every listing.",
@@ -32,6 +32,9 @@ export const PLANS: { key: PlanKey; name: string; pence: number; roomPence: numb
 ];
 
 export const TRIAL_DAYS = 30;
+
+/** TrustiHost's share of each Host Connect referral fee, by the package of the host who passed the booking. Starter has no Host Connect. */
+export const CONNECT_CUT_PCT: Record<string, number> = { pro: 3, complete: 1.5 };
 
 /**
  * Listings on top of the package:

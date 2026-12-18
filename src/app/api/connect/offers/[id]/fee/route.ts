@@ -2,7 +2,7 @@ import { requireStaff } from "@/lib/auth";
 import { bad, handle, json } from "@/lib/http";
 import { billingConfigured, stripe } from "@/lib/billing";
 import { mainOrigin } from "@/lib/domains";
-import { cdb, requireProfile, payoutAccount, textHost, LISTING_COLS, type Listing, type Offer } from "@/lib/connect";
+import { cdb, requireProfile, payoutAccount, connectCut, textHost, LISTING_COLS, type Listing, type Offer } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -27,8 +27,11 @@ export const POST = handle(async (_req: Request, ctx: Ctx) => {
     bad("The host who passed this booking hasn't set up payouts yet. We've reminded them, try again shortly.", 409);
   }
   const origin = mainOrigin();
+  const cut = await connectCut(l.account_id, o.fee_pence);
   const ses = await stripe().checkout.sessions.create({
     mode: "payment",
+    // TrustiHost's small share comes out of what the passing host receives.
+    ...(cut > 0 && cut < o.fee_pence ? { payment_intent_data: { application_fee_amount: cut } } : {}),
     line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: o.fee_pence, product_data: { name: `Host Connect referral fee · ${l.ref}` } } }],
     success_url: `${origin}/connect?tab=offers&fee=${o.id}`,
     cancel_url: `${origin}/connect?tab=offers`,

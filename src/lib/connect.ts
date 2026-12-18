@@ -2,6 +2,7 @@ import { db } from "./db";
 import { USABLE, stripe } from "./billing";
 import { HttpError } from "./errors";
 import { encrypt, decrypt } from "./crypto";
+import { CONNECT_CUT_PCT } from "./plans";
 import { newGuestToken, sha256, sameHash } from "./auth";
 import { siteOrigin } from "./domains";
 import { channelDb } from "./channels";
@@ -372,6 +373,14 @@ export async function payoutAccount(accountId: string) {
     const [r] = await m<{ stripe_account: string | null; stripe_ready: boolean }[]>`select stripe_account, stripe_ready from booking_sites where account_id = ${accountId}`;
     return r?.stripe_account && r.stripe_ready ? r.stripe_account : null;
   } catch { return null; }
+}
+
+/** TrustiHost's share of a referral fee, in pence: 3% on Pro, 1.5% on Complete, nothing for the owner's own account. */
+export async function connectCut(passerAccount: string, feePence: number) {
+  const s = await cdb();
+  const [a] = await s<{ is_owner: boolean; plan_tier: string | null }[]>`select is_owner, plan_tier from accounts where id = ${passerAccount}`;
+  if (!a || a.is_owner) return 0;
+  return Math.round((feePence * (CONNECT_CUT_PCT[a.plan_tier ?? "pro"] ?? 3)) / 100);
 }
 
 /** Checks a referral-fee payment with Stripe and, once paid, unlocks the guest's details and puts their name in the calendar. */
