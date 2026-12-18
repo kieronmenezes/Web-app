@@ -5489,3 +5489,4 @@ html.th-native .th-load-txt { color: rgb(255 255 255 / .75); font-weight: 600 }
 .as.as-native .hm-head.mesh .hm-seg button { color: #5a4a8a }
 .as.as-native .hm-head.mesh .hm-seg button[aria-pressed="true"] { background: #6a3fd2; color: #fff }
 .as.as-native .hm-head.mesh .hm-arrow, .as.as-native .hm-head.mesh .hm-today { background: #fff; border-color: #ddd3f7; color: #3b2a8f }
+.as.as-hostapp .as-mtop .as-bell { display: none } /* iPhone app: alerts come as phone notifications; the history stays in Menu > Notifications */
