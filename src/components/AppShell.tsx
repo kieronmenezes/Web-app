@@ -113,12 +113,11 @@ function mainItems(me: Me, services: Services, plan: string | null = null): { it
     ...(me.is_admin ? [{ href: "/staff/website", label: "Booking website", icon: "globe", match: starts("/staff/website") }] : []),
     ...(me.is_admin ? [{ href: "/staff/landlords", label: "Landlords", icon: "owner", match: starts("/staff/landlords") }] : []),
     p("channels"),
-    p("va", { badge: "va" }),
+    // Operations: the day-to-day running of the homes in one place.
+    { href: "/staff", label: "Operations", icon: "maintenance", match: (x) => [p("va"), p("maintenance"), p("cleaning")].some((c) => c.match?.(x, new URLSearchParams())) || x === "/staff" || starts("/staff/guest")(x),
+      children: [p("va", { badge: "va" }), p("cleaning", { badge: "crew" }), p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) })] },
     // Airbnb, Booking.com and Vrbo (through Repull) and WhatsApp: keys, linked accounts and what's syncing.
     ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
-    p("maintenance", { badge: "maintenance", match: (x) => x === "/staff" || starts("/staff/guest")(x) }),
-    p("cleaning", { badge: "crew" }),
-    p("connect", { badge: "connect" }),
     // Best Bookings: which overlapping stays to keep across duplicate listings. Money decisions, so admins only.
     ...(me.is_admin ? [p("best")] : []),
     // Finance: Best Bookings revenue per home less turnover cleaning. Money, so admins only.
@@ -360,6 +359,11 @@ export default function AppShell({ me, account, services, onSignOut, children }:
         </div>
         <button className="as-search" onClick={() => setSearch(true)} title="Search (Ctrl K)"><Ic n="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
         <Highlight me={me} account={account} path={path} />
+        {!me.cleaning_only && !me.maintenance_only && <Link href={portal("connect").href} className="as-hl as-hl-connect" aria-current={starts(portal("connect").href)(path) ? "page" : undefined} title="Host Connect: pass on bookings you can't take and earn from them">
+          <span className="as-ico"><Ic n="connect" /></span>
+          <span className="as-label">Host Connect<small>Pass bookings on, earn more</small></span>
+          {counts.connect ? <em className="as-count">{counts.connect > 99 ? "99+" : counts.connect}</em> : null}
+        </Link>}
         <nav className="as-nav">
           {items.map((i) => i.children ? <NavGroup key={i.href} i={i} path={path} counts={counts} /> : <NavLink key={i.href} i={i} path={path} count={i.badge ? counts[i.badge] : undefined} />)}
           {soon.length > 0 && <SoonGroup items={soon} path={path} />}

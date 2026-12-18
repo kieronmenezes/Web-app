@@ -5515,3 +5515,10 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
   .as.as-native .as-mlogo img { height: 22px }
   .as.as-native .as-mtop .as-ibtn { width: 38px; height: 38px }
 }
+/* Host Connect: its own standout card in the menu */
+.as .as-hl.as-hl-connect { background: linear-gradient(120deg, #ff8a5c 0%, #e2466e 50%, #8a5cff 100%) !important; box-shadow: 0 8px 22px -12px rgb(226 70 110 / .7); color: #fff !important; position: relative }
+.as .as-hl.as-hl-connect .as-ico, .as .as-hl.as-hl-connect .as-label, .as .as-hl.as-hl-connect b { color: #fff !important }
+.as .as-hl.as-hl-connect small { color: rgb(255 255 255 / .9) !important }
+.as .as-hl.as-hl-connect:hover, .as .as-hl.as-hl-connect[aria-current="page"] { filter: brightness(1.06) }
+.as .as-hl.as-hl-connect .as-count { margin-left: auto; background: #fff !important; color: #c42b31 !important; font-style: normal; font-weight: 800; border-radius: 999px; padding: 1px 7px; font-size: .72rem }
+.as.collapsed .as-hl.as-hl-connect .as-label, .as.collapsed .as-hl.as-hl-connect .as-count { display: none }
