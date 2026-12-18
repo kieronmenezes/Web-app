@@ -38,8 +38,14 @@ export const GET = handle(async () => {
     from connect_offers o join connect_listings l on l.id = o.listing_id
     where o.status in ('confirmed','completed') and (o.account_id = ${me.account_id} or l.account_id = ${me.account_id})
       and l.check_in >= date_trunc('year', current_date)`;
+  // Swaps that just paid out (last 14 days): both hosts get confetti once.
+  const celebrate = await s<{ id: string; ref: string; fee: number; mine: boolean }[]>`
+    select o.id::text, l.ref, coalesce(o.fee_pence, 0)::int as fee, l.account_id = ${me.account_id} as mine
+    from connect_offers o join connect_listings l on l.id = o.listing_id
+    where o.status in ('confirmed','completed') and (o.account_id = ${me.account_id} or l.account_id = ${me.account_id})
+      and coalesce(o.fee_paid_at, o.updated_at) > now() - interval '14 days' and (o.fee_paid_at is not null or coalesce(o.fee_pence, 0) = 0)`;
   return json({
-    profile: p, joined: !!p.agreed_at, public: pub, network: { hosts, open }, earnings: earn ?? { fees: 0, stays: 0, swaps: 0 }, suggested: me.account_name, level,
+    profile: p, joined: !!p.agreed_at, public: pub, network: { hosts, open }, celebrate, earnings: earn ?? { fees: 0, stays: 0, swaps: 0 }, suggested: me.account_name, level,
     history: history.map((h) => ({ points: h.points, label: POINTS[h.reason]?.label ?? h.reason, date: h.created_at })),
     reviews: await reviewsAbout(s, me.account_id),
     toReview: pending.filter((x) => !x.mine).map((x) => ({ offerId: x.offer_id, ref: x.ref, city: x.city, check_in: x.check_in, check_out: x.check_out, theirs: x.theirs, asLister: x.as_lister, host: stripProfile(others.get(x.other)) })),

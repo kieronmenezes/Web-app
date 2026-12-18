@@ -5588,3 +5588,9 @@ html.th-native input, html.th-native textarea, html.th-native select, html.th-na
 .hc-pic-price { background: #fff; color: #1d1b3a; font-size: .9rem }
 .hc-card.match { box-shadow: 0 0 0 2px #ff5a7a, 0 18px 36px -20px rgb(255 90 122 / .7) }
 .hc-needs span { background: linear-gradient(135deg, #fff0f4, #f3edff); color: #5b2bb5; border: 0 }
+.hc-party { position: fixed; inset: 0; z-index: 9999; pointer-events: auto; overflow: hidden; display: grid; place-items: center; background: rgb(20 10 50 / .18) }
+.hc-party i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: hcFall linear forwards }
+@keyframes hcFall { to { top: 105%; transform: translateX(40px) rotate(720deg) } }
+.hc-party-card { background: #fff; border-radius: 24px; padding: 22px 26px; display: grid; gap: 6px; text-align: center; max-width: 320px; box-shadow: 0 30px 60px -20px rgb(75 35 184 / .5); animation: hcPop .5s cubic-bezier(.2,1.4,.4,1) both }
+.hc-party-card b { font-size: 1.9rem; font-weight: 900; background: linear-gradient(90deg, #ff5a7a, #b33fd8, #4b23b8); -webkit-background-clip: text; background-clip: text; color: transparent }
+@keyframes hcPop { from { transform: scale(.6); opacity: 0 } to { transform: none; opacity: 1 } }

@@ -23,6 +23,7 @@ export const KINDS = {
   guest_message: { label: "A guest messages you on Airbnb, Booking.com or Vrbo", side: "host", text: false },
   va_ticket: { label: "A VA Desk ticket is given to you", side: "host", text: false },
   maintenance_job: { label: "A maintenance job comes in, needs a technician or is given to you", side: "host", text: false },
+  host_connect: { label: "Pass the Booking: offers, swaps and referral fees", side: "host", text: true },
   guest_review: { label: "A guest leaves a review on Airbnb, Booking.com, Vrbo or Expedia", side: "host", text: false },
   bill_due: { label: "A bill is past its due date and not marked as paid", side: "host", text: false },
   bank_reconnect: { label: "Your bank connection for bills needs reconnecting", side: "host", text: false },

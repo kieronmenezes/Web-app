@@ -229,6 +229,16 @@ export async function requireProfile(accountId: string) {
 
 /** Text a host's admins who get alerts. Never includes the other side's details. */
 export async function textHost(accountId: string, body: string) {
+  // To the phone app and browser first (texts only as a backup, by each person's alert settings).
+  try {
+    const { send, hostsOf } = await import("./notifications");
+    const ids = await hostsOf(accountId);
+    if (ids.length) {
+      const money = /referral fee|confirmed!/i.test(body);
+      await send(accountId, ids, { kind: "host_connect", title: money ? "Cha-ching! Pass the Booking" : "Pass the Booking", body: body.charAt(0).toUpperCase() + body.slice(1), url: "/connect" });
+      return;
+    }
+  } catch (e) { console.error("connect alert", e); }
   if (!twilioReady()) return;
   const s = await db();
   const people = await s<{ phone: string }[]>`select phone from technicians where account_id = ${accountId} and active and is_admin and receive_alerts and not cleaning_only and phone <> ''`;

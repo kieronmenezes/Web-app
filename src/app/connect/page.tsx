@@ -11,7 +11,7 @@ import { HostProfileSheet, Dates, Host, Guests, NewListing, OfferForm, Thread, R
 
 type Tab = "find" | "pass" | "offers" | "profile";
 type Profile = { display_name: string; bio: string; cities: string[]; tagline: string; host_type: string } | null;
-type ProfileResp = { profile: Profile; joined: boolean; public: HostCard; network: { hosts: number; open: number }; suggested: string; earnings?: { fees: number; stays: number; swaps: number } };
+type ProfileResp = { profile: Profile; joined: boolean; public: HostCard; network: { hosts: number; open: number }; suggested: string; earnings?: { fees: number; stays: number; swaps: number }; celebrate?: { id: string; ref: string; fee: number; mine: boolean }[] };
 
 export default function ConnectPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Suspense fallback={<p className="muted">Loading…</p>}><Connect /></Suspense> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
@@ -35,6 +35,7 @@ function Connect() {
         <div className="grow"><h1>Host Connect</h1><p className="muted">Pass on bookings you can&apos;t take, and fill your empty nights with bookings other hosts can&apos;t. Guests stay on TrustiHost the whole way.</p></div>
         <Host h={p.public} compact onOpen={() => router.push("/staff/profile")} />
       </header>
+      <Celebrate items={p.celebrate ?? []} />
       <div className="hc-earn">
         <div className="hc-earn-main"><small>Earned with Pass the Booking this year</small><b>{money((p.earnings?.fees ?? 0) + (p.earnings?.stays ?? 0))}</b></div>
         <div className="hc-earn-bits">
@@ -425,6 +426,60 @@ function Offers() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/* ---------------- confetti + cha-ching when a swap pays out ---------------- */
+
+function chaChing() {
+  try {
+    const W = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+    const AC = W.AudioContext ?? W.webkitAudioContext; if (!AC) return;
+    const ctx = new AC(); void ctx.resume();
+    const t0 = ctx.currentTime;
+    // "cha": a short noisy click
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.08, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const n = ctx.createBufferSource(); n.buffer = buf; const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 3000;
+    const ng = ctx.createGain(); ng.gain.value = 0.35; n.connect(hp).connect(ng).connect(ctx.destination); n.start(t0);
+    // "ching": two bright bell tones
+    [[2093, 0.09], [2637, 0.16], [3136, 0.16]].forEach(([f, at]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.28, t0 + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.9);
+      o.connect(g).connect(ctx.destination); o.start(t0 + at); o.stop(t0 + at + 1);
+    });
+    setTimeout(() => void ctx.close(), 1500);
+  } catch { /* no sound available */ }
+}
+
+function Celebrate({ items }: { items: { id: string; ref: string; fee: number; mine: boolean }[] }) {
+  const [show, setShow] = useState<{ ref: string; fee: number; mine: boolean } | null>(null);
+  useEffect(() => {
+    let seen: string[] = [];
+    try { seen = JSON.parse(localStorage.getItem("hc-celebrated") ?? "[]"); } catch { /* private mode */ }
+    const fresh = items.find((x) => !seen.includes(x.id));
+    if (!fresh) return;
+    try { localStorage.setItem("hc-celebrated", JSON.stringify([...seen, fresh.id].slice(-100))); } catch { /* fine */ }
+    setShow(fresh);
+    chaChing();
+    // If the phone blocked the sound, play it on the first tap instead.
+    const again = () => { chaChing(); window.removeEventListener("pointerdown", again); };
+    window.addEventListener("pointerdown", again, { once: true });
+    const t = setTimeout(() => setShow(null), 4200);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", again); };
+  }, [items]);
+  if (!show) return null;
+  const colors = ["#ff5a7a", "#b33fd8", "#4b23b8", "#12c27a", "#ffc93c", "#3db7ff"];
+  return (
+    <div className="hc-party" onClick={() => setShow(null)} role="status">
+      {Array.from({ length: 70 }, (_, i) => (
+        <i key={i} style={{ left: `${(i * 37) % 100}%`, background: colors[i % colors.length], animationDelay: `${(i % 14) * 60}ms`, animationDuration: `${1800 + ((i * 53) % 1400)}ms`, transform: `rotate(${(i * 47) % 360}deg)` }} />
+      ))}
+      <div className="hc-party-card">
+        <b>Cha-ching!</b>
+        <span>{show.mine ? `${show.ref} swapped. ${show.fee ? `${money(show.fee)} referral fee is on its way to you.` : "Your guest is looked after."}` : `${show.ref} swapped. Your guest's details are unlocked.`}</span>
+      </div>
     </div>
   );
 }
