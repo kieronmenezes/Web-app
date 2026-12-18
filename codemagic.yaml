@@ -11,7 +11,7 @@ workflows:
       ios_signing:
         # The reference names given in Codemagic → Code signing identities
         provisioning_profiles:
-          - trustihost profile
+          - Trustihost profile
         certificates:
           - Trusti Host
       xcode: latest
