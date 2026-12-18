@@ -25,14 +25,39 @@ for rt,devs in sorted(d.items(), reverse=True):
 echo "Simulator: $UDID"
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
-rm -rf "$HOME/Library/Logs/DiagnosticReports/"App* 2>/dev/null
-xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BID" > /tmp/console.log 2>&1 &
-sleep 30
-echo "=============== APP OUTPUT ==============="; cat /tmp/console.log | tail -80
+touch /tmp/marker
+# Run the app with its own output shown, so any "Fatal error" or missing-library message prints here.
+xcrun simctl launch --console --terminate-running-process "$UDID" "$BID" > /tmp/console.log 2>&1 &
+LPID=$!
+sleep 45
+kill $LPID 2>/dev/null
+echo "=============== APP OUTPUT ==============="; grep -v "^\s*$" /tmp/console.log | tail -60
 echo "=============== STILL RUNNING? ==============="
-xcrun simctl spawn "$UDID" launchctl list | grep -i "$BID" || echo "NO - the app is not running (it crashed or quit)"
-xcrun simctl io "$UDID" screenshot "$HOME/sim-screen.png" || true
+xcrun simctl spawn "$UDID" launchctl list | grep -i "trustihost" || echo "NO - the app is not running (it crashed or quit)"
+xcrun simctl io "$UDID" screenshot --display=1 "$HOME/sim-screen.png" 2>/dev/null || xcrun simctl io "$UDID" screenshot "$HOME/sim-screen.png" || true
 echo "=============== CRASH REPORTS ==============="
-for f in $(ls -t "$HOME/Library/Logs/DiagnosticReports/"App* 2>/dev/null | head -2); do echo "## $f"; head -120 "$f"; done
-xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "App"' 2>/dev/null | grep -iE "fatal|error|exception|terminat|dyld" | tail -40
+sleep 15
+find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" -type f -newer /tmp/marker 2>/dev/null | while read f; do
+  echo "## $f"
+  python3 - "$f" <<'PYX'
+import json,sys
+t=open(sys.argv[1],errors='replace').read()
+parts=t.split('\n',1)
+try:
+    d=json.loads(parts[1])
+    print('procName:',d.get('procName'))
+    print('exception:',d.get('exception'))
+    print('termination:',d.get('termination'))
+    print('asi:',d.get('asi'))
+    imgs=d.get('usedImages',[])
+    ft=d.get('faultingThread',0)
+    for fr in d['threads'][ft]['frames'][:25]:
+        im=imgs[fr['imageIndex']] if fr.get('imageIndex') is not None and fr['imageIndex']<len(imgs) else {}
+        print('  ',im.get('name','?'),fr.get('symbol',''),fr.get('sourceFile',''),fr.get('sourceLine',''))
+except Exception as e:
+    print(t[:6000])
+PYX
+done
+echo "=============== SYSTEM LOG (app) ==============="
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "App" OR eventMessage CONTAINS[c] "trustihost" OR eventMessage CONTAINS "App.app"' 2>/dev/null | grep -iE "fatal|error|exception|terminat|dyld|crash|abort|Library not loaded" | tail -40
 exit 0
