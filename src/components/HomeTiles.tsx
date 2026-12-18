@@ -13,7 +13,6 @@ const TILES: Tile[] = [
   { key: "connect", title: "Host Connect", text: "Never turn a booking away. Pass it on, get paid.", href: "/platform/connect", dark: true, big: true, visual: <PassDemo /> },
   { key: "best", title: "Best Bookings", text: "Listed a home more than once? Every booking lands in the best one, so nothing clashes.", href: "/#demo", img: "/showcase/best.webp", alt: "Best Bookings timeline placing each booking in the best duplicate listing", big: true },
   { key: "channels", title: "Channel manager", text: "Every booking site. One calendar.", href: "/platform/channels", img: "/showcase/calendar.webp", alt: "TrustiHost calendar showing every listing and booking side by side" },
-  { key: "inbox", title: "Inbox", text: "Every guest message, from every site, in one place.", href: "/platform/inbox", img: "/showcase/inbox-sites.webp", alt: "TrustiHost inbox with Airbnb, Booking.com, Vrbo and direct conversations together" },
   { key: "whatsapp", title: "WhatsApp", text: "Guests and your team on WhatsApp, right next to every booking.", href: "/platform/whatsapp", tint: "green", visual: <WhatsAppDemo /> },
   { key: "cleaning", title: "Cleaning", text: "Every check-out books the clean. Watch it go from dirty to guest ready, room by room.", href: "/platform/cleaning", tint: "sky", visual: <CleaningDemo /> },
   { key: "maintenance", title: "Maintenance", text: "Guests report it in seconds. Simple fixes first, your engineer next.", href: "/platform/maintenance", tint: "peach", visual: <MaintenanceDemo /> },
