@@ -8,6 +8,7 @@ import ComingSoon from "@/components/ComingSoon";
 import { api, ago, poll } from "@/components/client";
 import { CopyLink, reportLink, useGuestOrigin } from "@/components/GuestLink";
 import { useNativeApp } from "@/components/app-mode";
+import Loader from "@/components/Loader";
 
 type Thread = { id: string; guest_name: string; guest_picture: string | null; channel: string | null; property: string | null; check_in: string | null; check_out: string | null;
   reservation_status: string | null; guests: number | null; last_message_at: string; last_preview: string | null; last_incoming: boolean | null; unread: boolean; archived: boolean; has_draft?: boolean };
@@ -66,7 +67,7 @@ export default function InboxPage() {
   const [mode, setMode] = useState<"loading" | "inbox" | "soon">("loading");
   useEffect(() => { api<{ services?: { inbox?: boolean } }>("/api/staff/me").then((d) => setMode(d.services?.inbox ? "inbox" : "soon")).catch(() => setMode("soon")); }, []);
   if (mode === "soon") return <ComingSoon portal="inbox" />;
-  if (mode === "loading") return <main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main>;
+  if (mode === "loading") return <main className="wrap"><div className="col"><Loader /></div></main>;
   return <StaffGate>{(me) => <main className="wrap"><div className="wide ib-page ios"><Suspense fallback={<p className="muted">Loading…</p>}><Inbox meName={me.name} /></Suspense></div></main>}</StaffGate>;
 }
 

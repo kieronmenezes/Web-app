@@ -26,6 +26,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en-GB" data-theme="light">
       <head>
+        {/* Inside the iPhone app: mark the page before it draws, so loading screens show the TrustiHost brand. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{if(/TrustiHostApp/.test(navigator.userAgent))document.documentElement.classList.add("th-native")}catch(e){}` }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />

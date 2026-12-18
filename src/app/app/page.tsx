@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/client";
 import { isMfa, type MfaStart } from "@/components/EmailCode";
 import { markAppMode } from "@/components/app-mode";
+import Loader from "@/components/Loader";
 
 /** Where to go after opening: the page asked for, else cleaners to their cleans and hosts (Home Screen app) to their portal. */
 function landing(me?: { cleaning_only?: boolean; maintenance_only?: boolean } | null) {
@@ -27,7 +28,7 @@ export default function AppHome() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-ink.png" alt="TrustiHost" width={170} height={31} />
       </div>
-      {state === "loading" ? <p className="ap-wait">Opening…</p> : <SignIn />}
+      {state === "loading" ? <Loader text="Opening…" /> : <SignIn />}
     </main>
   );
 }

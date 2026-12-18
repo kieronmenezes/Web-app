@@ -1,4 +1,5 @@
 "use client";
+import Loader from "./Loader";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
@@ -88,7 +89,7 @@ export default function StaffGate({ children }: { children: (me: Me, services: S
   const signOut = async () => { await api("/api/staff/logout", { method: "POST" }).catch(() => {}); refresh(); };
 
   if (err) return <><Header /><main className="wrap"><div className="col"><p className="callout">{err}</p></div></main></>;
-  if (!state) return <><Header /><main className="wrap"><div className="col"><p className="muted">Loading…</p></div></main></>;
+  if (!state) return <><Header /><main className="wrap"><div className="col"><Loader /></div></main></>;
   if (toApp) return <main className="ap"><p className="ap-wait">Opening…</p></main>;
   if (switching) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening…</p></div></main></>;
   if (lockedOut) return <><Header /><main className="wrap"><div className="col"><p className="muted">Opening your cleans…</p></div></main></>;
