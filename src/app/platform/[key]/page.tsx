@@ -7,6 +7,7 @@ import "../../site.css";
 import { AUDIENCES, PLATFORM_GROUPS, SOLUTION_PLAN, SOLUTION_POINTS, solutionByKey } from "@/lib/site-menu";
 import { PLANS, gbp } from "@/lib/plans";
 import { PLATFORM_SEO, breadcrumbLd, ldJson } from "@/lib/seo";
+import PlatformShowcase from "@/components/PlatformShowcase";
 
 export const generateStaticParams = () => PLATFORM_GROUPS.flatMap((g) => g.keys).map((key) => ({ key }));
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
@@ -49,6 +50,8 @@ export default async function PlatformPage({ params }: { params: Promise<{ key: 
             </div>
           </div>
         </header>
+
+        <PlatformShowcase k={key} name={s.name} />
 
         <section className="ed-sec">
           <div className="ed-wrap ed-grid">

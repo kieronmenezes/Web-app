@@ -232,3 +232,5 @@ function AgentMock() {
     </div>
   );
 }
+
+export { CalendarMock, WhatsAppMock, InboxMock, CleaningMock, MaintenanceMock, BestMock, DirectMock, OnboardingMock, AgentMock };
