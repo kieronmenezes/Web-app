@@ -5457,3 +5457,11 @@ body:not(:has(.ed)) .top .seg button[aria-pressed="true"] { background: #fff; co
 .as-native .ib-input textarea { font-size: 17px; min-height: 44px }
 .as-native .ib-send { width: 48px; height: 48px; min-width: 48px }
 .as-native .ib-quick button { min-height: 40px }
+
+/* iPhone app on phones with the clock down the side (e.g. iPhone Duo): keep that strip clean and white,
+   so the purple top bar stops where the app's own space ends; tile labels wrap instead of being cut off. */
+html:has(.as-native), body:has(.as-native) { background: #fff }
+@media (max-width: 899px) {
+  .as.as-native .as-mtop { margin-right: env(safe-area-inset-right); padding-right: 10px; border-top-right-radius: 0 }
+  .as.as-native .hm-tile span { white-space: normal; overflow: visible; text-overflow: clip }
+}
