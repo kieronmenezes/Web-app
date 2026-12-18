@@ -30,8 +30,16 @@ export const GET = handle(async () => {
     order by l.check_in desc limit 40`;
   const others = await pp(s, [...new Set(pending.map((x) => x.other))]);
   const level = levelFor(pub?.points ?? 0);
+  // This year's money from Host Connect: referral fees paid to you, and stays you took from other hosts.
+  const [earn] = await s<{ fees: number; stays: number; swaps: number }[]>`
+    select coalesce(sum(o.fee_pence) filter (where l.account_id = ${me.account_id} and o.fee_paid_at is not null), 0)::int as fees,
+      coalesce(sum(o.price_pence) filter (where o.account_id = ${me.account_id}), 0)::int as stays,
+      count(*)::int as swaps
+    from connect_offers o join connect_listings l on l.id = o.listing_id
+    where o.status in ('confirmed','completed') and (o.account_id = ${me.account_id} or l.account_id = ${me.account_id})
+      and l.check_in >= date_trunc('year', current_date)`;
   return json({
-    profile: p, joined: !!p.agreed_at, public: pub, network: { hosts, open }, suggested: me.account_name, level,
+    profile: p, joined: !!p.agreed_at, public: pub, network: { hosts, open }, earnings: earn ?? { fees: 0, stays: 0, swaps: 0 }, suggested: me.account_name, level,
     history: history.map((h) => ({ points: h.points, label: POINTS[h.reason]?.label ?? h.reason, date: h.created_at })),
     reviews: await reviewsAbout(s, me.account_id),
     toReview: pending.filter((x) => !x.mine).map((x) => ({ offerId: x.offer_id, ref: x.ref, city: x.city, check_in: x.check_in, check_out: x.check_out, theirs: x.theirs, asLister: x.as_lister, host: stripProfile(others.get(x.other)) })),

@@ -11,7 +11,7 @@ import { HostProfileSheet, Dates, Host, Guests, NewListing, OfferForm, Thread, R
 
 type Tab = "find" | "pass" | "offers" | "profile";
 type Profile = { display_name: string; bio: string; cities: string[]; tagline: string; host_type: string } | null;
-type ProfileResp = { profile: Profile; joined: boolean; public: HostCard; network: { hosts: number; open: number }; suggested: string };
+type ProfileResp = { profile: Profile; joined: boolean; public: HostCard; network: { hosts: number; open: number }; suggested: string; earnings?: { fees: number; stays: number; swaps: number } };
 
 export default function ConnectPage() {
   return <StaffGate>{(me) => <main className="wrap"><div className="wide ios hc-page">{me.is_admin ? <Suspense fallback={<p className="muted">Loading…</p>}><Connect /></Suspense> : <section className="ios-card"><h1>Host Connect</h1><p className="muted">Only admins can pass on or take bookings. Ask an admin on your team.</p></section>}</div></main>}</StaffGate>;
@@ -35,6 +35,15 @@ function Connect() {
         <div className="grow"><h1>Host Connect</h1><p className="muted">Pass on bookings you can&apos;t take, and fill your empty nights with bookings other hosts can&apos;t. Guests stay on TrustiHost the whole way.</p></div>
         <Host h={p.public} compact onOpen={() => router.push("/staff/profile")} />
       </header>
+      <div className="hc-earn">
+        <div className="hc-earn-main"><small>Earned with Pass the Booking this year</small><b>{money((p.earnings?.fees ?? 0) + (p.earnings?.stays ?? 0))}</b></div>
+        <div className="hc-earn-bits">
+          <span><b>{money(p.earnings?.fees ?? 0)}</b>referral fees</span>
+          <span><b>{money(p.earnings?.stays ?? 0)}</b>from guests you took</span>
+          <span><b>{p.earnings?.swaps ?? 0}</b>swap{p.earnings?.swaps === 1 ? "" : "s"}</span>
+          <span className="hc-live"><i />{p.network.open} live now</span>
+        </div>
+      </div>
       <nav className="hc-tabs" role="tablist">
         {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}><Icon name={ic} size={16} />{l}</button>)}
       </nav>
@@ -125,11 +134,13 @@ function Find({ cities }: { cities: string[] }) {
               <h2>No bookings right now</h2><p className="muted">When a host in your area passes on a booking, it appears here and we&apos;ll text you. Try widening the search.</p></div>
           ) : (
             <div className="hc-grid">
-              {d.listings.map((l) => (
-                <button key={l.id} className={`hc-card photo${l.match.length ? " match" : ""}`} onClick={() => setOpen(l.id)}>
+              {d.listings.map((l, i) => (
+                <button key={l.id} className={`hc-card photo${l.match.length ? " match" : ""}`} style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }} onClick={() => setOpen(l.id)}>
                   <div className="hc-pic" style={l.cover ? undefined : { background: cityBg(l.city) }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {l.cover ? <img src={l.cover} alt="" loading="lazy" /> : <span className="hc-pic-city">{l.area || l.city}</span>}
+                    {l.cover ? <img src={l.cover} alt="" loading="lazy" /> : null}
+                    <span className="hc-pic-shade" />
+                    <span className="hc-pic-title"><b>{l.area || l.city}</b><small>{l.area ? l.city : `${l.adults + l.children} guests · ${l.bedrooms} bed`}</small></span>
                     <span className="hc-pic-nights">{nights(l.check_in, l.check_out)} night{nights(l.check_in, l.check_out) === 1 ? "" : "s"}</span>
                     {l.budget_pence ? <span className="hc-pic-price">{money(l.budget_pence)}</span> : null}
                     {l.match.length > 0 && !l.myOffer && <span className="hc-pic-free">✓ {l.match.length === 1 ? `${l.match[0].name} is free` : `${l.match.length} of your homes are free`}</span>}
