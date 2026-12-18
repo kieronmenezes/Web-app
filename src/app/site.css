@@ -1160,3 +1160,12 @@ a.ht-visual, button.ht-visual { text-decoration: none; color: inherit; border: 0
 .ht-soon-vis { display: flex; justify-content: center; background: #f5f5f7; border-radius: 12px; padding: 24px; color: #1d1d1f; max-height: 60vh; overflow: hidden }
 .ht-soon p { margin: 14px 4px 0; color: #d6d2ea; text-align: center }
 .ht-soon p b { color: #fff }
+/* Tiles v2: screens cropped to a fixed window so tall and wide shots sit evenly; the first two are the headline tiles */
+.ht-visual { height: 380px; overflow: hidden; align-items: flex-start }
+.ht-tile.big { min-height: 720px }
+.ht-tile.big .ht-visual { height: 460px }
+.ht-visual img { width: 92%; max-width: 820px }
+.ht-tile.narrow .ht-visual img { width: 70%; max-width: 560px }
+.ht-tile:last-child:nth-child(odd) { grid-column: 1 / -1 }
+.ht-tile:last-child:nth-child(odd) .ht-visual img, .ht-tile:last-child:nth-child(odd) .ht-mock { max-width: 760px }
+@media (max-width: 820px) { .ht-visual { height: 300px } .ht-tile.big .ht-visual { height: 360px } .ht-tile.narrow .ht-visual img { width: 86% } }
