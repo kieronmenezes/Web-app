@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en-GB" data-theme="light">
       <head>
         {/* Inside the iPhone app: mark the page before it draws, so loading screens show the TrustiHost brand. */}
-        <script dangerouslySetInnerHTML={{ __html: `try{if(/TrustiHostApp/.test(navigator.userAgent))document.documentElement.classList.add("th-native")}catch(e){}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `try{if(/TrustiHostApp/.test(navigator.userAgent)){var d=document;d.documentElement.classList.add("th-native");var m=d.querySelector('meta[name=viewport]');if(m)m.setAttribute("content","width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover");var no=function(e){e.preventDefault()};["gesturestart","gesturechange","gestureend"].forEach(function(t){d.addEventListener(t,no,{passive:false})});d.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})}}catch(e){}` }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />

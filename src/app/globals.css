@@ -5504,3 +5504,7 @@ html.th-native .th-load-txt { color: rgb(255 255 255 / .75); font-weight: 600 }
 .uib .ib-tr.me { background: rgb(255 255 255 / .18); color: #fff }
 .uib .ib-row { gap: 8px; align-items: flex-end }
 .uib .ib-photos.in img { border-radius: 12px }
+
+/* iPhone app: no zooming. No double-tap zoom, and no automatic zoom when a text box is tapped (iOS zooms anything under 16px). */
+html.th-native, html.th-native body { touch-action: manipulation; -webkit-text-size-adjust: 100% }
+html.th-native input, html.th-native textarea, html.th-native select, html.th-native [contenteditable] { font-size: max(16px, 1em) !important }
