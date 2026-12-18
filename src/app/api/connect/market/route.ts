@@ -1,6 +1,6 @@
 import { requireStaff } from "@/lib/auth";
 import { handle, json } from "@/lib/http";
-import { cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, publicListing, freeHomes, sameCity, LISTING_COLS, type Listing } from "@/lib/connect";
+import { cdb, requireProfile, publicProfiles, stripProfile, anonProfile, REVEALED, homePhotos, publicListing, freeHomes, sameCity, LISTING_COLS, type Listing } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,11 +33,16 @@ export const GET = handle(async (req: Request) => {
   const byL = new Map(offers.map((o) => [o.listing_id, o]));
   const profiles = await publicProfiles(s, [...new Set(rows.map((r) => r.account_id))]);
   const { props, out } = await freeHomes(me.account_id, rows);
+  // The card's photo: your own home that's free for those dates (the one you'd offer), so you can picture the stay.
+  const firstFree = new Map(rows.map((l) => [l.id, (out.get(l.id) ?? []).find((h) => h.free && sameCity(h.city, l.city))?.id ?? null]));
+  const covers = await homePhotos([...new Set([...firstFree.values()].filter(Boolean) as string[])]);
   const list = rows.map((l) => {
     const homes = out.get(l.id) ?? [];
     const nearby = homes.filter((h) => h.free && sameCity(h.city, l.city));
+    const fid = firstFree.get(l.id);
     return {
       ...publicListing(l, byL.get(l.id)?.n ?? 0), host: REVEALED.includes(byL.get(l.id)?.mine ?? "") ? stripProfile(profiles.get(l.account_id)) : anonProfile(profiles.get(l.account_id)), myOffer: byL.get(l.id)?.mine ?? null,
+      cover: fid ? covers.get(fid)?.[0] ?? null : null,
       match: nearby.map((h) => ({ id: h.id, name: h.name })), freeElsewhere: homes.filter((h) => h.free).length - nearby.length,
     };
   });

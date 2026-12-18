@@ -90,7 +90,11 @@ function Join({ suggested, existing, network, onJoined }: { suggested: string; e
 
 /* ---------------- find bookings ---------------- */
 
-type MarketRow = PubListing & { host: HostCard; myOffer: string | null; match: { id: string; name: string }[]; freeElsewhere: number };
+type MarketRow = PubListing & { host: HostCard; myOffer: string | null; cover?: string | null; match: { id: string; name: string }[]; freeElsewhere: number };
+
+/** A colourful stand-in when you have no free home photo for a booking. */
+const CITY_BG = ["linear-gradient(135deg,#ff8a5c,#e2466e)", "linear-gradient(135deg,#6fd3ff,#3b82f6)", "linear-gradient(135deg,#7be495,#16a36b)", "linear-gradient(135deg,#c4a6ff,#6a3fd2)", "linear-gradient(135deg,#ffd36b,#f59e0b)", "linear-gradient(135deg,#5eead4,#0d9488)"];
+function cityBg(c: string) { let h = 0; for (const ch of c) h = (h * 31 + ch.charCodeAt(0)) | 0; return CITY_BG[Math.abs(h) % CITY_BG.length]; }
 
 function Find({ cities }: { cities: string[] }) {
   const [f, setF] = useState({ city: "", from: "", to: "", guests: "", match: false });
@@ -122,7 +126,14 @@ function Find({ cities }: { cities: string[] }) {
           ) : (
             <div className="hc-grid">
               {d.listings.map((l) => (
-                <button key={l.id} className={`hc-card${l.match.length ? " match" : ""}`} onClick={() => setOpen(l.id)}>
+                <button key={l.id} className={`hc-card photo${l.match.length ? " match" : ""}`} onClick={() => setOpen(l.id)}>
+                  <div className="hc-pic" style={l.cover ? undefined : { background: cityBg(l.city) }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {l.cover ? <img src={l.cover} alt="" loading="lazy" /> : <span className="hc-pic-city">{l.area || l.city}</span>}
+                    <span className="hc-pic-nights">{nights(l.check_in, l.check_out)} night{nights(l.check_in, l.check_out) === 1 ? "" : "s"}</span>
+                    {l.budget_pence ? <span className="hc-pic-price">{money(l.budget_pence)}</span> : null}
+                    {l.match.length > 0 && !l.myOffer && <span className="hc-pic-free">✓ {l.match.length === 1 ? `${l.match[0].name} is free` : `${l.match.length} of your homes are free`}</span>}
+                  </div>
                   <div className="hc-card-top"><span className="hc-city"><Icon name="home" size={14} />{l.city}{l.area ? ` · ${l.area}` : ""}</span><span className="hc-ref">{l.ref}</span></div>
                   <Dates a={l.check_in} b={l.check_out} />
                   <Guests l={l} />
