@@ -192,14 +192,24 @@ export function LiveChat() {
 }
 
 /** Slowly scrolling strip of the sites TrustiHost connects to. Pauses on hover; static with reduced motion. */
+/** A site's logo if its file is in public/logos (e.g. airbnb.svg), otherwise its name. Logos show in white to match the page. */
+function SiteMark({ name, slug, listItem }: { name: string; slug: string | null; listItem: boolean }) {
+  const [failed, setFailed] = useState(!slug);
+  return (
+    <span role={listItem ? "listitem" : undefined}>
+      {failed ? name : <img className="cs-logo" src={`/logos/${slug}.svg`} alt={name} onError={() => setFailed(true)} />}
+    </span>
+  );
+}
+
 export function ChannelStrip() {
-  const names = ["Airbnb", "Booking.com", "Vrbo", "Expedia", "Plum Guide", "Direct bookings", "Any iCal link"];
+  const sites: [string, string | null][] = [["Airbnb", "airbnb"], ["Booking.com", "booking"], ["Vrbo", "vrbo"], ["Expedia", "expedia"], ["Plum Guide", "plumguide"], ["Direct bookings", null], ["Any iCal link", null]];
   return (
     <div className="cs" role="list" aria-label="Connects to">
       <div className="cs-track">
         {[0, 1].map((k) => (
           <div className="cs-set" key={k} aria-hidden={k === 1 ? "true" : undefined}>
-            {names.map((n) => <span role={k === 0 ? "listitem" : undefined} key={n}>{n}</span>)}
+            {sites.map(([n, slug]) => <SiteMark key={n} name={n} slug={slug} listItem={k === 0} />)}
           </div>
         ))}
       </div>

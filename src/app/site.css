@@ -1106,3 +1106,4 @@
 .ftm-photogrid figcaption { font-size: .75rem; color: #3a3a3c; line-height: 1.35 }
 .ftm-agent-actions { display: flex; gap: 8px; flex-wrap: wrap } .ftm-agent-actions .ftm-pay { padding: 10px 18px } .ftm-agent-actions .ftm-reply { margin: 0 }
 @media (max-width: 640px) { .ftm-photogrid { grid-template-columns: 1fr 1fr } }
+.cs-logo { height: 26px; width: auto; display: block; filter: brightness(0) invert(1); opacity: .9 }
