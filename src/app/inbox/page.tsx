@@ -227,8 +227,8 @@ function Inbox({ meName, owner }: { meName: string; owner: boolean }) {
               return (
                 <div key={r.id} role="listitem" className="ib-rowwrap ib-arch-wrap">
                 <Swipe on={native && !(r.archived && data?.autoArchive && CLOSED.includes(r.reservation_status ?? ""))} label={r.archived ? "Unarchive" : "Archive"} onSwipe={() => archiveRow(r.id, !r.archived)}>
-                <button className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)}>
-                  <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /></span>
+                <button className={`ib-row${r.unread ? " unread" : ""}`} aria-current={r.id === selected} onClick={() => select(r.id)} style={{ ["--cc" as string]: cc }}>
+                  <span className="ib-av"><Avatar name={r.guest_name} pic={r.guest_picture} /><i className="ib-site" aria-hidden="true">{cn.slice(0, 1)}</i></span>
                   <span className="ib-main">
                     <span className="ib-l1"><b>{r.guest_name}</b><time>{when(r.last_message_at)}</time></span>
                     <span className="ib-l2">{r.property ?? "Listing not matched"}{st ? ` · ${st.dates}` : ""}</span>
@@ -260,12 +260,16 @@ function Inbox({ meName, owner }: { meName: string; owner: boolean }) {
   );
 }
 
+/** A friendly colour for each guest's initials, always the same for the same name. */
+const AV_BG = ["linear-gradient(135deg,#ff8a5c,#e2466e)", "linear-gradient(135deg,#6fd3ff,#3b82f6)", "linear-gradient(135deg,#7be495,#16a36b)", "linear-gradient(135deg,#ffd36b,#f59e0b)", "linear-gradient(135deg,#c4a6ff,#6a3fd2)", "linear-gradient(135deg,#ff9ad5,#d6337e)", "linear-gradient(135deg,#5eead4,#0d9488)", "linear-gradient(135deg,#a5b4fc,#4f46e5)"];
+function avatarBg(name: string | null) { let h = 0; for (const c of name ?? "") h = (h * 31 + c.charCodeAt(0)) | 0; return AV_BG[Math.abs(h) % AV_BG.length]; }
+
 function Avatar({ name, pic, big, small }: { name: string | null; pic: string | null; big?: boolean; small?: boolean }) {
   const [bad, setBad] = useState(false);
   const size = big ? " big" : small ? " small" : "";
   // eslint-disable-next-line @next/next/no-img-element
   if (pic && !bad && /^https:\/\//.test(pic)) return <img className={`ux-pic${size}`} src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
-  return <span className={`ib-avatar${size}`} aria-hidden={small || undefined}>{initials(name)}</span>;
+  return <span className={`ib-avatar${size}`} aria-hidden={small || undefined} style={{ background: avatarBg(name) }}>{initials(name)}</span>;
 }
 
 function Conversation({ id, meName, onClose, onChange }: { id: string; meName: string; onClose: () => void; onChange: () => void }) {
