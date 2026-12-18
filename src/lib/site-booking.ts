@@ -102,7 +102,9 @@ function stripeTrouble(e: unknown): never {
   if (e instanceof HttpError) throw e;
   const m = (e as { message?: string })?.message ?? String(e);
   console.error("stripe (direct bookings)", m);
-  if (/connect/i.test(m) && /sign(ed)? up|platform|enable/i.test(m)) throw new HttpError(503, "Card payments aren't switched on for TrustiHost yet. Please try again later.");
+  // Show Stripe's own words too, so whoever runs TrustiHost's Stripe knows what to fix (it never contains keys).
+  const said = m.replace(/(sk|rk|pk)_(live|test)_[A-Za-z0-9]+/g, "[key]").slice(0, 300);
+  if (/connect/i.test(m) && /sign(ed)? up|platform|enable|responsib|profile/i.test(m)) throw new HttpError(503, `Card payments aren't switched on for TrustiHost yet. Stripe says: ${said}`);
   throw new HttpError(502, "Stripe couldn't be reached just now. Please try again in a moment.");
 }
 
