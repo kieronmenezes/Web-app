@@ -120,11 +120,10 @@ function mainItems(me: Me, services: Services, plan: string | null = null): { it
     ...(me.is_admin ? [{ href: "/staff/integrations", label: "Integrations", icon: "link", match: starts("/staff/integrations") }] : []),
     // Best Bookings: which overlapping stays to keep across duplicate listings. Money decisions, so admins only.
     ...(me.is_admin ? [p("best")] : []),
-    // Finance: Best Bookings revenue per home less turnover cleaning. Money, so admins only.
-    ...(me.is_admin ? [p("finance")] : []),
+    // Money: Finance (revenue per home less cleaning) and Bills (amounts and supplier logins). Admins only.
+    ...(me.is_admin ? [{ href: portal("finance").href, label: "Money", icon: "pound", match: (x: string) => starts(portal("finance").href, portal("bills").href)(x),
+      children: [p("finance"), p("bills", { badge: "bills" })] }] : []),
     p("onboarding"),
-    // Bills hold amounts and supplier logins, so only admins see them.
-    ...(me.is_admin ? [p("bills", { badge: "bills" })] : []),
     // Dynamic Pricing changes what guests pay, so only admins see it.
     ...(me.is_admin ? [p("pricing")] : []),
     // Trusti Agent changes listings on Airbnb, so only admins see it.
