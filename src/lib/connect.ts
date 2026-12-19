@@ -8,7 +8,7 @@ import { siteOrigin } from "./domains";
 import { channelDb } from "./channels";
 import { twilio, twilioReady, portalUrl } from "./alerts";
 import { e164 } from "./guest-sms";
-import { redact, levelFor, money, POINTS, REVIEW_BLIND_DAYS, type PointReason } from "./connect-shared";
+import { redact, levelFor, money, dayLabel, POINTS, REVIEW_BLIND_DAYS, type PointReason } from "./connect-shared";
 
 /**
  * Host Connect lives in the shared database (not each host's own), because it is between hosts.
@@ -126,6 +126,8 @@ alter table connect_offers add column if not exists bathrooms numeric(3,1);
 alter table connect_listings add column if not exists orig_features text[] not null default '{}';
 alter table connect_listings add column if not exists orig_nightly_pence int;
 alter table connect_offers add column if not exists fee_session text;
+alter table connect_offers add column if not exists guest_paid_at timestamptz;
+alter table connect_offers add column if not exists fee_transfer text;
 alter table connect_reviews add column if not exists communication int;
 alter table connect_reviews add column if not exists accuracy int;
 alter table connect_reviews add column if not exists reliability int;
@@ -401,18 +403,70 @@ export async function connectCut(passerAccount: string, feePence: number) {
 }
 
 /** Checks a referral-fee payment with Stripe and, once paid, unlocks the guest's details and puts their name in the calendar. */
-export async function settleFee(o: Offer & { fee_session?: string | null; fee_paid_at?: Date | null }, l: Listing): Promise<boolean> {
-  if (feeSettled(o)) return true;
+export async function settleFee(o: Offer & { fee_session?: string | null; fee_paid_at?: Date | null; guest_paid_at?: Date | null }, l: Listing): Promise<boolean> {
+  // "g:" = the guest pays for the stay through TrustiHost (the referral fee comes off that payment).
+  const guestPaid = !!o.fee_session?.startsWith("g:");
+  if (guestPaid ? !!o.guest_paid_at : feeSettled(o)) return true;
   if (!o.fee_session) return false;
-  const [sessionId, acct] = o.fee_session.split("|");
+  const [sessionId, acct] = o.fee_session.replace(/^g:/, "").split("|");
   try {
     const ses = await stripe().checkout.sessions.retrieve(sessionId, {}, acct ? { stripeAccount: acct } : undefined);
     if (ses.payment_status !== "paid") return false;
   } catch (e) { console.warn("referral fee check", (e as Error).message); return false; }
   const s = await cdb();
-  await s`update connect_offers set fee_paid_at = now(), updated_at = now() where id = ${o.id} and fee_paid_at is null`;
+  await s`update connect_offers set fee_paid_at = coalesce(fee_paid_at, now()), updated_at = now() where id = ${o.id}`;
+  if (guestPaid) await s`update connect_offers set guest_paid_at = coalesce(guest_paid_at, now()) where id = ${o.id}`;
   const g = guestDetails(l);
   if (g.name) { const t = await channelDb(o.account_id); await t`update bookings set guest_name = ${g.name.slice(0, 120)}, updated_at = now() where property_id = ${o.property_id} and source = 'manual' and external_id = ${"connect:" + l.ref}`; }
-  await textHost(l.account_id, `the referral fee for ${l.ref} (${money(o.fee_pence ?? 0)}) has been paid to you.`);
+  if (guestPaid) {
+    await textHost(o.account_id, `cha-ching! The guest paid ${money(o.price_pence)} for ${l.ref}. It's on its way to your Stripe, and their details are unlocked in Pass the Booking.`);
+    await payReferral({ ...o, fee_paid_at: new Date() }, l);
+  } else await textHost(l.account_id, `the referral fee for ${l.ref} (${money(o.fee_pence ?? 0)}) has been paid to you.`);
   return true;
+}
+
+/**
+ * When the guest paid through TrustiHost, the referral fee came off their payment to TrustiHost: send it on to the host
+ * who passed the booking (less TrustiHost's share). Safe to call again: Stripe ignores a repeat of the same transfer.
+ */
+export async function payReferral(o: Offer & { fee_transfer?: string | null }, l: Listing) {
+  if (!o.fee_pence || o.fee_transfer) return;
+  const dest = await payoutAccount(l.account_id);
+  if (!dest) { await textHost(l.account_id, `your ${money(o.fee_pence)} referral fee for ${l.ref} is ready. Connect Stripe in TrustiHost (Settings, then Integrations) to receive it.`); return; }
+  const amount = o.fee_pence - await connectCut(l.account_id, o.fee_pence);
+  if (amount <= 0) return;
+  try {
+    const tr = await stripe().transfers.create({ amount, currency: "gbp", destination: dest, description: `Pass the Booking referral fee · ${l.ref}`, metadata: { trustihost_connect_offer: o.id, ref: l.ref } }, { idempotencyKey: `connect-fee-${o.id}` });
+    const s = await cdb();
+    await s`update connect_offers set fee_transfer = ${tr.id}, updated_at = now() where id = ${o.id}`;
+    await textHost(l.account_id, `cha-ching! Your ${money(amount)} referral fee for ${l.ref} has been sent to your Stripe.`);
+  } catch (e) { console.warn("referral transfer (will retry)", (e as Error).message); }
+}
+
+/** Retries referral fees still waiting to be sent on (e.g. TrustiHost's balance hadn't cleared yet). */
+export async function retryReferrals() {
+  const s = await cdb();
+  const rows = await s<(Offer & { fee_transfer: string | null })[]>`select * from connect_offers where guest_paid_at is not null and fee_pence > 0 and fee_transfer is null and guest_paid_at > now() - interval '60 days' limit 20`;
+  for (const o of rows) {
+    const [l] = await s<Listing[]>`select ${LISTING_COLS(s)} from connect_listings l where l.id = ${o.listing_id}`;
+    if (l) await payReferral(o, l).catch(() => {});
+  }
+}
+
+/** A card payment for the stay, straight to the new host's Stripe. The referral fee comes off it automatically. */
+export async function guestCheckout(o: Offer, l: Listing, back: string) {
+  if (!o.price_pence || o.price_pence < 100) return null;
+  const acct = await payoutAccount(o.account_id);
+  if (!acct) return null;
+  const fee = o.fee_pence ?? Math.round((o.price_pence * l.fee_pct) / 100);
+  const ses = await stripe().checkout.sessions.create({
+    mode: "payment",
+    line_items: [{ quantity: 1, price_data: { currency: "gbp", unit_amount: o.price_pence, product_data: { name: `Your stay · ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)}`, description: o.headline?.slice(0, 200) || undefined } } }],
+    ...(fee > 0 && fee < o.price_pence ? { payment_intent_data: { application_fee_amount: fee } } : {}),
+    success_url: `${back}${back.includes("?") ? "&" : "?"}paid=1`, cancel_url: back,
+    metadata: { trustihost_connect_offer: o.id, ref: l.ref, kind: "guest" },
+  }, { stripeAccount: acct });
+  const s = await cdb();
+  await s`update connect_offers set fee_session = ${"g:" + ses.id + "|" + acct}, updated_at = now() where id = ${o.id}`;
+  return ses.url;
 }

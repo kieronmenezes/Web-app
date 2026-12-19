@@ -7,6 +7,7 @@ import { Host, type HostCard } from "../../parts";
 
 type Data = {
   status: "waiting" | "confirmed" | "closed";
+  payment?: { paid: boolean; canPay: boolean; amount_pence: number };
   stay: { first: string; check_in: string; check_out: string; adults: number; children: number; city: string };
   from: string;
   home: { headline: string; location: string; description: string; type: string; bedrooms: number; sleeps: number; amenities: string[]; price_pence: number };
@@ -38,7 +39,11 @@ export default function GuestStay({ params }: { params: Promise<{ id: string }> 
 
   async function post(body: Record<string, unknown>) {
     setBusy(true); setFormErr("");
-    try { await api(`/api/connect/stay/${id}`, { body, token }); return true; } catch (e) { setFormErr((e as Error).message); return false; } finally { setBusy(false); }
+    try {
+      const r = await api<{ payUrl?: string | null }>(`/api/connect/stay/${id}`, { body: { ...body, back: window.location.href }, token });
+      if (r?.payUrl) { window.location.href = r.payUrl; return false; }
+      return true;
+    } catch (e) { setFormErr((e as Error).message); return false; } finally { setBusy(false); }
   }
 
   if (token === null) return <Shell><div className="ob-card ob-center"><Icon name="link" size={28} /><h1>This link is incomplete</h1><p className="muted">Open the full link from your message, or ask your host for a new one.</p></div></Shell>;
@@ -51,7 +56,14 @@ export default function GuestStay({ params }: { params: Promise<{ id: string }> 
     <Shell>
       {d.status === "confirmed" ? (
         <div className="ob-card ob-center hc-done"><span className="ios-icon lg" style={{ background: "#30a46c" }}><Icon name="check" size={30} stroke={3} /></span>
-          <h1>You&apos;re booked, {stay.first}</h1><p className="muted">{hostName} has your stay in their calendar and will be in touch with check-in details and payment. Remember to look out for the cancellation of your original booking from {d.from}.</p></div>
+          {d.payment?.canPay ? <>
+            <h1>One last step, {stay.first}</h1>
+            <p className="muted">{hostName} is holding your stay. Pay £{(d.payment.amount_pence / 100).toFixed(2)} by card to secure it. Your payment goes straight to {hostName}, securely through Stripe.</p>
+            {formErr && <p className="callout small">{formErr}</p>}
+            <button className="ios-btn ob-big" disabled={busy} onClick={() => post({ action: "pay" })}>{busy && <span className="spin" />}Pay £{(d.payment.amount_pence / 100).toFixed(2)} and secure my stay</button>
+          </> : <>
+            <h1>You&apos;re booked, {stay.first}</h1><p className="muted">{d.payment?.paid ? `Payment received, thank you. ${hostName} will be in touch with check-in details.` : `${hostName} has your stay in their calendar and will be in touch with check-in details and payment.`} Remember to look out for the cancellation of your original booking from {d.from}.</p>
+          </>}</div>
       ) : d.status === "closed" ? (
         <div className="ob-card ob-center"><Icon name="info" size={28} /><h1>This offer has closed</h1><p className="muted">Contact {d.from} about your booking.</p></div>
       ) : (

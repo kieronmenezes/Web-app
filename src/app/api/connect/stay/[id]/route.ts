@@ -1,7 +1,14 @@
 import { dayLabel } from "@/lib/connect-shared";
 import { handle, json, str, bad } from "@/lib/http";
 import { encrypt } from "@/lib/crypto";
-import { award, guestAccess, publicProfiles, stripProfile, addToCalendar, textHost, type Offer } from "@/lib/connect";
+import { award, guestAccess, publicProfiles, stripProfile, addToCalendar, textHost, guestCheckout, settleFee, payoutAccount, type Offer } from "@/lib/connect";
+import { mainOrigin } from "@/lib/domains";
+
+/** Where Stripe sends the guest back to: only ever our own guest page. */
+const backTo = (req: Request, id: string, given: unknown) => {
+  const origin = mainOrigin() || new URL(req.url).origin;
+  return typeof given === "string" && given.startsWith(`${origin}/connect/stay/${id}`) ? given.replace(/[?&]paid=1/, "") : `${origin}/connect/stay/${id}`;
+};
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +18,12 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = handle(async (req: Request, ctx: Ctx) => {
   const { id } = await ctx.params;
   const { s, l } = await guestAccess(id, req.headers.get("x-guest-token"));
-  const [o] = l.accepted_offer ? await s<Offer[]>`select * from connect_offers where id = ${l.accepted_offer}` : [];
+  const [o] = l.accepted_offer ? await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null; guest_paid_at: Date | null })[]>`select * from connect_offers where id = ${l.accepted_offer}` : [];
   if (!o) bad("This offer is no longer available. Contact the host you booked with.", 410);
+  // Back from paying: check with Stripe.
+  let paid = !!o.guest_paid_at;
+  if (!paid && o.fee_session?.startsWith("g:")) paid = await settleFee(o, l);
+  const canPay = !paid && ["confirmed", "completed"].includes(o.status) && !!(await payoutAccount(o.account_id)) && o.price_pence >= 100;
   const profiles = await publicProfiles(s, [l.account_id, o.account_id]);
   const from = stripProfile(profiles.get(l.account_id)), to = stripProfile(profiles.get(o.account_id));
   return json({
@@ -21,6 +32,7 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
     from: from?.name ?? "Your host",
     home: { headline: o.headline, location: o.location, description: o.description, type: o.prop_type, bedrooms: o.bedrooms, sleeps: o.sleeps, amenities: o.amenities, price_pence: o.price_pence },
     host: to,
+    payment: { paid, canPay, amount_pence: o.price_pence },
   });
 });
 
@@ -28,6 +40,15 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
 export const POST = handle(async (req: Request, ctx: Ctx) => {
   const { id } = await ctx.params;
   const { s, l } = await guestAccess(id, req.headers.get("x-guest-token"));
+  const body0 = await req.clone().json().catch(() => ({}));
+  if (body0.action === "pay") {
+    const [po] = l.accepted_offer ? await s<(Offer & { guest_paid_at: Date | null })[]>`select * from connect_offers where id = ${l.accepted_offer}` : [];
+    if (!po || !["confirmed", "completed"].includes(po.status)) bad("Confirm the home first.", 409);
+    if (po.guest_paid_at) return json({ ok: true, paid: true });
+    const url = await guestCheckout(po, l, backTo(req, id, body0.back));
+    if (!url) bad("Card payment isn't available for this home. Your new host will send you payment details.", 409);
+    return json({ ok: true, payUrl: url });
+  }
   if (l.status !== "guest_invited" || !l.accepted_offer) bad(l.status === "confirmed" ? "You've already confirmed this stay." : "This offer is no longer available.", 409);
   const [o] = await s<Offer[]>`select * from connect_offers where id = ${l.accepted_offer}`;
   if (!o || o.status !== "accepted") bad("This offer is no longer available.", 410);
@@ -43,6 +64,7 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     await textHost(o.account_id, `the guest for ${l.ref} decided not to take your home. The dates are free again.`);
     return json({ ok: true, status: "declined" });
   }
+  if (b.action === "pay") bad("Confirm the home first.", 409);
   if (b.action !== "accept") bad("Unknown action.");
   if (b.agree !== true) bad(`Tick the box to share your details with ${toName}.`);
   const name = str(b.name, 120, "Your full name");
@@ -69,9 +91,14 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   await award(s, o.account_id, "took", o.id);
   const m = await db();
   const [prop] = await m<{ name: string }[]>`select name from properties where id = ${o.property_id}`;
-  await textHost(o.account_id, fee
+  const guestPays = !!(await payoutAccount(o.account_id)) && o.price_pence >= 100;
+  await textHost(o.account_id, guestPays
+    ? `confirmed! A guest is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). They're paying ${(o.price_pence / 100).toFixed(2)} pounds by card now: it goes straight to your Stripe, and their details unlock once it's paid.`
+    : fee
     ? `confirmed! A guest is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Pay the referral fee in Host Connect to see their name and contact details.`
     : `confirmed! ${name} is staying at ${prop?.name ?? "your home"} ${dayLabel(l.check_in)} to ${dayLabel(l.check_out)} (${l.ref}). It's in your calendar. Send them check-in details and payment from Host Connect.`);
   await textHost(l.account_id, `your guest for ${l.ref} confirmed ${toName}'s home. Cancel the original booking on the booking site.`);
-  return json({ ok: true, status: "confirmed" });
+  // Straight on to paying for the stay, by card, into the new host's Stripe (the referral fee comes off automatically).
+  const payUrl = await guestCheckout({ ...o, fee_pence: fee, status: "confirmed" }, l, backTo(req, id, b.back)).catch((e) => { console.warn("guest checkout", (e as Error).message); return null; });
+  return json({ ok: true, status: "confirmed", payUrl });
 });

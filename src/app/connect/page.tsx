@@ -381,7 +381,7 @@ function ReviewOrDone({ offerId, who, status, past, reviewed, asLister, onDone }
 
 /* ---------------- my offers ---------------- */
 
-type OfferRow = MyOffer & { home: string; listing: PubListing; guest: { name: string; email: string; phone: string } | null; reviewed: boolean; feeDue: number | null; won: boolean };
+type OfferRow = MyOffer & { home: string; listing: PubListing; guest: { name: string; email: string; phone: string } | null; reviewed: boolean; feeDue: number | null; won: boolean; guestPaying?: boolean };
 function Offers() {
   const [d, setD] = useState<OfferRow[] | null>(null), [err, setErr] = useState(""), [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => api<{ offers: OfferRow[] }>("/api/connect/offers").then((r) => { setD(r.offers); setErr(""); }).catch((e) => setErr(e.message)), []);
@@ -401,6 +401,9 @@ function Offers() {
               <div className="row" style={{ gap: 8 }}><b>{o.home}</b><span className="muted small">for</span><b>{o.listing.city}</b><span className="hc-ref">{o.listing.ref}</span></div>
               <Dates a={o.listing.check_in} b={o.listing.check_out} />
               <small className="muted">{money(o.price_pence)} · {o.listing.fee_pct}% referral fee to {o.host?.name}</small>
+              {o.guestPaying ? (
+                <div className="hc-guest hc-fee"><b>🎉 The guest confirmed your home</b><small>They&apos;re paying {money(o.price_pence)} by card. It goes straight to your Stripe, with the referral fee taken off automatically. Their name and contact details unlock as soon as it&apos;s paid.</small></div>
+              ) : null}
               {o.won && o.feeDue ? (
                 <div className="hc-guest hc-fee">
                   <b>🎉 The guest confirmed your home</b>

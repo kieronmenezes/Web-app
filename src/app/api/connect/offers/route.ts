@@ -15,7 +15,7 @@ export const GET = handle(async () => {
   const listings = ids.length ? await s<Listing[]>`select ${LISTING_COLS(s)} from connect_listings l where l.id = any(${ids})` : [];
   // Just back from paying a referral fee: check with Stripe and unlock the guest's details.
   let changed = false;
-  for (const o of offers) if (o.fee_session && !o.fee_paid_at && o.fee_pence) { const l = listings.find((x) => x.id === o.listing_id); if (l && await settleFee(o, l)) changed = true; }
+  for (const o of offers) if (o.fee_session && (o.fee_session.startsWith("g:") ? !(o as { guest_paid_at?: Date | null }).guest_paid_at : !o.fee_paid_at && o.fee_pence)) { const l = listings.find((x) => x.id === o.listing_id); if (l && await settleFee(o, l)) changed = true; }
   if (changed) offers = await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null })[]>`select * from connect_offers where account_id = ${me.account_id} order by created_at desc limit 200`;
   const profiles = await publicProfiles(s, [...new Set(listings.map((l) => l.account_id))]);
   const m = await db();
@@ -29,7 +29,7 @@ export const GET = handle(async () => {
       const paid = won && feeSettled(o as Offer & { fee_paid_at?: Date | null });
       return {
         ...o, home: props.find((p) => p.id === o.property_id)?.name ?? "A home", listing: publicListing(l), host: REVEALED.includes(o.status) ? stripProfile(profiles.get(l.account_id)) : anonProfile(profiles.get(l.account_id)),
-        guest: paid ? guestDetails(l) : null, feeDue: won && !paid ? o.fee_pence : null, won, reviewed: reviewed.some((r) => r.offer_id === o.id), messages: msgs.find((x) => x.offer_id === o.id)?.n ?? 0,
+        guest: paid ? guestDetails(l) : null, feeDue: won && !paid && !o.fee_session?.startsWith("g:") ? o.fee_pence : null, guestPaying: won && !paid && !!o.fee_session?.startsWith("g:"), won, reviewed: reviewed.some((r) => r.offer_id === o.id), messages: msgs.find((x) => x.offer_id === o.id)?.n ?? 0,
       };
     }),
   });

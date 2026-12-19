@@ -17,6 +17,7 @@ import { overdueAlerts } from "@/lib/bills";
 import { sendKeptQuestions } from "@/lib/kept-guests";
 import { syncBanks } from "@/lib/banking";
 import { repullAccounts, staleRepullAccounts, syncRepull } from "@/lib/repull";
+import { retryReferrals } from "@/lib/connect";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -34,6 +35,8 @@ export const GET = handle(async (req: Request) => {
     if (Date.now() - started > 240_000) break; // leave time to finish; the rest go next run
     try { synced += await syncAccountFeeds(a.id, 25, 30); } catch (e) { bg("calendar sync", a.id, e); }
   }
+  // Pass the Booking referral fees still waiting to be sent on to the host who passed the booking.
+  await retryReferrals().catch((e) => bg("referral fees", "-", e));
   // Repull (Airbnb, Booking.com, Vrbo, ...): a backup for the instant updates, in case one was missed.
   let repull = 0;
   for (const id of await staleRepullAccounts(8).catch(() => [] as string[])) {
