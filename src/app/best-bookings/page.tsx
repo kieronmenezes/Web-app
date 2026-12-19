@@ -530,7 +530,10 @@ function Timeline({ p, days: fixed, compact, onBlock, onPick, picks }: { p: Plan
                 : <span key={i} className={we ? "we" : ""} style={{ width: W }}>{Number(d.slice(8))}</span>; })}
           </div>}
           <div className="bk-tl-lane best">
-            {p.stays.filter((x) => x.decision !== "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar keep" style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"}`}>{compact ? "" : <>{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</>}</span>; })}
+            {(() => { const kept = p.stays.filter((x) => x.decision !== "pass"); const row = new Map<string, number>(); const ends: string[] = [];
+              for (const x of [...kept].sort((m, n) => m.check_in.localeCompare(n.check_in))) { let r = ends.findIndex((e) => e <= x.check_in); if (r < 0) { r = ends.length; ends.push(""); } ends[r] = x.check_out; row.set(x.id, r); }
+              const rows = Math.max(1, ends.length);
+              return kept.map((x) => { const q0 = pos(x.check_in, x.check_out); const q = q0 && (rows > 1 ? { ...q0, top: 3 + (row.get(x.id)! * 36) / rows, height: 36 / rows - 2 } : q0); return q && <span key={x.id} className={`bk-bar keep${rows > 1 ? " stacked" : ""}`} style={q} title={`${x.guest} · ${x.listing} · ${day(x.check_in)} – ${day(x.check_out)} · ${money(x) || "no price"}`}>{compact ? "" : <>{x.guest}{money(x) && x.nights >= 4 && <b>{money(x)}</b>}</>}</span>; }); })()}
           </div>
           {compact && <div className="bk-tl-lane pass">
             {p.stays.filter((x) => x.decision === "pass").map((x) => { const q = pos(x.check_in, x.check_out); return q && <span key={x.id} className="bk-bar pass" style={q} title={`Pass on: ${x.guest} · ${day(x.check_in)} – ${day(x.check_out)}`} />; })}

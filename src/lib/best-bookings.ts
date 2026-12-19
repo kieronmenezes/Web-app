@@ -139,12 +139,21 @@ export async function plans(accountId: string, opts: { from?: string; withOff?: 
     });
     // Guests already staying, and stays that clash with blocked dates, are settled before choosing.
     const started = stays.filter((x) => x.check_in <= today);
+    // Two stays that have both "started" can't both be in the home. The guest who arrived first is the one in the property;
+    // a later arrival that clashes with them can't be kept, however much it pays (often a double booking, or the same guest twice).
+    const inHome: PlanStay[] = [];
+    for (const x of [...started].sort((m, n) => m.check_in.localeCompare(n.check_in) || n.value - m.value)) {
+      const st = inHome.find((y) => overlaps(y, x));
+      if (!st) { inHome.push(x); x.decision = "fixed"; x.why = "Guest already staying"; continue; }
+      x.decision = "pass";
+      x.why = st.guest === x.guest ? `Booked twice: ${x.guest} is already in on ${st.listing}` : `Can't keep: ${st.guest} is already staying until ${fmt(st.check_out)}`;
+    }
     for (const x of stays) {
-      if (x.check_in <= today) { x.decision = "fixed"; x.why = "Guest already staying"; continue; }
+      if (x.check_in <= today) continue;
       // A block only stops stays on the listing it's on (block every listing to close the whole home).
       const blk = blocks.find((b) => b.listing_id === x.listing_id && overlaps(b, x));
       if (blk) { x.decision = "pass"; x.why = `Clashes with blocked dates (${blk.note})`; continue; }
-      const st = started.find((y) => overlaps(y, x));
+      const st = inHome.find((y) => overlaps(y, x));
       if (st) { x.decision = "pass"; x.why = `Clashes with ${st.guest}, who is already staying`; }
     }
     const open = stays.filter((x) => x.decision === "keep");
