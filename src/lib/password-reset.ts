@@ -122,3 +122,24 @@ export async function finishReset(token: string, password: string) {
   await s`update password_resets set used = true where lower(email) = ${r.email} and kind = ${r.kind} and not used`;
   return { kind: r.kind };
 }
+
+/**
+ * For the TrustiHost owner only: a one-time reset link for a customer's login (their admin email), valid 24 hours.
+ * Emailed to them if email is on, and handed back so it can be sent another way (WhatsApp, text).
+ * Passwords are stored scrambled, so nobody, not even the owner, can read the old one: the customer picks a new one.
+ */
+export async function ownerResetLink(accountId: string, fallbackOrigin: string) {
+  const s = await rdb();
+  const [t] = await s<{ email: string; name: string | null }[]>`select lower(email) as email, name from technicians where account_id = ${accountId} and is_admin and active and email is not null order by created_at limit 1`;
+  if (!t) throw new HttpError(404, "This customer has no admin login with an email.");
+  const token = randomBytes(32).toString("base64url");
+  await s`insert into password_resets (kind, email, account_id, token_hash, expires_at) values ('staff', ${t.email}, ${accountId}, ${hashToken(token)}, now() + interval '24 hours')`;
+  const link = `${mainOrigin() || fallbackOrigin}/reset-password?t=${token}`;
+  let emailed = false;
+  if (emailReady()) {
+    const first = t.name?.split(" ")[0];
+    const text = `${first ? `Hi ${first},` : "Hi,"}\n\nHere's a link to choose a new password for TrustiHost:\n${link}\n\nIt works once and expires in 24 hours. Your email stays the same: ${t.email}\n\nTrustiHost`;
+    try { await sendEmail(t.email, "Choose a new TrustiHost password", text); emailed = true; } catch (e) { console.warn("owner reset email", (e as Error).message); }
+  }
+  return { email: t.email, link, emailed };
+}

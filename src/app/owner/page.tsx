@@ -248,6 +248,15 @@ function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
     setBusy(h.id);
     try { await api(`/api/owner/accounts/${h.id}`, { body: { action } }); reload(); } catch (e) { void alertBox((e as Error).message); } finally { setBusy(""); }
   };
+  const reset = async (h: Host) => {
+    if (!(await confirmBox(`Send ${h.name} a link to choose a new password?\n\nIt goes to ${h.admin_email ?? "their admin email"} and works once, for 24 hours. Their old password keeps working until they use it.`))) return;
+    setBusy(h.id);
+    try {
+      const r = await api<{ email: string; link: string; emailed: boolean }>(`/api/owner/accounts/${h.id}`, { body: { action: "reset" } });
+      try { await navigator.clipboard.writeText(r.link); } catch { /* not allowed here */ }
+      void alertBox(`${r.emailed ? `Emailed to ${r.email}.` : `Email isn't available, so send it yourself.`} The link is also copied, so you can paste it into WhatsApp or a text:\n\n${r.link}\n\nThey sign in with ${r.email} and their new password.`);
+    } catch (e) { void alertBox((e as Error).message); } finally { setBusy(""); }
+  };
   const [f, setF] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const match = (h: Host) => f === "all" || (f === "free" && h.plan_status === "free") || (f === "paying" && isPaying(h)) || (f === "trial" && h.plan_status === "trialing")
@@ -283,7 +292,8 @@ function Customers({ hosts, reload }: { hosts: Host[]; reload: () => void }) {
             <tr key={h.id}>
               <td><b>{h.name}</b><div className="muted small">{h.admin_name}{h.admin_email ? <> · <a href={`mailto:${h.admin_email}`}>{h.admin_email}</a></> : null}</div>
                 {h.admin_phone && <div className="muted small"><a href={`tel:${h.admin_phone}`}>{h.admin_phone}</a></div>}
-                <div className="muted small">Since {day(h.created_at)} · team of {h.team}</div></td>
+                <div className="muted small">Since {day(h.created_at)} · team of {h.team}</div>
+                {h.admin_email && <button className="linkish small" disabled={busy === h.id} onClick={() => reset(h)}>{busy === h.id ? "…" : "Reset password"}</button>}</td>
               <td><span className={`pill ${cls}`}>{label}</span>
                 {h.plan_status === "free" && <button className="btn small" style={{ marginTop: 6, whiteSpace: "nowrap" }} disabled={busy === h.id} onClick={() => act(h, "charge")}>{busy === h.id ? "…" : "Ask for card"}</button>}
                 {["incomplete", "incomplete_expired", "canceled"].includes(h.plan_status) && <button className="linkish small" style={{ marginTop: 6, display: "block" }} disabled={busy === h.id} onClick={() => act(h, "free")}>Make free</button>}
