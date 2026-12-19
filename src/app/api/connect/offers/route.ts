@@ -10,13 +10,13 @@ export const GET = handle(async () => {
   const me = await requireStaff(true);
   await requireProfile(me.account_id);
   const s = await cdb();
-  let offers = await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null })[]>`select * from connect_offers where account_id = ${me.account_id} order by created_at desc limit 200`;
+  let offers = await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null; guest_paid_at: Date | null })[]>`select * from connect_offers where account_id = ${me.account_id} order by created_at desc limit 200`;
   const ids = [...new Set(offers.map((o) => o.listing_id))];
   const listings = ids.length ? await s<Listing[]>`select ${LISTING_COLS(s)} from connect_listings l where l.id = any(${ids})` : [];
   // Just back from paying a referral fee: check with Stripe and unlock the guest's details.
   let changed = false;
-  for (const o of offers) if (o.fee_session && (o.fee_session.startsWith("g:") ? !(o as { guest_paid_at?: Date | null }).guest_paid_at : !o.fee_paid_at && o.fee_pence)) { const l = listings.find((x) => x.id === o.listing_id); if (l && await settleFee(o, l)) changed = true; }
-  if (changed) offers = await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null })[]>`select * from connect_offers where account_id = ${me.account_id} order by created_at desc limit 200`;
+  for (const o of offers) if (o.fee_session && (o.fee_session.startsWith("g:") ? !o.guest_paid_at : !o.fee_paid_at && o.fee_pence)) { const l = listings.find((x) => x.id === o.listing_id); if (l && await settleFee(o, l)) changed = true; }
+  if (changed) offers = await s<(Offer & { fee_session: string | null; fee_paid_at: Date | null; guest_paid_at: Date | null })[]>`select * from connect_offers where account_id = ${me.account_id} order by created_at desc limit 200`;
   const profiles = await publicProfiles(s, [...new Set(listings.map((l) => l.account_id))]);
   const m = await db();
   const props = await m<{ id: string; name: string }[]>`select id, name from properties where account_id = ${me.account_id}`;

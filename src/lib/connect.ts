@@ -420,7 +420,7 @@ export async function settleFee(o: Offer & { fee_session?: string | null; fee_pa
   if (g.name) { const t = await channelDb(o.account_id); await t`update bookings set guest_name = ${g.name.slice(0, 120)}, updated_at = now() where property_id = ${o.property_id} and source = 'manual' and external_id = ${"connect:" + l.ref}`; }
   if (guestPaid) {
     await textHost(o.account_id, `cha-ching! The guest paid ${money(o.price_pence)} for ${l.ref}. It's on its way to your Stripe, and their details are unlocked in Pass the Booking.`);
-    await payReferral({ ...o, fee_paid_at: new Date() }, l);
+    await payReferral(o, l);
   } else await textHost(l.account_id, `the referral fee for ${l.ref} (${money(o.fee_pence ?? 0)}) has been paid to you.`);
   return true;
 }

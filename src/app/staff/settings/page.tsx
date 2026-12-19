@@ -9,7 +9,7 @@ type Settings = {
 };
 
 export default function SettingsPage() {
-  return <StaffGate>{(me) => <main className="wrap"><div className="col" style={{ gap: 18 }}><SettingsForm me={me} /></div></main>}</StaffGate>;
+  return <StaffGate>{(me) => <main className="wrap"><div className="col" style={{ gap: 18 }}><SettingsForm me={me} /><DeleteAccount me={me} /></div></main>}</StaffGate>;
 }
 
 function SettingsForm({ me }: { me: Me }) {
@@ -81,5 +81,34 @@ function SettingsForm({ me }: { me: Me }) {
       {msg && <p className="callout ok">{msg}</p>}
       {can && <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy}>{busy ? "Saving…" : "Save settings"}</button>}
     </form>
+  );
+}
+
+/** Delete my account: required by the App Store, and anyone can do it themselves here. */
+function DeleteAccount({ me }: { me: Me }) {
+  const [open, setOpen] = useState(false), [pw, setPw] = useState(""), [word, setWord] = useState("");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const lastAdmin = me.is_admin;
+  async function go() {
+    setBusy(true); setErr("");
+    try { await api("/api/staff/account/delete", { body: { password: pw, confirm: word } }); window.location.href = "/staff?deleted=1"; }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  return (
+    <section className="panel" id="delete-account">
+      <h3>Delete my account</h3>
+      <p className="muted small" style={{ marginTop: 0 }}>Removes your login and your personal details from TrustiHost.{lastAdmin ? " If you're the only admin, your whole business account closes too: your subscription is cancelled, your team's logins are switched off, and your business's data is erased within 30 days." : ""} This can&apos;t be undone.</p>
+      {me.is_owner ? <p className="muted small">This is the TrustiHost owner account, so it can&apos;t be deleted. Sign in with a test account to try this.</p> : !open ? <button className="btn small" style={{ alignSelf: "flex-start", color: "var(--red)" }} onClick={() => setOpen(true)}>Delete my account…</button> : (
+        <div className="col" style={{ gap: 10, maxWidth: 420 }}>
+          <div className="field"><label htmlFor="del-pw">Your password</label><input id="del-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <div className="field"><label htmlFor="del-word">Type DELETE to confirm</label><input id="del-word" type="text" autoCapitalize="characters" value={word} onChange={(e) => setWord(e.target.value)} /></div>
+          {err && <p className="callout small" role="alert">{err}</p>}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn small" onClick={() => { setOpen(false); setPw(""); setWord(""); }}>Cancel</button>
+            <button className="btn small primary" style={{ background: "var(--red)", borderColor: "var(--red)" }} disabled={busy || !pw || word.trim().toUpperCase() !== "DELETE"} onClick={go}>{busy ? "Deleting…" : "Delete my account"}</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
